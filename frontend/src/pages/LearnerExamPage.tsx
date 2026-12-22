@@ -46,6 +46,7 @@ import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
 import { formatPoints } from "../lib/points";
+import { useObserverContext } from "../lib/observer";
 
 function errorMessage(e: unknown, fallback: string): string {
   if (e instanceof ApiError) return e.message;
@@ -71,12 +72,13 @@ function QuestionResult({
   onRequestFiled: (questionId: number, summary: LearnerExamRegradeRequestSummary) => void;
   timeZone: string | null;
 }) {
+  const observer = useObserverContext();
   const result = question.result;
   const summaries = question.regrade_requests ?? [];
   // A dispute needs a persisted grade to contest and an open request
   // window; the status component offers re-dispute whenever the latest
   // request is resolved (ADR 0071).
-  const canDispute = applicable && result !== null && requestsEnabled;
+  const canDispute = !observer && applicable && result !== null && requestsEnabled;
   const [disputing, setDisputing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [disputeError, setDisputeError] = useState<unknown>(null);

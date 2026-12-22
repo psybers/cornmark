@@ -11,6 +11,7 @@ import {
 import { PageSelectionThumbEditor } from "./PageSelectionThumbEditor";
 import { usePageTextDocument } from "./PageTextTranscript";
 import { ErrorState } from "./states";
+import { useObserverContext } from "../lib/observer";
 
 interface LearnerPdfSelectionsSectionProps {
   courseId: string;
@@ -30,6 +31,7 @@ export function LearnerPdfSelectionsSection({
   pageCount,
   fileId,
 }: LearnerPdfSelectionsSectionProps) {
+  const observer = useObserverContext();
   const [doc, setDoc] = useState<PageSelectionsDocument | null>(null);
   const [missing, setMissing] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -100,7 +102,7 @@ export function LearnerPdfSelectionsSection({
         <PageSelectionThumbEditor
           items={doc.selections}
           pageCount={pageCount ?? 0}
-          editable={doc.editable}
+          editable={doc.editable && !observer}
           pageTexts={
             pageTextDoc?.status === "complete" ? pageTextDoc.pages : undefined
           }

@@ -413,13 +413,21 @@ class BlackboardAdapter:
             name = " ".join(
                 part for part in (name_obj.get("givenName"), name_obj.get("familyName")) if part
             ).strip()
-            role = _course_role(raw.get("courseRoleId") or raw.get("courseRole"))
+            role_value = raw.get("courseRoleId") or raw.get("courseRole")
+            role = _course_role(role_value)
+            role_text = str(
+                role_value.get("id") or role_value.get("name") or ""
+                if isinstance(role_value, dict)
+                else role_value or ""
+            ).lower()
+            observer = "observer" in role_text or "parent" in role_text or "mentor" in role_text
             record = ProviderUser(
                 provider_user_id=str(user_id),
                 name=name or str(user.get("userName") or ""),
                 sis_user_id=user.get("externalId") or None,
                 login_id=user.get("userName") or None,
                 role=role,
+                is_observer=observer,
             )
             existing = by_user.get(record.provider_user_id)
             if existing is None:
@@ -439,6 +447,7 @@ class BlackboardAdapter:
                 sis_user_id=winner.sis_user_id or loser.sis_user_id,
                 login_id=winner.login_id or loser.login_id,
                 role=winner.role,
+                is_observer=winner.is_observer or loser.is_observer,
             )
         return ProviderPage(items=list(by_user.values()), next_page=next_page)
 

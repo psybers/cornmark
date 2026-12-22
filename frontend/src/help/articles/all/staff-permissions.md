@@ -39,12 +39,13 @@ Instructors can always do everything listed below, so the matrix focuses on what
 | Change course settings, including every permission setting | Yes | No |
 | Manage the join invite — code, approval mode, rotation | Yes | No |
 | Decide student join requests — approve, reject, revoke | Yes | Yes |
+| Add, edit, or revoke observer access | Yes | No |
 | Manually add students to the roster | Yes | On |
 | Edit or delete student roster rows | Yes | On |
 | Mark roster changes reviewed after a sync | Yes | On |
 | View the roster, job history, and export batch history | Yes | Yes |
 
-Adding staff stays instructor-only even when learner roster updates are open to all staff, because staff rows create login-backed course membership.
+Adding staff stays instructor-only even when learner roster updates are open to all staff, because staff rows create login-backed course membership. Observer management is likewise always instructor-only: observer grants reveal student coursework and are never delegated by the learner-roster policy.
 
 ## Exam scanning pipeline
 

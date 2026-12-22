@@ -330,3 +330,110 @@ class CourseMemberRemoval(models.Model):
 
     def __str__(self) -> str:
         return f"{self.user.email} removed from {self.course.name}"
+
+
+class CourseObserverGrant(models.Model):
+    """Course-scoped delegated read access to learner-facing data (ADR 0137).
+
+    Manual grants carry explicit target enrollments. Provider-backed grants
+    mirror a normalized LMS observer role and use ``observe_all=True`` for
+    the approved course-wide semantics. A grant never confers staff or
+    student write authority; request-time authorization interprets it as
+    read-only delegated context only.
+    """
+
+    class Source(models.TextChoices):
+        MANUAL = "manual", _("Manual")
+        PROVIDER = "provider", _("LMS provider")
+
+    class State(models.TextChoices):
+        ACTIVE = "active", _("Active")
+        INACTIVE = "inactive", _("Inactive")
+
+    course = models.ForeignKey(Course, on_delete=models.CASCADE, related_name="observer_grants")
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="observer_grants")
+    source = models.CharField(max_length=20, choices=Source.choices)
+    state = models.CharField(max_length=20, choices=State.choices, default=State.ACTIVE)
+    observe_all = models.BooleanField(default=False)
+    connection = models.ForeignKey(
+        "lms.LmsConnection",
+        on_delete=models.CASCADE,
+        related_name="observer_grants",
+        null=True,
+        blank=True,
+    )
+    provider_user_id = models.CharField(max_length=255, blank=True, default="")
+    provider_name = models.CharField(max_length=255, blank=True, default="")
+    created_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        related_name="created_observer_grants",
+        null=True,
+        blank=True,
+    )
+    last_synced_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("user__email", "id")
+        constraints = (
+            # One manually managed grant per account/course. Provider rows
+            # instead dedupe by provider identity below: two provider-side
+            # identities can legitimately resolve to the same email login,
+            # and both provenance rows must remain independently reversible.
+            models.UniqueConstraint(
+                fields=("course", "user"),
+                condition=models.Q(source="manual"),
+                name="unique_course_manual_observer",
+            ),
+            models.UniqueConstraint(
+                fields=("course", "connection", "provider_user_id"),
+                condition=models.Q(source="provider", provider_user_id__gt=""),
+                name="unique_provider_course_observer",
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.user.email} observes in {self.course.name}"
+
+
+class CourseObserverTarget(models.Model):
+    """One explicit student target of a manual observer grant."""
+
+    grant = models.ForeignKey(CourseObserverGrant, on_delete=models.CASCADE, related_name="targets")
+    enrollment = models.ForeignKey(
+        "lms.Enrollment", on_delete=models.CASCADE, related_name="observer_targets"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("enrollment__student__name", "id")
+        constraints = (
+            models.UniqueConstraint(fields=("grant", "enrollment"), name="unique_observer_target"),
+        )
+
+    def __str__(self) -> str:
+        return f"observer grant {self.grant_id} -> enrollment {self.enrollment_id}"
+
+
+class CourseObserverEvent(models.Model):
+    """Append-only lifecycle audit for observer grant changes."""
+
+    class Action(models.TextChoices):
+        CREATED = "created", _("Created")
+        UPDATED = "updated", _("Updated")
+        REVOKED = "revoked", _("Revoked")
+        REACTIVATED = "reactivated", _("Reactivated")
+        SYNCED = "synced", _("Synchronized")
+
+    grant = models.ForeignKey(CourseObserverGrant, on_delete=models.CASCADE, related_name="events")
+    actor = models.ForeignKey(
+        User, on_delete=models.SET_NULL, related_name="observer_events", null=True, blank=True
+    )
+    action = models.CharField(max_length=20, choices=Action.choices)
+    target_enrollment_ids = models.JSONField(default=list, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("created_at", "id")

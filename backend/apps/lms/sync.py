@@ -35,6 +35,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Count
 from django.utils import timezone
 
+from apps.courses import services as course_services
 from apps.courses.models import (
     Course,
     CourseMember,
@@ -434,7 +435,10 @@ def sync_course_roster(item: JobItem, job: Job) -> None:
     (marking absent enrollments inactive) only runs after a successful full
     sync. Upserts are idempotent; identity-field or state changes set
     ``Enrollment.needs_review`` for instructor review. Learner records never
-    create login users. Provider-reported instructor/TA rows are cached as
+    create login users. Explicit provider observer roles are the ADR 0137
+    exception: when their login ID is a valid email, synchronization reuses
+    or creates a passwordless login account for course-wide read-only access.
+    Provider-reported instructor/TA rows are cached as
     ``StaffEnrollment`` for the roster page — provider roster state only,
     never login users or ``CourseMember`` rows. Empty rosters are valid and
     reconcile everyone out.
@@ -454,6 +458,7 @@ def sync_course_roster(item: JobItem, job: Job) -> None:
     # Phase 1: fetch every roster page first — no writes until complete.
     roster: dict[str, Any] = {}
     staff: dict[str, Any] = {}
+    observers: dict[str, Any] = {}
     page: int | str = 1
     while True:
         _ensure_not_cancelled(job)
@@ -464,6 +469,8 @@ def sync_course_roster(item: JobItem, job: Job) -> None:
             ),
         )
         for provider_user in result.items:
+            if provider_user.is_observer:
+                observers[provider_user.provider_user_id[:255]] = provider_user
             if provider_user.role == "student":
                 key = provider_user.provider_user_id[:255]
                 existing_user = roster.get(key)
@@ -618,6 +625,36 @@ def sync_course_roster(item: JobItem, job: Job) -> None:
             connection=connection,
             state=StaffEnrollment.State.ACTIVE,
         ).exclude(provider_user_id__in=staff.keys()).update(state=StaffEnrollment.State.INACTIVE)
+        # Observer grants are independent of coarse staff/student collapse:
+        # a provider user can simultaneously be staff and an observer. A full
+        # successful fetch is authoritative for provider-backed rows only;
+        # manual observer grants are never reconciled here.
+        usable_observer_ids: set[str] = set()
+        for provider_user in observers.values():
+            if course_services.sync_provider_observer(
+                course=course, connection=connection, provider_user=provider_user, now=now
+            ):
+                usable_observer_ids.add(provider_user.provider_user_id[:255])
+        from apps.courses.models import CourseObserverEvent, CourseObserverGrant
+
+        stale_observer_grants = list(
+            CourseObserverGrant.objects.filter(
+                course=course,
+                connection=connection,
+                source=CourseObserverGrant.Source.PROVIDER,
+                state=CourseObserverGrant.State.ACTIVE,
+            ).exclude(provider_user_id__in=usable_observer_ids)
+        )
+        for stale_grant in stale_observer_grants:
+            stale_grant.state = CourseObserverGrant.State.INACTIVE
+            stale_grant.updated_at = now
+            stale_grant.save(update_fields=["state", "updated_at"])
+            CourseObserverEvent.objects.create(
+                grant=stale_grant,
+                actor=None,
+                action=CourseObserverEvent.Action.REVOKED,
+                target_enrollment_ids=[],
+            )
         # Roster freshness is tracked separately — assignment-metadata
         # last_sync_at/last_sync_error must not be refreshed or cleared by
         # a roster sync.

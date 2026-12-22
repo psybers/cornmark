@@ -332,6 +332,51 @@ class TestRoster:
         assert page.items[2].sis_user_id == "S0001"
         assert page.items[0].login_id == "prof1"
 
+    def test_list_roster_marks_observer_role_ids_independently(self) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            if _path(request).endswith("/roles/"):
+                return httpx.Response(
+                    200,
+                    json=[
+                        {"Id": 669, "Name": "Learner"},
+                        {"Id": 700, "Name": "Parent"},
+                    ],
+                )
+            return httpx.Response(
+                200,
+                json={
+                    "PagingInfo": {"HasMoreItems": False},
+                    "Items": [
+                        {
+                            "Identifier": "55",
+                            "DisplayName": "Sam Observer",
+                            "Username": "observer@example.com",
+                            "RoleId": 700,
+                            "IsActive": True,
+                        },
+                        {
+                            "Identifier": "66",
+                            "DisplayName": "Overlap Person",
+                            "RoleId": 669,
+                            "IsActive": True,
+                        },
+                        {
+                            "Identifier": "66",
+                            "DisplayName": "Overlap Person",
+                            "RoleId": 700,
+                            "IsActive": True,
+                        },
+                    ],
+                },
+            )
+
+        page = make_adapter(handler).list_roster("555")
+        by_id = {u.provider_user_id: u for u in page.items}
+        assert by_id["55"].role == "other"
+        assert by_id["55"].is_observer is True
+        assert by_id["66"].role == "student"
+        assert by_id["66"].is_observer is True
+
     def test_list_roster_falls_back_to_role_name(self) -> None:
         def handler(request: httpx.Request) -> httpx.Response:
             if _path(request).endswith("/roles/"):

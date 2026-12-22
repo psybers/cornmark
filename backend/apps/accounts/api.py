@@ -34,7 +34,7 @@ from rest_framework.views import APIView
 from apps.accounts import services as registration_services
 from apps.accounts.managers import normalize_email_address
 from apps.accounts.models import CourseJoinRequest, StudentRegistration, User
-from apps.courses.models import CourseInvite, CourseMember
+from apps.courses.models import CourseInvite, CourseMember, CourseObserverGrant
 
 
 class PasswordResetRequestSerializer(serializers.Serializer[Any]):
@@ -75,6 +75,8 @@ class CurrentUserSerializer(serializers.ModelSerializer[User]):
     # Opaque string IDs per the API contract (PLAN.md).
     id = serializers.CharField(read_only=True)
     is_learner = serializers.SerializerMethodField()
+    is_observer = serializers.SerializerMethodField()
+    is_course_staff = serializers.SerializerMethodField()
 
     class Meta:
         model = User
@@ -85,6 +87,8 @@ class CurrentUserSerializer(serializers.ModelSerializer[User]):
             "last_name",
             "is_superuser",
             "is_learner",
+            "is_observer",
+            "is_course_staff",
         ]
         read_only_fields: ClassVar[list[str]] = fields
 
@@ -98,6 +102,16 @@ class CurrentUserSerializer(serializers.ModelSerializer[User]):
         return CourseJoinRequest.objects.filter(
             registration__user=obj, status=CourseJoinRequest.Status.APPROVED
         ).exists()
+
+    def get_is_observer(self, obj: User) -> bool:
+        """Whether the account holds any active course observer grant."""
+        return CourseObserverGrant.objects.filter(
+            user=obj, state=CourseObserverGrant.State.ACTIVE
+        ).exists()
+
+    def get_is_course_staff(self, obj: User) -> bool:
+        """Whether the account holds instructor/TA membership in any course."""
+        return CourseMember.objects.filter(user=obj).exists()
 
 
 class CsrfTokenSerializer(serializers.Serializer[Any]):

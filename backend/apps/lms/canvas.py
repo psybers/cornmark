@@ -14,6 +14,7 @@ import ipaddress
 import math
 import socket
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 from email.utils import parsedate_to_datetime
@@ -46,7 +47,12 @@ PROVIDER = "canvas"
 _API_PREFIX = "/api/v1"
 _TIMEOUT = httpx.Timeout(15.0)
 _MAX_DOWNLOAD_REDIRECTS = 3
-_ENROLLMENT_TYPES = ("StudentEnrollment", "TeacherEnrollment", "TaEnrollment")
+_ENROLLMENT_TYPES = (
+    "StudentEnrollment",
+    "TeacherEnrollment",
+    "TaEnrollment",
+    "ObserverEnrollment",
+)
 _ENROLLMENT_ROLES: dict[str, ProviderRole] = {
     "StudentEnrollment": "student",
     "TeacherEnrollment": "instructor",
@@ -504,10 +510,14 @@ class CanvasAdapter:
                     seen = sections_by_user.setdefault(user_id, [])
                     if label not in seen:
                         seen.append(label)
-                role = _ENROLLMENT_ROLES.get(str(raw.get("type")), "other")
+                enrollment_type = str(raw.get("type"))
+                role = _ENROLLMENT_ROLES.get(enrollment_type, "other")
+                is_observer = enrollment_type == "ObserverEnrollment"
                 existing = by_user.get(user_id)
                 if existing is not None:
                     if _ROLE_PRECEDENCE[role] <= _ROLE_PRECEDENCE[existing.role]:
+                        if is_observer and not existing.is_observer:
+                            by_user[user_id] = replace(existing, is_observer=True)
                         continue
                     by_user[user_id] = ProviderUser(
                         provider_user_id=user_id,
@@ -516,6 +526,7 @@ class CanvasAdapter:
                         sis_user_id=existing.sis_user_id or raw.get("sis_user_id"),
                         login_id=existing.login_id or embedded.get("login_id"),
                         role=role,
+                        is_observer=is_observer or existing.is_observer,
                     )
                     continue
                 by_user[user_id] = ProviderUser(
@@ -524,6 +535,7 @@ class CanvasAdapter:
                     sis_user_id=raw.get("sis_user_id"),
                     login_id=embedded.get("login_id"),
                     role=role,
+                    is_observer=is_observer,
                 )
             return list(by_user.values())
 
@@ -540,6 +552,7 @@ class CanvasAdapter:
                     sis_user_id=u.sis_user_id,
                     login_id=u.login_id,
                     role=u.role,
+                    is_observer=u.is_observer,
                     sections=tuple(sections_by_user.get(u.provider_user_id, ())),
                 )
                 for u in result.items

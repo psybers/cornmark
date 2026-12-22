@@ -116,10 +116,19 @@ class PreparedSubmission:
 # --- Learner scope ---
 
 
-def learner_enrollment_for(user: User, course: Course) -> Enrollment | None:
-    """The learner's active roster enrollment backing an approved
-    registration in ``course`` (ADR 0038). ``None`` for everyone else —
-    callers translate that to 404 so scope is never leaked."""
+def learner_enrollment_for(
+    user: User, course: Course, request: object | None = None
+) -> Enrollment | None:
+    """The active self/observer enrollment authorized for this request.
+
+    HTTP callers pass ``request`` so an explicit observer target is resolved
+    with strict read-only method enforcement (ADR 0137). Internal non-HTTP
+    callers omit it and retain the original self-registration boundary.
+    ``None`` means no access — callers translate that to 404 so scope is
+    never leaked.
+    """
+    if request is not None:
+        return course_services.learner_enrollment_for_request(user, course, request)
     return course_services.learner_enrollment_for(user, course)
 
 

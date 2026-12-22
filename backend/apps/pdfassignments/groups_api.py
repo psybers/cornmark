@@ -50,7 +50,9 @@ def _learner_scope(
     except ValueError:
         raise Http404 from None
     course = get_object_or_404(Course, pk=pk)
-    enrollment = course_services.learner_enrollment_for(cast(User, request.user), course)
+    enrollment = course_services.learner_enrollment_for_request(
+        cast(User, request.user), course, request
+    )
     if enrollment is None:
         raise Http404
     pdf = get_object_or_404(

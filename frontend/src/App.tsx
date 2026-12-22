@@ -59,6 +59,12 @@ import { LoginPage } from "./pages/LoginPage";
 import { RegisterPage } from "./pages/RegisterPage";
 import { ResetPasswordPage } from "./pages/ResetPasswordPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
+import {
+  ObserverCoursePickerPage,
+  ObserverCourseworkPage,
+  ObserverHomePage,
+  ObserverStudentLayout,
+} from "./pages/ObserverPages";
 import { SettingsPage } from "./pages/SettingsPage";
 
 function LegacyQuizRubricRedirect() {
@@ -386,6 +392,18 @@ export const appRoutes = (
       path="courses/:courseId/code-projects/:projectId/submissions/:attemptId"
       element={<CodeProjectAttemptPage />}
     />
+    <Route path="observer" element={<ObserverHomePage />} />
+    <Route path="observer/courses/:courseId" element={<ObserverCoursePickerPage />} />
+    <Route
+      path="observer/courses/:courseId/students/:enrollmentId"
+      element={<ObserverStudentLayout />}
+    >
+      <Route index element={<ObserverCourseworkPage />} />
+      <Route path="code-projects/:projectId" element={<LearnerCodeProjectPage />} />
+      <Route path="assignments/:pdfId" element={<LearnerPdfAssignmentPage />} />
+      <Route path="exams/:assignmentId" element={<LearnerExamPage />} />
+      <Route path="quizzes/:quizId" element={<LearnerQuizPage />} />
+    </Route>
     <Route
       path="learner/courses/:courseId/code-projects"
       element={<LearnerCourseworkRedirect />}

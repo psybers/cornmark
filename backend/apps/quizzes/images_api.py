@@ -14,7 +14,7 @@ from typing import Any, cast
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404
 from drf_spectacular.types import OpenApiTypes
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import serializers, status
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -75,7 +75,7 @@ def _image_scope(
     user = cast(User, request.user)
     membership = course_services.membership_for(user, course)
     if membership is None:
-        enrollment = course_services.learner_enrollment_for(user, course)
+        enrollment = course_services.learner_enrollment_for_request(user, course, request)
         if enrollment is None or quiz.state != Quiz.State.PUBLISHED:
             raise Http404
     return course, quiz, get_object_or_404(QuizImage, pk=image_id, quiz=quiz)
@@ -142,7 +142,21 @@ class QuizImagesView(APIView):
 class QuizImageDetailView(APIView):
     """GET serves image bytes; DELETE removes an unreferenced image."""
 
-    @extend_schema(responses={200: OpenApiTypes.BINARY})
+    @extend_schema(
+        parameters=[
+            OpenApiParameter(
+                name="observed_enrollment",
+                type=int,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                description=(
+                    "Observer target enrollment ID. Authorized observers only; "
+                    "the image is served in read-only delegated learner context (ADR 0137)."
+                ),
+            )
+        ],
+        responses={200: OpenApiTypes.BINARY},
+    )
     def get(self, request: Request, course_id: str, quiz_id: int, image_id: int) -> HttpResponse:
         _course, _quiz_obj, image = _image_scope(request, course_id, quiz_id, image_id)
         try:

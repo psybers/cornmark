@@ -30575,6 +30575,14 @@
                         "required": true
                     },
                     {
+                        "in": "query",
+                        "name": "observed_enrollment",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "Observer target enrollment ID. Authorized observers only; the image is served in read-only delegated learner context (ADR 0137)."
+                    },
+                    {
                         "in": "path",
                         "name": "quiz_id",
                         "schema": {
@@ -33742,6 +33750,494 @@
                 }
             }
         },
+        "/api/v1/courses/{course_id}/roster/observers/": {
+            "get": {
+                "operationId": "courses_roster_observers_list",
+                "description": "Instructor-only observer roster management (ADR 0137).",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "course_id",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "courses"
+                ],
+                "security": [
+                    {
+                        "sessionCookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/CourseObserverGrant"
+                                    }
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "operationId": "courses_roster_observers_create",
+                "description": "Instructor-only observer roster management (ADR 0137).",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "course_id",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "courses"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ManualObserver"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ManualObserver"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ManualObserver"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "sessionCookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ManualObserverResponse"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/courses/{course_id}/roster/observers/{grant_id}/": {
+            "patch": {
+                "operationId": "courses_roster_observers_partial_update",
+                "description": "Edit or revoke one manual observer grant (instructor-only).",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "course_id",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "grant_id",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "courses"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedManualObserverUpdate"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedManualObserverUpdate"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedManualObserverUpdate"
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "sessionCookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CourseObserverGrant"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "operationId": "courses_roster_observers_destroy",
+                "description": "Edit or revoke one manual observer grant (instructor-only).",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "course_id",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "grant_id",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "courses"
+                ],
+                "security": [
+                    {
+                        "sessionCookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CourseObserverGrant"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/courses/{course_id}/roster/review/": {
             "post": {
                 "operationId": "courses_roster_review_create",
@@ -34857,6 +35353,16 @@
                             "type": "string"
                         },
                         "required": true
+                    },
+                    {
+                        "name": "observed_enrollment",
+                        "in": "query",
+                        "required": false,
+                        "description": "Observer target enrollment ID. Authorized observers only; the response is read-only delegated learner context (ADR 0137).",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
                     }
                 ],
                 "tags": [
@@ -34954,6 +35460,16 @@
                             "type": "integer"
                         },
                         "required": true
+                    },
+                    {
+                        "name": "observed_enrollment",
+                        "in": "query",
+                        "required": false,
+                        "description": "Observer target enrollment ID. Authorized observers only; the response is read-only delegated learner context (ADR 0137).",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
                     }
                 ],
                 "tags": [
@@ -35048,6 +35564,16 @@
                             "type": "integer"
                         },
                         "required": true
+                    },
+                    {
+                        "name": "observed_enrollment",
+                        "in": "query",
+                        "required": false,
+                        "description": "Observer target enrollment ID. Authorized observers only; the response is read-only delegated learner context (ADR 0137).",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
                     }
                 ],
                 "tags": [
@@ -35150,6 +35676,16 @@
                             "type": "integer"
                         },
                         "required": true
+                    },
+                    {
+                        "name": "observed_enrollment",
+                        "in": "query",
+                        "required": false,
+                        "description": "Observer target enrollment ID. Authorized observers only; the response is read-only delegated learner context (ADR 0137).",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
                     }
                 ],
                 "tags": [
@@ -35245,6 +35781,16 @@
                             "type": "integer"
                         },
                         "required": true
+                    },
+                    {
+                        "name": "observed_enrollment",
+                        "in": "query",
+                        "required": false,
+                        "description": "Observer target enrollment ID. Authorized observers only; the response is read-only delegated learner context (ADR 0137).",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
                     }
                 ],
                 "tags": [
@@ -35759,6 +36305,16 @@
                             "type": "integer"
                         },
                         "required": true
+                    },
+                    {
+                        "name": "observed_enrollment",
+                        "in": "query",
+                        "required": false,
+                        "description": "Observer target enrollment ID. Authorized observers only; the response is read-only delegated learner context (ADR 0137).",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
                     }
                 ],
                 "tags": [
@@ -35995,6 +36551,16 @@
                             "type": "integer"
                         },
                         "required": true
+                    },
+                    {
+                        "name": "observed_enrollment",
+                        "in": "query",
+                        "required": false,
+                        "description": "Observer target enrollment ID. Authorized observers only; the response is read-only delegated learner context (ADR 0137).",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
                     }
                 ],
                 "tags": [
@@ -36237,6 +36803,16 @@
                             "type": "integer"
                         },
                         "required": true
+                    },
+                    {
+                        "name": "observed_enrollment",
+                        "in": "query",
+                        "required": false,
+                        "description": "Observer target enrollment ID. Authorized observers only; the response is read-only delegated learner context (ADR 0137).",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
                     }
                 ],
                 "tags": [
@@ -36340,6 +36916,16 @@
                             "type": "integer"
                         },
                         "required": true
+                    },
+                    {
+                        "name": "observed_enrollment",
+                        "in": "query",
+                        "required": false,
+                        "description": "Observer target enrollment ID. Authorized observers only; the response is read-only delegated learner context (ADR 0137).",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
                     }
                 ],
                 "tags": [
@@ -36434,6 +37020,16 @@
                             "type": "integer"
                         },
                         "required": true
+                    },
+                    {
+                        "name": "observed_enrollment",
+                        "in": "query",
+                        "required": false,
+                        "description": "Observer target enrollment ID. Authorized observers only; the response is read-only delegated learner context (ADR 0137).",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
                     }
                 ],
                 "tags": [
@@ -36521,6 +37117,16 @@
                             "type": "string"
                         },
                         "required": true
+                    },
+                    {
+                        "name": "observed_enrollment",
+                        "in": "query",
+                        "required": false,
+                        "description": "Observer target enrollment ID. Authorized observers only; the response is read-only delegated learner context (ADR 0137).",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
                     }
                 ],
                 "tags": [
@@ -36618,6 +37224,16 @@
                             "type": "integer"
                         },
                         "required": true
+                    },
+                    {
+                        "name": "observed_enrollment",
+                        "in": "query",
+                        "required": false,
+                        "description": "Observer target enrollment ID. Authorized observers only; the response is read-only delegated learner context (ADR 0137).",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
                     }
                 ],
                 "tags": [
@@ -36988,6 +37604,16 @@
                             "type": "integer"
                         },
                         "required": true
+                    },
+                    {
+                        "name": "observed_enrollment",
+                        "in": "query",
+                        "required": false,
+                        "description": "Observer target enrollment ID. Authorized observers only; the response is read-only delegated learner context (ADR 0137).",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
                     }
                 ],
                 "tags": [
@@ -37239,6 +37865,16 @@
                             "type": "integer"
                         },
                         "required": true
+                    },
+                    {
+                        "name": "observed_enrollment",
+                        "in": "query",
+                        "required": false,
+                        "description": "Observer target enrollment ID. Authorized observers only; the response is read-only delegated learner context (ADR 0137).",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
                     }
                 ],
                 "tags": [
@@ -37341,6 +37977,16 @@
                             "type": "integer"
                         },
                         "required": true
+                    },
+                    {
+                        "name": "observed_enrollment",
+                        "in": "query",
+                        "required": false,
+                        "description": "Observer target enrollment ID. Authorized observers only; the response is read-only delegated learner context (ADR 0137).",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
                     }
                 ],
                 "tags": [
@@ -37446,6 +38092,16 @@
                             "type": "integer"
                         },
                         "required": true
+                    },
+                    {
+                        "name": "observed_enrollment",
+                        "in": "query",
+                        "required": false,
+                        "description": "Observer target enrollment ID. Authorized observers only; the response is read-only delegated learner context (ADR 0137).",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
                     }
                 ],
                 "tags": [
@@ -37700,6 +38356,16 @@
                             "type": "integer"
                         },
                         "required": true
+                    },
+                    {
+                        "name": "observed_enrollment",
+                        "in": "query",
+                        "required": false,
+                        "description": "Observer target enrollment ID. Authorized observers only; the response is read-only delegated learner context (ADR 0137).",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
                     }
                 ],
                 "tags": [
@@ -37786,6 +38452,16 @@
                             "type": "string"
                         },
                         "required": true
+                    },
+                    {
+                        "name": "observed_enrollment",
+                        "in": "query",
+                        "required": false,
+                        "description": "Observer target enrollment ID. Authorized observers only; the response is read-only delegated learner context (ADR 0137).",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
                     }
                 ],
                 "tags": [
@@ -37883,6 +38559,16 @@
                             "type": "string"
                         },
                         "required": true
+                    },
+                    {
+                        "name": "observed_enrollment",
+                        "in": "query",
+                        "required": false,
+                        "description": "Observer target enrollment ID. Authorized observers only; the response is read-only delegated learner context (ADR 0137).",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
                     }
                 ],
                 "tags": [
@@ -37992,6 +38678,16 @@
                         "schema": {
                             "type": "string"
                         }
+                    },
+                    {
+                        "name": "observed_enrollment",
+                        "in": "query",
+                        "required": false,
+                        "description": "Observer target enrollment ID. Authorized observers only; the response is read-only delegated learner context (ADR 0137).",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
                     }
                 ],
                 "tags": [
@@ -38095,6 +38791,16 @@
                             "type": "integer"
                         },
                         "required": true
+                    },
+                    {
+                        "name": "observed_enrollment",
+                        "in": "query",
+                        "required": false,
+                        "description": "Observer target enrollment ID. Authorized observers only; the response is read-only delegated learner context (ADR 0137).",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
                     }
                 ],
                 "tags": [
@@ -38325,6 +39031,16 @@
                             "type": "string"
                         },
                         "required": true
+                    },
+                    {
+                        "name": "observed_enrollment",
+                        "in": "query",
+                        "required": false,
+                        "description": "Observer target enrollment ID. Authorized observers only; the response is read-only delegated learner context (ADR 0137).",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
                     }
                 ],
                 "tags": [
@@ -38419,6 +39135,16 @@
                             "type": "integer"
                         },
                         "required": true
+                    },
+                    {
+                        "name": "observed_enrollment",
+                        "in": "query",
+                        "required": false,
+                        "description": "Observer target enrollment ID. Authorized observers only; the response is read-only delegated learner context (ADR 0137).",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
                     }
                 ],
                 "tags": [
@@ -38513,6 +39239,16 @@
                             "type": "integer"
                         },
                         "required": true
+                    },
+                    {
+                        "name": "observed_enrollment",
+                        "in": "query",
+                        "required": false,
+                        "description": "Observer target enrollment ID. Authorized observers only; the response is read-only delegated learner context (ADR 0137).",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
                     }
                 ],
                 "tags": [
@@ -39171,6 +39907,16 @@
                             "type": "integer"
                         },
                         "required": true
+                    },
+                    {
+                        "name": "observed_enrollment",
+                        "in": "query",
+                        "required": false,
+                        "description": "Observer target enrollment ID. Authorized observers only; the response is read-only delegated learner context (ADR 0137).",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
                     }
                 ],
                 "tags": [
@@ -41421,6 +42167,85 @@
                 }
             }
         },
+        "/api/v1/observer/courses/": {
+            "get": {
+                "operationId": "observer_courses_list",
+                "description": "List observable courses/students for the authenticated observer.",
+                "tags": [
+                    "observer"
+                ],
+                "security": [
+                    {
+                        "sessionCookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/ObserverCourse"
+                                    }
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/registrations/": {
             "post": {
                 "operationId": "registrations_create",
@@ -43589,6 +44414,94 @@
                     "user"
                 ]
             },
+            "CourseObserverGrant": {
+                "type": "object",
+                "description": "Observer access row shown to course instructors on the roster page.",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "user_name": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "user_email": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "source": {
+                        "enum": [
+                            "manual",
+                            "provider"
+                        ],
+                        "type": "string",
+                        "description": "* `manual` - Manual\n* `provider` - LMS provider",
+                        "x-spec-enum-id": "2d1ef54062607208",
+                        "readOnly": true
+                    },
+                    "state": {
+                        "enum": [
+                            "active",
+                            "inactive"
+                        ],
+                        "type": "string",
+                        "description": "* `active` - Active\n* `inactive` - Inactive",
+                        "x-spec-enum-id": "a3e272c4b9d7822a",
+                        "readOnly": true
+                    },
+                    "observe_all": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "provider_user_id": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "provider_name": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "targets": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "additionalProperties": {}
+                        },
+                        "readOnly": true
+                    },
+                    "last_synced_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true
+                    },
+                    "updated_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "created_at",
+                    "id",
+                    "last_synced_at",
+                    "observe_all",
+                    "provider_name",
+                    "provider_user_id",
+                    "source",
+                    "state",
+                    "targets",
+                    "updated_at",
+                    "user_email",
+                    "user_name"
+                ]
+            },
             "CourseSettings": {
                 "type": "object",
                 "description": "Effective course settings plus the LMS-provided defaults.\n\n``name``/``description``/``term``/``year`` are what pages display;\n``lms_*`` exposes the provider-synced defaults the instructor can\nfall back to by clearing an override.",
@@ -43803,13 +44716,25 @@
                         "type": "boolean",
                         "description": "Learner accounts (ADR 0038) hold no staff flag and no course\nmembership — the UI uses this to hide instructor-only surfaces.",
                         "readOnly": true
+                    },
+                    "is_observer": {
+                        "type": "boolean",
+                        "description": "Whether the account holds any active course observer grant.",
+                        "readOnly": true
+                    },
+                    "is_course_staff": {
+                        "type": "boolean",
+                        "description": "Whether the account holds instructor/TA membership in any course.",
+                        "readOnly": true
                     }
                 },
                 "required": [
                     "email",
                     "first_name",
                     "id",
+                    "is_course_staff",
                     "is_learner",
+                    "is_observer",
                     "is_superuser",
                     "last_name"
                 ]
@@ -47765,6 +48690,61 @@
                     "stable_key"
                 ]
             },
+            "ManualObserver": {
+                "type": "object",
+                "description": "Instructor-entered observer identity and explicit target students.",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "maxLength": 255
+                    },
+                    "email": {
+                        "type": "string",
+                        "format": "email",
+                        "maxLength": 254
+                    },
+                    "enrollment_ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer",
+                            "minimum": 1
+                        },
+                        "maxItems": 500,
+                        "minItems": 1
+                    }
+                },
+                "required": [
+                    "email",
+                    "enrollment_ids",
+                    "name"
+                ]
+            },
+            "ManualObserverResponse": {
+                "type": "object",
+                "properties": {
+                    "grant": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/CourseObserverGrant"
+                            }
+                        ],
+                        "readOnly": true
+                    },
+                    "account_created": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "password_reset_queued": {
+                        "type": "boolean",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "account_created",
+                    "grant",
+                    "password_reset_queued"
+                ]
+            },
             "ManualRosterAdd": {
                 "type": "object",
                 "description": "Staff-entered person to add to the course roster (ADR 0130/0136).",
@@ -48301,6 +49281,49 @@
                     "staff_grade_release",
                     "staff_join_request",
                     "staff_regrade_request"
+                ]
+            },
+            "ObserverCourse": {
+                "type": "object",
+                "description": "One course where the caller has active observer access.",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "name": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "targets": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ObserverTarget"
+                        },
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "id",
+                    "name",
+                    "targets"
+                ]
+            },
+            "ObserverTarget": {
+                "type": "object",
+                "properties": {
+                    "enrollment_id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "student_name": {
+                        "type": "string",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "enrollment_id",
+                    "student_name"
                 ]
             },
             "Outline": {
@@ -49164,6 +50187,20 @@
                         "type": "string",
                         "format": "date-time",
                         "nullable": true
+                    }
+                }
+            },
+            "PatchedManualObserverUpdate": {
+                "type": "object",
+                "properties": {
+                    "enrollment_ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer",
+                            "minimum": 1
+                        },
+                        "maxItems": 500,
+                        "minItems": 1
                     }
                 }
             },

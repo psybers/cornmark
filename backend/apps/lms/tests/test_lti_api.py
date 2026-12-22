@@ -20,7 +20,7 @@ from django.test import Client, override_settings
 
 from apps.accounts.models import User
 from apps.accounts.testutils import approved_learner_link
-from apps.courses.models import Course, CourseMember
+from apps.courses.models import Course, CourseMember, CourseObserverGrant
 from apps.lms import lti
 from apps.lms.models import (
     Assignment,
@@ -766,6 +766,32 @@ class TestLaunch:
         response = _post_launch(client, token, state)
         assert response.status_code == 302
         assert response["Location"] == (f"/learner/courses/{link.course_id}/quizzes/{quiz.pk}")
+
+    def test_mentor_launch_with_observer_grant_lands_on_observer_selection(
+        self,
+        client: Client,
+        deployment: LtiDeployment,
+        link: LtiCourseLink,
+    ) -> None:
+        observer = User.objects.create_user(email="observer@example.com", password="pw")
+        CourseObserverGrant.objects.create(
+            course=link.course,
+            user=observer,
+            source=CourseObserverGrant.Source.PROVIDER,
+            observe_all=True,
+            provider_user_id="lti-observer-1",
+        )
+        _cookie, state, nonce = _oidc_cookie_and_state(client, deployment)
+        token = _platform_token(
+            _launch_claims(
+                nonce=nonce,
+                email="observer@example.com",
+                **{lti.ROLES: ["http://purl.imsglobal.org/vocab/lis/v2/membership#Mentor"]},
+            )
+        )
+        response = _post_launch(client, token, state)
+        assert response.status_code == 302
+        assert response["Location"] == f"/observer/courses/{link.course_id}"
 
     def test_lineitem_claim_learner_pdf_assignment_uses_assignment_namespace(
         self,

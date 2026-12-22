@@ -9,6 +9,7 @@
  */
 
 import type { components, paths } from "./schema";
+import { withObserverParam } from "../lib/observer";
 
 export type HealthResponse =
   paths["/api/v1/health/"]["get"]["responses"][200]["content"]["application/json"];
@@ -70,7 +71,10 @@ export async function apiFetch<T>(path: string, init?: RequestInit, retried = fa
   const unsafe = !SAFE_METHODS.has(method);
   const token = unsafe ? await ensureCsrfToken() : null;
 
-  const response = await fetch(path, {
+  const requestPath = path.startsWith("/api/v1/learner/courses/")
+    ? withObserverParam(path)
+    : path;
+  const response = await fetch(requestPath, {
     credentials: "include",
     ...init,
     headers: {
@@ -1070,7 +1074,8 @@ export function batchPageImageUrl(
   ink: InkVariant = "",
 ): string {
   const base = `${batchBase(courseId, assignmentId)}/${batchId}/pages/${page}/render/`;
-  return ink ? `${base}?ink=${ink}` : base;
+  const raw = ink ? `${base}?ink=${ink}` : base;
+  return withObserverParam(raw);
 }
 
 /** Same-origin URL for a rendered packet page (session cookie auth).
@@ -1318,7 +1323,8 @@ export function examPacketFileUrl(
   ink: InkVariant = "",
 ): string {
   const base = `${packetsBase(courseId, assignmentId)}/${packetId}/file/`;
-  return ink ? `${base}?ink=${ink}` : base;
+  const raw = ink ? `${base}?ink=${ink}` : base;
+  return withObserverParam(raw);
 }
 
 export function runExamOcr(
@@ -2741,6 +2747,75 @@ export function retryProjectExport(
   );
 }
 
+// --- Observer access (ADR 0137) ---
+
+export interface ObserverTarget {
+  enrollment_id: number;
+  student_name: string;
+}
+
+export interface ObserverCourse {
+  id: string;
+  name: string;
+  targets: ObserverTarget[];
+}
+
+export function listObserverCourses(): Promise<ObserverCourse[]> {
+  return apiFetch<ObserverCourse[]>("/api/v1/observer/courses/");
+}
+
+export interface CourseObserverGrant {
+  id: string;
+  user_name: string;
+  user_email: string;
+  source: "manual" | "provider";
+  state: "active" | "inactive";
+  observe_all: boolean;
+  provider_user_id: string;
+  provider_name: string;
+  targets: ObserverTarget[];
+  last_synced_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ManualObserverResponse {
+  grant: CourseObserverGrant;
+  account_created: boolean;
+  password_reset_queued: boolean;
+}
+
+export function listCourseObservers(courseId: string): Promise<CourseObserverGrant[]> {
+  return apiFetch<CourseObserverGrant[]>(`/api/v1/courses/${courseId}/roster/observers/`);
+}
+
+export function addCourseObserver(
+  courseId: string,
+  data: { name: string; email: string; enrollment_ids: number[] },
+): Promise<ManualObserverResponse> {
+  return apiFetch<ManualObserverResponse>(`/api/v1/courses/${courseId}/roster/observers/`, {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+}
+
+export function updateCourseObserver(
+  courseId: string,
+  grantId: string,
+  enrollmentIds: number[],
+): Promise<CourseObserverGrant> {
+  return apiFetch<CourseObserverGrant>(`/api/v1/courses/${courseId}/roster/observers/${grantId}/`, {
+    method: "PATCH",
+    body: JSON.stringify({ enrollment_ids: enrollmentIds }),
+  });
+}
+
+export function revokeCourseObserver(courseId: string, grantId: string): Promise<CourseObserverGrant> {
+  return apiFetch<CourseObserverGrant>(`/api/v1/courses/${courseId}/roster/observers/${grantId}/`, {
+    method: "DELETE",
+  });
+}
+
 // --- Learner code projects (P16-02/P17-01/02) ---
 
 function learnerProjectsBase(courseId: string): string {
@@ -2806,7 +2881,8 @@ export function learnerExamFileUrl(
   ink: InkVariant = "",
 ): string {
   const base = `/api/v1/learner/courses/${courseId}/exams/${assignmentId}/files/${fileId}/`;
-  return ink ? `${base}?ink=${ink}` : base;
+  const raw = ink ? `${base}?ink=${ink}` : base;
+  return withObserverParam(raw);
 }
 
 export function listLearnerAttempts(
@@ -3352,7 +3428,8 @@ export function answerCropUrl(
   ink: InkVariant = "",
 ): string {
   const base = `${answerRunBase(courseId, assignmentId, runId)}/answers/${versionId}/crop/`;
-  return ink ? `${base}?ink=${ink}` : base;
+  const raw = ink ? `${base}?ink=${ink}` : base;
+  return withObserverParam(raw);
 }
 
 // --- Group grading (P13-02) -------------------------------------------------
@@ -3810,7 +3887,7 @@ export function pdfTemplateFileUrl(courseId: string, pdfId: number): string {
 
 /** Learner download URL for the current template PDF. */
 export function learnerPdfTemplateFileUrl(courseId: string, pdfId: number): string {
-  return `/api/v1/learner/courses/${courseId}/assignments/${pdfId}/template/file/`;
+  return withObserverParam(`/api/v1/learner/courses/${courseId}/assignments/${pdfId}/template/file/`);
 }
 
 /** Staff: every submission subject (individual + group) on the assignment. */
@@ -3940,7 +4017,7 @@ export function learnerPdfSubmissionFileUrl(
   pdfId: number,
   fileId: number,
 ): string {
-  return `${learnerPdfAssignmentsBase(courseId)}/${pdfId}/submission/files/${fileId}/`;
+  return withObserverParam(`${learnerPdfAssignmentsBase(courseId)}/${pdfId}/submission/files/${fileId}/`);
 }
 
 // --- Question page selections (M7, ADR 0074) -----------------------------------
@@ -4086,7 +4163,7 @@ export function learnerPdfAnswerCropUrl(
   pdfId: number,
   questionId: number,
 ): string {
-  return `${learnerPdfAssignmentsBase(courseId)}/${pdfId}/grades/questions/${questionId}/answer-crop/`;
+  return withObserverParam(`${learnerPdfAssignmentsBase(courseId)}/${pdfId}/grades/questions/${questionId}/answer-crop/`);
 }
 
 /** Learner: released per-question grade document (404 until release). */
@@ -4669,7 +4746,7 @@ export function learnerQuizResponseFileUrl(
   quizId: number,
   questionId: number,
 ): string {
-  return `${learnerQuizBase(courseId, quizId)}/attempt/responses/${questionId}/file/download/`;
+  return withObserverParam(`${learnerQuizBase(courseId, quizId)}/attempt/responses/${questionId}/file/download/`);
 }
 
 /** Learner: file a regrade request on one released quiz item (ADR 0085). */

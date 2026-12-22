@@ -76,6 +76,11 @@ _ROLE_PRECEDENCE: dict[ProviderRole, int] = {
 }
 
 
+def _is_observer_name(name: str | None) -> bool:
+    lowered = (name or "").strip().lower()
+    return any(word in lowered for word in ("observer", "parent", "guardian", "mentor"))
+
+
 def _role_for_name(name: str | None) -> ProviderRole:
     """Map a D2L role display name onto a normalized ProviderRole.
 
@@ -164,6 +169,7 @@ class D2LAdapter:
         # Runtime-discovered API versions; tests may pin them.
         self._versions = {"lp": lp_version, "le": le_version}
         self._role_map: dict[str, ProviderRole] | None = None
+        self._observer_role_ids: set[str] = set()
         self._folder_cache: dict[str, dict[str, Any]] = {}
         self._grade_cache: dict[tuple[str, str], dict[str, Decimal]] = {}
 
@@ -420,16 +426,36 @@ class D2LAdapter:
             role = (role_map.get(str(role_id)) if role_id is not None else None) or _role_for_name(
                 raw.get("ClasslistRoleDisplayName")
             )
+            observer = _is_observer_name(raw.get("ClasslistRoleDisplayName")) or (
+                role_id is not None and str(role_id) in self._observer_role_ids
+            )
             user = ProviderUser(
                 provider_user_id=str(user_id),
                 name=str(raw.get("DisplayName") or ""),
                 sis_user_id=raw.get("OrgDefinedId") or None,
                 login_id=raw.get("Username") or None,
                 role=role,
+                is_observer=observer,
             )
             existing = by_user.get(user.provider_user_id)
             if existing is None or _ROLE_PRECEDENCE[role] > _ROLE_PRECEDENCE[existing.role]:
-                by_user[user.provider_user_id] = user
+                by_user[user.provider_user_id] = ProviderUser(
+                    provider_user_id=user.provider_user_id,
+                    name=user.name or (existing.name if existing else ""),
+                    sis_user_id=user.sis_user_id or (existing.sis_user_id if existing else None),
+                    login_id=user.login_id or (existing.login_id if existing else None),
+                    role=user.role,
+                    is_observer=user.is_observer or (existing.is_observer if existing else False),
+                )
+            elif observer and not existing.is_observer:
+                by_user[user.provider_user_id] = ProviderUser(
+                    provider_user_id=existing.provider_user_id,
+                    name=existing.name,
+                    sis_user_id=existing.sis_user_id,
+                    login_id=existing.login_id,
+                    role=existing.role,
+                    is_observer=True,
+                )
         return ProviderPage(items=list(by_user.values()), next_page=next_bookmark)
 
     def _roles(self) -> dict[str, ProviderRole]:
@@ -449,9 +475,11 @@ class D2LAdapter:
         if isinstance(raws, list):
             for raw in raws:
                 if isinstance(raw, dict) and raw.get("Id") is not None:
-                    self._role_map[str(raw["Id"])] = _role_for_name(
-                        raw.get("Name") or raw.get("DisplayName")
-                    )
+                    role_id = str(raw["Id"])
+                    name = raw.get("Name") or raw.get("DisplayName")
+                    self._role_map[role_id] = _role_for_name(name)
+                    if _is_observer_name(name):
+                        self._observer_role_ids.add(role_id)
         return self._role_map
 
     def list_submissions(

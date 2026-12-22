@@ -426,10 +426,13 @@ class MoodleAdapter:
                 continue
             roles = raw.get("roles") or []
             role: ProviderRole = "other"
+            observer = False
             for role_entry in roles:
                 if not isinstance(role_entry, dict):
                     continue
-                mapped = _ROLE_MAP.get(str(role_entry.get("shortname") or ""), "other")
+                shortname = str(role_entry.get("shortname") or "").lower()
+                observer = observer or shortname in {"observer", "parent", "mentor"}
+                mapped = _ROLE_MAP.get(shortname, "other")
                 if _ROLE_PRECEDENCE[mapped] > _ROLE_PRECEDENCE[role]:
                     role = mapped
             user = ProviderUser(
@@ -438,10 +441,27 @@ class MoodleAdapter:
                 sis_user_id=raw.get("idnumber") or None,
                 login_id=raw.get("username") or None,
                 role=role,
+                is_observer=observer,
             )
             existing = by_user.get(user.provider_user_id)
             if existing is None or _ROLE_PRECEDENCE[role] > _ROLE_PRECEDENCE[existing.role]:
-                by_user[user.provider_user_id] = user
+                by_user[user.provider_user_id] = ProviderUser(
+                    provider_user_id=user.provider_user_id,
+                    name=user.name or (existing.name if existing else ""),
+                    sis_user_id=user.sis_user_id or (existing.sis_user_id if existing else None),
+                    login_id=user.login_id or (existing.login_id if existing else None),
+                    role=user.role,
+                    is_observer=user.is_observer or (existing.is_observer if existing else False),
+                )
+            elif observer and not existing.is_observer:
+                by_user[user.provider_user_id] = ProviderUser(
+                    provider_user_id=existing.provider_user_id,
+                    name=existing.name,
+                    sis_user_id=existing.sis_user_id,
+                    login_id=existing.login_id,
+                    role=existing.role,
+                    is_observer=True,
+                )
         has_more = len(raws) == _ROSTER_PAGE_SIZE and not stuck
         next_page = offset + _ROSTER_PAGE_SIZE if has_more else None
         return ProviderPage(items=list(by_user.values()), next_page=next_page)

@@ -504,7 +504,7 @@ def _learner_project(
     except ValueError:
         raise Http404 from None
     course = get_object_or_404(Course, pk=pk)
-    enrollment = submissions.learner_enrollment_for(cast(User, request.user), course)
+    enrollment = submissions.learner_enrollment_for(cast(User, request.user), course, request)
     if enrollment is None:
         raise Http404
     project = get_object_or_404(
@@ -527,7 +527,7 @@ class LearnerProjectListView(APIView):
         except ValueError:
             raise Http404 from None
         course = get_object_or_404(Course, pk=pk)
-        enrollment = submissions.learner_enrollment_for(cast(User, request.user), course)
+        enrollment = submissions.learner_enrollment_for(cast(User, request.user), course, request)
         if enrollment is None:
             raise Http404
         projects = list(
@@ -628,7 +628,7 @@ class LearnerSubmissionListCreateView(APIView):
     @extend_schema(responses={200: LearnerAttemptSerializer(many=True)})
     def get(self, request: Request, course_id: str, project_id: int) -> Response:
         course, project = _learner_project(request, course_id, project_id)
-        enrollment = submissions.learner_enrollment_for(cast(User, request.user), course)
+        enrollment = submissions.learner_enrollment_for(cast(User, request.user), course, request)
         attempts = list(_learner_attempts_qs(project, enrollment).order_by("-submitted_at", "-id"))
         released = results.is_released(project)
         selected_ids = selection.selected_attempt_ids_for(project, attempts) if released else set()
@@ -648,7 +648,7 @@ class LearnerSubmissionListCreateView(APIView):
     def post(self, request: Request, course_id: str, project_id: int) -> Response:
         _reject_oversized_upload_request(request)
         course, project = _learner_project(request, course_id, project_id)
-        enrollment = submissions.learner_enrollment_for(cast(User, request.user), course)
+        enrollment = submissions.learner_enrollment_for(cast(User, request.user), course, request)
         upload = request.FILES.get("file")
         lang = languages.get_language(project.language)
         if upload is None:
@@ -689,7 +689,7 @@ class LearnerAttemptDetailView(APIView):
     @extend_schema(responses={200: LearnerAttemptSerializer})
     def get(self, request: Request, course_id: str, project_id: int, attempt_id: int) -> Response:
         course, project = _learner_project(request, course_id, project_id)
-        enrollment = submissions.learner_enrollment_for(cast(User, request.user), course)
+        enrollment = submissions.learner_enrollment_for(cast(User, request.user), course, request)
         attempt = get_object_or_404(
             _learner_attempts_qs(project, enrollment),
             pk=attempt_id,

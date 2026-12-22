@@ -38,6 +38,7 @@ import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
 import { InlineLink } from "../components/InlineLink";
 import { formatPoints } from "../lib/points";
+import { useObserverContext } from "../lib/observer";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -102,6 +103,7 @@ export function LearnerPdfAssignmentPage() {
     applyApiError,
   } = useFormErrors("Upload failed.");
   const [now] = useState(() => Date.now());
+  const observer = useObserverContext();
 
   const load = useCallback(async () => {
     if (!courseId || !Number.isInteger(pid)) return;
@@ -241,7 +243,7 @@ export function LearnerPdfAssignmentPage() {
         <h2 id="pdf-submit-heading" className="text-lg font-semibold">
           Submit your work
         </h2>
-        {availability.canSubmit ? (
+        {availability.canSubmit && !observer ? (
           <>
             <p className="mt-1 text-sm text-slate-600">
               Upload a single PDF. Choosing a file does not upload it — use Upload
@@ -288,7 +290,7 @@ export function LearnerPdfAssignmentPage() {
           </>
         ) : (
           <p className="mt-1 text-sm text-slate-600">
-            {availability.reason ?? "Uploads are currently closed."}
+            {observer ? "Observer mode is read-only — uploads are unavailable." : availability.reason ?? "Uploads are currently closed."}
           </p>
         )}
       </section>

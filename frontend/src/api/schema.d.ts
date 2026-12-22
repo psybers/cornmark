@@ -4154,6 +4154,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/courses/{course_id}/roster/observers/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Instructor-only observer roster management (ADR 0137). */
+        get: operations["courses_roster_observers_list"];
+        put?: never;
+        /** @description Instructor-only observer roster management (ADR 0137). */
+        post: operations["courses_roster_observers_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/courses/{course_id}/roster/observers/{grant_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Edit or revoke one manual observer grant (instructor-only). */
+        delete: operations["courses_roster_observers_destroy"];
+        options?: never;
+        head?: never;
+        /** @description Edit or revoke one manual observer grant (instructor-only). */
+        patch: operations["courses_roster_observers_partial_update"];
+        trace?: never;
+    };
     "/api/v1/courses/{course_id}/roster/review/": {
         parameters: {
             query?: never;
@@ -5363,6 +5399,23 @@ export interface paths {
         patch: operations["notifications_preferences_partial_update"];
         trace?: never;
     };
+    "/api/v1/observer/courses/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description List observable courses/students for the authenticated observer. */
+        get: operations["observer_courses_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/registrations/": {
         parameters: {
             query?: never;
@@ -6007,6 +6060,36 @@ export interface components {
             /** Format: date-time */
             readonly created_at: string;
         };
+        /** @description Observer access row shown to course instructors on the roster page. */
+        CourseObserverGrant: {
+            readonly id: string;
+            readonly user_name: string;
+            readonly user_email: string;
+            /**
+             * @description * `manual` - Manual
+             *     * `provider` - LMS provider
+             * @enum {string}
+             */
+            readonly source: "manual" | "provider";
+            /**
+             * @description * `active` - Active
+             *     * `inactive` - Inactive
+             * @enum {string}
+             */
+            readonly state: "active" | "inactive";
+            readonly observe_all: boolean;
+            readonly provider_user_id: string;
+            readonly provider_name: string;
+            readonly targets: {
+                [key: string]: unknown;
+            }[];
+            /** Format: date-time */
+            readonly last_synced_at: string | null;
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: date-time */
+            readonly updated_at: string;
+        };
         /**
          * @description Effective course settings plus the LMS-provided defaults.
          *
@@ -6108,6 +6191,10 @@ export interface components {
              *     membership — the UI uses this to hide instructor-only surfaces.
              */
             readonly is_learner: boolean;
+            /** @description Whether the account holds any active course observer grant. */
+            readonly is_observer: boolean;
+            /** @description Whether the account holds instructor/TA membership in any course. */
+            readonly is_course_staff: boolean;
         };
         ErrorEnvelope: {
             code: string;
@@ -7173,6 +7260,18 @@ export interface components {
             readonly max_points: string;
             readonly position: number;
         };
+        /** @description Instructor-entered observer identity and explicit target students. */
+        ManualObserver: {
+            name: string;
+            /** Format: email */
+            email: string;
+            enrollment_ids: number[];
+        };
+        ManualObserverResponse: {
+            readonly grant: components["schemas"]["CourseObserverGrant"];
+            readonly account_created: boolean;
+            readonly password_reset_queued: boolean;
+        };
         /** @description Staff-entered person to add to the course roster (ADR 0130/0136). */
         ManualRosterAdd: {
             name: string;
@@ -7308,6 +7407,16 @@ export interface components {
             readonly learner_grade_release: boolean;
             readonly learner_regrade_request: boolean;
             readonly audiences: components["schemas"]["NotificationAudiences"];
+        };
+        /** @description One course where the caller has active observer access. */
+        ObserverCourse: {
+            readonly id: string;
+            readonly name: string;
+            readonly targets: components["schemas"]["ObserverTarget"][];
+        };
+        ObserverTarget: {
+            readonly enrollment_id: number;
+            readonly student_name: string;
         };
         Outline: {
             readonly questions: components["schemas"]["OutlineQuestion"][];
@@ -7639,6 +7748,9 @@ export interface components {
             extra_attempts?: number | null;
             /** Format: date-time */
             extended_due_at?: string | null;
+        };
+        PatchedManualObserverUpdate: {
+            enrollment_ids?: number[];
         };
         /** @description All six toggles; PATCH sends ``partial=True`` so subsets validate. */
         PatchedNotificationPreferences: {
@@ -31356,7 +31468,10 @@ export interface operations {
     };
     courses_quizzes_images_retrieve_2: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Observer target enrollment ID. Authorized observers only; the image is served in read-only delegated learner context (ADR 0137). */
+                observed_enrollment?: number;
+            };
             header?: never;
             path: {
                 course_id: string;
@@ -33608,6 +33723,365 @@ export interface operations {
             };
         };
     };
+    courses_roster_observers_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CourseObserverGrant"][];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    courses_roster_observers_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManualObserver"];
+                "application/x-www-form-urlencoded": components["schemas"]["ManualObserver"];
+                "multipart/form-data": components["schemas"]["ManualObserver"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManualObserverResponse"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    courses_roster_observers_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: string;
+                grant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CourseObserverGrant"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    courses_roster_observers_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: string;
+                grant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedManualObserverUpdate"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedManualObserverUpdate"];
+                "multipart/form-data": components["schemas"]["PatchedManualObserverUpdate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CourseObserverGrant"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     courses_roster_review_create: {
         parameters: {
             query?: never;
@@ -34431,7 +34905,10 @@ export interface operations {
     };
     learner_courses_assignments_list: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Observer target enrollment ID. Authorized observers only; the response is read-only delegated learner context (ADR 0137). */
+                observed_enrollment?: number;
+            };
             header?: never;
             path: {
                 course_id: string;
@@ -34497,7 +34974,10 @@ export interface operations {
     };
     learner_courses_assignments_retrieve: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Observer target enrollment ID. Authorized observers only; the response is read-only delegated learner context (ADR 0137). */
+                observed_enrollment?: number;
+            };
             header?: never;
             path: {
                 course_id: string;
@@ -34564,7 +35044,10 @@ export interface operations {
     };
     learner_courses_assignments_grades_retrieve: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Observer target enrollment ID. Authorized observers only; the response is read-only delegated learner context (ADR 0137). */
+                observed_enrollment?: number;
+            };
             header?: never;
             path: {
                 course_id: string;
@@ -34631,7 +35114,10 @@ export interface operations {
     };
     learner_courses_assignments_grades_questions_answer_crop_retrieve: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Observer target enrollment ID. Authorized observers only; the response is read-only delegated learner context (ADR 0137). */
+                observed_enrollment?: number;
+            };
             header?: never;
             path: {
                 course_id: string;
@@ -34699,7 +35185,10 @@ export interface operations {
     };
     learner_courses_assignments_group_retrieve: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Observer target enrollment ID. Authorized observers only; the response is read-only delegated learner context (ADR 0137). */
+                observed_enrollment?: number;
+            };
             header?: never;
             path: {
                 course_id: string;
@@ -35061,7 +35550,10 @@ export interface operations {
     };
     learner_courses_assignments_selections_retrieve: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Observer target enrollment ID. Authorized observers only; the response is read-only delegated learner context (ADR 0137). */
+                observed_enrollment?: number;
+            };
             header?: never;
             path: {
                 course_id: string;
@@ -35228,7 +35720,10 @@ export interface operations {
     };
     learner_courses_assignments_submission_retrieve: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Observer target enrollment ID. Authorized observers only; the response is read-only delegated learner context (ADR 0137). */
+                observed_enrollment?: number;
+            };
             header?: never;
             path: {
                 course_id: string;
@@ -35396,7 +35891,10 @@ export interface operations {
     };
     learner_courses_assignments_submission_files_retrieve: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Observer target enrollment ID. Authorized observers only; the response is read-only delegated learner context (ADR 0137). */
+                observed_enrollment?: number;
+            };
             header?: never;
             path: {
                 course_id: string;
@@ -35464,7 +35962,10 @@ export interface operations {
     };
     learner_courses_assignments_submission_files_page_text_retrieve: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Observer target enrollment ID. Authorized observers only; the response is read-only delegated learner context (ADR 0137). */
+                observed_enrollment?: number;
+            };
             header?: never;
             path: {
                 course_id: string;
@@ -35532,7 +36033,10 @@ export interface operations {
     };
     learner_courses_assignments_template_file_retrieve: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Observer target enrollment ID. Authorized observers only; the response is read-only delegated learner context (ADR 0137). */
+                observed_enrollment?: number;
+            };
             header?: never;
             path: {
                 course_id: string;
@@ -35599,7 +36103,10 @@ export interface operations {
     };
     learner_courses_code_projects_list: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Observer target enrollment ID. Authorized observers only; the response is read-only delegated learner context (ADR 0137). */
+                observed_enrollment?: number;
+            };
             header?: never;
             path: {
                 course_id: string;
@@ -35665,7 +36172,10 @@ export interface operations {
     };
     learner_courses_code_projects_group_retrieve: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Observer target enrollment ID. Authorized observers only; the response is read-only delegated learner context (ADR 0137). */
+                observed_enrollment?: number;
+            };
             header?: never;
             path: {
                 course_id: string;
@@ -35927,7 +36437,10 @@ export interface operations {
     };
     learner_courses_code_projects_submissions_list: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Observer target enrollment ID. Authorized observers only; the response is read-only delegated learner context (ADR 0137). */
+                observed_enrollment?: number;
+            };
             header?: never;
             path: {
                 course_id: string;
@@ -36097,7 +36610,10 @@ export interface operations {
     };
     learner_courses_code_projects_submissions_retrieve: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Observer target enrollment ID. Authorized observers only; the response is read-only delegated learner context (ADR 0137). */
+                observed_enrollment?: number;
+            };
             header?: never;
             path: {
                 attempt_id: number;
@@ -36165,7 +36681,10 @@ export interface operations {
     };
     learner_courses_code_projects_submissions_annotations_list: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Observer target enrollment ID. Authorized observers only; the response is read-only delegated learner context (ADR 0137). */
+                observed_enrollment?: number;
+            };
             header?: never;
             path: {
                 attempt_id: number;
@@ -36233,7 +36752,10 @@ export interface operations {
     };
     learner_courses_code_projects_submissions_files_retrieve: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Observer target enrollment ID. Authorized observers only; the response is read-only delegated learner context (ADR 0137). */
+                observed_enrollment?: number;
+            };
             header?: never;
             path: {
                 attempt_id: number;
@@ -36402,7 +36924,10 @@ export interface operations {
     };
     learner_courses_code_projects_submissions_results_retrieve: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Observer target enrollment ID. Authorized observers only; the response is read-only delegated learner context (ADR 0137). */
+                observed_enrollment?: number;
+            };
             header?: never;
             path: {
                 attempt_id: number;
@@ -36470,7 +36995,10 @@ export interface operations {
     };
     learner_courses_exams_list: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Observer target enrollment ID. Authorized observers only; the response is read-only delegated learner context (ADR 0137). */
+                observed_enrollment?: number;
+            };
             header?: never;
             path: {
                 course_id: string;
@@ -36536,7 +37064,10 @@ export interface operations {
     };
     learner_courses_exams_retrieve: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Observer target enrollment ID. Authorized observers only; the response is read-only delegated learner context (ADR 0137). */
+                observed_enrollment?: number;
+            };
             header?: never;
             path: {
                 assignment_id: number;
@@ -36605,6 +37136,8 @@ export interface operations {
         parameters: {
             query?: {
                 ink?: string;
+                /** @description Observer target enrollment ID. Authorized observers only; the response is read-only delegated learner context (ADR 0137). */
+                observed_enrollment?: number;
             };
             header?: never;
             path: {
@@ -36673,7 +37206,10 @@ export interface operations {
     };
     learner_courses_exams_files_page_text_retrieve: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Observer target enrollment ID. Authorized observers only; the response is read-only delegated learner context (ADR 0137). */
+                observed_enrollment?: number;
+            };
             header?: never;
             path: {
                 assignment_id: number;
@@ -36841,7 +37377,10 @@ export interface operations {
     };
     learner_courses_quizzes_retrieve: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Observer target enrollment ID. Authorized observers only; the response is read-only delegated learner context (ADR 0137). */
+                observed_enrollment?: number;
+            };
             header?: never;
             path: {
                 course_id: string;
@@ -36907,7 +37446,10 @@ export interface operations {
     };
     learner_courses_quizzes_retrieve_2: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Observer target enrollment ID. Authorized observers only; the response is read-only delegated learner context (ADR 0137). */
+                observed_enrollment?: number;
+            };
             header?: never;
             path: {
                 course_id: string;
@@ -36974,7 +37516,10 @@ export interface operations {
     };
     learner_courses_quizzes_attempt_retrieve: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Observer target enrollment ID. Authorized observers only; the response is read-only delegated learner context (ADR 0137). */
+                observed_enrollment?: number;
+            };
             header?: never;
             path: {
                 course_id: string;
@@ -37437,7 +37982,10 @@ export interface operations {
     };
     learner_courses_quizzes_attempt_responses_file_download_retrieve: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Observer target enrollment ID. Authorized observers only; the response is read-only delegated learner context (ADR 0137). */
+                observed_enrollment?: number;
+            };
             header?: never;
             path: {
                 course_id: string;
@@ -39240,6 +39788,70 @@ export interface operations {
             };
             /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    observer_courses_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ObserverCourse"][];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

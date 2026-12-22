@@ -12,16 +12,28 @@ import {
   type HighlightSegment,
 } from "../lib/codeHighlight";
 import { NewTabLink } from "./NewTabLink";
+import { withObserverParam } from "../lib/observer";
 
 /** Render an annotation body as Markdown with compact list styling. */
 export function AnnotationMarkdown({ text }: { text: string }) {
   return (
     <div className="annotation-body">
-      <ReactMarkdown components={{ pre: MarkdownPre, a: MarkdownLink }}>
+      <ReactMarkdown components={{ pre: MarkdownPre, a: MarkdownLink, img: MarkdownImage }}>
         {text}
       </ReactMarkdown>
     </div>
   );
+}
+
+/** Image override: quiz images use the shared private image endpoint, so
+ * observer mode must carry its explicit target query into direct ``src``
+ * requests just as it does for JSON API reads. Other image URLs are unchanged. */
+function MarkdownImage(props: ComponentProps<"img"> & { node?: unknown }) {
+  const rest = { ...props };
+  delete rest.node;
+  const src = typeof rest.src === "string" ? rest.src : "";
+  const isQuizImage = /^\/api\/v1\/courses\/[^/]+\/quizzes\/[^/]+\/images\//.test(src);
+  return <img {...rest} src={isQuizImage ? withObserverParam(src) : src} />;
 }
 
 /** Anchor override: annotation links always open in a new tab. */

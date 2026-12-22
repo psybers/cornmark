@@ -90,8 +90,11 @@ PageToken = int | str
 # callers never see provider-specific strings. ``instructor``/``ta``
 # intentionally match ``courses.CourseMember.Role`` values so staff
 # mapping is direct; ``student`` marks learners; ``other`` covers roles
-# CornMark does not model (designers, observers, ...) and must be
-# ignored by roster import and membership inference.
+# CornMark does not model as staff/learners (designers, observers, ...).
+# Observer-type roles remain ``other`` for staff/learner inference but
+# must additionally set ``is_observer`` so roster synchronization can
+# create course-wide delegated read access (ADR 0137). Unrecognized
+# roles must not set that flag.
 ProviderRole = Literal["instructor", "ta", "student", "other"]
 
 
@@ -124,6 +127,11 @@ class ProviderUser:
     sis_user_id: str | None = None
     login_id: str | None = None
     role: ProviderRole = "other"
+    # True only when the provider explicitly identifies an observer/
+    # mentor/parent-style course role. This is independent of the coarse
+    # staff/learner ``role`` collapse because a provider user may hold
+    # both kinds of enrollment.
+    is_observer: bool = False
     # Provider course-section labels for this user's enrollments
     # (ADR 0103): display-ready names where the provider resolves them,
     # raw ids otherwise. ``None`` means the provider does not report

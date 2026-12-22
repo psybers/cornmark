@@ -42,6 +42,7 @@ import { buildQuizSections } from "../lib/quizSections";
 import { usePageTitle } from "../lib/usePageTitle";
 import { formatPoints, formatScoreOutOf } from "../lib/points";
 import { Button } from "../components/Button";
+import { useObserverContext } from "../lib/observer";
 
 const AUTOSAVE_DELAY_MS = 800;
 
@@ -175,11 +176,12 @@ function ReleasedQuestionGrade({
   onFiled: (questionId: number, summary: LearnerQuizRegradeSummary) => void;
   timeZone: string | null;
 }) {
+  const observer = useObserverContext();
   // A dispute needs a decided grade to contest (graded or excluded) and
   // an open request window; the status component offers re-dispute
   // whenever the latest request is resolved (ADR 0085).
   const canDispute =
-    grade !== undefined && grade.state !== "ungraded" && requestsEnabled;
+    !observer && grade !== undefined && grade.state !== "ungraded" && requestsEnabled;
   const [disputing, setDisputing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [disputeError, setDisputeError] = useState<unknown>(null);
@@ -257,6 +259,7 @@ export function LearnerQuizPage() {
   const { courseId, quizId } = useParams<{ courseId: string; quizId: string }>();
   const qid = Number(quizId);
   const cid = courseId ?? "";
+  const observer = useObserverContext();
 
   const [detail, setDetail] = useState<LearnerQuizDetail | null>(null);
   usePageTitle(detail ? `${detail.title} — Quiz` : "Quiz");
@@ -834,7 +837,7 @@ export function LearnerQuizPage() {
     return <LoadingState label="Loading quiz…" />;
   }
 
-  const writable = attempt?.writable === true;
+  const writable = !observer && attempt?.writable === true;
   const startAvailability = quizSubmissionAvailability(detail, nowMs);
   const leaves = (detail.questions ?? []).filter((n) => n.kind === "leaf");
   const unansweredCount = leaves.filter((node) =>
@@ -1032,7 +1035,13 @@ export function LearnerQuizPage() {
       ) : null}
 
       {attempt === null ? (
-        !startAvailability.canSubmit ? (
+        observer ? (
+          <div className="rounded-lg border border-slate-200 bg-white p-5">
+            <p className="text-sm text-slate-600">
+              This student has not started the quiz. Observer mode is read-only.
+            </p>
+          </div>
+        ) : !startAvailability.canSubmit ? (
           <div className="rounded-lg border border-slate-200 bg-white p-5">
             <p className="text-sm text-slate-600">
               {startAvailability.reason ?? "This quiz is not currently accepting attempts."}

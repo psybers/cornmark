@@ -154,6 +154,7 @@ This directory records important architectural decisions for CornMark. [PLAN.md]
 | [0134](0134-software-version-stamping.md) | Software version stamping (git tags, image build arg, config endpoint) | Accepted |
 | [0135](0135-duplication-target-staff-and-instructor-sources.md) | Duplication target staff and instructor-only sources | Accepted |
 | [0136](0136-course-staff-action-policies.md) | Course staff-action policies | Accepted |
+| [0137](0137-observer-access.md) | Observer access to learner-facing workflows | Accepted |
 
 ## Pending decisions
 

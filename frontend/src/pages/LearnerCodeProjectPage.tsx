@@ -49,6 +49,7 @@ import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
 import { formatAttempts, formatPoints } from "../lib/points";
+import { useObserverContext } from "../lib/observer";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -263,6 +264,7 @@ function AttemptResults({
     summary: LearnerProjectRegradeRequestSummary,
   ) => void;
 }) {
+  const observer = useObserverContext();
   const [openRun, setOpenRun] = useState<number | null>(null);
   // One dispute form open at a time, keyed "test:<ref>" / "criterion:<key>".
   const [disputing, setDisputing] = useState<string | null>(null);
@@ -283,7 +285,7 @@ function AttemptResults({
   // Filing requires the course-wide results release and an open request
   // window (same gates as the endpoint); any resolved request may be
   // re-disputed while the window remains open.
-  const canDispute = () => results.released && results.regrade_requests_enabled;
+  const canDispute = () => !observer && results.released && results.regrade_requests_enabled;
 
   async function submitDispute(
     kind: "test" | "criterion",
@@ -558,6 +560,7 @@ function AttemptResults({
 export function LearnerCodeProjectPage() {
   const { courseId, projectId } = useParams<{ courseId: string; projectId: string }>();
   const pid = projectId ? Number(projectId) : NaN;
+  const observer = useObserverContext();
 
   const [project, setProject] = useState<LearnerProject | null>(null);
   usePageTitle(project ? `${project.assignment_name} — Project` : "Code project");
@@ -969,7 +972,7 @@ export function LearnerCodeProjectPage() {
                       <span className="ml-1 text-xs text-slate-600">(you)</span>
                     ) : null}
                   </span>
-                  {m.enrollment_id !== groupDoc.enrollment_id ? (
+                  {!observer && m.enrollment_id !== groupDoc.enrollment_id ? (
                     confirmRemoveId === m.enrollment_id ? (
                       <span
                         className="flex items-center gap-2 text-xs"
@@ -1028,7 +1031,7 @@ export function LearnerCodeProjectPage() {
               You are not in a group — submissions are individual.
             </p>
           )}
-          {groupDoc.candidates.length > 0 ? (
+          {!observer && groupDoc.candidates.length > 0 ? (
             <div className="mt-3 flex items-end gap-2">
               <div className="flex-1">
                 <label htmlFor="group-candidate" className="block text-sm font-medium">
@@ -1083,7 +1086,7 @@ export function LearnerCodeProjectPage() {
         <h2 id="submit-heading" className="text-lg font-semibold">
           Submit your work
         </h2>
-        {showSubmissionForm ? (
+        {showSubmissionForm && !observer ? (
           <>
             <p className="mt-1 text-sm text-slate-600">
               Upload your project files or a zip archive. Multiple files are bundled
@@ -1154,7 +1157,7 @@ export function LearnerCodeProjectPage() {
           </>
         ) : (
           <p className="mt-1 text-sm text-slate-600">
-            {submissionUnavailableReason}
+            {observer ? "Observer mode is read-only — submissions are unavailable." : submissionUnavailableReason}
           </p>
         )}
       </section>
@@ -1167,7 +1170,7 @@ export function LearnerCodeProjectPage() {
           <EmptyState
             title="No submissions yet"
             description={
-              canSubmit
+              canSubmit && !observer
                 ? "Submit your source files above to get started."
                 : submissionUnavailableReason
             }

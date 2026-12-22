@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { ApiError, getMe, type CurrentUser } from "../api/client";
 import logoUrl from "../assets/logo.svg";
 import { LearnerCourses } from "../components/LearnerCourses";
+import { ObserverCourseList } from "./ObserverPages";
 import { HelpLink } from "../components/HelpLink";
 import { HELP_IMAGES } from "../lib/help";
 import { ZoomableImage } from "../components/ScreenshotLightbox";
@@ -431,7 +432,11 @@ export function HomePage() {
               list too — it self-fetches and hides on 404 — so learners
               aren't stranded on the staff empty state during the outage. */}
           {user === null || user.is_learner ? <LearnerCourses /> : null}
-          {user?.is_learner ? null : <CoursesPage />}
+          {user === null || user.is_observer ? <ObserverCourseList compact /> : null}
+          {user?.is_learner ||
+          (user?.is_observer && !user.is_course_staff) ? null : (
+            <CoursesPage />
+          )}
         </>
       )}
     </div>

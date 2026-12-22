@@ -21,6 +21,7 @@ import {
   submissionAvailabilityLabel,
   type DescribedSubmissionAvailability,
 } from "../lib/submissionAvailability";
+import { learnerItemPath } from "../lib/observer";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { formatAttempts, formatPoints } from "../lib/points";
 
@@ -177,7 +178,7 @@ function CourseworkCard({
   if (item.kind === "project" && item.project) {
     action = (
       <Link
-        to={`/learner/courses/${courseId}/code-projects/${item.project.id}`}
+        to={learnerItemPath(courseId, "code-projects", item.project.id)}
         className={actionClass}
       >
         View
@@ -186,7 +187,7 @@ function CourseworkCard({
   } else if (item.kind === "pdf" && item.pdf) {
     action = (
       <Link
-        to={`/learner/courses/${courseId}/assignments/${item.pdf.id}`}
+        to={learnerItemPath(courseId, "assignments", item.pdf.id)}
         className={actionClass}
       >
         View
@@ -195,7 +196,7 @@ function CourseworkCard({
   } else if (item.kind === "quiz" && item.quiz) {
     action = (
       <Link
-        to={`/learner/courses/${courseId}/quizzes/${item.quiz.id}`}
+        to={learnerItemPath(courseId, "quizzes", item.quiz.id)}
         className={actionClass}
       >
         View
@@ -204,7 +205,7 @@ function CourseworkCard({
   } else if (item.exam && item.exam.grade_released) {
     action = (
       <Link
-        to={`/learner/courses/${courseId}/exams/${item.exam.id}`}
+        to={learnerItemPath(courseId, "exams", item.exam.id)}
         className={actionClass}
       >
         View

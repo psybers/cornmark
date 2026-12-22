@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { LearnerPdfAssignmentPage } from "./LearnerPdfAssignmentPage";
+import { ObserverContext } from "../lib/observer";
 
 // react-pdf/pdf.js cannot run in jsdom; mock Document/Page with simple
 // elements (same convention as PdfPane/LearnerExamPage tests).
@@ -293,13 +294,30 @@ function stubFetch({
   return requests;
 }
 
-function renderPage() {
+function renderPage(observer = false) {
+  const page = <LearnerPdfAssignmentPage />;
   return render(
     <MemoryRouter initialEntries={["/learner/courses/1/assignments/7"]}>
       <Routes>
         <Route
           path="/learner/courses/:courseId/assignments/:pdfId"
-          element={<LearnerPdfAssignmentPage />}
+          element={
+            observer ? (
+              <ObserverContext.Provider
+                value={{
+                  courseId: "1",
+                  enrollmentId: 51,
+                  studentName: "Alex Doe",
+                  targets: [{ enrollment_id: 51, student_name: "Alex Doe" }],
+                  readOnly: true,
+                }}
+              >
+                {page}
+              </ObserverContext.Provider>
+            ) : (
+              page
+            )
+          }
         />
       </Routes>
     </MemoryRouter>,
@@ -332,6 +350,21 @@ describe("LearnerPdfAssignmentPage", () => {
       "href",
       "/api/v1/learner/courses/1/assignments/7/submission/files/71/",
     );
+  });
+
+
+  it("hides write affordances in observer mode while keeping read content", async () => {
+    stubFetch();
+    renderPage(true);
+    expect(await screen.findByRole("heading", { name: "Lab report" })).toBeInTheDocument();
+    expect(screen.getByText("Observer mode is read-only — uploads are unavailable.")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Choose PDF file")).not.toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Your group" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Add a classmate")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Remove" })).not.toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Page selections" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save selections" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Page 1 —/ })).toBeDisabled();
   });
 
   it("uploads a PDF via multipart and reloads history", async () => {

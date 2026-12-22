@@ -17,6 +17,7 @@ import {
 } from "./formErrors";
 import { Button } from "./Button";
 import { StatusText } from "./StatusText";
+import { useObserverContext } from "../lib/observer";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -50,6 +51,7 @@ export function LearnerPdfGroupSection({
    * must be refetched (same contract as the code-project section). */
   onChanged?: () => void;
 }) {
+  const observer = useObserverContext();
   const [doc, setDoc] = useState<LearnerPdfGroupDocument | null>(null);
   const [candidateId, setCandidateId] = useState("");
   const [confirmRemoveId, setConfirmRemoveId] = useState<number | null>(null);
@@ -190,7 +192,7 @@ export function LearnerPdfGroupSection({
                   <span className="ml-1 text-xs text-slate-600">(you)</span>
                 ) : null}
               </span>
-              {m.enrollment_id !== doc.enrollment_id ? (
+              {!observer && m.enrollment_id !== doc.enrollment_id ? (
                 confirmRemoveId === m.enrollment_id ? (
                   <span
                     className="flex items-center gap-2 text-xs"
@@ -249,7 +251,7 @@ export function LearnerPdfGroupSection({
           You are not in a group — your submission is individual.
         </p>
       )}
-      {doc.candidates.length > 0 ? (
+      {!observer && doc.candidates.length > 0 ? (
         <div className="mt-3 flex items-end gap-2">
           <div className="flex-1">
             <label htmlFor="pdf-group-candidate" className="block text-sm font-medium">

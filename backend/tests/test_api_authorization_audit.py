@@ -22,6 +22,7 @@ import re
 import uuid
 import zipfile
 from collections.abc import Iterator
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 from urllib.parse import urljoin
@@ -125,6 +126,9 @@ NON_MEMBER_OK_PATHS = {
     # Learner scope returns only the caller's own approved-enrollment
     # links (empty for non-learners) — never other users' data.
     "/api/v1/learner/enrollments/",
+    # Observer scope is likewise caller-scoped: only courses where the
+    # caller holds an active observer grant (empty otherwise).
+    "/api/v1/observer/courses/",
     "/api/v1/schema/",
     "/api/v1/schema/swagger/",
 }
@@ -401,6 +405,20 @@ def seeded(tmp_path: Path) -> Iterator[SeededParams]:
             sha256="0" * 64,
         )
 
+        # ADR 0137 row so the roster observer detail routes resolve a real
+        # grant record (``grant_id``).
+        from apps.courses.models import CourseObserverGrant, CourseObserverTarget
+
+        observer_user = get_user_model().objects.create_user(
+            email="audit-fixture-observer@example.com", password="x" * 12
+        )
+        observer_grant = CourseObserverGrant.objects.create(
+            course=lms_course,
+            user=observer_user,
+            source=CourseObserverGrant.Source.MANUAL,
+        )
+        CourseObserverTarget.objects.create(grant=observer_grant, enrollment=enrollment)
+
         def params(course: Course, assignment: Assignment) -> dict[str, str]:
             member = CourseMember.objects.filter(course=course).order_by("pk").first()
             assert member is not None
@@ -442,6 +460,7 @@ def seeded(tmp_path: Path) -> Iterator[SeededParams]:
                 "quiz_id": str(quiz_row.pk),
                 "quiz_question_id": str(quiz_question.pk),
                 "image_id": str(quiz_image.pk),
+                "grant_id": str(observer_grant.pk),
             }
 
         yield {
@@ -582,3 +601,201 @@ def test_seeded_records_resolve_for_members(
         if response.status_code == 404:
             failures.append(f"GET /api/v1/{suffix} -> 404 for seeded instructor")
     assert not failures, "seeded records did not resolve:\n" + "\n".join(failures)
+
+
+@pytest.mark.django_db
+def test_observer_every_enabled_learner_read_endpoint(
+    client: Client, seeded: SeededParams, tmp_path: Path
+) -> None:
+    """Positive observer matrix for every learner read/private-file surface.
+
+    The seed supplies realistic exam/project rows; this test completes the
+    PDF-assignment and quiz fixtures, then replays every observer-enabled
+    GET with the explicit target required by ADR 0137.
+    """
+    from apps.assignments import services as outline_services
+    from apps.courses.models import CourseObserverGrant, CourseObserverTarget
+    from apps.grading.models import ExamGradeRelease
+    from apps.lms.pdf_fixtures import PdfPage, build_pdf
+    from apps.pdfassignments import grades as pdf_grade_services
+    from apps.pdfassignments import services as pdf_services
+    from apps.pdfassignments import templates as template_services
+    from apps.pdfassignments import uploads as pdf_uploads
+    from apps.pdfassignments.models import PdfTemplate, SubmissionFormat
+    from apps.projects.models import ProjectRelease
+    from apps.quizzes import services as quiz_services
+    from apps.quizzes.models import QuizAttempt, QuizResponse
+
+    p = seeded["lms"]
+    course = Course.objects.get(pk=int(p["course_id"]))
+    enrollment = Enrollment.objects.get(pk=int(p["enrollment_id"]))
+    instructor = get_user_model().objects.get(email="instructor@demo.cornmark.com")
+    observer = get_user_model().objects.create_user(
+        email="audit-observer@example.com", password="x" * 12
+    )
+    grant = CourseObserverGrant.objects.create(
+        course=course,
+        user=observer,
+        source=CourseObserverGrant.Source.MANUAL,
+    )
+    CourseObserverTarget.objects.create(grant=grant, enrollment=enrollment)
+
+    # Complete the project rows already created by the audit seed so the
+    # learner project surface is published and post-release readable.
+    project = CodeProject.objects.get(pk=int(p["project_id"]))
+    project_version = ProjectVersion.objects.get(project=project, version=1)
+    project.state = CodeProject.State.PUBLISHED
+    project.active_version = project_version
+    project.save(update_fields=["state", "active_version"])
+    ProjectRelease.objects.get_or_create(
+        project=project, defaults={"released_at": timezone.now(), "released_by": instructor}
+    )
+
+    # Give the observed enrollment real matched LMS-exam work on a dedicated
+    # assignment: the audit LMS assignment is code-project-mapped and so is
+    # legitimately excluded from exam surfaces. A leaf outline question marks
+    # the new assignment exam-mapped, matching the staff isExamMapped signal.
+    exam_assignment = Assignment.objects.create(
+        course=course,
+        external_assignment_id="observer-audit-exam",
+        name="Observer Audit Exam",
+        points_possible=Decimal("10.00"),
+    )
+    Question.objects.create(assignment=exam_assignment, title="Exam question", points=1)
+    source_file = SubmissionFile.objects.get(pk=int(p["file_id"]))
+    assert source_file.object_key
+    exam_pdf = default_store.open(source_file.object_key).read()
+    exam_submission = Submission.objects.create(
+        assignment=exam_assignment,
+        enrollment=enrollment,
+        state=Submission.State.SUBMITTED,
+    )
+    exam_version = SubmissionVersion.objects.create(
+        submission=exam_submission,
+        attempt=1,
+        source_type=SubmissionVersion.SourceType.LMS,
+        provider_submission_id=f"observer-audit-{exam_submission.pk}",
+    )
+    exam_key = f"observer-audit/{uuid.uuid4().hex}/exam.pdf"
+    default_store.put(exam_key, exam_pdf)
+    exam_file = SubmissionFile.objects.create(
+        version=exam_version,
+        position=0,
+        provider_file_id=f"observer-file-{exam_version.pk}",
+        filename="exam.pdf",
+        content_type="application/pdf",
+        size_bytes=len(exam_pdf),
+        object_key=exam_key,
+        sha256="0" * 64,
+        page_count=1,
+    )
+    ExamGradeRelease.objects.get_or_create(
+        assignment=exam_assignment,
+        defaults={"released_at": timezone.now(), "released_by": instructor},
+    )
+
+    # Publish the quiz and create a file answer owned by the observed
+    # enrollment for the private download route.
+    quiz = Quiz.objects.get(pk=int(p["quiz_id"]))
+    quiz_services.publish_quiz(quiz=quiz)
+    quiz.refresh_from_db()
+    quiz_attempt = QuizAttempt.objects.create(quiz=quiz, enrollment=enrollment)
+    quiz_file_key = f"observer-audit/{uuid.uuid4().hex}/answer.pdf"
+    quiz_file_bytes = b"%PDF-1.4 observer audit answer"
+    default_store.put(quiz_file_key, quiz_file_bytes)
+    QuizResponse.objects.create(
+        attempt=quiz_attempt,
+        question_id=int(p["quiz_question_id"]),
+        file_object_key=quiz_file_key,
+        file_content_type="application/pdf",
+        file_filename="answer.pdf",
+        file_size=len(quiz_file_bytes),
+    )
+
+    # The audit quiz-image row never wrote bytes to private storage; the
+    # private-image route 404s without them.
+    quiz_image = QuizImage.objects.get(pk=int(p["image_id"]))
+    default_store.put(quiz_image.object_key, b"\x89PNG\r\n\x1a\n observer audit image")
+
+    # Build a published fixed-length PDF assignment with a template region,
+    # accepted submission, and release so every learner PDF read is live.
+    pdf = PdfAssignment.objects.get(pk=int(p["pdf_id"]))
+    pdf.submission_format = SubmissionFormat.FIXED
+    pdf.group_submissions = True
+    pdf.group_max_size = 2
+    pdf.save(update_fields=["submission_format", "group_submissions", "group_max_size"])
+    pdf = pdf_services.publish_pdf_assignment(pdf=pdf)
+    pdf.assignment.points_possible = Decimal("10.00")
+    pdf.assignment.save(update_fields=["points_possible"])
+    pdf_question = outline_services.create_question(
+        assignment=pdf.assignment, title="Fixed problem", points="10"
+    )
+    outline_services.create_rubric_entry(
+        question=pdf_question, kind="item", title="Core", points="10"
+    )
+    outline_services.publish_outline(assignment=pdf.assignment, actor=instructor)
+    template_pdf = build_pdf([PdfPage("Observer audit template")])
+    student_pdf = build_pdf([PdfPage("Observer audit template", ("student answer",))])
+    template_services.create_template(pdf=pdf, actor=instructor, pdf_bytes=template_pdf)
+    template = PdfTemplate.objects.get(pdf=pdf)
+    template_services.create_revision(
+        template=template,
+        actor=instructor,
+        expected_revision_id=template.current_revision_id,
+        regions=[
+            {
+                "kind": "question",
+                "page": 0,
+                "rect": [0.05, 0.05, 0.85, 0.35],
+                "question_id": pdf_question.pk,
+            }
+        ],
+    )
+    pdf_version, created = pdf_uploads.submit_pdf(
+        pdf=pdf, enrollment=enrollment, data=student_pdf, filename="work.pdf"
+    )
+    assert created
+    pdf_file = pdf_version.files.get()
+    pdf_grade_services.release_pdf_grades(pdf=pdf, actor=instructor)
+
+    client.force_login(observer)
+    q = f"observed_enrollment={enrollment.pk}"
+    base = f"learner/courses/{course.pk}"
+    cases = [
+        f"{base}/assignments/",
+        f"{base}/assignments/{pdf.pk}/",
+        f"{base}/assignments/{pdf.pk}/grades/",
+        f"{base}/assignments/{pdf.pk}/grades/questions/{pdf_question.pk}/answer-crop/",
+        f"{base}/assignments/{pdf.pk}/group/",
+        f"{base}/assignments/{pdf.pk}/selections/",
+        f"{base}/assignments/{pdf.pk}/submission/",
+        f"{base}/assignments/{pdf.pk}/submission/files/{pdf_file.pk}/",
+        f"{base}/assignments/{pdf.pk}/submission/files/{pdf_file.pk}/page-text/",
+        f"{base}/assignments/{pdf.pk}/template/file/",
+        f"{base}/code-projects/",
+        f"{base}/code-projects/{project.pk}/group/",
+        f"{base}/code-projects/{project.pk}/submissions/",
+        f"{base}/code-projects/{project.pk}/submissions/{p['attempt_id']}/",
+        f"{base}/code-projects/{project.pk}/submissions/{p['attempt_id']}/annotations/",
+        f"{base}/code-projects/{project.pk}/submissions/{p['attempt_id']}/files/",
+        f"{base}/code-projects/{project.pk}/submissions/{p['attempt_id']}/results/",
+        f"{base}/exams/",
+        f"{base}/exams/{exam_assignment.pk}/",
+        f"{base}/exams/{exam_assignment.pk}/files/{exam_file.pk}/",
+        f"{base}/exams/{exam_assignment.pk}/files/{exam_file.pk}/page-text/",
+        f"{base}/quizzes/",
+        f"{base}/quizzes/{quiz.pk}/",
+        f"{base}/quizzes/{quiz.pk}/attempt/",
+        f"{base}/quizzes/{quiz.pk}/attempt/responses/{p['quiz_question_id']}/file/download/",
+        # Quiz Markdown images are learner-readable through the staff-shaped
+        # private-image route; observer context must work there too.
+        f"courses/{course.pk}/quizzes/{quiz.pk}/images/{p['image_id']}/",
+    ]
+
+    failures: list[str] = []
+    for suffix in cases:
+        response = client.get(f"{API_PREFIX}{suffix}?{q}")
+        if response.status_code != 200:
+            body = response.content[:240]
+            failures.append(f"GET {suffix} -> {response.status_code}: {body!r}")
+    assert not failures, "observer-enabled reads failed:\n" + "\n".join(failures)

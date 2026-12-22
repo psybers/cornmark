@@ -89,6 +89,45 @@ describe("unauthenticated redirect", () => {
   });
 });
 
+describe("observer request context", () => {
+  function jsonResponse(body: unknown): Response {
+    return new Response(JSON.stringify(body), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  }
+
+  it("carries the explicit observer target on safe and unsafe learner requests", async () => {
+    vi.resetModules();
+    const observer = await import("../lib/observer");
+    const { apiFetch } = await import("./client");
+    observer.setActiveObservation("7", 51);
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse([]))
+      .mockResolvedValueOnce(jsonResponse({ csrf_token: "csrf-observer" }))
+      .mockResolvedValueOnce(jsonResponse({ ok: true }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    try {
+      await apiFetch("/api/v1/learner/courses/7/code-projects/");
+      await apiFetch("/api/v1/learner/courses/7/code-projects/3/submissions/", {
+        method: "POST",
+        body: JSON.stringify({}),
+      });
+
+      expect(fetchMock.mock.calls[0][0]).toBe(
+        "/api/v1/learner/courses/7/code-projects/?observed_enrollment=51",
+      );
+      expect(fetchMock.mock.calls[2][0]).toBe(
+        "/api/v1/learner/courses/7/code-projects/3/submissions/?observed_enrollment=51",
+      );
+    } finally {
+      observer.clearActiveObservation();
+    }
+  });
+});
+
 describe("CSRF handling", () => {
   function jsonResponse(body: unknown, status = 200): Response {
     return new Response(JSON.stringify(body), {
