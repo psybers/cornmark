@@ -49,6 +49,7 @@ import { EmptyState, ErrorState, InlineError, LoadingState } from "../components
 import { STAFF_HELP } from "../lib/helpTargets";
 import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
+import { useScrollableFocus } from "../components/ScrollRegion";
 
 type RegionDraft = ExamRegion & { id: number };
 
@@ -905,6 +906,10 @@ function VersionEditor({
     measureBase,
     baseSize,
   } = useZoomedPageImage(imageUrl);
+  // A11Y-20: the zoomed template image clips inside this scroll area; the
+  // region becomes keyboard-focusable only while content actually overflows.
+  const { ref: viewerScrollRef, scrollable: viewerScrollable } =
+    useScrollableFocus<HTMLDivElement>([scrollRef]);
 
   useEffect(() => {
     if (!canEdit || !courseId || !aid) return;
@@ -1164,7 +1169,11 @@ function VersionEditor({
       </div>
 
       <div
-        ref={scrollRef}
+        ref={viewerScrollRef}
+        role="region"
+        aria-label="Template page viewer"
+        data-scroll-region=""
+        tabIndex={viewerScrollable ? 0 : undefined}
         className="overflow-auto rounded-lg border border-slate-200 bg-white p-2"
         data-testid="template-page-viewer"
       >

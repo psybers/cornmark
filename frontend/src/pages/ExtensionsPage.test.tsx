@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -110,6 +110,7 @@ const QUIZ_EXTENSION = {
   quiz_name: "Quiz 2",
   quiz_due_at: "2026-02-10T23:59:00Z",
   target: { type: "student", id: 11, name: "Ada", members: [] },
+  extra_time_minutes: 15,
   extended_due_at: "2026-02-17T23:59:00Z",
   effective_due_at: "2026-02-17T23:59:00Z",
   created_by_email: "instructor@example.edu",
@@ -191,6 +192,12 @@ function stubFetch({
     if (url === "/api/v1/courses/1/quiz-extensions/" && method === "GET") {
       return Promise.resolve(jsonResponse(quizExtensions));
     }
+    if (url === "/api/v1/courses/1/quiz-extensions/" && method === "POST") {
+      return Promise.resolve(jsonResponse(QUIZ_EXTENSION, 201));
+    }
+    if (url === "/api/v1/courses/1/quiz-extensions/31/" && method === "PATCH") {
+      return Promise.resolve(jsonResponse({ ...QUIZ_EXTENSION, ...parsed }));
+    }
     if (url === "/api/v1/courses/1/pdf-assignments/" && method === "GET") {
       return Promise.resolve(jsonResponse(pdfAssignments));
     }
@@ -250,6 +257,10 @@ describe("ExtensionsPage", () => {
     renderPage();
     await screen.findByText("Project 1");
     fireEvent.click(screen.getByRole("button", { name: "New project extension" }));
+    expect(screen.getByRole("dialog", { name: "New project extension" })).toHaveAttribute(
+      "aria-modal",
+      "true",
+    );
     fireEvent.change(screen.getByLabelText("Code project"), { target: { value: "2" } });
     fireEvent.change(screen.getByLabelText("Student"), { target: { value: "11" } });
     fireEvent.change(screen.getByLabelText("Extra attempts (optional)"), {
@@ -277,6 +288,23 @@ describe("ExtensionsPage", () => {
       requests.some((r) => r.url.includes("/code-projects/2/groups/")),
     ).toBe(false);
     expect(screen.queryByLabelText("Target type")).not.toBeInTheDocument();
+  });
+
+  it("closes a new-extension dialog with Escape and restores opener focus", async () => {
+    stubFetch();
+    renderPage();
+    await screen.findByText("Project 1");
+    const opener = screen.getByRole("button", { name: "New project extension" });
+    opener.focus();
+    fireEvent.click(opener);
+    expect(screen.getByRole("dialog", { name: "New project extension" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Code project")).toHaveFocus();
+
+    fireEvent.keyDown(document.activeElement as Element, { key: "Escape" });
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "New project extension" })).not.toBeInTheDocument(),
+    );
+    expect(opener).toHaveFocus();
   });
 
   it("hides mutation controls from TAs", async () => {
@@ -308,6 +336,10 @@ describe("ExtensionsPage", () => {
     expect(screen.getByText("Assignments")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "New assignment extension" }));
+    expect(screen.getByRole("dialog", { name: "New assignment extension" })).toHaveAttribute(
+      "aria-modal",
+      "true",
+    );
     fireEvent.change(screen.getByLabelText("Assignment"), { target: { value: "4" } });
     fireEvent.change(screen.getByLabelText("Student"), { target: { value: "11" } });
     fireEvent.change(screen.getByLabelText("Extended due date/time"), {
@@ -338,10 +370,17 @@ describe("ExtensionsPage", () => {
     expect(screen.getByText("Quizzes")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "New quiz extension" }));
+    expect(screen.getByRole("dialog", { name: "New quiz extension" })).toHaveAttribute(
+      "aria-modal",
+      "true",
+    );
     fireEvent.change(screen.getByLabelText("Quiz"), { target: { value: "6" } });
     fireEvent.change(screen.getByLabelText("Student"), { target: { value: "11" } });
-    fireEvent.change(screen.getByLabelText("Extended due date/time"), {
+    fireEvent.change(screen.getByLabelText(/Extended due date\/time/), {
       target: { value: "2026-02-17T10:00" },
+    });
+    fireEvent.change(screen.getByLabelText(/Extra time in minutes/), {
+      target: { value: "20" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Create extension" }));
     await waitFor(() =>
@@ -354,7 +393,94 @@ describe("ExtensionsPage", () => {
       quiz_id: 6,
       target_type: "learner",
       target_id: 11,
+      extra_time_minutes: 20,
       extended_due_at: "2026-02-17T17:00:00.000Z",
     });
+  });
+
+  it("edits a quiz extension's total extra time and clears its due date", async () => {
+    const requests = stubFetch({ quizExtensions: [QUIZ_EXTENSION] });
+    renderPage();
+    const grantCell = await screen.findByText(/15 min extra time/);
+    const row = grantCell.closest("tr");
+    expect(row).not.toBeNull();
+
+    fireEvent.click(within(row as HTMLTableRowElement).getByRole("button", { name: "Edit" }));
+    const extraInput = screen.getByLabelText("Extra time in minutes");
+    const dueInput = screen.getByLabelText(/Extended due date/);
+    const instruction = "Provide extra time, an extended due date, or both.";
+    expect(extraInput).toHaveAccessibleDescription(instruction);
+    expect(dueInput).toHaveAccessibleDescription(instruction);
+    expect(extraInput).toHaveValue(15);
+    fireEvent.change(extraInput, { target: { value: "30" } });
+    fireEvent.change(dueInput, { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() =>
+      expect(
+        requests.some(
+          (r) => r.url === "/api/v1/courses/1/quiz-extensions/31/" && r.method === "PATCH",
+        ),
+      ).toBe(true),
+    );
+    const patch = requests.find((r) => r.method === "PATCH");
+    expect(patch?.body).toEqual({
+      extra_time_minutes: 30,
+      extended_due_at: null,
+    });
+  });
+
+  it("creates a quiz extension with extra time and no extended due date", async () => {
+    const requests = stubFetch();
+    renderPage();
+    await screen.findByText("Project 1");
+
+    fireEvent.click(screen.getByRole("button", { name: "New quiz extension" }));
+    fireEvent.change(screen.getByLabelText("Quiz"), { target: { value: "6" } });
+    fireEvent.change(screen.getByLabelText("Student"), { target: { value: "11" } });
+    fireEvent.change(screen.getByLabelText(/Extra time in minutes/), {
+      target: { value: "15" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create extension" }));
+
+    await waitFor(() =>
+      expect(
+        requests.some((r) => r.url === "/api/v1/courses/1/quiz-extensions/" && r.method === "POST"),
+      ).toBe(true),
+    );
+    const post = requests.find((r) => r.method === "POST");
+    expect(post?.body).toMatchObject({
+      quiz_id: 6,
+      target_type: "learner",
+      target_id: 11,
+      extra_time_minutes: 15,
+      extended_due_at: null,
+    });
+  });
+
+  it("describes the quiz grant choice and validates a blank grant on submit", async () => {
+    const requests = stubFetch();
+    renderPage();
+    await screen.findByText("Project 1");
+
+    fireEvent.click(screen.getByRole("button", { name: "New quiz extension" }));
+    const instruction = "Provide extra time, an extended due date, or both.";
+    expect(screen.getByLabelText(/Extra time in minutes/)).toHaveAccessibleDescription(instruction);
+    expect(screen.getByLabelText(/Extended due date\/time/)).toHaveAccessibleDescription(instruction);
+
+    fireEvent.change(screen.getByLabelText("Quiz"), { target: { value: "6" } });
+    fireEvent.change(screen.getByLabelText("Student"), { target: { value: "11" } });
+    const submit = screen.getByRole("button", { name: "Create extension" });
+    expect(submit).toBeEnabled();
+    fireEvent.click(submit);
+
+    await waitFor(() =>
+      expect(
+        screen.getAllByRole("alert").some((element) => element.textContent === instruction),
+      ).toBe(true),
+    );
+    expect(
+      requests.some((r) => r.url === "/api/v1/courses/1/quiz-extensions/" && r.method === "POST"),
+    ).toBe(false);
   });
 });

@@ -182,7 +182,7 @@ describe("QuizQuestionAnswer accessibility semantics", () => {
     expect(within(group).getByRole("checkbox", { name: "Beta" })).toBeInTheDocument();
   });
 
-  it("connects the essay editor textarea to the visible title and body", () => {
+  it("connects the essay editor textarea to the visible title, body, and autosave instructions", () => {
     const question = node({
       title: "Question 1",
       body: "Use complete sentences.",
@@ -193,7 +193,13 @@ describe("QuizQuestionAnswer accessibility semantics", () => {
     renderAnswer(question, { draft: { text: "" } });
 
     const answer = screen.getByRole("textbox", { name: "Question 1" });
-    expect(answer).toHaveAttribute("aria-describedby", `${TITLE_ID}-body`);
+    expect(answer).toHaveAttribute(
+      "aria-describedby",
+      `${TITLE_ID}-body essay-1-markdown-hint`,
+    );
+    expect(answer).toHaveAccessibleDescription(
+      "Use complete sentences. Press Enter for a new line. Answers save automatically as you type.",
+    );
   });
 
   it("connects a scalar answer control to the visible title and body", () => {

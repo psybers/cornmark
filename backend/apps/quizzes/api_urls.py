@@ -12,7 +12,6 @@ from apps.quizzes.attempts_api import (
     LearnerResponseFileView,
     LearnerResponseView,
     QuizPreviewView,
-    StaffAttemptExtraTimeView,
     StaffAttemptFileView,
     StaffAttemptListView,
 )
@@ -110,7 +109,7 @@ urlpatterns = [
         QuizDetailView.as_view(),
         name="quiz-detail",
     ),
-    # ADR 0114: per-learner due-date extensions (instructor-managed).
+    # ADRs 0114/0138: per-learner quiz extensions (policy-gated management).
     path(
         "courses/<str:course_id>/quiz-extensions/",
         CourseQuizExtensionListCreateView.as_view(),
@@ -172,12 +171,6 @@ urlpatterns = [
         "courses/<str:course_id>/quizzes/<int:quiz_id>/attempts/<int:attempt_id>/responses/<int:question_id>/file/",
         StaffAttemptFileView.as_view(),
         name="quiz-attempt-response-file",
-    ),
-    # ADR 0113: per-attempt extra time on timed quizzes (staff).
-    path(
-        "courses/<str:course_id>/quizzes/<int:quiz_id>/attempts/<int:attempt_id>/extra-time/",
-        StaffAttemptExtraTimeView.as_view(),
-        name="quiz-attempt-extra-time",
     ),
     # Per-question grading groups + bulk grade apply (staff).
     path(

@@ -53,6 +53,7 @@ import {
 } from "../api/client";
 import { Button } from "./Button";
 import { formatPoints, formatScoreOutOf } from "../lib/points";
+import { ScrollableList } from "./ScrollRegion";
 
 function errorMessage(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -839,7 +840,7 @@ export function GradingControls({
               {historyEntries ? ` (${historyEntries.length})` : ""}
             </button>
             {historyOpen && (
-              <ul className="mt-1 max-h-40 space-y-1 overflow-y-auto text-xs text-slate-600">
+              <ScrollableList label="Grading history" className="mt-1 max-h-40 space-y-1 overflow-y-auto text-xs text-slate-600">
                 {historyFailed && (
                   <li role="alert" className="text-red-700">
                     Could not load grading history.
@@ -868,7 +869,7 @@ export function GradingControls({
                       )}
                     </li>
                   ))}
-              </ul>
+              </ScrollableList>
             )}
           </div>
         )}
@@ -1040,7 +1041,7 @@ export function GradingControls({
                 page before grading the group.
               </p>
             )}
-            <ul className="mt-2 max-h-32 space-y-0.5 overflow-y-auto text-xs text-slate-600">
+            <ScrollableList label="Answer group members" className="mt-2 max-h-32 space-y-0.5 overflow-y-auto text-xs text-slate-600">
               {gradingGroup.members.map((m) => (
                 <li key={m.submission_version_id} className="flex justify-between gap-2">
                   <span className="truncate">
@@ -1052,7 +1053,7 @@ export function GradingControls({
                   </span>
                 </li>
               ))}
-            </ul>
+            </ScrollableList>
             {!groupConfirmOpen ? (
               <Button variant="secondary" size="sm" className="mt-2 border-sky-600 text-sky-800 hover:bg-sky-100"
                 onClick={openGroupGrade}

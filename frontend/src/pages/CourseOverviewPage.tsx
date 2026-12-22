@@ -39,6 +39,7 @@ import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
 import { InlineRouterLink } from "../components/InlineLink";
 import { formatPoints } from "../lib/points";
+import { ScrollRegion } from "../components/ScrollRegion";
 
 const ACTIVE_STATUSES = new Set(["pending", "running"]);
 const ASSIGNMENT_SYNC_KIND = "lms.course_metadata";
@@ -573,7 +574,7 @@ export function CourseOverviewPage() {
             }
           />
         ) : (
-          <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+          <ScrollRegion label="Coursework overview table" className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
             <table className="w-full text-left text-sm tabular-nums">
               <thead className="border-b border-slate-200 bg-slate-50">
                 <tr>
@@ -695,7 +696,7 @@ export function CourseOverviewPage() {
                 })}
               </tbody>
             </table>
-          </div>
+          </ScrollRegion>
         )}
       </section>
       {invite?.token ? (

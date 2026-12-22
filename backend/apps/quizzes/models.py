@@ -451,15 +451,15 @@ class QuizAttempt(models.Model):
     Phase 28, except timed quizzes whose attempts auto-submit at their
     deadline.
 
-    Staff may grant per-attempt ``extra_time_minutes`` on timed quizzes
-    (ADR 0113): the extension is added on top of the clamped deadline —
-    and may run past the effective due date for that attempt. Granting
-    extra time to a ``submitted`` attempt re-opens it
+    Staff may grant per-learner extra time on timed quizzes through the
+    quiz extension (ADR 0138): the grant is added on top of the clamped
+    deadline — and may run past the effective due date for that attempt.
+    Increasing the grant while the attempt is ``submitted`` re-opens it
     (``state`` → ``in_progress``, ``reopened_at`` set, ``submitted_at``
     preserved as the last submission time); the reopened clock does not
     start until the learner opens the attempt again — ``resumed_at`` is
     stamped on their first attempt read/write — and the reopened window
-    is the accumulated extension counted from ``resumed_at`` —
+    is the current extension grant counted from ``resumed_at`` —
     extension minutes only, no fresh full limit. A reopened attempt the
     learner never opens has no deadline and stays open until grade
     release closes it.
@@ -478,10 +478,7 @@ class QuizAttempt(models.Model):
     # Set when the learner starts the quiz (attempt creation); the
     # optional quiz time limit counts from this instant.
     started_at = models.DateTimeField(null=True, blank=True)
-    # Staff-granted accommodation on timed quizzes (ADR 0113): total
-    # extra minutes added on top of the attempt deadline.
-    extra_time_minutes = models.PositiveIntegerField(default=0)
-    # Set when a submitted attempt is re-opened by an extra-time grant;
+    # Set when a submitted attempt is re-opened by an increased extra-time grant;
     # cleared again when the attempt is (re)submitted.
     reopened_at = models.DateTimeField(null=True, blank=True)
     # Stamped when the learner next opens a reopened attempt — the
@@ -642,14 +639,16 @@ class QuizRelease(models.Model):
 
 
 class QuizExtension(models.Model):
-    """One instructor-managed due-date extension for a quiz learner.
+    """One staff-managed accommodation extension for a quiz learner.
 
     Targets a roster ``Enrollment`` — quizzes have no group submissions,
     so the scope is always an individual learner. ``extended_due_at`` is
-    an absolute deadline: the later of the quiz's effective due and this
-    value wins for that learner's attempt window, so an extension can
-    never shorten the schedule (ADR 0114). Per-attempt extra time on
-    timed quizzes (ADR 0113) remains a separate, attempt-scoped grant.
+    an optional absolute deadline: the later of the quiz's effective due
+    and this value wins for that learner's attempt window, so an
+    extension can never shorten the schedule (ADR 0114).
+    ``extra_time_minutes`` is the optional total timed-attempt
+    accommodation for the learner (ADR 0138). At least one grant must be
+    present.
     """
 
     quiz = models.ForeignKey(Quiz, on_delete=models.CASCADE, related_name="extensions")
@@ -658,7 +657,14 @@ class QuizExtension(models.Model):
         on_delete=models.CASCADE,
         related_name="quiz_extensions",
     )
+    extra_time_minutes = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        help_text="Total extra timed-attempt minutes granted to this learner.",
+    )
     extended_due_at = models.DateTimeField(
+        null=True,
+        blank=True,
         help_text="Absolute deadline override for this learner's quiz window.",
     )
     created_by = models.ForeignKey(
@@ -676,6 +682,17 @@ class QuizExtension(models.Model):
         constraints = (
             models.UniqueConstraint(
                 fields=("quiz", "enrollment"), name="uniq_quiz_extension_enrollment"
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(extra_time_minutes__isnull=False, extra_time_minutes__gt=0)
+                    | Q(extended_due_at__isnull=False)
+                ),
+                name="quizextension_has_grant",
+            ),
+            models.CheckConstraint(
+                condition=Q(extra_time_minutes__isnull=True) | Q(extra_time_minutes__gt=0),
+                name="quizextension_extra_time_positive",
             ),
         )
 

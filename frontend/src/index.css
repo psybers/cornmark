@@ -60,7 +60,22 @@
   background-color: rgb(14 165 233 / 0.4);
 }
 
-/* Compact Markdown styling for annotation bodies. */
+.source-viewer:focus,
+.source-viewer mark:focus {
+  outline: 2px solid #0369a1;
+  outline-offset: 2px;
+}
+.source-viewer mark:focus {
+  border-radius: 0.125rem;
+  outline-offset: 1px;
+}
+
+/* Compact Markdown styling for annotation bodies. User-authored content
+   may contain long paths or tokens; wrapping it prevents narrow-viewport
+   overflow while pre blocks remain independently scrollable. */
+.annotation-body {
+  overflow-wrap: anywhere;
+}
 .annotation-body > :first-child {
   margin-top: 0;
 }

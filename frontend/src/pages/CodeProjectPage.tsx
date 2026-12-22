@@ -47,6 +47,7 @@ import { usePageTitle } from "../lib/usePageTitle";
 import { useSavedFeedback } from "../lib/useSavedFeedback";
 import { Button } from "../components/Button";
 import { formatPoints } from "../lib/points";
+import { ScrollablePre } from "../components/ScrollRegion";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -278,9 +279,12 @@ export function CodeProjectPage() {
                 {expandedVersion === version.id ? (
                   <div className="mt-2">
                     {versionDetail?.id === version.id ? (
-                      <pre className="max-h-96 overflow-auto rounded bg-slate-50 p-3 text-xs">
+                      <ScrollablePre
+                        label="Version snapshot JSON"
+                        className="max-h-96 overflow-auto rounded bg-slate-50 p-3 text-xs"
+                      >
                         {JSON.stringify(versionDetail.snapshot, null, 2)}
-                      </pre>
+                      </ScrollablePre>
                     ) : (
                       <InlineLoading as="p" label="Loading snapshot…" />
                     )}

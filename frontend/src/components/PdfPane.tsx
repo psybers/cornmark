@@ -737,7 +737,13 @@ export function PdfPane({
   // only way to pan. A compact directional pad floats over the viewport.
   const panBy = (dx: number, dy: number) =>
     onPanChange({ x: panRef.current.x + dx, y: panRef.current.y + dy });
-  const panPadClass = "bg-white/90 px-1.5 leading-none shadow-sm hover:bg-white";
+  // WCAG 2.5.8 / 1.4.11: fixed 28×28px hit targets (above the 24×24
+  // minimum, larger because these are repetitive precision controls)
+  // with a solid, full-contrast surface in every state — never
+  // dependent on hover/focus opacity.
+  const panPadClass =
+    "flex h-7 w-7 items-center justify-center border-slate-400 bg-white px-0 py-0 text-sm leading-none text-slate-900 shadow-sm hover:bg-slate-100";
+  const [helpOpen, setHelpOpen] = useState(false);
 
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="pdf-pane">
@@ -823,7 +829,9 @@ export function PdfPane({
           Open PDF
         </NewTabLink>
         {toolbarEnd ? (
-          <div className="ml-auto flex items-center gap-2">{toolbarEnd}</div>
+          <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2">
+            {toolbarEnd}
+          </div>
         ) : null}
       </div>
 
@@ -951,10 +959,7 @@ export function PdfPane({
           </Document>
         )}
         {disabled ? null : (
-          <div
-            className="absolute bottom-2 left-2 grid grid-cols-3 gap-0.5 opacity-70 transition-opacity focus-within:opacity-100 hover:opacity-100"
-            aria-hidden={false}
-          >
+          <div className="absolute bottom-2 left-2 grid grid-cols-3 gap-0.5">
             <span />
             <Button
               variant="secondary"
@@ -1005,9 +1010,37 @@ export function PdfPane({
           view to the page origin, plus and minus zoom.
         </p>
         {disabled ? null : (
-          <p className="pointer-events-none absolute bottom-2 right-2 rounded bg-white/80 px-1.5 py-0.5 text-[10px] text-slate-600 opacity-70">
-            Focus viewer, then arrows pan · +/− zoom
-          </p>
+          <div className="absolute bottom-2 right-2 flex max-w-[calc(100%-7rem)] flex-col items-end gap-1.5">
+            {helpOpen ? (
+              <div
+                id="pdf-pane-keyboard-help"
+                className="max-w-xs rounded border border-slate-300 bg-white p-2.5 text-xs text-slate-700 shadow-md"
+              >
+                <p className="font-medium text-slate-900">Keyboard controls</p>
+                <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                  <li>Arrow keys pan the page; hold Shift to pan faster.</li>
+                  <li>Page Up and Page Down move vertically.</li>
+                  <li>Home resets the view to the page origin.</li>
+                  <li>Plus and minus zoom in and out.</li>
+                </ul>
+              </div>
+            ) : null}
+            <div className="flex items-center gap-1.5">
+              <p className="pointer-events-none rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 shadow-sm">
+                Focus viewer, then arrows pan · +/− zoom
+              </p>
+              <Button
+                variant="secondary"
+                size="sm"
+                aria-expanded={helpOpen}
+                aria-controls="pdf-pane-keyboard-help"
+                onClick={() => setHelpOpen((open) => !open)}
+                className="bg-white text-xs shadow-sm"
+              >
+                Keyboard help
+              </Button>
+            </div>
+          </div>
         )}
       </div>
     </div>

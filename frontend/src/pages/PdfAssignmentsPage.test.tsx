@@ -251,6 +251,10 @@ describe("PdfAssignmentsPage", () => {
     renderPage();
     await screen.findByText("No assignments yet");
     fireEvent.click(screen.getByRole("button", { name: "New assignment" }));
+    expect(screen.getByRole("dialog", { name: "New assignment" })).toHaveAttribute(
+      "aria-modal",
+      "true",
+    );
     fireEvent.change(screen.getByLabelText(/LMS assignment/), {
       target: { value: "6" },
     });

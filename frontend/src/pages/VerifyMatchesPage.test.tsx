@@ -244,3 +244,71 @@ describe("VerifyMatchesPage PDF viewer", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });
+
+describe("VerifyMatchesPage status filter semantics", () => {
+  it("renders filters as toggle buttons in a labelled group, not tabs", async () => {
+    stubApi();
+    renderApp();
+
+    await screen.findByRole("button", { name: "Show packet pages" });
+
+    const group = screen.getByRole("group", { name: "Status filter" });
+    expect(group).toBeInTheDocument();
+    expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab")).not.toBeInTheDocument();
+
+    const all = screen.getByRole("button", { name: "All" });
+    const unmatched = screen.getByRole("button", { name: "Unmatched" });
+    const confirmed = screen.getByRole("button", { name: "Confirmed" });
+    expect(all).toHaveAttribute("aria-pressed", "true");
+    expect(unmatched).toHaveAttribute("aria-pressed", "false");
+    expect(confirmed).toHaveAttribute("aria-pressed", "false");
+    expect(all).not.toHaveAttribute("aria-selected");
+  });
+
+  it("activates filters with mouse and keyboard and updates pressed state", async () => {
+    stubApi();
+    const user = userEvent.setup();
+    renderApp();
+
+    await screen.findByRole("button", { name: "Show packet pages" });
+
+    // Mouse activation.
+    await user.click(screen.getByRole("button", { name: "Unmatched" }));
+    expect(screen.getByRole("button", { name: "Unmatched" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: "All" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+
+    // Keyboard activation with Enter.
+    const confirmed = screen.getByRole("button", { name: "Confirmed" });
+    confirmed.focus();
+    expect(confirmed).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(screen.getByRole("button", { name: "Confirmed" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: "Unmatched" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+
+    // Keyboard activation with Space.
+    const all = screen.getByRole("button", { name: "All" });
+    all.focus();
+    await user.keyboard(" ");
+    expect(screen.getByRole("button", { name: "All" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: "Confirmed" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+  });
+});

@@ -38,10 +38,12 @@ import { deriveDisplayState, displayStateLabel } from "../lib/displayState";
 import { formatDateTimeInTimeZone, formatInTimeZone, parseInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
+import { ModalDialog } from "../components/ModalDialog";
 import { DuplicatePdfAssignmentDialog } from "../components/DuplicatePdfAssignmentDialog";
 import { DuplicateAction } from "../components/DuplicateAction";
 import { formatPoints } from "../lib/points";
 import { type DuplicationCourseRow } from "../lib/duplication";
+import { ScrollRegion } from "../components/ScrollRegion";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -129,7 +131,7 @@ export function PdfAssignmentsPage() {
         title="Assignments"
         description="Students upload a single PDF per attempt; instructors set the outline, rubric, and grading."
         actions={
-          isStaff && !showCreate && !showDuplicate ? (
+          isStaff ? (
             <>
               <DuplicateAction enabled={canDuplicate} onClick={() => setShowDuplicate(true)} />
               <Button variant="primary" size="lg"
@@ -185,7 +187,7 @@ export function PdfAssignmentsPage() {
           }
         />
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+        <ScrollRegion label="PDF assignments table" className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
           <table className="w-full text-left text-sm tabular-nums">
             <thead className="border-b border-slate-200 bg-slate-50">
               <tr>
@@ -267,7 +269,7 @@ export function PdfAssignmentsPage() {
               })}
             </tbody>
           </table>
-        </div>
+        </ScrollRegion>
       )}
     </div>
   );
@@ -400,255 +402,260 @@ function CreatePdfAssignmentForm({
   }
 
   return (
-    <form
-      onSubmit={(e) => void handleSubmit(e)}
-      className="space-y-4 rounded-lg border border-slate-200 bg-white p-6"
-      aria-label="New assignment"
+    <ModalDialog
+      ariaLabelledBy="create-pdf-assignment-title"
+      className="w-full max-w-3xl"
+      onClose={onCancel}
     >
-      <h2 className="text-lg font-semibold">New assignment</h2>
-      <FieldErrorSummary errors={fieldErrors} targets={CREATE_PDF_FIELD_TARGETS} />
-      <FormError message={formError} className="text-sm text-red-700" />
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="sm:col-span-2">
-          <label htmlFor="pdf-assignment" className="block text-sm font-medium">
-            {hasLms ? "LMS assignment" : "Assignment"}
-          </label>
-          <select
-            id="pdf-assignment"
-            required
-            value={assignmentId}
-            onChange={(e) => {
-              setAssignmentId(e.target.value);
-              clearFieldError("assignment_id");
-              const selected = assignments.find((a) => a.id === e.target.value);
-              // Prefill the assignment window from the LMS assignment's
-              // availability dates, shown in the course timezone like
-              // LMS; leave fields untouched when unset.
-              if (selected?.unlock_at) setOpenAt(formatInTimeZone(selected.unlock_at, timeZone));
-              if (selected?.due_at) setDueAt(formatInTimeZone(selected.due_at, timeZone));
-            }}
-            {...fieldErrorProps("pdf-assignment", fieldErrors.assignment_id)}
-            className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
-          >
-            <option value="">Select an assignment…</option>
-            {canCreateLocal ? (
-              <option value={NEW_LOCAL_ASSIGNMENT}>
-                + New CornMark assignment…
-              </option>
-            ) : null}
-            {assignments.map((a) => {
-              const linked = linkedAssignmentIds.has(Number(a.id));
-              const reason = linked
-                ? "already a direct-upload assignment"
-                : a.has_pdf_assignment
-                  ? "already a direct-upload assignment"
-                  : a.has_code_project
-                    ? "already a project"
-                    : a.has_quiz
-                      ? "already a quiz"
-                      : a.has_template ||
-                        a.has_batches ||
-                        a.has_confirmed_matches ||
-                        a.has_outline ||
-                        a.has_grades
-                      ? "already an exam"
-                      : null;
-              return (
-                <option key={a.id} value={a.id} disabled={reason !== null}>
-                  {a.name} ({formatPoints(a.points_possible)}){reason ? ` — ${reason}` : ""}
-                </option>
-              );
-            })}
-          </select>
-          <FieldErrors id="pdf-assignment" messages={fieldErrors.assignment_id} />
-          <p className="mt-1 text-xs text-slate-600">
-            {hasLms
-              ? canCreateLocal
-                ? "Direct-upload assignments link to an existing LMS assignment or a new CornMark assignment. LMS dates are shown in the course timezone."
-                : "Direct-upload assignments link to an existing LMS assignment; CornMark never creates LMS assignments. LMS dates are shown in the course timezone."
-              : "Direct-upload assignments link to a CornMark assignment. Dates are shown in the course timezone."}
-          </p>
-          {isNewLocalAssignment(assignmentId) ? (
-            <div className="mt-3">
-              <LocalAssignmentFields
-                idPrefix="pdf-new-assignment"
-                name={newName}
-                points={newPoints}
-                onNameChange={(value) => {
-                  setNewName(value);
-                  clearFieldError("name");
-                }}
-                onPointsChange={(value) => {
-                  setNewPoints(value);
-                  clearFieldError("points_possible");
-                }}
-                nameErrors={fieldErrors.name}
-                pointsErrors={fieldErrors.points_possible}
-              />
-            </div>
-          ) : null}
-        </div>
-        <div>
-          <label htmlFor="pdf-open-at" className="block text-sm font-medium">
-            Opens at (optional)
-          </label>
-          <input
-            id="pdf-open-at"
-            type="datetime-local"
-            value={openAt}
-            onChange={(e) => {
-              setOpenAt(e.target.value);
-              clearFieldError("open_at");
-            }}
-            {...fieldErrorProps("pdf-open-at", fieldErrors.open_at)}
-            className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
-          />
-          <FieldErrors id="pdf-open-at" messages={fieldErrors.open_at} />
-        </div>
-        <div>
-          <label htmlFor="pdf-due-at" className="block text-sm font-medium">
-            Due at (optional)
-          </label>
-          <input
-            id="pdf-due-at"
-            type="datetime-local"
-            value={dueAt}
-            onChange={(e) => {
-              setDueAt(e.target.value);
-              clearFieldError("due_at");
-            }}
-            {...fieldErrorProps("pdf-due-at", fieldErrors.due_at)}
-            className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
-          />
-          <FieldErrors id="pdf-due-at" messages={fieldErrors.due_at} />
-        </div>
-        <div className="rounded border border-slate-200 p-3 sm:col-span-2">
-          <fieldset>
-            <legend className="text-sm font-medium">Submission length</legend>
-            <div className="mt-2 flex flex-col gap-2 text-sm">
-              <label className="flex items-start gap-2">
-                <input
-                  id="pdf-submission-format-variable"
-                  type="radio"
-                  name="pdf-submission-format"
-                  value="variable"
-                  checked={submissionFormat === "variable"}
-                  onChange={() => {
-                    setSubmissionFormat("variable");
-                    clearFieldError("submission_format");
-                  }}
-                  {...fieldErrorProps("pdf-submission-format-variable", fieldErrors.submission_format)}
-                  className="mt-1"
-                />
-                <span>
-                  <span className="font-medium">Variable length</span> — students upload any PDF
-                  and pick the pages for each question.
-                </span>
-              </label>
-              <label className="flex items-start gap-2">
-                <input
-                  type="radio"
-                  name="pdf-submission-format"
-                  value="fixed"
-                  checked={submissionFormat === "fixed"}
-                  onChange={() => {
-                    setSubmissionFormat("fixed");
-                    clearFieldError("submission_format");
-                  }}
-                  {...fieldErrorProps("pdf-submission-format-variable", fieldErrors.submission_format)}
-                  className="mt-1"
-                />
-                <span>
-                  <span className="font-medium">Fixed length</span> — you provide a template
-                  PDF; students download it, fill it in, and upload it without picking
-                  pages. Uploads must match the template exactly.
-                </span>
-              </label>
-            </div>
-            <FieldErrors id="pdf-submission-format-variable" messages={fieldErrors.submission_format} />
-            <p className="mt-1 text-xs text-slate-600">
-              This choice cannot be changed after creation.
-            </p>
-          </fieldset>
-        </div>
-        <div className="rounded border border-slate-200 p-3 sm:col-span-2">
-          <label className="flex items-center gap-2 text-sm font-medium">
-            <input
-              id="pdf-group-submissions"
-              type="checkbox"
-              checked={groupSubmissions}
+      <form
+        onSubmit={(e) => void handleSubmit(e)}
+        className="space-y-4"
+      >
+        <h2 id="create-pdf-assignment-title" className="text-lg font-semibold">New assignment</h2>
+        <FieldErrorSummary errors={fieldErrors} targets={CREATE_PDF_FIELD_TARGETS} />
+        <FormError message={formError} className="text-sm text-red-700" />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="sm:col-span-2">
+            <label htmlFor="pdf-assignment" className="block text-sm font-medium">
+              {hasLms ? "LMS assignment" : "Assignment"}
+            </label>
+            <select
+              id="pdf-assignment"
+              required
+              value={assignmentId}
               onChange={(e) => {
-                setGroupSubmissions(e.target.checked);
-                clearFieldError("group_submissions");
+                setAssignmentId(e.target.value);
+                clearFieldError("assignment_id");
+                const selected = assignments.find((a) => a.id === e.target.value);
+                // Prefill the assignment window from the LMS assignment's
+                // availability dates, shown in the course timezone like
+                // LMS; leave fields untouched when unset.
+                if (selected?.unlock_at) setOpenAt(formatInTimeZone(selected.unlock_at, timeZone));
+                if (selected?.due_at) setDueAt(formatInTimeZone(selected.due_at, timeZone));
               }}
-              {...fieldErrorProps("pdf-group-submissions", fieldErrors.group_submissions)}
+              {...fieldErrorProps("pdf-assignment", fieldErrors.assignment_id)}
+              className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
+            >
+              <option value="">Select an assignment…</option>
+              {canCreateLocal ? (
+                <option value={NEW_LOCAL_ASSIGNMENT}>
+                  + New CornMark assignment…
+                </option>
+              ) : null}
+              {assignments.map((a) => {
+                const linked = linkedAssignmentIds.has(Number(a.id));
+                const reason = linked
+                  ? "already a direct-upload assignment"
+                  : a.has_pdf_assignment
+                    ? "already a direct-upload assignment"
+                    : a.has_code_project
+                      ? "already a project"
+                      : a.has_quiz
+                        ? "already a quiz"
+                        : a.has_template ||
+                          a.has_batches ||
+                          a.has_confirmed_matches ||
+                          a.has_outline ||
+                          a.has_grades
+                        ? "already an exam"
+                        : null;
+                return (
+                  <option key={a.id} value={a.id} disabled={reason !== null}>
+                    {a.name} ({formatPoints(a.points_possible)}){reason ? ` — ${reason}` : ""}
+                  </option>
+                );
+              })}
+            </select>
+            <FieldErrors id="pdf-assignment" messages={fieldErrors.assignment_id} />
+            <p className="mt-1 text-xs text-slate-600">
+              {hasLms
+                ? canCreateLocal
+                  ? "Direct-upload assignments link to an existing LMS assignment or a new CornMark assignment. LMS dates are shown in the course timezone."
+                  : "Direct-upload assignments link to an existing LMS assignment; CornMark never creates LMS assignments. LMS dates are shown in the course timezone."
+                : "Direct-upload assignments link to a CornMark assignment. Dates are shown in the course timezone."}
+            </p>
+            {isNewLocalAssignment(assignmentId) ? (
+              <div className="mt-3">
+                <LocalAssignmentFields
+                  idPrefix="pdf-new-assignment"
+                  name={newName}
+                  points={newPoints}
+                  onNameChange={(value) => {
+                    setNewName(value);
+                    clearFieldError("name");
+                  }}
+                  onPointsChange={(value) => {
+                    setNewPoints(value);
+                    clearFieldError("points_possible");
+                  }}
+                  nameErrors={fieldErrors.name}
+                  pointsErrors={fieldErrors.points_possible}
+                />
+              </div>
+            ) : null}
+          </div>
+          <div>
+            <label htmlFor="pdf-open-at" className="block text-sm font-medium">
+              Opens at (optional)
+            </label>
+            <input
+              id="pdf-open-at"
+              type="datetime-local"
+              value={openAt}
+              onChange={(e) => {
+                setOpenAt(e.target.value);
+                clearFieldError("open_at");
+              }}
+              {...fieldErrorProps("pdf-open-at", fieldErrors.open_at)}
+              className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
             />
-            Group submissions
-          </label>
-          <FieldErrors id="pdf-group-submissions" messages={fieldErrors.group_submissions} />
-          <p className="mt-1 text-xs text-slate-600">
-            Students can form groups of up to the max size; a group submits one
-            shared PDF and every member receives the group grade.
-          </p>
-          {groupSubmissions ? (
-            <div className="mt-2">
-              <label htmlFor="pdf-group-max" className="block text-sm font-medium">
-                Max group size
-              </label>
+            <FieldErrors id="pdf-open-at" messages={fieldErrors.open_at} />
+          </div>
+          <div>
+            <label htmlFor="pdf-due-at" className="block text-sm font-medium">
+              Due at (optional)
+            </label>
+            <input
+              id="pdf-due-at"
+              type="datetime-local"
+              value={dueAt}
+              onChange={(e) => {
+                setDueAt(e.target.value);
+                clearFieldError("due_at");
+              }}
+              {...fieldErrorProps("pdf-due-at", fieldErrors.due_at)}
+              className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
+            />
+            <FieldErrors id="pdf-due-at" messages={fieldErrors.due_at} />
+          </div>
+          <div className="rounded border border-slate-200 p-3 sm:col-span-2">
+            <fieldset>
+              <legend className="text-sm font-medium">Submission length</legend>
+              <div className="mt-2 flex flex-col gap-2 text-sm">
+                <label className="flex items-start gap-2">
+                  <input
+                    id="pdf-submission-format-variable"
+                    type="radio"
+                    name="pdf-submission-format"
+                    value="variable"
+                    checked={submissionFormat === "variable"}
+                    onChange={() => {
+                      setSubmissionFormat("variable");
+                      clearFieldError("submission_format");
+                    }}
+                    {...fieldErrorProps("pdf-submission-format-variable", fieldErrors.submission_format)}
+                    className="mt-1"
+                  />
+                  <span>
+                    <span className="font-medium">Variable length</span> — students upload any PDF
+                    and pick the pages for each question.
+                  </span>
+                </label>
+                <label className="flex items-start gap-2">
+                  <input
+                    type="radio"
+                    name="pdf-submission-format"
+                    value="fixed"
+                    checked={submissionFormat === "fixed"}
+                    onChange={() => {
+                      setSubmissionFormat("fixed");
+                      clearFieldError("submission_format");
+                    }}
+                    {...fieldErrorProps("pdf-submission-format-variable", fieldErrors.submission_format)}
+                    className="mt-1"
+                  />
+                  <span>
+                    <span className="font-medium">Fixed length</span> — you provide a template
+                    PDF; students download it, fill it in, and upload it without picking
+                    pages. Uploads must match the template exactly.
+                  </span>
+                </label>
+              </div>
+              <FieldErrors id="pdf-submission-format-variable" messages={fieldErrors.submission_format} />
+              <p className="mt-1 text-xs text-slate-600">
+                This choice cannot be changed after creation.
+              </p>
+            </fieldset>
+          </div>
+          <div className="rounded border border-slate-200 p-3 sm:col-span-2">
+            <label className="flex items-center gap-2 text-sm font-medium">
               <input
-                id="pdf-group-max"
-                type="number"
-                min={2}
-                step={1}
-                value={groupMaxSize}
+                id="pdf-group-submissions"
+                type="checkbox"
+                checked={groupSubmissions}
                 onChange={(e) => {
-                  setGroupMaxSize(e.target.value);
-                  clearFieldError("group_max_size");
+                  setGroupSubmissions(e.target.checked);
+                  clearFieldError("group_submissions");
                 }}
-                {...fieldErrorProps("pdf-group-max", fieldErrors.group_max_size)}
-                className="mt-1 w-32 rounded border border-slate-300 px-2 py-1.5 text-sm"
+                {...fieldErrorProps("pdf-group-submissions", fieldErrors.group_submissions)}
               />
-              <FieldErrors id="pdf-group-max" messages={fieldErrors.group_max_size} />
-            </div>
-          ) : null}
+              Group submissions
+            </label>
+            <FieldErrors id="pdf-group-submissions" messages={fieldErrors.group_submissions} />
+            <p className="mt-1 text-xs text-slate-600">
+              Students can form groups of up to the max size; a group submits one
+              shared PDF and every member receives the group grade.
+            </p>
+            {groupSubmissions ? (
+              <div className="mt-2">
+                <label htmlFor="pdf-group-max" className="block text-sm font-medium">
+                  Max group size
+                </label>
+                <input
+                  id="pdf-group-max"
+                  type="number"
+                  min={2}
+                  step={1}
+                  value={groupMaxSize}
+                  onChange={(e) => {
+                    setGroupMaxSize(e.target.value);
+                    clearFieldError("group_max_size");
+                  }}
+                  {...fieldErrorProps("pdf-group-max", fieldErrors.group_max_size)}
+                  className="mt-1 w-32 rounded border border-slate-300 px-2 py-1.5 text-sm"
+                />
+                <FieldErrors id="pdf-group-max" messages={fieldErrors.group_max_size} />
+              </div>
+            ) : null}
+          </div>
+          <div className="sm:col-span-2">
+            <label htmlFor="pdf-description" className="block text-sm font-medium">
+              Description (Markdown, shown to students)
+            </label>
+            <textarea
+              id="pdf-description"
+              value={description}
+              onChange={(e) => {
+                setDescription(e.target.value);
+                clearFieldError("description");
+              }}
+              {...fieldErrorProps("pdf-description", fieldErrors.description)}
+              rows={4}
+              className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
+            />
+            <FieldErrors id="pdf-description" messages={fieldErrors.description} />
+          </div>
         </div>
-        <div className="sm:col-span-2">
-          <label htmlFor="pdf-description" className="block text-sm font-medium">
-            Description (Markdown, shown to students)
-          </label>
-          <textarea
-            id="pdf-description"
-            value={description}
-            onChange={(e) => {
-              setDescription(e.target.value);
-              clearFieldError("description");
-            }}
-            {...fieldErrorProps("pdf-description", fieldErrors.description)}
-            rows={4}
-            className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
-          />
-          <FieldErrors id="pdf-description" messages={fieldErrors.description} />
+        <div className="flex gap-2">
+          <Button
+            variant="primary"
+            size="lg"
+            type="submit"
+            disabled={submitting || !assignmentId}
+          >
+            {submitting ? "Creating…" : "Create assignment"}
+          </Button>
+          <Button
+            variant="secondary"
+            size="lg"
+            type="button"
+            onClick={onCancel}
+          >
+            Cancel
+          </Button>
         </div>
-      </div>
-      <div className="flex gap-2">
-        <Button
-          variant="primary"
-          size="lg"
-          type="submit"
-          disabled={submitting || !assignmentId}
-        >
-          {submitting ? "Creating…" : "Create assignment"}
-        </Button>
-        <Button
-          variant="secondary"
-          size="lg"
-          type="button"
-          onClick={onCancel}
-        >
-          Cancel
-        </Button>
-      </div>
-    </form>
+      </form>
+    </ModalDialog>
   );
 }
 
