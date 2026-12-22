@@ -1341,6 +1341,39 @@ describe("CourseOverviewPage", () => {
     expect(screen.getByText("Not linked to an LMS")).toBeInTheDocument();
   });
 
+  it("explains unlinked CornMark-native assignments in persistent text", async () => {
+    stubApi({
+      "/api/v1/courses/c1/assignments/": {
+        count: 1,
+        next: null,
+        previous: null,
+        results: [
+          {
+            id: "a1",
+            name: "Native quiz",
+            points_possible: "10.00",
+            published: true,
+            external_assignment_id: null,
+            has_template: false,
+            has_batches: false,
+            has_confirmed_matches: false,
+            has_grades: false,
+            has_code_project: false,
+            lms_linked: false,
+          },
+        ],
+      },
+    });
+    renderApp("/courses/c1");
+
+    expect(await screen.findByText("Unlinked")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Created in CornMark; link through LTI before grade export or submission import.",
+      ),
+    ).toBeInTheDocument();
+  });
+
   it("lists pending Canvas sync prompts with per-change actions", async () => {
     stubApi({
       "/api/v1/courses/c1/code-project-sync-prompts/": [

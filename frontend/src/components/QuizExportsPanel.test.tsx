@@ -182,6 +182,7 @@ describe("QuizExportsPanel", () => {
     expect(await screen.findByText(/1 need re-export/)).toBeInTheDocument();
     await userEvent.click(screen.getByText(/Batch #11/));
     expect(await screen.findByText("stale")).toBeInTheDocument();
+    expect(screen.getByText("Grade changed after acceptance.")).toBeInTheDocument();
   });
 
   it("shows reconcile/retry actions to instructors on uncertain/failed items", async () => {

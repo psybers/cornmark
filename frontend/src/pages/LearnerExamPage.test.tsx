@@ -334,6 +334,15 @@ describe("LearnerExamPage", () => {
     ).toBeInTheDocument();
   });
 
+  it("explains non-applicable question chips without relying on a tooltip", async () => {
+    stubFetch({ ...EXAM_DETAIL, applicable_question_ids: [1, 2] });
+    renderPage();
+    await screen.findByRole("heading", { name: "Midterm" });
+
+    expect(screen.getByText(/^Question 3: N\/A/)).toBeInTheDocument();
+    expect(screen.getByText("(not on your exam version)")).toBeInTheDocument();
+  });
+
   it("offers no dispute on ungraded or non-applicable questions", async () => {
     stubFetch();
     renderPage();

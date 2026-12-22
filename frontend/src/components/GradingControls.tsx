@@ -1044,7 +1044,7 @@ export function GradingControls({
             <ScrollableList label="Answer group members" className="mt-2 max-h-32 space-y-0.5 overflow-y-auto text-xs text-slate-600">
               {gradingGroup.members.map((m) => (
                 <li key={m.submission_version_id} className="flex justify-between gap-2">
-                  <span className="truncate">
+                  <span className="min-w-0 break-words">
                     {m.student_name}
                     {m.submission_version_id === versionId ? " (this answer)" : ""}
                   </span>

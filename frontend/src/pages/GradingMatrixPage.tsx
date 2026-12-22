@@ -286,7 +286,7 @@ export function GradingMatrixPage() {
                         aria-label={`Next ungraded for ${q.title}`}
                         title={`Next ungraded for ${q.title}`}
                         onClick={() => void goNextUngraded(q.id)}
-                        className="block max-w-28 truncate text-left text-sky-700 hover:underline"
+                        className="block max-w-28 break-words text-left text-sky-700 hover:underline"
                       >
                         {q.title}
                       </button>
@@ -504,13 +504,18 @@ function MatrixRowView({
                   {CELL_LABELS[cell ?? "ungraded"] ?? cell}
                 </Link>
               ) : (
-                <span
-                  className={`inline-block rounded px-2 py-0.5 text-xs font-medium ${tint || "text-slate-600"}`}
-                  data-cell-status={cell}
-                  title="Historical result — this submission is not gradable"
-                >
-                  {CELL_LABELS[cell ?? "ungraded"] ?? cell}
-                </span>
+                <>
+                  <span
+                    className={`inline-block rounded px-2 py-0.5 text-xs font-medium ${tint || "text-slate-600"}`}
+                    data-cell-status={cell}
+                    title="Historical result — this submission is not gradable"
+                  >
+                    {CELL_LABELS[cell ?? "ungraded"] ?? cell}
+                  </span>
+                  <div className="mt-0.5 text-[10px] text-slate-600">
+                    historical — not gradable
+                  </div>
+                </>
               )
             ) : (
               <span className="text-xs text-slate-300" aria-label="Not applicable">

@@ -15,9 +15,10 @@ describe("FileTree", () => {
       />,
     );
     expect(screen.getByText("pkg/")).toBeInTheDocument();
-    // Basenames render; full paths remain available via title.
+    // Basenames render; the hierarchy stays visible and full paths are
+    // exposed programmatically rather than only through a mouse tooltip.
     expect(screen.getAllByText("__init__.py")).toHaveLength(1);
-    expect(screen.getByText("main.py")).toBeInTheDocument();
+    expect(screen.getByText("main.py", { selector: '[aria-hidden="true"]' })).toBeInTheDocument();
   });
 
   it("reports selection by full path", () => {
@@ -45,7 +46,7 @@ describe("FileTree", () => {
         onSelect={() => {}}
       />,
     );
-    expect(screen.getByRole("button", { name: /deep\.py/ })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "a/b/deep.py" })).toHaveAttribute(
       "aria-current",
       "true",
     );
@@ -64,7 +65,7 @@ describe("FileTree", () => {
       />,
     );
     const alpha = screen.getByText("alpha/");
-    const zeta = screen.getByText("zeta.py");
+    const zeta = screen.getByText("zeta.py", { selector: '[aria-hidden="true"]' });
     expect(alpha.compareDocumentPosition(zeta)).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     );
@@ -90,6 +91,7 @@ describe("FileTree", () => {
     render(<FileTree items={[{ path: "docs/readme.txt", label: "12 bytes" }]} />);
     expect(screen.getByText("readme.txt")).toBeInTheDocument();
     expect(screen.getByText("docs/")).toBeInTheDocument();
+    expect(screen.getByText("docs/readme.txt")).toBeInTheDocument();
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 });

@@ -231,7 +231,7 @@ export function QuizGradingPage() {
                     <th key={q.id} scope="col" className="px-3 py-2 text-left font-semibold">
                       <Link
                         to={gradingQuestionHref(courseId, quiz.id, q.id)}
-                        className="block max-w-32 truncate text-sky-700 hover:underline"
+                        className="block max-w-32 break-words text-sky-700 hover:underline"
                       >
                         {q.title}
                       </Link>

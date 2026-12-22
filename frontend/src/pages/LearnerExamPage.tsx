@@ -541,6 +541,9 @@ export function LearnerExamPage() {
                     title="Not on your exam version"
                   >
                     {q.title}: N/A
+                    <span className="ml-1 font-normal">
+                      (not on your exam version)
+                    </span>
                   </span>
                 );
               }

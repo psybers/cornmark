@@ -377,6 +377,10 @@ export function ReviewPage() {
           >
             Download gradebook CSV
           </a>
+          <p className="basis-full text-xs text-slate-600">
+            The gradebook CSV uses the Canvas import format and includes student
+            names and IDs.
+          </p>
         </div>
       </header>
 

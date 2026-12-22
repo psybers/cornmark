@@ -395,6 +395,11 @@ describe("ReviewPage", () => {
       "href",
       "/api/v1/courses/c1/assignments/7/grading/review/gradebook-export/",
     );
+    expect(
+      screen.getByText(
+        "The gradebook CSV uses the Canvas import format and includes student names and IDs.",
+      ),
+    ).toBeInTheDocument();
 
     // Export preview shows destination, revision, and score snapshot.
     expect(screen.getByText("Export preview")).toBeInTheDocument();

@@ -248,6 +248,7 @@ function stubApi(
     questionRegions?: Record<string, { page: number; rect: number[] }[]>;
     packet?: boolean;
     pageSelections?: unknown;
+    applicableQuestionIds?: number[] | null;
     release?: unknown;
     regradeDetail?: unknown;
     resolveDetail?: unknown;
@@ -319,6 +320,9 @@ function stubApi(
           question_regions: opts.questionRegions ?? {},
           results: opts.results ?? WORKSPACE.results,
           ...(opts.packet ? { packet_id: 55, packet_page_count: 3 } : {}),
+          ...(opts.applicableQuestionIds !== undefined
+            ? { applicable_question_ids: opts.applicableQuestionIds }
+            : {}),
           page_selections: opts.pageSelections ?? [],
         }),
       );
@@ -495,6 +499,16 @@ describe("GradingPage", () => {
     expect(
       screen.getByRole("link", { name: /Help: the grading workspace/ }),
     ).toHaveAttribute("href", "/help/grading-review-export#grading-matrix-and-workspace");
+  });
+
+  it("explains non-applicable question chips without relying on a tooltip", async () => {
+    stubApi({ applicableQuestionIds: [2] });
+    renderApp();
+
+    expect(await screen.findByText(/^Question 2: N\/A/)).toBeInTheDocument();
+    expect(
+      screen.getByText("(not on this student's exam version)"),
+    ).toBeInTheDocument();
   });
 
   it("keeps the same task-specific help link for an assignment", async () => {
@@ -1517,7 +1531,9 @@ describe("GradingPage", () => {
       name: "Question 1 progress",
     });
     expect(question).toHaveAttribute("aria-valuenow", "50");
-    expect(screen.getByText(/updated/)).toBeInTheDocument();
+    expect(screen.getByText("1/4 cells graded")).toBeInTheDocument();
+    expect(screen.getByText("1/2 submissions graded")).toBeInTheDocument();
+    expect(screen.getByText(/updated .+ local/)).toBeInTheDocument();
     const before = calls.filter((c) => c.url.endsWith("/grading/progress/")).length;
     expect(before).toBeGreaterThan(0);
 

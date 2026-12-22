@@ -58,7 +58,7 @@ export function FilePicker({
         </label>
       )}
       {fileName ? (
-        <span className="max-w-56 truncate text-sm text-slate-600" title={fileName}>
+        <span className="max-w-56 min-w-0 break-all text-sm text-slate-600">
           {fileName}
         </span>
       ) : null}

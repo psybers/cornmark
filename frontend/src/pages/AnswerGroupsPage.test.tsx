@@ -520,7 +520,7 @@ describe("AnswerGroupsPage", () => {
     );
   });
 
-  it("simplifies integer math keys in group headers", async () => {
+  it("exposes complete math keys through an operable group-header disclosure", async () => {
     stubApi({
       groups: {
         results: [
@@ -536,6 +536,9 @@ describe("AnswerGroupsPage", () => {
     });
     renderApp();
 
+    const summary = await screen.findByText("Machine comparison key");
+    expect(summary.tagName).toBe("SUMMARY");
+    expect(summary.closest("details")).not.toHaveAttribute("open");
     expect(await screen.findByText("key math:2")).toBeInTheDocument();
     expect(screen.queryByText(/math:2\/1/)).not.toBeInTheDocument();
   });
@@ -1229,6 +1232,11 @@ describe("AnswerGroupsPage", () => {
     renderApp();
 
     const card = await screen.findByRole("article", { name: "Group Range" });
+    expect(
+      within(card).getByText(
+        "Select answers below to split or move them. Shift+click selects a range.",
+      ),
+    ).toBeInTheDocument();
     const box = (n: number) =>
       within(card).getByRole("checkbox", {
         name: `Select S${n}`,
