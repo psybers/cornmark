@@ -639,7 +639,7 @@ class QuizRelease(models.Model):
 
 
 class QuizExtension(models.Model):
-    """One instructor-managed accommodation extension for a quiz learner.
+    """One staff-managed accommodation extension for a quiz learner.
 
     Targets a roster ``Enrollment`` — quizzes have no group submissions,
     so the scope is always an individual learner. ``extended_due_at`` is

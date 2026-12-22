@@ -210,6 +210,17 @@ def test_extension_crud_and_auth(course: Course, members: None, instructor: User
     assert staff.delete(_url(course, f"{ext_id}/")).status_code == 204
     assert not QuizExtension.objects.filter(pk=ext_id).exists()
 
+    # A concurrent/duplicate delete that loses the race is idempotent rather
+    # than surfacing an internal error from the service-layer row re-lock.
+    extension = QuizExtension.objects.create(
+        quiz=quiz,
+        enrollment=enrollment,
+        extended_due_at=timezone.now() + timedelta(days=14),
+    )
+    extensions.delete_extension(extension=extension, actor=instructor)
+    extensions.delete_extension(extension=extension, actor=instructor)
+    assert not QuizExtension.objects.filter(pk=extension.pk).exists()
+
 
 def test_create_validates_grant(course: Course, members: None, instructor: User) -> None:
     quiz = _publish(_quiz(course, due_at=timezone.now() + timedelta(days=7)))

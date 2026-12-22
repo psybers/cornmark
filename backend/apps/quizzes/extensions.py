@@ -1,7 +1,8 @@
 """Quiz extension services (ADRs 0114 and 0138).
 
-Instructor-managed per-learner accommodations layered on the quiz's
-effective window and optional time limit. Quizzes have no group
+Staff-managed per-learner accommodations layered on the quiz's
+effective window and optional time limit, with mutations governed by the
+course extension-management policy. Quizzes have no group
 submissions, so every extension targets a roster ``Enrollment``
 directly; every mutation serializes on the ``Quiz`` row lock shared
 with attempt intake.
@@ -244,7 +245,10 @@ def delete_extension(*, extension: QuizExtension, actor: User | None = None) -> 
     with transaction.atomic():
         attempt = _lock_target_attempt(extension.quiz, extension.enrollment_id)
         locked_quiz = _lock_quiz(extension.quiz)
-        locked = QuizExtension.objects.select_for_update().get(pk=extension.pk)
+        locked = QuizExtension.objects.select_for_update().filter(pk=extension.pk).first()
+        if locked is None:
+            # A concurrent delete already completed; deletion is idempotent.
+            return
         old_minutes = locked.extra_time_minutes
         _validate_extra_time_change(locked_quiz, old_minutes, None)
         locked.delete()

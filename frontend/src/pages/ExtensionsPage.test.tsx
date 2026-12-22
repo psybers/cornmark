@@ -408,6 +408,9 @@ describe("ExtensionsPage", () => {
     fireEvent.click(within(row as HTMLTableRowElement).getByRole("button", { name: "Edit" }));
     const extraInput = screen.getByLabelText("Extra time in minutes");
     const dueInput = screen.getByLabelText(/Extended due date/);
+    const instruction = "Provide extra time, an extended due date, or both.";
+    expect(extraInput).toHaveAccessibleDescription(instruction);
+    expect(dueInput).toHaveAccessibleDescription(instruction);
     expect(extraInput).toHaveValue(15);
     fireEvent.change(extraInput, { target: { value: "30" } });
     fireEvent.change(dueInput, { target: { value: "" } });
@@ -453,5 +456,31 @@ describe("ExtensionsPage", () => {
       extra_time_minutes: 15,
       extended_due_at: null,
     });
+  });
+
+  it("describes the quiz grant choice and validates a blank grant on submit", async () => {
+    const requests = stubFetch();
+    renderPage();
+    await screen.findByText("Project 1");
+
+    fireEvent.click(screen.getByRole("button", { name: "New quiz extension" }));
+    const instruction = "Provide extra time, an extended due date, or both.";
+    expect(screen.getByLabelText(/Extra time in minutes/)).toHaveAccessibleDescription(instruction);
+    expect(screen.getByLabelText(/Extended due date\/time/)).toHaveAccessibleDescription(instruction);
+
+    fireEvent.change(screen.getByLabelText("Quiz"), { target: { value: "6" } });
+    fireEvent.change(screen.getByLabelText("Student"), { target: { value: "11" } });
+    const submit = screen.getByRole("button", { name: "Create extension" });
+    expect(submit).toBeEnabled();
+    fireEvent.click(submit);
+
+    await waitFor(() =>
+      expect(
+        screen.getAllByRole("alert").some((element) => element.textContent === instruction),
+      ).toBe(true),
+    );
+    expect(
+      requests.some((r) => r.url === "/api/v1/courses/1/quiz-extensions/" && r.method === "POST"),
+    ).toBe(false);
   });
 });
