@@ -175,6 +175,12 @@ describe("QuizQuestionEditor", () => {
     renderEditor();
     await screen.findByText("Define osmosis");
     fireEvent.click(screen.getByRole("button", { name: "Edit Define osmosis" }));
+    const body = screen.getByRole("textbox", { name: "Question (Markdown)" });
+    expect(body).toHaveAttribute(
+      "aria-describedby",
+      "quiz-question-body-markdown-hint",
+    );
+    expect(screen.getByRole("button", { name: "Numbered list" })).toBeInTheDocument();
     const accepted = await screen.findByLabelText("Accepted answers");
     expect(accepted).toHaveValue("diffusion of water");
     fireEvent.change(accepted, { target: { value: "diffusion of water\nosmosis" } });
@@ -194,6 +200,17 @@ describe("QuizQuestionEditor", () => {
         },
       });
     });
+  });
+
+  it("labels group Markdown notes with their visible context", async () => {
+    stubFetch();
+    renderEditor();
+    await screen.findByText("Section B");
+    fireEvent.click(screen.getByRole("button", { name: "Edit Section B" }));
+
+    expect(
+      screen.getByRole("textbox", { name: "Group notes (Markdown)" }),
+    ).toHaveAttribute("aria-describedby", "quiz-question-body-markdown-hint");
   });
 
   it("sends regex_enabled and pattern lines for short answers", async () => {
