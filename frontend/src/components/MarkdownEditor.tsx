@@ -111,7 +111,7 @@ export function MarkdownEditor({
       role="dialog"
       aria-labelledby={titleId}
       aria-describedby={sourceContext ? sourceContextId : undefined}
-      className="absolute z-20 w-[40rem] max-w-[calc(100vw-2rem)] rounded-lg border border-slate-200 bg-white p-3 shadow-xl"
+      className="absolute z-20 w-[40rem] max-w-[calc(100%-0.5rem)] rounded-lg border border-slate-200 bg-white p-3 shadow-xl"
       style={{
         left: anchor.left,
         top: anchor.top,
@@ -153,9 +153,9 @@ export function MarkdownEditor({
         ))}
         <MarkdownModeToggle showPreview={showPreview} onToggle={setShowPreview} />
       </div>
-      <div className="flex items-start gap-2">
+      <div className="flex flex-wrap items-start gap-2">
         {showPreview ? (
-          <div className="max-h-60 min-h-16 w-full flex-1 overflow-auto rounded border border-slate-200 bg-white px-2 py-1 text-sm">
+          <div className="max-h-60 min-h-16 min-w-0 flex-[1_1_12rem] overflow-auto rounded border border-slate-200 bg-white px-2 py-1 text-sm">
             {value.trim() ? (
               <AnnotationMarkdown text={value} />
             ) : (
@@ -176,7 +176,7 @@ export function MarkdownEditor({
             }}
             aria-label="Annotation comment"
             placeholder="Annotation comment"
-            className="w-full flex-1 resize-y rounded border border-slate-300 px-2 py-1 text-sm"
+            className="min-w-0 flex-[1_1_12rem] resize-y rounded border border-slate-300 px-2 py-1 text-sm"
           />
         )}
         <Button

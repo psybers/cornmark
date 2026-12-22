@@ -143,7 +143,7 @@ export function AnnotationHoverTip<A extends HoverTipAnnotation>({
     <div
       id={id}
       role="tooltip"
-      className="pointer-events-none absolute z-20 w-72 overflow-hidden rounded-md border border-slate-200 bg-white text-xs shadow-lg"
+      className="pointer-events-none absolute z-20 w-72 max-w-[calc(100%-0.5rem)] overflow-hidden rounded-md border border-slate-200 bg-white text-xs shadow-lg"
       style={{
         left: tip.left,
         top: tip.top,

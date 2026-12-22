@@ -390,9 +390,22 @@ describe("CodeProjectAttemptPage", () => {
     // Per-case outcomes render with name + status.
     expect(await screen.findByText(/test_ok — passed/)).toBeInTheDocument();
     expect(screen.getByText(/test_bad — failed/)).toBeInTheDocument();
-    // Manual criterion row with labeled inputs (a11y).
-    expect(screen.getByLabelText("Score for style")).toHaveValue("6.00");
-    expect(screen.getByLabelText("Comment for style")).toHaveValue("Mostly clean");
+    // Manual criterion row with labeled inputs (a11y). The narrow
+    // stacked layout also renders persistent visible labels associated
+    // with the same inputs.
+    const scoreInput = screen.getByLabelText("Manual score for style");
+    const commentInput = screen.getByLabelText("Manual comment for style");
+    expect(scoreInput).toHaveValue("6.00");
+    expect(commentInput).toHaveValue("Mostly clean");
+    expect(scoreInput.id).toBe("score-11111111-1111-1111-1111-111111111111");
+    expect(commentInput.id).toBe("comment-11111111-1111-1111-1111-111111111111");
+    expect(document.querySelector(`label[for="${scoreInput.id}"]`)).toHaveTextContent("Manual score");
+    expect(document.querySelector(`label[for="${commentInput.id}"]`)).toHaveTextContent("Manual comment");
+    // The table keeps the A11Y-20 named scroll region at wider widths. In
+    // jsdom it fits without clipping, so the dynamic tab stop is inert.
+    const manualRegion = screen.getByRole("region", { name: "Manual criteria table" });
+    expect(manualRegion).not.toHaveAttribute("tabindex");
+    expect(manualRegion.querySelector("table")).toHaveClass("max-sm:block");
     // Source file + existing annotation render.
     expect(await screen.findByText("Nice start.")).toBeInTheDocument();
     expect(screen.getByText(/TA One/)).toBeInTheDocument();
@@ -536,7 +549,7 @@ describe("CodeProjectAttemptPage", () => {
     renderPage("/courses/1/code-projects/2/submissions/7?regrade_request=21");
     await screen.findByText("Regrade request #21");
 
-    const scoreInput = await screen.findByLabelText("Score for style");
+    const scoreInput = await screen.findByLabelText("Manual score for style");
     await userEvent.clear(scoreInput);
     await userEvent.type(scoreInput, "7.00");
     const row = scoreInput.closest("tr")!;
@@ -573,7 +586,7 @@ describe("CodeProjectAttemptPage", () => {
   it("saves a manual score with the criterion revision (CAS)", async () => {
     const requests = stubFetch();
     renderPage();
-    const scoreInput = await screen.findByLabelText("Score for style");
+    const scoreInput = await screen.findByLabelText("Manual score for style");
     await userEvent.clear(scoreInput);
     await userEvent.type(scoreInput, "7.00");
     // There are two "Save" buttons (score row + possibly annotation edit);
@@ -816,7 +829,7 @@ describe("CodeProjectAttemptPage", () => {
     // Keys inside form fields must not navigate: card10 is still selected
     // after ArrowDown, and k inside the input would move it to card9 if
     // the guard failed.
-    const input = screen.getByLabelText("Comment for style");
+    const input = screen.getByLabelText("Manual comment for style");
     input.focus();
     fireEvent.keyDown(input, { key: "k" });
     await waitFor(() =>
