@@ -979,7 +979,7 @@ export function LearnerQuizPage() {
           <p ref={statusRef} tabIndex={-1} className="mt-1 text-sm text-slate-600 focus:outline-2 focus:outline-sky-600">
             {attempt.state === "submitted"
               ? `Submitted ${attempt.submitted_at ? fmtDateTime(attempt.submitted_at, detail.time_zone) : ""}`
-              : writable
+              : (observer ? attempt.student_writable === true : writable)
                 ? "In progress — answers save automatically."
                 : detail.grade_released
                   ? "In progress — grades have been released; answers are locked."

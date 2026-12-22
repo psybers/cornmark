@@ -882,6 +882,10 @@ def learner_attempt_document(quiz: Quiz, attempt: QuizAttempt | None) -> dict[st
             "submitted_at": attempt.submitted_at,
             "created_at": attempt.created_at,
             "writable": writable,
+            # The backing student's own writability, before the observer
+            # read-only override — lets observer views mirror the student's
+            # true status instead of guessing at lock reasons (ADR 0137).
+            "student_writable": writable,
             "opens_at": open_at,
             "due_at": due_at,
             "acceptance_deadline": accept,
