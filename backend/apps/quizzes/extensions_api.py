@@ -1,4 +1,4 @@
-"""Course-level quiz extension endpoints (ADR 0114).
+"""Course-level quiz extension endpoints (ADRs 0114 and 0138).
 
 Staff (instructors and TAs) may list extensions; the course extension-management
 policy controls who may create, edit, or delete them (ADR 0136). Quizzes have no group
@@ -57,7 +57,8 @@ class QuizExtensionDocumentSerializer(serializers.Serializer[dict[str, Any]]):
     quiz_name = serializers.CharField(read_only=True)
     quiz_due_at = serializers.DateTimeField(allow_null=True, read_only=True)
     target = QuizExtensionTargetSerializer(read_only=True)
-    extended_due_at = serializers.DateTimeField(read_only=True)
+    extra_time_minutes = serializers.IntegerField(allow_null=True, read_only=True)
+    extended_due_at = serializers.DateTimeField(allow_null=True, read_only=True)
     effective_due_at = serializers.DateTimeField(allow_null=True, read_only=True)
     created_by_email = serializers.CharField(allow_null=True, read_only=True)
     created_at = serializers.DateTimeField(read_only=True)
@@ -70,11 +71,25 @@ class QuizExtensionCreateSerializer(serializers.Serializer[dict[str, Any]]):
     # endpoints; quizzes have no groups so it always means the student.
     target_type = serializers.ChoiceField(choices=["student", extensions.LEARNER_TARGET_TYPE])
     target_id = serializers.IntegerField(min_value=1)
-    extended_due_at = serializers.DateTimeField()
+    extra_time_minutes = serializers.IntegerField(
+        required=False,
+        allow_null=True,
+        min_value=1,
+        max_value=extensions.MAX_EXTRA_TIME_MINUTES,
+    )
+    extended_due_at = serializers.DateTimeField(required=False, allow_null=True)
 
 
 class QuizExtensionUpdateSerializer(serializers.Serializer[dict[str, Any]]):
-    extended_due_at = serializers.DateTimeField(required=False)
+    # No maximum here: PATCH may echo an unchanged migrated legacy total
+    # above the current edit bound. The service enforces the bound only
+    # when the value actually changes.
+    extra_time_minutes = serializers.IntegerField(
+        required=False,
+        allow_null=True,
+        min_value=1,
+    )
+    extended_due_at = serializers.DateTimeField(required=False, allow_null=True)
 
 
 # --- Views ---
@@ -106,7 +121,8 @@ class CourseQuizExtensionListCreateView(APIView):
             quiz=quiz,
             target_type=data["target_type"],
             target_id=data["target_id"],
-            extended_due_at=data["extended_due_at"],
+            extra_time_minutes=data.get("extra_time_minutes"),
+            extended_due_at=data.get("extended_due_at"),
             actor=cast(User, request.user),
         )
         extension = get_object_or_404(
@@ -143,8 +159,11 @@ class CourseQuizExtensionDetailView(APIView):
         data = cast(dict[str, Any], serializer.validated_data)
         extension = extensions.update_extension(
             extension=extension,
+            extra_time_minutes=data.get("extra_time_minutes"),
+            extra_time_minutes_set="extra_time_minutes" in data,
             extended_due_at=data.get("extended_due_at"),
             extended_due_at_set="extended_due_at" in data,
+            actor=cast(User, request.user),
         )
         return Response(extensions.extension_document(extension))
 
@@ -152,5 +171,5 @@ class CourseQuizExtensionDetailView(APIView):
     def delete(self, request: Request, course_id: str, extension_id: int) -> Response:
         course, extension, membership = _extension(request, course_id, extension_id)
         course_permissions.require_extension_management(course=course, membership=membership)
-        extensions.delete_extension(extension=extension)
+        extensions.delete_extension(extension=extension, actor=cast(User, request.user))
         return Response(status=status.HTTP_204_NO_CONTENT)

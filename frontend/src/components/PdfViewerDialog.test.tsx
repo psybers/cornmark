@@ -141,6 +141,28 @@ describe("PdfViewerDialog", () => {
     expect(screen.queryByTestId("pdf-highlight")).not.toBeInTheDocument();
   });
 
+  it("steps pages with arrow keys except when the event comes from the document scroll region (A11Y-20)", async () => {
+    renderViewer({ initialPage: 1 });
+    await screen.findByText("page 1");
+
+    // Arrow keys from inside the PDF document scroll region must be left
+    // alone so horizontal keyboard scrolling works — no page stepping.
+    const region = screen.getByRole("region", { name: "PDF document pages" });
+    fireEvent.keyDown(region, { key: "ArrowRight" });
+    expect(screen.getByText("page 1")).toBeInTheDocument();
+    expect(screen.getByText("1 / 3")).toBeInTheDocument();
+    // Same for nested content inside the region.
+    fireEvent.keyDown(screen.getByTestId("pdf-document"), { key: "ArrowRight" });
+    expect(screen.getByText("page 1")).toBeInTheDocument();
+
+    // Keys originating outside the region still step pages.
+    fireEvent.keyDown(document.body, { key: "ArrowRight" });
+    expect(await screen.findByText("page 2")).toBeInTheDocument();
+    expect(screen.getByText("2 / 3")).toBeInTheDocument();
+    fireEvent.keyDown(document.body, { key: "ArrowLeft" });
+    expect(await screen.findByText("page 1")).toBeInTheDocument();
+  });
+
   it("closes on Escape, the close button, and backdrop click — but not on viewer clicks", async () => {
     const user = userEvent.setup();
     const { onClose, unmount } = renderViewer();

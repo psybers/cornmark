@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useId,
   useRef,
   useState,
   type ReactNode,
@@ -29,6 +30,7 @@ export function MarkdownEditor({
   boxRef,
   anchor,
   title,
+  sourceContext,
   value,
   onChange,
   busy,
@@ -39,6 +41,7 @@ export function MarkdownEditor({
   boxRef: RefObject<HTMLDivElement | null>;
   anchor: EditorAnchor;
   title: ReactNode;
+  sourceContext?: string;
   value: string;
   onChange: (value: string) => void;
   busy: boolean;
@@ -47,6 +50,8 @@ export function MarkdownEditor({
   onCancel: () => void;
 }) {
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const titleId = useId();
+  const sourceContextId = useId();
   const [showPreview, setShowPreview] = useState(false);
 
   // Focus and park the caret at char 0 on open. Also re-check on the next
@@ -104,8 +109,9 @@ export function MarkdownEditor({
     <div
       ref={boxRef}
       role="dialog"
-      aria-label="Markdown editor"
-      className="absolute z-20 w-[40rem] max-w-[calc(100vw-2rem)] rounded-lg border border-slate-200 bg-white p-3 shadow-xl"
+      aria-labelledby={titleId}
+      aria-describedby={sourceContext ? sourceContextId : undefined}
+      className="absolute z-20 w-[40rem] max-w-[calc(100%-0.5rem)] rounded-lg border border-slate-200 bg-white p-3 shadow-xl"
       style={{
         left: anchor.left,
         top: anchor.top,
@@ -123,12 +129,20 @@ export function MarkdownEditor({
       >
         ×
       </button>
-      <p className="mb-2 pr-6 text-xs text-sky-800">{title}</p>
+      <p id={titleId} className="mb-2 pr-6 text-xs text-sky-800">
+        {title}
+      </p>
+      {sourceContext ? (
+        <p id={sourceContextId} className="sr-only">
+          Selected source excerpt: {sourceContext}
+        </p>
+      ) : null}
       <div className="mb-1.5 flex flex-wrap items-center gap-1">
         {MD_TOOLS.map((tool) => (
           <button
             key={tool.title}
             type="button"
+            aria-label={tool.title}
             title={tool.title}
             disabled={showPreview}
             onClick={() => runMdTool(tool)}
@@ -139,9 +153,9 @@ export function MarkdownEditor({
         ))}
         <MarkdownModeToggle showPreview={showPreview} onToggle={setShowPreview} />
       </div>
-      <div className="flex items-start gap-2">
+      <div className="flex flex-wrap items-start gap-2">
         {showPreview ? (
-          <div className="max-h-60 min-h-16 w-full flex-1 overflow-auto rounded border border-slate-200 bg-white px-2 py-1 text-sm">
+          <div className="max-h-60 min-h-16 min-w-0 flex-[1_1_12rem] overflow-auto rounded border border-slate-200 bg-white px-2 py-1 text-sm">
             {value.trim() ? (
               <AnnotationMarkdown text={value} />
             ) : (
@@ -160,8 +174,9 @@ export function MarkdownEditor({
                 submit();
               }
             }}
+            aria-label="Annotation comment"
             placeholder="Annotation comment"
-            className="w-full flex-1 resize-y rounded border border-slate-300 px-2 py-1 text-sm"
+            className="min-w-0 flex-[1_1_12rem] resize-y rounded border border-slate-300 px-2 py-1 text-sm"
           />
         )}
         <Button

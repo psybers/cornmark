@@ -1,4 +1,4 @@
-"""ADR 0114 quiz extension tests.
+"""ADR 0114/0138 quiz extension tests.
 
 Covers instructor-only management API, grant validation, and
 attempt-window enforcement for per-learner extended due dates.
@@ -210,6 +210,17 @@ def test_extension_crud_and_auth(course: Course, members: None, instructor: User
     assert staff.delete(_url(course, f"{ext_id}/")).status_code == 204
     assert not QuizExtension.objects.filter(pk=ext_id).exists()
 
+    # A concurrent/duplicate delete that loses the race is idempotent rather
+    # than surfacing an internal error from the service-layer row re-lock.
+    extension = QuizExtension.objects.create(
+        quiz=quiz,
+        enrollment=enrollment,
+        extended_due_at=timezone.now() + timedelta(days=14),
+    )
+    extensions.delete_extension(extension=extension, actor=instructor)
+    extensions.delete_extension(extension=extension, actor=instructor)
+    assert not QuizExtension.objects.filter(pk=extension.pk).exists()
+
 
 def test_create_validates_grant(course: Course, members: None, instructor: User) -> None:
     quiz = _publish(_quiz(course, due_at=timezone.now() + timedelta(days=7)))
@@ -355,3 +366,214 @@ def test_learner_quiz_list_and_detail_show_extended_due(
     staff = _client(instructor)
     preview = staff.get(f"/api/v1/courses/{course.pk}/quizzes/{quiz.pk}/preview/").json()
     assert preview["due_at"] is not None
+
+
+# --- combined due/extra-time grants (ADR 0138) -------------------------------
+
+
+def _extension_payload(quiz: Quiz, enrollment: Enrollment, **over: Any) -> dict[str, Any]:
+    payload: dict[str, Any] = {
+        "quiz_id": quiz.pk,
+        "target_type": "student",
+        "target_id": enrollment.pk,
+    }
+    payload.update(over)
+    return payload
+
+
+def test_create_extra_time_only_extension(course: Course, members: None, instructor: User) -> None:
+    quiz = _publish(_quiz(course, due_at=timezone.now() + timedelta(days=7), minutes=30))
+    _user, enrollment = _learner(course, "extra-only")
+    resp = _client(instructor).post(
+        _url(course),
+        data=json.dumps(_extension_payload(quiz, enrollment, extra_time_minutes=15)),
+        content_type="application/json",
+    )
+    assert resp.status_code == 201, resp.json()
+    body = resp.json()
+    assert body["extra_time_minutes"] == 15
+    assert body["extended_due_at"] is None
+    # A missing due override leaves the base effective due unchanged.
+    assert body["effective_due_at"] == body["quiz_due_at"]
+
+
+def test_create_requires_at_least_one_grant(
+    course: Course, members: None, instructor: User
+) -> None:
+    quiz = _publish(_quiz(course, due_at=timezone.now() + timedelta(days=7), minutes=30))
+    _user, enrollment = _learner(course, "no-grant")
+    staff = _client(instructor)
+    for payload in (
+        _extension_payload(quiz, enrollment),
+        _extension_payload(quiz, enrollment, extra_time_minutes=None, extended_due_at=None),
+    ):
+        resp = staff.post(_url(course), data=json.dumps(payload), content_type="application/json")
+        assert resp.status_code == 400
+
+
+def test_extra_time_validation_and_untimed_rejection(
+    course: Course, members: None, instructor: User
+) -> None:
+    timed = _publish(_quiz(course, minutes=30))
+    untimed = _publish(_quiz(course))
+    _user, enrollment = _learner(course, "validate-extra")
+    staff = _client(instructor)
+    for bad in (0, -1, 1.5, extensions.MAX_EXTRA_TIME_MINUTES + 1):
+        resp = staff.post(
+            _url(course),
+            data=json.dumps(_extension_payload(timed, enrollment, extra_time_minutes=bad)),
+            content_type="application/json",
+        )
+        assert resp.status_code in (400, 409), bad
+    resp = staff.post(
+        _url(course),
+        data=json.dumps(_extension_payload(untimed, enrollment, extra_time_minutes=15)),
+        content_type="application/json",
+    )
+    assert resp.status_code == 409
+
+
+def test_quiz_without_due_accepts_extra_time_only_extension(
+    course: Course, members: None, instructor: User
+) -> None:
+    quiz = _publish(_quiz(course, minutes=30))
+    _user, enrollment = _learner(course, "no-due-extra")
+    resp = _client(instructor).post(
+        _url(course),
+        data=json.dumps(_extension_payload(quiz, enrollment, extra_time_minutes=15)),
+        content_type="application/json",
+    )
+    assert resp.status_code == 201, resp.json()
+    assert resp.json()["effective_due_at"] is None
+
+
+def test_legacy_overmaximum_total_allows_unrelated_due_edit(
+    course: Course, members: None, instructor: User
+) -> None:
+    """A migrated total above the current edit maximum is not a validation
+    trap: staff can still edit the due component, while changing the extra
+    total itself must bring it inside the current bound."""
+    quiz = _publish(_quiz(course, due_at=timezone.now() + timedelta(days=7), minutes=30))
+    _user, enrollment = _learner(course, "legacy-extra")
+    extension = extensions.create_extension(
+        quiz=quiz,
+        target_type="student",
+        target_id=enrollment.pk,
+        extra_time_minutes=15,
+        extended_due_at=timezone.now() + timedelta(days=14),
+        actor=instructor,
+    )
+    QuizExtension.objects.filter(pk=extension.pk).update(
+        extra_time_minutes=extensions.MAX_EXTRA_TIME_MINUTES + 60
+    )
+
+    updated = extensions.update_extension(
+        extension=extension,
+        extended_due_at=timezone.now() + timedelta(days=20),
+        extended_due_at_set=True,
+        actor=instructor,
+    )
+    assert updated.extra_time_minutes == extensions.MAX_EXTRA_TIME_MINUTES + 60
+
+    with pytest.raises(Exception, match="up to"):
+        extensions.update_extension(
+            extension=extension,
+            extra_time_minutes=extensions.MAX_EXTRA_TIME_MINUTES + 30,
+            extra_time_minutes_set=True,
+            actor=instructor,
+        )
+    updated = extensions.update_extension(
+        extension=extension,
+        extra_time_minutes=extensions.MAX_EXTRA_TIME_MINUTES,
+        extra_time_minutes_set=True,
+        actor=instructor,
+    )
+    assert updated.extra_time_minutes == extensions.MAX_EXTRA_TIME_MINUTES
+
+
+def test_legacy_overmaximum_patch_may_echo_unchanged_total(
+    course: Course, members: None, instructor: User
+) -> None:
+    """The update serializer must tolerate an unchanged migrated total;
+    the service rejects that value only when it is actually changed."""
+    quiz = _publish(_quiz(course, due_at=timezone.now() + timedelta(days=7), minutes=30))
+    _user, enrollment = _learner(course, "legacy-api-extra")
+    extension = extensions.create_extension(
+        quiz=quiz,
+        target_type="student",
+        target_id=enrollment.pk,
+        extra_time_minutes=15,
+        extended_due_at=timezone.now() + timedelta(days=14),
+        actor=instructor,
+    )
+    legacy_total = extensions.MAX_EXTRA_TIME_MINUTES + 60
+    QuizExtension.objects.filter(pk=extension.pk).update(extra_time_minutes=legacy_total)
+    new_due = timezone.now() + timedelta(days=20)
+
+    resp = _client(instructor).patch(
+        _url(course, f"{extension.pk}/"),
+        data=json.dumps(
+            {
+                "extra_time_minutes": legacy_total,
+                "extended_due_at": new_due.isoformat(),
+            }
+        ),
+        content_type="application/json",
+    )
+    assert resp.status_code == 200, resp.json()
+    assert resp.json()["extra_time_minutes"] == legacy_total
+
+    resp = _client(instructor).patch(
+        _url(course, f"{extension.pk}/"),
+        data=json.dumps({"extra_time_minutes": legacy_total + 1}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 400
+
+
+def test_patch_can_clear_due_when_extra_time_remains(
+    course: Course, members: None, instructor: User
+) -> None:
+    quiz = _publish(_quiz(course, due_at=timezone.now() + timedelta(days=7), minutes=30))
+    _user, enrollment = _learner(course, "patch-clear")
+    staff = _client(instructor)
+    resp = staff.post(
+        _url(course),
+        data=json.dumps(
+            _extension_payload(
+                quiz,
+                enrollment,
+                extra_time_minutes=15,
+                extended_due_at=_future_due(),
+            )
+        ),
+        content_type="application/json",
+    )
+    assert resp.status_code == 201
+    ext_id = resp.json()["id"]
+
+    resp = staff.patch(
+        _url(course, f"{ext_id}/"),
+        data=json.dumps({"extended_due_at": None}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 200, resp.json()
+    assert resp.json()["extended_due_at"] is None
+    assert resp.json()["extra_time_minutes"] == 15
+
+    # Clearing the remaining grant is rejected rather than persisting a no-op row.
+    resp = staff.patch(
+        _url(course, f"{ext_id}/"),
+        data=json.dumps({"extra_time_minutes": None}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 400
+
+    # Increasing the total is an absolute edit, not a delta.
+    resp = staff.patch(
+        _url(course, f"{ext_id}/"),
+        data=json.dumps({"extra_time_minutes": 25}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 200
+    assert resp.json()["extra_time_minutes"] == 25

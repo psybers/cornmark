@@ -289,58 +289,29 @@ describe("QuizAttemptsPanel", () => {
     });
   });
 
-  it("grants extra time on a timed quiz attempt", async () => {
-    const fetchMock = stubFetch();
-    render(
-      <QuizAttemptsPanel courseId="1" quizId={5} timeZone={null} timeLimitMinutes={30} />,
-    );
+  it("shows timing information read-only and no longer assigns extra time", async () => {
+    stubFetch([
+      {
+        ...ATTEMPT,
+        state: "in_progress",
+        extra_time_minutes: 15,
+        auto_submit_at: "2026-01-02T12:30:00Z",
+      },
+    ]);
+    renderPanel();
 
-    expect(await screen.findByText(/Extra time: none granted/)).toBeInTheDocument();
-    await userEvent.type(
-      screen.getByRole("spinbutton", { name: /Extra minutes for attempt 7/ }),
-      "15",
-    );
-    await userEvent.click(screen.getByRole("button", { name: "Grant extra time" }));
-
-    await waitFor(() => {
-      const post = fetchMock.mock.calls.find(
-        ([url, init]) =>
-          String(url).includes("/attempts/7/extra-time/") &&
-          (init as RequestInit | undefined)?.method === "POST",
-      );
-      expect(post).toBeDefined();
-      expect(JSON.parse(String((post![1] as RequestInit).body))).toEqual({ minutes: 15 });
-    });
+    expect(await screen.findByText(/15 min extra time granted/)).toBeInTheDocument();
+    expect(screen.getByText(/auto-submit/)).toBeInTheDocument();
+    expect(screen.queryByRole("spinbutton")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /grant extra time|revoke/i })).not.toBeInTheDocument();
   });
 
-  it("revokes extra time with a negative adjustment", async () => {
-    const fetchMock = stubFetch();
-    render(
-      <QuizAttemptsPanel courseId="1" quizId={5} timeZone={null} timeLimitMinutes={30} />,
-    );
-
-    await screen.findByText(/Extra time: none granted/);
-    const input = screen.getByRole("spinbutton", {
-      name: /Extra minutes for attempt 7/,
-    });
-    await userEvent.type(input, "-5");
-    await userEvent.click(screen.getByRole("button", { name: "Revoke" }));
-
-    await waitFor(() => {
-      const post = fetchMock.mock.calls.find(
-        ([url, init]) =>
-          String(url).includes("/attempts/7/extra-time/") &&
-          (init as RequestInit | undefined)?.method === "POST",
-      );
-      expect(post).toBeDefined();
-      expect(JSON.parse(String((post![1] as RequestInit).body))).toEqual({ minutes: -5 });
-    });
-  });
-
-  it("hides the extra-time control on untimed quizzes", async () => {
+  it("does not render extra-time controls even for timed quiz attempts", async () => {
     stubFetch();
     renderPanel();
     expect(await screen.findByText("AB12 CD34")).toBeInTheDocument();
+    expect(screen.queryByRole("spinbutton")).not.toBeInTheDocument();
     expect(screen.queryByText(/Extra time:/)).not.toBeInTheDocument();
   });
+
 });

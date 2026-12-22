@@ -12,6 +12,7 @@ import {
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "./states";
 import { Button } from "./Button";
+import { ScrollRegion } from "./ScrollRegion";
 
 function describeError(err: unknown): string {
   if (err instanceof ApiError) {
@@ -186,7 +187,7 @@ export function StudentRegistrationQueue({
       ) : (
         <>
           {pending.length > 0 ? (
-            <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+            <ScrollRegion label="Pending join requests table" className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
               <table className="w-full text-left text-sm tabular-nums">
                 <thead className="border-b border-slate-200 bg-slate-50">
                   <tr>
@@ -332,11 +333,11 @@ export function StudentRegistrationQueue({
                   })}
                 </tbody>
               </table>
-            </div>
+            </ScrollRegion>
           ) : null}
 
           {decided.length > 0 ? (
-            <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+            <ScrollRegion label="Decided join requests table" className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
               <table className="w-full text-left text-sm tabular-nums">
                 <thead className="border-b border-slate-200 bg-slate-50">
                   <tr>
@@ -447,7 +448,7 @@ export function StudentRegistrationQueue({
                   })}
                 </tbody>
               </table>
-            </div>
+            </ScrollRegion>
           ) : null}
         </>
       )}

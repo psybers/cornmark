@@ -244,6 +244,9 @@ function stubFetch(
 ) {
   const requests: { url: string; method: string; body: unknown }[] = [];
   let retried = false;
+  const currentAnnotations = annotations.map((a) => ({
+    ...(a as Record<string, unknown>),
+  }));
   const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
     if (url === "/api/v1/auth/csrf/") {
       return Promise.resolve(jsonResponse({ csrf_token: "test-csrf" }));
@@ -283,12 +286,12 @@ function stubFetch(
     if (url === `${base}/scores/`) return Promise.resolve(jsonResponse(SCORES));
     if (url === `${base}/files/`) return Promise.resolve(jsonResponse(files));
     if (url === `${base}/annotations/` && method === "GET") {
-      return Promise.resolve(jsonResponse(annotations));
+      return Promise.resolve(jsonResponse(currentAnnotations));
     }
     if (url === `${base}/annotations/` && method === "POST") {
-      return Promise.resolve(
-        jsonResponse({ ...ANNOTATIONS[0], id: 11, ...((body as object) ?? {}) }, 201),
-      );
+      const created = { ...ANNOTATIONS[0], id: 11, ...((body as object) ?? {}) };
+      currentAnnotations.push(created);
+      return Promise.resolve(jsonResponse(created, 201));
     }
     if (url.startsWith(`${base}/scores/`) && method === "PUT") {
       return Promise.resolve(jsonResponse({ ...SCORES[0], score: "7.00" }));
@@ -387,16 +390,37 @@ describe("CodeProjectAttemptPage", () => {
     // Per-case outcomes render with name + status.
     expect(await screen.findByText(/test_ok — passed/)).toBeInTheDocument();
     expect(screen.getByText(/test_bad — failed/)).toBeInTheDocument();
-    // Manual criterion row with labeled inputs (a11y).
-    expect(screen.getByLabelText("Score for style")).toHaveValue("6.00");
-    expect(screen.getByLabelText("Comment for style")).toHaveValue("Mostly clean");
+    // Manual criterion row with labeled inputs (a11y). The narrow
+    // stacked layout also renders persistent visible labels associated
+    // with the same inputs.
+    const scoreInput = screen.getByLabelText("Manual score for style");
+    const commentInput = screen.getByLabelText("Manual comment for style");
+    expect(scoreInput).toHaveValue("6.00");
+    expect(commentInput).toHaveValue("Mostly clean");
+    expect(scoreInput.id).toBe("score-11111111-1111-1111-1111-111111111111");
+    expect(commentInput.id).toBe("comment-11111111-1111-1111-1111-111111111111");
+    expect(document.querySelector(`label[for="${scoreInput.id}"]`)).toHaveTextContent("Manual score");
+    expect(document.querySelector(`label[for="${commentInput.id}"]`)).toHaveTextContent("Manual comment");
+    // The table keeps the A11Y-20 named scroll region at wider widths. In
+    // jsdom it fits without clipping, so the dynamic tab stop is inert.
+    const manualRegion = screen.getByRole("region", { name: "Manual criteria table" });
+    expect(manualRegion).not.toHaveAttribute("tabindex");
+    expect(manualRegion.querySelector("table")).toHaveClass("max-sm:block");
     // Source file + existing annotation render.
     expect(await screen.findByText("Nice start.")).toBeInTheDocument();
     expect(screen.getByText(/TA One/)).toBeInTheDocument();
     expect(screen.queryByText(/ta@example\.com/)).not.toBeInTheDocument();
-    // The annotated char range is highlighted in the source view.
+    // The annotated char range is highlighted in the named source region. In jsdom it fits without clipping, so the dynamic A11Y-20 tab stop is correctly absent; overflow-dependent focus is covered by ScrollRegion tests.
+    const sourceRegion = screen.getByRole("region", { name: "Source code: solution.py" });
+    expect(sourceRegion).not.toHaveAttribute("tabindex");
+    const sourceDescriptionId = sourceRegion.getAttribute("aria-describedby");
+    expect(sourceDescriptionId).toBeTruthy();
+    expect(document.getElementById(sourceDescriptionId!)).toHaveTextContent(
+      "scrolled with the keyboard",
+    );
     const mark = document.querySelector("mark");
     expect(mark?.textContent).toBe("def");
+    expect(mark).toHaveAttribute("tabindex", "0");
     // The annotation list shows file + line/char location.
     expect(
       screen.getByText(/solution\.py · line 1, chars 1–3/),
@@ -525,7 +549,7 @@ describe("CodeProjectAttemptPage", () => {
     renderPage("/courses/1/code-projects/2/submissions/7?regrade_request=21");
     await screen.findByText("Regrade request #21");
 
-    const scoreInput = await screen.findByLabelText("Score for style");
+    const scoreInput = await screen.findByLabelText("Manual score for style");
     await userEvent.clear(scoreInput);
     await userEvent.type(scoreInput, "7.00");
     const row = scoreInput.closest("tr")!;
@@ -562,7 +586,7 @@ describe("CodeProjectAttemptPage", () => {
   it("saves a manual score with the criterion revision (CAS)", async () => {
     const requests = stubFetch();
     renderPage();
-    const scoreInput = await screen.findByLabelText("Score for style");
+    const scoreInput = await screen.findByLabelText("Manual score for style");
     await userEvent.clear(scoreInput);
     await userEvent.type(scoreInput, "7.00");
     // There are two "Save" buttons (score row + possibly annotation edit);
@@ -589,9 +613,10 @@ describe("CodeProjectAttemptPage", () => {
     renderPage();
     await screen.findByText("Nice start.");
     const card = screen.getByText("Nice start.").closest("li")!;
-    await userEvent.click(within(card).getByRole("button", { name: "Edit" }));
+    const editButton = within(card).getByRole("button", { name: /^Edit annotation at/ });
+    await userEvent.click(editButton);
     const editDialog = await screen.findByRole("dialog", {
-      name: "Markdown editor",
+      name: /Editing annotation/,
     });
     const editInput = within(editDialog).getByDisplayValue("Nice start.");
     await userEvent.clear(editInput);
@@ -606,8 +631,11 @@ describe("CodeProjectAttemptPage", () => {
       expect(patch).toBeDefined();
       expect(patch?.body).toMatchObject({ body: "Updated note.", expected_revision: 1 });
     });
+    await waitFor(() => {
+      expect(editButton).toHaveFocus();
+    });
     await userEvent.click(
-      within(card).getByRole("button", { name: "Delete" }),
+      within(card).getByRole("button", { name: /^Delete annotation at/ }),
     );
     await waitFor(() => {
       const del = requests.find(
@@ -615,6 +643,11 @@ describe("CodeProjectAttemptPage", () => {
       );
       expect(del).toBeDefined();
     });
+    const annotationsHeading = screen.getByRole("heading", { name: /^Annotations \(/ });
+    await waitFor(() => {
+      expect(annotationsHeading).toHaveFocus();
+    });
+    expect(screen.getByText("Annotation deleted.")).toBeInTheDocument();
   });
 
   it("shows Retry attempt for refunded failures and posts to the retry endpoint", async () => {
@@ -732,21 +765,26 @@ describe("CodeProjectAttemptPage", () => {
     expect(document.activeElement).toBe(opener);
   });
 
-  it("selects an annotation on card click and clears on Escape or outside click", async () => {
+  it("selects an annotation from its native jump button and clears on Escape or outside click", async () => {
     stubFetch();
     renderPage();
     const card = (await screen.findByText("Nice start.")).closest("li")!;
-    await userEvent.click(card);
+    const jump = within(card).getByRole("button", {
+      name: /^Show annotation at solution\.py/,
+    });
+    jump.focus();
+    await userEvent.keyboard("{Enter}");
+    expect(jump).toHaveAttribute("aria-pressed", "true");
     expect(card.className).toContain("ring-violet-400");
     // The selected range's highlight recolors to the selection color.
     expect(document.querySelector("mark.bg-violet-300")?.textContent).toBe("def");
-    // Re-clicking the same card deselects it.
-    await userEvent.click(card);
+    // Re-activating the same button deselects it.
+    await userEvent.click(jump);
     await waitFor(() =>
       expect(card.className).not.toContain("ring-violet-400"),
     );
     // Select again, then Escape clears.
-    await userEvent.click(card);
+    await userEvent.click(jump);
     expect(card.className).toContain("ring-violet-400");
     await userEvent.keyboard("{Escape}");
     await waitFor(() =>
@@ -754,7 +792,7 @@ describe("CodeProjectAttemptPage", () => {
     );
     expect(document.querySelector("mark.bg-violet-300")).toBeNull();
     // Outside mousedown also clears.
-    await userEvent.click(card);
+    await userEvent.click(jump);
     expect(card.className).toContain("ring-violet-400");
     fireEvent.mouseDown(document.body);
     await waitFor(() =>
@@ -767,7 +805,9 @@ describe("CodeProjectAttemptPage", () => {
     renderPage();
     const card9 = (await screen.findByText("Nice start.")).closest("li")!;
     const card10 = screen.getByText("Magic return.").closest("li")!;
-    await userEvent.click(card9);
+    await userEvent.click(
+      within(card9).getByRole("button", { name: /^Show annotation at/ }),
+    );
     expect(card9.className).toContain("ring-violet-400");
     fireEvent.keyDown(document.body, { key: "j" });
     await waitFor(() =>
@@ -789,13 +829,38 @@ describe("CodeProjectAttemptPage", () => {
     // Keys inside form fields must not navigate: card10 is still selected
     // after ArrowDown, and k inside the input would move it to card9 if
     // the guard failed.
-    const input = screen.getByLabelText("Comment for style");
+    const input = screen.getByLabelText("Manual comment for style");
     input.focus();
     fireEvent.keyDown(input, { key: "k" });
     await waitFor(() =>
       expect(card10.className).toContain("ring-violet-400"),
     );
     expect(card9.className).not.toContain("ring-violet-400");
+  });
+
+  it("does not move annotation selection for arrow keys inside scroll regions (A11Y-20)", async () => {
+    stubFetch();
+    renderPage();
+    const card9 = (await screen.findByText("Nice start.")).closest("li")!;
+    const card10 = screen.getByText("Magic return.").closest("li")!;
+    await userEvent.click(card9);
+    expect(card9.className).toContain("ring-violet-400");
+    // Arrow keys inside the focused source/output scroll regions belong to
+    // keyboard scrolling — the annotation navigation must not preventDefault
+    // or move the selection.
+    const source = screen.getByRole("region", {
+      name: /Source code: /,
+    });
+    fireEvent.keyDown(source, { key: "ArrowDown" });
+    // Give the (incorrect) navigation a chance to happen.
+    await new Promise((r) => setTimeout(r, 50));
+    expect(card9.className).toContain("ring-violet-400");
+    expect(card10.className).not.toContain("ring-violet-400");
+    // Control: the same key outside any scroll region still navigates.
+    fireEvent.keyDown(document.body, { key: "ArrowDown" });
+    await waitFor(() =>
+      expect(card10.className).toContain("ring-violet-400"),
+    );
   });
 
   it("shows a title-bar tooltip with author and Markdown on mark hover", async () => {
@@ -831,12 +896,153 @@ describe("CodeProjectAttemptPage", () => {
     );
   });
 
+  it("exposes annotation details when a marked range receives keyboard focus", async () => {
+    stubFetch();
+    renderPage();
+    await screen.findByText("Nice start.");
+    await waitFor(() => {
+      expect(document.querySelector("mark")).toHaveAttribute("tabindex", "0");
+    });
+    const mark = document.querySelector("mark") as HTMLElement;
+    mark.focus();
+    expect(await screen.findByText("TA One")).toBeInTheDocument();
+    const descriptionId = mark.getAttribute("aria-describedby");
+    expect(descriptionId).toBeTruthy();
+    expect(document.getElementById(descriptionId!)).toHaveTextContent("Nice start.");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(screen.queryByText("TA One")).not.toBeInTheDocument();
+    });
+  });
+
+  it("creates an annotation through the keyboard-operable exact-range form", async () => {
+    const requests = stubFetch();
+    renderPage();
+    await screen.findByText("Nice start.");
+    const summary = screen.getByText("Add annotation by exact range");
+    summary.focus();
+    await userEvent.keyboard("{Enter}");
+
+    await userEvent.type(screen.getByLabelText("Start line"), "1");
+    await userEvent.type(screen.getByLabelText("Start character"), "4");
+    await userEvent.type(screen.getByLabelText("End line"), "1");
+    await userEvent.type(screen.getByLabelText("End character"), "8");
+    await userEvent.keyboard("{Tab}{Enter}");
+
+    const dialog = await screen.findByRole("dialog", {
+      name: /Annotating line 1, chars 4–8 of solution\.py/,
+    });
+    const input = within(dialog).getByRole("textbox", { name: "Annotation comment" });
+    expect(input).toHaveFocus();
+    const dialogDescriptionId = dialog.getAttribute("aria-describedby");
+    expect(dialogDescriptionId).toBeTruthy();
+    expect(document.getElementById(dialogDescriptionId!)).toHaveTextContent(
+      "Selected source excerpt: main",
+    );
+    expect(
+      Array.from(document.querySelectorAll("mark.draft-selection"))
+        .map((part) => part.textContent)
+        .join(""),
+    ).toBe(" main");
+    await userEvent.keyboard("Exact range note{Enter}");
+
+    await waitFor(() => {
+      const post = requests.find(
+        (r) => r.method === "POST" && r.url.endsWith("/annotations/"),
+      );
+      expect(post?.body).toMatchObject({
+        file_path: "solution.py",
+        start_offset: 3,
+        end_offset: 8,
+        body: "Exact range note",
+      });
+    });
+    expect(await screen.findByText("Annotation added.")).toBeInTheDocument();
+    const createdJump = await screen.findByRole("button", {
+      name: /Show annotation at solution\.py · line 1, chars 4–8/,
+    });
+    await waitFor(() => {
+      expect(createdJump).toHaveFocus();
+    });
+  });
+
+  it("associates exact-range validation errors with the range fields", async () => {
+    const requests = stubFetch();
+    renderPage();
+    await screen.findByText("Nice start.");
+    await userEvent.click(screen.getByText("Add annotation by exact range"));
+    await userEvent.click(screen.getByRole("button", { name: "Annotate range" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Enter whole line and character numbers of 1 or greater.");
+    for (const label of ["Start line", "Start character", "End line", "End character"]) {
+      const input = screen.getByLabelText(label);
+      expect(input).toHaveAttribute("aria-invalid", "true");
+      expect(input.getAttribute("aria-describedby")).toContain(alert.id);
+    }
+    await waitFor(() => {
+      expect(screen.getByLabelText("Start line")).toHaveFocus();
+    });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(
+      requests.find((r) => r.method === "POST" && r.url.endsWith("/annotations/")),
+    ).toBeUndefined();
+  });
+
+  it("returns focus to the exact-range submitter when the draft is cancelled", async () => {
+    stubFetch();
+    renderPage();
+    await screen.findByText("Nice start.");
+    await userEvent.click(screen.getByText("Add annotation by exact range"));
+    await userEvent.type(screen.getByLabelText("Start line"), "1");
+    await userEvent.type(screen.getByLabelText("Start character"), "1");
+    await userEvent.type(screen.getByLabelText("End line"), "1");
+    await userEvent.type(screen.getByLabelText("End character"), "3");
+    const submitter = screen.getByRole("button", { name: "Annotate range" });
+    await userEvent.click(submitter);
+    expect(
+      await screen.findByRole("dialog", { name: /Annotating line 1, chars 1–3/ }),
+    ).toBeInTheDocument();
+
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+    await waitFor(() => {
+      expect(submitter).toHaveFocus();
+    });
+  });
+
+  it("returns focus to the edit button after cancelling an edit", async () => {
+    stubFetch();
+    renderPage();
+    const card = (await screen.findByText("Nice start.")).closest("li")!;
+    const edit = within(card).getByRole("button", { name: /^Edit annotation at/ });
+    edit.focus();
+    await userEvent.keyboard("{Enter}");
+    expect(
+      await screen.findByRole("dialog", { name: /Editing annotation/ }),
+    ).toBeInTheDocument();
+
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+    await waitFor(() => {
+      expect(edit).toHaveFocus();
+    });
+  });
+
   it("does not render previously deleted annotations", async () => {
     stubFetch(ATTEMPT, DEBUG, [{ ...ANNOTATIONS[0], deleted: true }]);
     renderPage();
     await screen.findByRole("heading", { name: /Ada Learner — attempt 2/ });
     expect(screen.queryByText("Nice start.")).not.toBeInTheDocument();
     expect(document.querySelector("mark")).toBeNull();
+    expect(
+      screen.getByRole("heading", { name: "Annotations (0)" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("No annotations yet.")).toBeInTheDocument();
   });
 
   // Select the first text node's first three chars ("def") inside the
@@ -853,7 +1059,7 @@ describe("CodeProjectAttemptPage", () => {
     sel.removeAllRanges();
     sel.addRange(range);
     fireEvent.mouseUp(pre);
-    return screen.findByRole("dialog", { name: "Markdown editor" });
+    return screen.findByRole("dialog", { name: /Annotating line 1/ });
   }
 
   it("adds an annotation from a source selection via the floating editor", async () => {

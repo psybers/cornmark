@@ -343,7 +343,7 @@ describe("CourseDetailPage exams", () => {
     expect(post?.body).toEqual({ source_assignment_id: 21 });
   });
 
-  it("creates a new CornMark assignment inline for an exam on a disconnected course", async () => {
+  it("creates a new CornMark assignment in the exam dialog on a disconnected course", async () => {
     const requests = stubFetch(undefined, "instructor", {
       ...COURSE,
       has_lms: false,
@@ -352,6 +352,10 @@ describe("CourseDetailPage exams", () => {
     renderPage();
     await screen.findByText("Midterm");
     fireEvent.click(screen.getByRole("button", { name: "New exam" }));
+    expect(screen.getByRole("dialog", { name: "New exam" })).toHaveAttribute(
+      "aria-modal",
+      "true",
+    );
     // Disconnected courses default to a new CornMark assignment.
     await screen.findByLabelText("Assignment name");
     fireEvent.change(screen.getByLabelText("Assignment name"), {

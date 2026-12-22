@@ -16,6 +16,7 @@ import { EmptyState, ErrorState, InlineError, LoadingState } from "../components
 import { STAFF_HELP } from "../lib/helpTargets";
 import { usePageTitle } from "../lib/usePageTitle";
 import { formatPoints } from "../lib/points";
+import { ScrollRegion } from "../components/ScrollRegion";
 
 function errorDetail(e: unknown, fallback: string): string {
   return e instanceof ApiError ? e.message : fallback;
@@ -238,7 +239,7 @@ export function CodeProjectGradingPage() {
           description="Adjust the filter or wait for submissions to arrive."
         />
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+        <ScrollRegion label="Code project submissions table" className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
           <table className="w-full text-left text-sm tabular-nums">
             <thead className="border-b border-slate-200 bg-slate-50">
               <tr>
@@ -383,7 +384,7 @@ export function CodeProjectGradingPage() {
               })}
             </tbody>
           </table>
-        </div>
+        </ScrollRegion>
       )}
 
       <MatrixPagination

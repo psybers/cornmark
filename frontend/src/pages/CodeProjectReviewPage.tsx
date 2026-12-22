@@ -30,6 +30,7 @@ import { STAFF_HELP } from "../lib/helpTargets";
 import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
 import { formatAttempts, formatPoints } from "../lib/points";
+import { ScrollRegion } from "../components/ScrollRegion";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -90,7 +91,7 @@ function ItemStatistics({
       <h2 className="border-b border-slate-200 px-4 py-3 font-semibold text-slate-900">
         {title}
       </h2>
-      <div className="overflow-x-auto">
+      <ScrollRegion label="Item statistics table" className="overflow-x-auto">
         <table className="w-full text-left text-sm tabular-nums">
           <thead className="border-b border-slate-200 bg-slate-50">
             <tr>
@@ -120,7 +121,7 @@ function ItemStatistics({
             ))}
           </tbody>
         </table>
-      </div>
+      </ScrollRegion>
     </section>
   );
 }
@@ -486,7 +487,7 @@ export function CodeProjectReviewPage() {
         <h2 className="border-b border-slate-200 px-4 py-3 font-semibold text-slate-900">
           Scores included in review
         </h2>
-        <div className="overflow-x-auto">
+        <ScrollRegion label="Scores included in review table" className="overflow-x-auto">
           <table className="w-full text-left text-sm tabular-nums">
             <thead className="border-b border-slate-200 bg-slate-50">
               <tr>
@@ -527,7 +528,7 @@ export function CodeProjectReviewPage() {
               ))}
             </tbody>
           </table>
-        </div>
+        </ScrollRegion>
       </section>
     </div>
   );

@@ -996,13 +996,18 @@ describe("LearnerCodeProjectPage", () => {
     const card = await screen.findByText(/Nice start\./);
     expect(card).toBeInTheDocument();
     expect(screen.getByText(/solution\.py · line 1, chars 1–3/)).toBeInTheDocument();
-    // Clicking the annotation selects its file and marks the range.
-    await userEvent.click(card.closest("li") as HTMLElement);
+    // Keyboard users activate the native jump button to select the file and range.
+    const jumpButton = screen.getByRole("button", {
+      name: /^Jump to annotation at solution\.py/,
+    });
+    jumpButton.focus();
+    await userEvent.keyboard("{Enter}");
     await waitFor(() => {
       const marks = container.querySelectorAll(".source-viewer mark");
       expect(marks.length).toBeGreaterThan(0);
       expect(marks[0].textContent).toBe("def");
     });
+    expect(jumpButton).toHaveAttribute("aria-pressed", "true");
     expect(card.closest("li")?.className).toContain("ring-violet-400");
 
     // Hovering a mark shows a tooltip with the annotation body.
