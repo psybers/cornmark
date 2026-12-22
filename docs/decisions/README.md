@@ -130,8 +130,8 @@ This directory records important architectural decisions for CornMark. [PLAN.md]
 | [0110](0110-claimed-student-id-at-course-join.md) | Claimed student ID at course join | Accepted |
 | [0111](0111-quiz-file-upload-allowed-types.md) | Per-question allowed file types for quiz file uploads | Accepted |
 | [0112](0112-quiz-attempt-time-limits.md) | Quiz attempt time limits and auto-submit | Accepted |
-| [0113](0113-quiz-attempt-extra-time.md) | Per-attempt extra time on timed quizzes | Accepted |
-| [0114](0114-assignment-due-date-extensions.md) | Due-date extensions for PDF assignments and quizzes | Accepted |
+| [0113](0113-quiz-attempt-extra-time.md) | Per-attempt extra time on timed quizzes | Superseded by [0138](0138-quiz-extension-extra-time.md) |
+| [0114](0114-assignment-due-date-extensions.md) | Due-date extensions for PDF assignments and quizzes | Accepted; quiz portions amended by [0138](0138-quiz-extension-extra-time.md) |
 | [0115](0115-pdf-assignment-grade-release-and-regrade.md) | PDF-assignment grade release and learner regrade requests | Accepted |
 | [0116](0116-regrade-request-windows.md) | Regrade-request time windows — course default with per-assessment override | Accepted |
 | [0117](0117-late-submissions-and-penalties.md) | Late submissions and late-submission penalties | Accepted |
@@ -155,6 +155,7 @@ This directory records important architectural decisions for CornMark. [PLAN.md]
 | [0135](0135-duplication-target-staff-and-instructor-sources.md) | Duplication target staff and instructor-only sources | Accepted |
 | [0136](0136-course-staff-action-policies.md) | Course staff-action policies | Accepted |
 | [0137](0137-observer-access.md) | Observer access to learner-facing workflows | Accepted |
+| [0138](0138-quiz-extension-extra-time.md) | Quiz extra time in learner extensions | Accepted |
 
 ## Pending decisions
 

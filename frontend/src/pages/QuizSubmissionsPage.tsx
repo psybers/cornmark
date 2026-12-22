@@ -76,7 +76,6 @@ export function QuizSubmissionsPage() {
           courseId={courseId}
           quizId={quiz.id}
           timeZone={lmsTimeZone}
-          timeLimitMinutes={quiz.time_limit_minutes}
         />
       ) : (
         <p className="text-sm text-slate-600">
