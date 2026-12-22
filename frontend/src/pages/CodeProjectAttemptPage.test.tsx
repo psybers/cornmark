@@ -798,6 +798,31 @@ describe("CodeProjectAttemptPage", () => {
     expect(card9.className).not.toContain("ring-violet-400");
   });
 
+  it("does not move annotation selection for arrow keys inside scroll regions (A11Y-20)", async () => {
+    stubFetch();
+    renderPage();
+    const card9 = (await screen.findByText("Nice start.")).closest("li")!;
+    const card10 = screen.getByText("Magic return.").closest("li")!;
+    await userEvent.click(card9);
+    expect(card9.className).toContain("ring-violet-400");
+    // Arrow keys inside the focused source/output scroll regions belong to
+    // keyboard scrolling — the annotation navigation must not preventDefault
+    // or move the selection.
+    const source = screen.getByRole("region", {
+      name: /Source code: /,
+    });
+    fireEvent.keyDown(source, { key: "ArrowDown" });
+    // Give the (incorrect) navigation a chance to happen.
+    await new Promise((r) => setTimeout(r, 50));
+    expect(card9.className).toContain("ring-violet-400");
+    expect(card10.className).not.toContain("ring-violet-400");
+    // Control: the same key outside any scroll region still navigates.
+    fireEvent.keyDown(document.body, { key: "ArrowDown" });
+    await waitFor(() =>
+      expect(card10.className).toContain("ring-violet-400"),
+    );
+  });
+
   it("shows a title-bar tooltip with author and Markdown on mark hover", async () => {
     stubFetch();
     renderPage();

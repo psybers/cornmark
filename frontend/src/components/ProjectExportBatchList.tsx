@@ -161,7 +161,7 @@ function ExportBatchRow({
             </div>
           ) : null}
           {detail ? (
-            <ScrollRegion label="Export item details table" className="overflow-x-auto rounded border border-slate-200">
+            <ScrollRegion label={`Export batch ${batch.id} item details table`} className="overflow-x-auto rounded border border-slate-200">
               <table className="w-full text-left text-sm tabular-nums">
                 <thead className="border-b border-slate-200 bg-slate-50">
                   <tr>

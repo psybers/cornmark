@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -19,11 +20,25 @@ import {
  * available (very old browsers, test environments), we conservatively treat
  * the region as scrollable so keyboard access is never lost.
  */
-export function useScrollableFocus<T extends HTMLElement>(): {
-  ref: RefObject<T | null>;
+export function useScrollableFocus<T extends HTMLElement>(
+  additionalRefs?: (RefObject<T | null> | undefined)[],
+): {
+  ref: (el: T | null) => void;
   scrollable: boolean;
 } {
-  const ref = useRef<T | null>(null);
+  const innerRef = useRef<T | null>(null);
+  const extraRefsRef = useRef(additionalRefs);
+  useEffect(() => {
+    extraRefsRef.current = additionalRefs;
+  });
+  // Callback ref composing any existing refs the caller already relies on
+  // (zoom/pan scroll refs, annotation viewer refs, ...).
+  const ref = useCallback((el: T | null) => {
+    innerRef.current = el;
+    extraRefsRef.current?.forEach((r) => {
+      if (r) r.current = el;
+    });
+  }, []);
   // When neither observer API exists we cannot detect overflow at all, so
   // conservatively stay focusable: clipped content must never be unreachable.
   const [scrollable, setScrollable] = useState(
@@ -33,7 +48,7 @@ export function useScrollableFocus<T extends HTMLElement>(): {
   );
 
   useEffect(() => {
-    const el = ref.current;
+    const el = innerRef.current;
     if (!el) return;
     const check = () => {
       setScrollable(
@@ -77,6 +92,19 @@ type ScrollablePreProps = {
 } & HTMLAttributes<HTMLPreElement>;
 
 /**
+ * Returns true when the event target is inside one of the keyboard-focusable
+ * scroll regions defined here. Global document-level keydown handlers (page
+ * stepping, annotation navigation, ...) must bail out in that case so their
+ * preventDefault does not defeat arrow-key scrolling inside the region.
+ */
+export function isInsideScrollRegion(target: unknown): boolean {
+  return (
+    target instanceof Element &&
+    Boolean(target.closest?.("[data-scroll-region]"))
+  );
+}
+
+/**
  * A11Y-20: `<pre>` variant of ScrollRegion for source/output viewers. Keeps
  * preformatted-text semantics while making clipped output keyboard-scrollable
  * only when it actually overflows.
@@ -93,6 +121,7 @@ export function ScrollablePre({
       ref={ref}
       role="region"
       aria-label={label}
+      data-scroll-region=""
       tabIndex={scrollable ? 0 : undefined}
       className={className}
       {...rest}
@@ -125,6 +154,7 @@ export function ScrollableList({
     <ul
       ref={ref}
       aria-label={label}
+      data-scroll-region=""
       tabIndex={scrollable ? 0 : undefined}
       className={className}
       {...rest}
@@ -162,6 +192,7 @@ export function ScrollRegion({
       ref={ref}
       role="region"
       aria-label={label}
+      data-scroll-region=""
       tabIndex={scrollable ? 0 : undefined}
       className={className}
       {...rest}

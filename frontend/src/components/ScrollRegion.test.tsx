@@ -1,7 +1,10 @@
 import { render, screen, act } from "@testing-library/react";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 
-import { ScrollRegion } from "./ScrollRegion";
+import { createRef } from "react";
+
+import { isInsideScrollRegion, ScrollRegion } from "./ScrollRegion";
+import { useScrollableFocus } from "./ScrollRegion";
 
 type ROCallback = (entries: unknown[], observer: unknown) => void;
 
@@ -111,5 +114,48 @@ describe("ScrollRegion", () => {
     expect(screen.getByRole("region", { name: "Styled" })).toHaveClass(
       "overflow-x-auto",
     );
+  });
+});
+
+describe("useScrollableFocus ref composition", () => {
+  it("writes composed additional refs so existing geometry refs keep working", () => {
+    const external = createRef<HTMLDivElement>();
+    function Probe() {
+      const { ref } = useScrollableFocus<HTMLDivElement>([external]);
+      return (
+        <div>
+          <div ref={ref} data-testid="inner" />
+        </div>
+      );
+    }
+    render(<Probe />);
+    expect(external.current).toBe(
+      document.querySelector('[data-testid="inner"]'),
+    );
+  });
+});
+
+describe("isInsideScrollRegion", () => {
+  it("detects targets inside a scroll region and rejects outsiders", () => {
+    render(
+      <div data-testid="outside">
+        <ScrollRegion label="Wide table" className="overflow-x-auto">
+          <table>
+            <tbody>
+              <tr>
+                <td data-testid="cell">x</td>
+              </tr>
+            </tbody>
+          </table>
+        </ScrollRegion>
+      </div>,
+    );
+    expect(isInsideScrollRegion(screen.getByTestId("cell"))).toBe(true);
+    expect(
+      isInsideScrollRegion(screen.getByRole("region", { name: "Wide table" })),
+    ).toBe(true);
+    expect(isInsideScrollRegion(screen.getByTestId("outside"))).toBe(false);
+    expect(isInsideScrollRegion(document.body)).toBe(false);
+    expect(isInsideScrollRegion(null)).toBe(false);
   });
 });

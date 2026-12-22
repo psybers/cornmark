@@ -59,7 +59,7 @@ import { STAFF_HELP } from "../lib/helpTargets";
 import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
 import { formatPoints } from "../lib/points";
-import { ScrollablePre, ScrollRegion } from "../components/ScrollRegion";
+import { isInsideScrollRegion, ScrollablePre, ScrollRegion, useScrollableFocus } from "../components/ScrollRegion";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -348,6 +348,10 @@ function SourceFileView({
   onJumpComplete: () => void;
 }) {
   const preRef = useRef<HTMLPreElement>(null);
+  // A11Y-20: dynamic overflow-dependent keyboard focus for the source
+  // viewer, composing the existing preRef used for annotation geometry.
+  const { ref: preScrollRef, scrollable: preScrollable } =
+    useScrollableFocus<HTMLPreElement>([preRef]);
   const boxRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -736,6 +740,12 @@ function SourceFileView({
       ) {
         return;
       }
+      // A11Y-20: arrow keys inside a keyboard-focused scroll region must
+      // scroll the region — never move the annotation selection (the
+      // preventDefault here would defeat the region's keyboard scrolling).
+      if (isInsideScrollRegion(e.target)) {
+        return;
+      }
       const dir =
         e.key === "j" || e.key === "ArrowDown"
           ? 1
@@ -871,15 +881,16 @@ function SourceFileView({
     <div className="space-y-3">
       <div ref={wrapRef} className="relative">
         <pre
-          ref={preRef}
+          ref={preScrollRef}
           onMouseUp={captureSelection}
           onClick={handleCodeClick}
           onMouseOver={onMouseOver}
           onMouseOut={onMouseOut}
           onScroll={handlePreScroll}
-          tabIndex={0}
+          tabIndex={preScrollable ? 0 : undefined}
           role="region"
           aria-label={`Source code: ${filePath}`}
+          data-scroll-region=""
           className="source-viewer max-h-96 overflow-auto rounded border border-slate-200 bg-slate-50 p-3 text-xs leading-5"
         >
           {sourceContent}
