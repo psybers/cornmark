@@ -401,6 +401,11 @@ describe("CodeProjectAttemptPage", () => {
     expect(commentInput.id).toBe("comment-11111111-1111-1111-1111-111111111111");
     expect(document.querySelector(`label[for="${scoreInput.id}"]`)).toHaveTextContent("Manual score");
     expect(document.querySelector(`label[for="${commentInput.id}"]`)).toHaveTextContent("Manual comment");
+    // The table keeps the A11Y-20 named scroll region at wider widths. In
+    // jsdom it fits without clipping, so the dynamic tab stop is inert.
+    const manualRegion = screen.getByRole("region", { name: "Manual criteria table" });
+    expect(manualRegion).not.toHaveAttribute("tabindex");
+    expect(manualRegion.querySelector("table")).toHaveClass("max-sm:block");
     // Source file + existing annotation render.
     expect(await screen.findByText("Nice start.")).toBeInTheDocument();
     expect(screen.getByText(/TA One/)).toBeInTheDocument();

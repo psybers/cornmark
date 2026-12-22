@@ -359,10 +359,8 @@ test.describe("320px reflow regressions", () => {
     await expect(page.getByRole("heading", { name: "Manual criteria" })).toBeVisible();
     await expectNoDocumentOverflow(page, "code-project attempt detail");
 
-    const manualTable = page
-      .getByRole("heading", { name: "Manual criteria" })
-      .locator("xpath=ancestor::section[1]")
-      .locator("table");
+    const manualRegion = page.getByRole("region", { name: "Manual criteria table" });
+    const manualTable = manualRegion.locator("table");
     const tableMetrics = await manualTable.evaluate((table) => ({
       scrollWidth: table.scrollWidth,
       width: table.getBoundingClientRect().width,
@@ -372,6 +370,20 @@ test.describe("320px reflow regressions", () => {
       tableMetrics.scrollWidth,
       "manual criteria table should stack rather than scroll at 320px",
     ).toBeLessThanOrEqual(tableMetrics.wrapperWidth + 1);
+    // Because the stacked content fits, the A11Y-20 scroll region remains
+    // inert rather than adding a useless keyboard stop.
+    expect(
+      await manualRegion.getAttribute("tabindex"),
+      "manual criteria scroll region should be inert when stacked content fits",
+    ).toBeNull();
+    const regionMetrics = await manualRegion.evaluate((region) => ({
+      scrollWidth: region.scrollWidth,
+      clientWidth: region.clientWidth,
+    }));
+    expect(
+      regionMetrics.scrollWidth,
+      "manual criteria scroll region should not overflow horizontally in stacked mode",
+    ).toBeLessThanOrEqual(regionMetrics.clientWidth + 1);
 
     await page.getByRole("button", { name: "Debug" }).click();
     const debugDialog = page.getByRole("dialog", { name: /Debug — attempt/ });
