@@ -3,7 +3,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ApiError,
   getQuizQuestions,
-  grantQuizAttemptExtraTime,
   listQuizAttempts,
   type QuestionsDocument,
   type QuizQuestionNode,
@@ -12,9 +11,8 @@ import {
 import { QuizAutoGradedResponse } from "./QuizAutoGradedResponse";
 import { QuizGradeEditor } from "./QuizGradeEditor";
 import { AnnotationMarkdown } from "./AnnotationMarkdown";
-import { EmptyState, ErrorState, InlineError, LoadingState } from "./states";
+import { EmptyState, ErrorState, LoadingState } from "./states";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
-import { Button } from "./Button";
 import { formatPoints, formatScoreOutOf } from "../lib/points";
 
 function errorDetail(e: unknown, fallback: string): string {
@@ -29,84 +27,12 @@ function errorDetail(e: unknown, fallback: string): string {
   return e instanceof Error ? e.message : fallback;
 }
 
-function ExtraTimeControl({
-  courseId,
-  quizId,
-  attempt,
-  timeZone,
-  onSaved,
-}: {
-  courseId: string;
-  quizId: number;
-  attempt: QuizStaffAttemptView;
-  timeZone: string | null;
-  onSaved: () => void;
-}) {
-  const [minutes, setMinutes] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const grant = async () => {
-    const n = Number(minutes);
-    if (!Number.isInteger(n) || n === 0 || Math.abs(n) > 10_080) {
-      setError("Enter a nonzero whole number of minutes up to 10080.");
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    try {
-      await grantQuizAttemptExtraTime(courseId, quizId, attempt.id, n);
-      setMinutes("");
-      onSaved();
-    } catch (e) {
-      setError(errorDetail(e, "Could not adjust extra time."));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 px-4 py-2 text-sm">
-      <span className="text-slate-600">
-        Extra time: {(attempt.extra_time_minutes ?? 0) > 0
-          ? `${attempt.extra_time_minutes} min granted`
-          : "none granted"}
-        {attempt.auto_submit_at
-          ? ` · auto-submit ${formatDateTimeInTimeZone(attempt.auto_submit_at, timeZone)}`
-          : ""}
-      </span>
-      <input
-        type="number"
-        step={1}
-        value={minutes}
-        onChange={(e) => setMinutes(e.target.value)}
-        placeholder="±min"
-        aria-label={`Extra minutes for attempt ${attempt.id}`}
-        className="w-20 rounded border border-slate-300 px-2 py-1 text-sm"
-      />
-      <Button
-        variant="primary"
-        size="sm"
-        type="button"
-        onClick={() => void grant()}
-        disabled={busy}
-      >
-        {busy ? "Saving…" : Number(minutes) < 0 ? "Revoke" : "Grant extra time"}
-      </Button>
-      {error ? (
-        <InlineError size="xs">{error}</InlineError>
-      ) : null}
-    </div>
-  );
-}
-
 function AttemptReview({
   courseId,
   quizId,
   attempt,
   questionsById,
   timeZone,
-  timed,
   onSaved,
 }: {
   courseId: string;
@@ -114,7 +40,6 @@ function AttemptReview({
   attempt: QuizStaffAttemptView;
   questionsById: Map<number, QuizQuestionNode>;
   timeZone: string | null;
-  timed: boolean;
   onSaved: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -165,14 +90,15 @@ function AttemptReview({
           {open ? "Hide responses" : "Review responses"}
         </span>
       </button>
-      {timed ? (
-        <ExtraTimeControl
-          courseId={courseId}
-          quizId={quizId}
-          attempt={attempt}
-          timeZone={timeZone}
-          onSaved={onSaved}
-        />
+      {(attempt.extra_time_minutes ?? 0) > 0 || attempt.auto_submit_at ? (
+        <div className="border-t border-slate-100 px-4 py-2 text-sm text-slate-600">
+          {(attempt.extra_time_minutes ?? 0) > 0
+            ? `${attempt.extra_time_minutes} min extra time granted`
+            : "No extra time granted"}
+          {attempt.auto_submit_at
+            ? ` · auto-submit ${formatDateTimeInTimeZone(attempt.auto_submit_at, timeZone)}`
+            : ""}
+        </div>
       ) : null}
       {open ? (
         <div className="border-t border-slate-200 px-4 py-3">
@@ -220,12 +146,10 @@ export function QuizAttemptsPanel({
   courseId,
   quizId,
   timeZone,
-  timeLimitMinutes,
 }: {
   courseId: string;
   quizId: number;
   timeZone: string | null;
-  timeLimitMinutes?: number | null;
 }) {
   const [attempts, setAttempts] = useState<QuizStaffAttemptView[] | null>(null);
   const [questions, setQuestions] = useState<QuestionsDocument | null>(null);
@@ -277,7 +201,6 @@ export function QuizAttemptsPanel({
               attempt={a}
               questionsById={questionsById}
               timeZone={timeZone}
-              timed={timeLimitMinutes != null}
               onSaved={() => void load()}
             />
           ))}

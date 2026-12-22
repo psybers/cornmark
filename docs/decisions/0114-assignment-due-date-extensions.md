@@ -5,7 +5,9 @@
 - Affected phases: PDF-assignment submission window (P22+), quiz attempt window (P25+), course Extensions surface.
 - Supersedes: None.
 - Superseded by: None.
-- Amended by: [ADR 0136](0136-course-staff-action-policies.md) — extension create/edit/delete is controlled by the course extension-management policy; `instructors_only` remains the default.
+- Amended by: [ADR 0136](0136-course-staff-action-policies.md) — extension create/edit/delete is controlled by the course extension-management policy; `instructors_only` remains the default. Quiz extra-time ownership and optional grant components are amended by [ADR 0138](0138-quiz-extension-extra-time.md).
+
+> **ADR 0138 amendment:** the quiz-specific statements below that describe quiz extensions as due-date-only and quiz extra time as a separate attempt-scoped grant are historical. Quiz extensions now own optional extra timed-attempt minutes and/or the extended due date, with at least one grant required. The PDF-assignment portions of this ADR remain unchanged.
 
 ## Context and problem
 
