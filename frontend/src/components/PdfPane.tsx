@@ -829,7 +829,9 @@ export function PdfPane({
           Open PDF
         </NewTabLink>
         {toolbarEnd ? (
-          <div className="ml-auto flex items-center gap-2">{toolbarEnd}</div>
+          <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2">
+            {toolbarEnd}
+          </div>
         ) : null}
       </div>
 

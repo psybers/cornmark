@@ -71,6 +71,14 @@ describe("MarkdownEditor", () => {
     expect(submit).not.toHaveClass("px-2", "py-0.5");
   });
 
+  it("uses a wrapping narrow-viewport layout constrained to its container", () => {
+    renderEditor({ value: "a comment" });
+    const dialog = screen.getByRole("dialog", { name: "Annotating line 1" });
+    expect(dialog).toHaveClass("max-w-[calc(100%-0.5rem)]");
+    expect(ta()).toHaveClass("min-w-0", "flex-[1_1_12rem]");
+    expect(ta().parentElement).toHaveClass("flex-wrap");
+  });
+
   it("does not submit on Shift+Enter", () => {
     const props = renderEditor({ value: "a comment" });
     fireEvent.keyDown(ta(), { key: "Enter", shiftKey: true });

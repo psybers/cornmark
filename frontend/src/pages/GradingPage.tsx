@@ -970,8 +970,8 @@ export function GradingPage() {
   return (
     <div className="flex h-[calc(100vh-4rem)] min-h-0 flex-col gap-3 p-4">
       <header className="flex flex-wrap items-center gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-lg font-semibold text-slate-900">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <h1 className="break-words text-lg font-semibold text-slate-900">
             Grading — {workspace.version.student_name}
           </h1>
           <HelpLink {...STAFF_HELP.gradingWorkspace} />
@@ -986,7 +986,7 @@ export function GradingPage() {
         ) : null}
         {progress && (
           <span
-            className="flex items-center gap-3 text-xs text-slate-600"
+            className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600"
             title={`Refreshed ${formatLocalDateTime(progress.refreshed_at)}`}
           >
             <ProgressBar
@@ -1020,7 +1020,7 @@ export function GradingPage() {
           </span>
         )}
         {queueVersions.length > 0 && queueIndex >= 0 && (
-          <nav aria-label="Submission navigation" className="flex items-center gap-1">
+          <nav aria-label="Submission navigation" className="flex flex-wrap items-center gap-1">
             <Button variant="secondary" size="sm" className="px-2"
               onClick={() =>
                 prevQueueVersion &&
@@ -1065,7 +1065,7 @@ export function GradingPage() {
           Shortcuts (?)
         </Button>
         {questionId !== null && supportsAnswerGroups ? (
-          <span className="ml-auto flex gap-4">
+          <span className="ml-auto flex min-w-0 flex-wrap gap-4">
             <Link
               to={`/courses/${courseId}/exams/${aid}/answer-groups?question=${questionId}`}
               className="text-sm text-sky-700 hover:underline focus-visible:outline-2 focus-visible:outline-sky-600"

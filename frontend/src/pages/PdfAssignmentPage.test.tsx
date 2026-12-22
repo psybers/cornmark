@@ -233,6 +233,14 @@ describe("PdfAssignmentPage", () => {
       screen.getByRole("link", { name: /Help: creating and configuring assignments/ }),
     ).toHaveAttribute("href", "/help/pdf-assignments-staff#creating-and-configuring");
     expect(screen.getByText("25.00 pts")).toBeInTheDocument();
+    const description = screen.getByRole("textbox", {
+      name: "Description (Markdown, shown to students)",
+    });
+    expect(description).toHaveAttribute(
+      "aria-describedby",
+      "pdfs-description-markdown-hint",
+    );
+    expect(screen.getByRole("button", { name: "Bulleted list" })).toBeInTheDocument();
     // Groups panel loads the staff groups document.
     expect(await screen.findByText("Group #11")).toBeInTheDocument();
     expect(screen.getByText("Pat Lee")).toBeInTheDocument();

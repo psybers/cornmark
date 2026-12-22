@@ -265,10 +265,15 @@ describe("CodeProjectPage", () => {
     const { requests } = stubFetch();
     renderPage();
     await screen.findByRole("heading", { name: "Settings", level: 1 });
-    const description = document.getElementById(
-      "ps-description",
-    ) as HTMLTextAreaElement;
-    expect(description).not.toBeNull();
+    const description = screen.getByRole("textbox", {
+      name: "Description (Markdown, shown to students)",
+    });
+    expect(description).toHaveAttribute("id", "ps-description");
+    expect(description).toHaveAttribute(
+      "aria-describedby",
+      "ps-description-markdown-hint",
+    );
+    expect(screen.getByRole("button", { name: "Code block" })).toBeInTheDocument();
     fireEvent.change(description, {
       target: { value: "# Brief\n\nImplement `fizzbuzz`." },
     });

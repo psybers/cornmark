@@ -268,4 +268,46 @@ describe("CodeProjectReviewPage", () => {
       expect(requests.some((r) => r.method === "POST" && r.url.endsWith("/release/"))).toBe(true),
     );
   });
+
+  it("exposes every histogram bucket range and count as navigable text with decorative bars", async () => {
+    const multiBucketReview = {
+      ...REVIEW,
+      statistics: {
+        ...REVIEW.statistics,
+        histogram: [
+          { lower: "10.00", upper: "12.00", count: 2 },
+          { lower: "12.00", upper: "14.00", count: 0 },
+          { lower: "16.00", upper: "18.00", count: 5 },
+        ],
+      },
+    };
+    stubFetch({ review: multiBucketReview });
+    renderPage();
+    await screen.findByRole("heading", { name: "Review & export" });
+
+    const heading = screen.getByRole("heading", { name: "Adjusted total histogram" });
+    const section = heading.closest("section");
+    expect(section).not.toBeNull();
+    const list = section!.querySelector("ul");
+    expect(list).not.toBeNull();
+
+    const items = list!.querySelectorAll("li");
+    expect(items).toHaveLength(3);
+    const buckets: [string, string][] = [
+      ["10.00–12.00", "2"],
+      ["12.00–14.00", "0"],
+      ["16.00–18.00", "5"],
+    ];
+    items.forEach((li, i) => {
+      // Each bucket range and count is plain text, not tooltip-only.
+      expect(li.textContent).toContain(buckets[i][0]);
+      expect(li.textContent).toContain(buckets[i][1]);
+      // The visual bar is decorative and hidden from assistive technology.
+      const bar = li.querySelector(".bg-sky-500");
+      expect(bar).not.toBeNull();
+      expect(bar).toHaveAttribute("aria-hidden", "true");
+      // No information is conveyed only through a title tooltip.
+      expect(li.querySelector("[title]")).toBeNull();
+    });
+  });
 });

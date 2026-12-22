@@ -15,7 +15,7 @@ The **Submissions** tab tracks upload processing, attempt state, groups, and sta
 
 Open an attempt to inspect source files in the read-only viewer, per-test outcomes, released output, manual scores, comments, and source-range annotations. Staff can also submit on behalf of students from the **Submissions** tab when needed.
 
-Create an annotation either by selecting source text or by opening **Add annotation by exact range** and entering 1-based start/end line and character numbers; the end character is included. The source viewer is keyboard-focusable and scrollable, annotated ranges expose their details on keyboard focus as well as hover, and each annotation card has explicit show-in-source, edit, and delete buttons.
+Create an annotation either by selecting source text or by opening **Add annotation by exact range** and entering 1-based start/end line and character numbers; the end character is included. Annotation drafts and exact-range input belong to the file where they were started: changing files cancels an open draft or edit and clears pending exact-range input, with a status message while focus remains on the file control. The source viewer is keyboard-focusable and scrollable, annotated ranges expose their details on keyboard focus as well as hover, overlapping annotations are included together, tooltip content remains available across source scrolling and can itself be hovered, Escape dismisses it, and each annotation card has explicit show-in-source, edit, and delete buttons.
 
 ## Groups and extensions
 

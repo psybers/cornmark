@@ -25,6 +25,10 @@ If you use a screen reader, the practical alternatives are:
 
 When a question has a marked answer region, screen-reader users are told which page the region is on and where it sits on the page, as text, instead of relying on the dashed visual outline. The current page, zoom level, and pan position are all keyboard-operable: focus the viewer and use the arrow keys (Shift for larger steps), Page Up/Page Down, Home to reset, and +/− to zoom. The same instructions are available to sighted users in the viewer itself: a visible hint sits at the viewer's bottom-right corner, and the adjacent **Keyboard help** button opens a panel listing the complete keyboard controls. The directional pad at the bottom-left corner pans the page one step per click, so panning never requires a drag gesture.
 
+## Narrow screens, zoom, and text spacing
+
+Core grading and project-review controls reflow on narrow screens and at high browser zoom: toolbars and metadata wrap, manual project criteria stack into one column, and floating annotation controls shrink to their source pane. A few intrinsically two-dimensional artifacts — especially source code, PDF pages, and dense matrices — may scroll within their own viewing region rather than forcing the whole page sideways.
+
 ## Authoring guidance for instructors
 
 If you create fixed-template exams or fixed-length assignments yourself, you control how accessible the source document is:
@@ -32,6 +36,10 @@ If you create fixed-template exams or fixed-length assignments yourself, you con
 1. Export tagged PDFs. In Word use *Save as PDF* with "Document structure tags" enabled; in LaTeX use a current kernel with tagging support.
 2. Check the reading order with a screen reader or Acrobat's accessibility checker before uploading.
 3. Do not scan a printed template if you can upload the born-digital original — scans lose all text structure.
+
+## Scrolling clipped panels and tables
+
+Wide tables (such as the grading matrix, roster, and review summaries) and bounded output panels (test output, source snapshots, log text) can clip their content when the viewport is narrow or the content is large. Whenever such a region actually clips content, it enters the tab order automatically: press Tab to focus it — the focused region shows the same sky focus ring as other controls — then scroll with the arrow keys, Page Up/Page Down, or Home/End. Regions whose content already fits do not add extra tab stops. Each focusable region carries a spoken label (for example "Grading matrix table" or "Standard output") so screen-reader users know what they are scrolling.
 
 ## Keyboard shortcuts
 

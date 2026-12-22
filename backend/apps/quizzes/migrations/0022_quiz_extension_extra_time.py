@@ -65,10 +65,6 @@ class Migration(migrations.Migration):
                 null=True,
             ),
         ),
-        migrations.RunPython(
-            copy_attempt_grants_to_extensions,
-            reverse_code=copy_extension_grants_to_attempts,
-        ),
         migrations.AddConstraint(
             model_name="quizextension",
             constraint=models.CheckConstraint(
@@ -93,6 +89,10 @@ class Migration(migrations.Migration):
                 ),
                 name="quizextension_extra_time_positive",
             ),
+        ),
+        migrations.RunPython(
+            copy_attempt_grants_to_extensions,
+            reverse_code=copy_extension_grants_to_attempts,
         ),
         migrations.RemoveField(
             model_name="quizattempt",

@@ -648,7 +648,18 @@ describe("CourseExamsPage", () => {
         screen.queryByRole("link", { name: label }),
       ).not.toBeInTheDocument();
       expect(screen.getByText(label)).toHaveAttribute("aria-disabled", "true");
+      expect(screen.getByText(label)).not.toHaveAttribute("title");
     }
+    // The disabled reasons are persistent visible text in the page.
+    expect(
+      screen.getByText("(Upload and split a scan batch first)"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("(Confirm at least one packet match first)"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("(Save at least one grade first)"),
+    ).toBeInTheDocument();
   });
 
   it("shows New exam guidance when no exams are mapped", async () => {

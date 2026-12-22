@@ -17,7 +17,7 @@ Select a manual-entry cell in the matrix for a focused one-student-at-a-time gra
 
 ## Review, release, and export
 
-The **Review & export** tab shows completion counts, total/automated/manual distributions, per-test and per-criterion statistics, and a total-score histogram. It is also where staff release results, resolve regrade requests, re-evaluate selected attempts when tests change, approve the current grading revision, and export or re-export approved totals.
+The **Review & export** tab shows completion counts, total/automated/manual distributions, per-test and per-criterion statistics, and a total-score histogram whose bucket ranges and counts are rendered as text rows (the bars are decorative). It is also where staff release results, resolve regrade requests, re-evaluate selected attempts when tests change, approve the current grading revision, and export or re-export approved totals.
 
 - **Release grades to learners** publishes grades course-wide so students see outcomes, automated totals, and released feedback. The action requires inline confirmation and follows the course grade-release policy (all staff by default). Release also closes learner submissions even if time or attempts would otherwise remain. Release is permanent and idempotent.
 - **Regrade requests** on the review page lists learner disputes. Criterion disputes are upheld or denied directly, or adjusted by re-saving the manual score with a revision check; test disputes can be denied directly or trigger a forced whole-attempt re-execution under the current version, resolving automatically once the new run lands. New requests are accepted only within the regrade-request window set in the project's settings (inheriting the course default unless overridden).

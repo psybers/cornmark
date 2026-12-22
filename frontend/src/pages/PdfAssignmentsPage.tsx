@@ -43,6 +43,7 @@ import { DuplicatePdfAssignmentDialog } from "../components/DuplicatePdfAssignme
 import { DuplicateAction } from "../components/DuplicateAction";
 import { formatPoints } from "../lib/points";
 import { type DuplicationCourseRow } from "../lib/duplication";
+import { ScrollRegion } from "../components/ScrollRegion";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -186,7 +187,7 @@ export function PdfAssignmentsPage() {
           }
         />
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+        <ScrollRegion label="PDF assignments table" className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
           <table className="w-full text-left text-sm tabular-nums">
             <thead className="border-b border-slate-200 bg-slate-50">
               <tr>
@@ -268,7 +269,7 @@ export function PdfAssignmentsPage() {
               })}
             </tbody>
           </table>
-        </div>
+        </ScrollRegion>
       )}
     </div>
   );

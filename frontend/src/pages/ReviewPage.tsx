@@ -47,6 +47,7 @@ import { usePageTitle } from "../lib/usePageTitle";
 import { formatDateTimeInTimeZone, formatLocalDateTime } from "../lib/timezone";
 import { formatPoints } from "../lib/points";
 import { Button } from "../components/Button";
+import { ScrollableList, ScrollRegion } from "../components/ScrollRegion";
 
 function errorMessage(e: unknown, fallback: string): string {
   if (e instanceof ApiError) return e.message;
@@ -551,7 +552,7 @@ export function ReviewPage() {
                   <summary className="cursor-pointer text-sm text-sky-700 hover:underline focus-visible:outline-2 focus-visible:outline-sky-600">
                     Score snapshot ({preview.students.length})
                   </summary>
-                  <ul className="mt-1 max-h-48 overflow-y-auto text-sm">
+                  <ScrollableList label="Score snapshot" className="mt-1 max-h-48 overflow-y-auto text-sm">
                     {preview.students.map((s) => (
                       <li
                         key={s.submission_id}
@@ -561,7 +562,7 @@ export function ReviewPage() {
                         <span className="font-medium">{formatPoints(s.total)}</span>
                       </li>
                     ))}
-                  </ul>
+                  </ScrollableList>
                 </details>
               )}
             </div>
@@ -868,7 +869,7 @@ export function ReviewPage() {
         <h2 className="mb-2 text-sm font-semibold text-slate-800">
           Per-question breakdown
         </h2>
-        <div className="overflow-x-auto rounded-lg border border-slate-200">
+        <ScrollRegion label="Per-question breakdown table" className="overflow-x-auto rounded-lg border border-slate-200">
           <table className="w-full text-left text-sm tabular-nums">
             <thead className="border-b border-slate-200 bg-slate-50">
               <tr>
@@ -897,14 +898,14 @@ export function ReviewPage() {
               ))}
             </tbody>
           </table>
-        </div>
+        </ScrollRegion>
       </section>
 
       <section aria-label="Student totals">
         <h2 className="mb-2 text-sm font-semibold text-slate-800">
           Student totals
         </h2>
-        <div className="overflow-x-auto rounded-lg border border-slate-200">
+        <ScrollRegion label="Student totals table" className="overflow-x-auto rounded-lg border border-slate-200">
           <table className="w-full text-left text-sm tabular-nums">
             <thead className="border-b border-slate-200 bg-slate-50">
               <tr>
@@ -943,7 +944,7 @@ export function ReviewPage() {
               ))}
             </tbody>
           </table>
-        </div>
+        </ScrollRegion>
       </section>
     </div>
   );

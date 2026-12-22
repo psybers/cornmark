@@ -7,6 +7,16 @@ const HINT_COPY: Record<MarkdownSaveBehavior, string> = {
 };
 
 /** Keyboard/save hint shared by floating and inline Markdown editors. */
-export function MarkdownEditingHint({ behavior }: { behavior: MarkdownSaveBehavior }) {
-  return <p className="mt-1.5 text-[11px] text-slate-600">{HINT_COPY[behavior]}</p>;
+export function MarkdownEditingHint({
+  behavior,
+  id,
+}: {
+  behavior: MarkdownSaveBehavior;
+  id?: string;
+}) {
+  return (
+    <p id={id} className="mt-1.5 text-[11px] text-slate-600">
+      {HINT_COPY[behavior]}
+    </p>
+  );
 }

@@ -47,6 +47,7 @@ import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
 import { formatPoints } from "../lib/points";
 import { useObserverContext } from "../lib/observer";
+import { ScrollRegion } from "../components/ScrollRegion";
 
 function errorMessage(e: unknown, fallback: string): string {
   if (e instanceof ApiError) return e.message;
@@ -735,7 +736,7 @@ export function LearnerExamPage() {
                   ))}
                 </select>
               </div>
-              <div className="min-h-0 flex-1 overflow-y-auto p-3">
+              <ScrollRegion label="Question panel" className="min-h-0 flex-1 overflow-y-auto p-3">
                 {selectedQuestion ? (
                   <QuestionResult
                     key={selectedQuestion.id}
@@ -752,7 +753,7 @@ export function LearnerExamPage() {
                     No questions are defined for this exam yet.
                   </p>
                 )}
-              </div>
+              </ScrollRegion>
             </aside>
           </div>
         </>

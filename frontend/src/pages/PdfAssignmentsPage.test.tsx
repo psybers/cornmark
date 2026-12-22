@@ -239,6 +239,11 @@ describe("PdfAssignmentsPage", () => {
     // Assignment 5 has no outline/grades yet, so those phase links are disabled.
     expect(screen.getByText("Grading")).toHaveAttribute("aria-disabled", "true");
     expect(screen.getByText("Review")).toHaveAttribute("aria-disabled", "true");
+    // Disabled reasons are persistent visible text, not `title` tooltips.
+    expect(screen.getByText("(Set up the outline first)")).toBeInTheDocument();
+    expect(screen.getByText("(Save at least one grade first)")).toBeInTheDocument();
+    expect(screen.getByText("Grading")).not.toHaveAttribute("title");
+    expect(screen.getByText("Review")).not.toHaveAttribute("title");
   });
 
   it("creates an assignment linked to an existing LMS assignment", async () => {
