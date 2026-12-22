@@ -8,7 +8,7 @@
 - Affected phases: M8 quizzes (Phase 27 attempt lifecycle); extends
   ADR 0112 within the existing quiz profile — no PLAN.md gate changes.
 - Supersedes: None.
-- Superseded by: None.
+- Superseded by: [ADR 0138](0138-quiz-extension-extra-time.md).
 
 ## Context and problem
 
