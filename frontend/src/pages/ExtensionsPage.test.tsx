@@ -250,6 +250,10 @@ describe("ExtensionsPage", () => {
     renderPage();
     await screen.findByText("Project 1");
     fireEvent.click(screen.getByRole("button", { name: "New project extension" }));
+    expect(screen.getByRole("dialog", { name: "New project extension" })).toHaveAttribute(
+      "aria-modal",
+      "true",
+    );
     fireEvent.change(screen.getByLabelText("Code project"), { target: { value: "2" } });
     fireEvent.change(screen.getByLabelText("Student"), { target: { value: "11" } });
     fireEvent.change(screen.getByLabelText("Extra attempts (optional)"), {
@@ -277,6 +281,23 @@ describe("ExtensionsPage", () => {
       requests.some((r) => r.url.includes("/code-projects/2/groups/")),
     ).toBe(false);
     expect(screen.queryByLabelText("Target type")).not.toBeInTheDocument();
+  });
+
+  it("closes a new-extension dialog with Escape and restores opener focus", async () => {
+    stubFetch();
+    renderPage();
+    await screen.findByText("Project 1");
+    const opener = screen.getByRole("button", { name: "New project extension" });
+    opener.focus();
+    fireEvent.click(opener);
+    expect(screen.getByRole("dialog", { name: "New project extension" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Code project")).toHaveFocus();
+
+    fireEvent.keyDown(document.activeElement as Element, { key: "Escape" });
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "New project extension" })).not.toBeInTheDocument(),
+    );
+    expect(opener).toHaveFocus();
   });
 
   it("hides mutation controls from TAs", async () => {
@@ -308,6 +329,10 @@ describe("ExtensionsPage", () => {
     expect(screen.getByText("Assignments")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "New assignment extension" }));
+    expect(screen.getByRole("dialog", { name: "New assignment extension" })).toHaveAttribute(
+      "aria-modal",
+      "true",
+    );
     fireEvent.change(screen.getByLabelText("Assignment"), { target: { value: "4" } });
     fireEvent.change(screen.getByLabelText("Student"), { target: { value: "11" } });
     fireEvent.change(screen.getByLabelText("Extended due date/time"), {
@@ -338,6 +363,10 @@ describe("ExtensionsPage", () => {
     expect(screen.getByText("Quizzes")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "New quiz extension" }));
+    expect(screen.getByRole("dialog", { name: "New quiz extension" })).toHaveAttribute(
+      "aria-modal",
+      "true",
+    );
     fireEvent.change(screen.getByLabelText("Quiz"), { target: { value: "6" } });
     fireEvent.change(screen.getByLabelText("Student"), { target: { value: "11" } });
     fireEvent.change(screen.getByLabelText("Extended due date/time"), {
