@@ -8,6 +8,7 @@ import {
 } from "../api/client";
 import { InlineError, LoadingState } from "./states";
 import { ModalDialog } from "./ModalDialog";
+import { ScrollablePre } from "./ScrollRegion";
 
 interface InspectInfo {
   runtime?: string | null;
@@ -47,9 +48,12 @@ function LogBlock({ label, text }: { label: string; text: string }) {
   return (
     <div>
       <p className="font-semibold text-slate-600">{label}</p>
-      <pre className="mt-1 max-h-64 overflow-auto rounded bg-slate-50 p-2 text-xs whitespace-pre-wrap">
+      <ScrollablePre
+        label={label}
+        className="mt-1 max-h-64 overflow-auto rounded bg-slate-50 p-2 text-xs whitespace-pre-wrap"
+      >
         {formatLogText(text)}
-      </pre>
+      </ScrollablePre>
     </div>
   );
 }
@@ -515,9 +519,12 @@ export function AttemptDebugDialog({
               <summary className="cursor-pointer text-sky-700">
                 Resolved requirements
               </summary>
-              <pre className="mt-2 max-h-48 overflow-auto rounded bg-slate-50 p-3 text-xs whitespace-pre-wrap">
+              <ScrollablePre
+                label="Resolved requirements"
+                className="mt-2 max-h-48 overflow-auto rounded bg-slate-50 p-3 text-xs whitespace-pre-wrap"
+              >
                 {debug.resolved_requirements}
-              </pre>
+              </ScrollablePre>
             </details>
           ) : null}
           {debug.containers.length === 0 ? (

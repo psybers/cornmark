@@ -37,6 +37,10 @@ If you create fixed-template exams or fixed-length assignments yourself, you con
 2. Check the reading order with a screen reader or Acrobat's accessibility checker before uploading.
 3. Do not scan a printed template if you can upload the born-digital original — scans lose all text structure.
 
+## Scrolling clipped panels and tables
+
+Wide tables (such as the grading matrix, roster, and review summaries) and bounded output panels (test output, source snapshots, log text) can clip their content when the viewport is narrow or the content is large. Whenever such a region actually clips content, it enters the tab order automatically: press Tab to focus it — the focused region shows the same sky focus ring as other controls — then scroll with the arrow keys, Page Up/Page Down, or Home/End. Regions whose content already fits do not add extra tab stops. Each focusable region carries a spoken label (for example "Grading matrix table" or "Standard output") so screen-reader users know what they are scrolling.
+
 ## Keyboard shortcuts
 
 Every interactive control in CornMark is keyboard-operable, and most views document their shortcuts in a help dialog. Press **?** or open the shortcuts help in the grading workspace for the full list.

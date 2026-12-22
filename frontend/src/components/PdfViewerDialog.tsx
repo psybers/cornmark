@@ -21,6 +21,7 @@ import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { useDialogFocus } from "../lib/useDialogFocus";
 import { NewTabLink } from "./NewTabLink";
 import { MAX_ZOOM, MIN_ZOOM, rotateRegionRect } from "./PdfPane";
+import { isInsideScrollRegion, ScrollRegion } from "./ScrollRegion";
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -98,6 +99,12 @@ export function PdfViewerDialog({
   // the shared dialog-focus hook above.)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // A11Y-20: arrow keys inside the focused PDF document scroll region
+      // must scroll the document — stepping pages here (with preventDefault)
+      // would defeat horizontal keyboard scrolling.
+      if (isInsideScrollRegion(e.target)) {
+        return;
+      }
       if (e.key === "ArrowLeft") {
         e.preventDefault();
         goToPage(page - 1);
@@ -220,7 +227,7 @@ export function PdfViewerDialog({
           </NewTabLink>
         </div>
 
-        <div className="h-full overflow-auto p-8 pt-14">
+        <ScrollRegion label="PDF document pages" className="h-full overflow-auto p-8 pt-14">
           <div className="flex min-h-full min-w-full items-center justify-center">
             <Document
               key={url}
@@ -278,7 +285,7 @@ export function PdfViewerDialog({
             </div>
             </Document>
           </div>
-        </div>
+        </ScrollRegion>
       </div>
     </div>
   );

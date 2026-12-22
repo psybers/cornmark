@@ -20,6 +20,7 @@ import { formatLocalDateTime } from "../lib/timezone";
 import { Button } from "./Button";
 import { formatPoints } from "../lib/points";
 import { InlineLink } from "./InlineLink";
+import { ScrollRegion } from "./ScrollRegion";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -165,7 +166,7 @@ function ExportBatchRow({
             </div>
           ) : null}
           {detail ? (
-            <div className="overflow-x-auto rounded border border-slate-200">
+            <ScrollRegion label={`Export batch ${batch.id} item details table`} className="overflow-x-auto rounded border border-slate-200">
               <table className="w-full text-left text-sm tabular-nums">
                 <thead className="border-b border-slate-200 bg-slate-50">
                   <tr>
@@ -202,7 +203,7 @@ function ExportBatchRow({
                   ))}
                 </tbody>
               </table>
-            </div>
+            </ScrollRegion>
           ) : (
             <LoadingState label="Loading batch items…" />
           )}
