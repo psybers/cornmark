@@ -228,7 +228,7 @@ class LearnerAttemptRegradeRequestCreateView(APIView):
     )
     def post(self, request: Request, course_id: str, project_id: int, attempt_id: int) -> Response:
         course, project, attempt = _learner_attempt(request, course_id, project_id, attempt_id)
-        enrollment = submissions.learner_enrollment_for(cast(User, request.user), course)
+        enrollment = submissions.learner_enrollment_for(cast(User, request.user), course, request)
         assert enrollment is not None  # _learner_attempt already resolved it
         serializer = ProjectRegradeRequestCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)

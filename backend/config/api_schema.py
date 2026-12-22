@@ -52,12 +52,31 @@ def add_standard_error_responses(
     public: bool,
 ) -> dict[str, Any]:
     """drf-spectacular postprocessing hook: document standard error responses."""
-    for path_item in result.get("paths", {}).values():
+    for path_key, path_item in result.get("paths", {}).items():
         if not isinstance(path_item, dict):
             continue
         for method, operation in path_item.items():
             if method.startswith("x-") or not isinstance(operation, dict):
                 continue
+            if method == "get" and str(path_key).startswith("/api/v1/learner/courses/"):
+                parameters = operation.setdefault("parameters", [])
+                if not any(
+                    parameter.get("name") == "observed_enrollment"
+                    for parameter in parameters
+                    if isinstance(parameter, dict)
+                ):
+                    parameters.append(
+                        {
+                            "name": "observed_enrollment",
+                            "in": "query",
+                            "required": False,
+                            "description": (
+                                "Observer target enrollment ID. Authorized observers only; "
+                                "the response is read-only delegated learner context (ADR 0137)."
+                            ),
+                            "schema": {"type": "integer", "minimum": 1},
+                        }
+                    )
             responses = operation.setdefault("responses", {})
             codes = (
                 _ALL_ERROR_CODES

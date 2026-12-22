@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from django.apps import apps
+from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.db.models import ForeignKey, ManyToManyField, Model, OneToOneField
 from rest_framework import exceptions
@@ -677,3 +678,252 @@ def remove_member(*, member: CourseMember) -> None:
             course=locked_course, login_id__iexact=locked_member.user.email
         ).delete()
         locked_member.delete()
+
+
+# --- Observer access (ADR 0137) ---------------------------------------------
+
+
+def observer_grants_for_user(user: User) -> "QuerySet[Any]":
+    """Active observer grants for course/student selection."""
+    from apps.courses.models import CourseObserverGrant
+
+    return (
+        CourseObserverGrant.objects.filter(user=user, state=CourseObserverGrant.State.ACTIVE)
+        .select_related("course", "user")
+        .prefetch_related("targets__enrollment__student")
+        .order_by("course__name", "id")
+    )
+
+
+def observer_enrollment_for(user: User, course: Course, enrollment_id: int) -> Enrollment | None:
+    """Return an active target enrollment the user may observe, else None.
+
+    Effective access is the union of active manual and provider grants.
+    ``observe_all`` is dynamic over active enrollments; explicit manual
+    targets must also still be active roster rows.
+    """
+    from apps.courses.models import CourseObserverGrant
+
+    enrollment = (
+        Enrollment.objects.filter(pk=enrollment_id, course=course, state=Enrollment.State.ACTIVE)
+        .select_related("student", "course")
+        .first()
+    )
+    if enrollment is None:
+        return None
+    grants = CourseObserverGrant.objects.filter(
+        user=user, course=course, state=CourseObserverGrant.State.ACTIVE
+    )
+    if grants.filter(observe_all=True).exists():
+        return enrollment
+    if grants.filter(targets__enrollment=enrollment).exists():
+        return enrollment
+    return None
+
+
+def learner_enrollment_for_request(user: User, course: Course, request: Any) -> Enrollment | None:
+    """Resolve self learner access or an explicit read-only observer target.
+
+    ``observed_enrollment`` is deliberately request-local. Safe methods may
+    resolve it after grant validation; unsafe methods carrying it are
+    rejected before any domain mutation can run. Without the parameter the
+    existing self-registration boundary is unchanged.
+    """
+    raw = request.query_params.get("observed_enrollment")
+    if raw in (None, ""):
+        return learner_enrollment_for(user, course)
+    if request.method not in {"GET", "HEAD", "OPTIONS"}:
+        raise exceptions.PermissionDenied("Observed student views are read-only.")
+    try:
+        enrollment_id = int(raw)
+    except (TypeError, ValueError):
+        raise exceptions.ValidationError({"observed_enrollment": "Must be an integer."}) from None
+    if enrollment_id < 1:
+        raise exceptions.ValidationError({"observed_enrollment": "Must be an integer."})
+    return observer_enrollment_for(user, course, enrollment_id)
+
+
+def _observer_target_enrollments(course: Course, enrollment_ids: list[int]) -> list[Enrollment]:
+    """Validate explicit manual targets as distinct active rows in course."""
+    ids = list(dict.fromkeys(enrollment_ids))
+    if not ids:
+        raise exceptions.ValidationError({"enrollment_ids": "Select at least one student."})
+    rows = list(
+        Enrollment.objects.filter(course=course, pk__in=ids, state=Enrollment.State.ACTIVE)
+        .select_related("student")
+        .order_by("student__name", "id")
+    )
+    if len(rows) != len(ids):
+        raise exceptions.ValidationError(
+            {"enrollment_ids": "Every selected student must be active in this course."}
+        )
+    by_id = {row.pk: row for row in rows}
+    return [by_id[pk] for pk in ids]
+
+
+def _record_observer_event(*, grant: Any, actor: User | None, action: str) -> None:
+    from apps.courses.models import CourseObserverEvent
+
+    CourseObserverEvent.objects.create(
+        grant=grant,
+        actor=actor,
+        action=action,
+        target_enrollment_ids=list(grant.targets.values_list("enrollment_id", flat=True)),
+    )
+
+
+def add_manual_observer(
+    *,
+    course: Course,
+    name: str,
+    email: str,
+    enrollment_ids: list[int],
+    actor: User,
+    app_origin: str,
+) -> tuple[Any, bool]:
+    """Create an instructor-managed manual observer grant.
+
+    Returns ``(grant, account_created)``. Existing accounts keep their
+    credentials/profile; new active accounts are passwordless and receive
+    the standard recoverable reset-delivery intent.
+    """
+    from apps.courses.models import CourseObserverGrant
+
+    normalized = normalize_email_address(email)
+    clean_name = name.strip()
+    if not clean_name:
+        raise exceptions.ValidationError({"name": "Enter a name."})
+    with transaction.atomic():
+        locked_course = Course.objects.select_for_update().get(pk=course.pk)
+        targets = _observer_target_enrollments(locked_course, enrollment_ids)
+        user, account_created = _get_or_create_passwordless_user(email=normalized, name=clean_name)
+        user = User.objects.select_for_update().get(pk=user.pk)
+        if not user.is_active:
+            raise exceptions.ValidationError(
+                {"email": "This account is inactive; ask a superadmin to reactivate it."}
+            )
+        if CourseObserverGrant.objects.filter(
+            course=locked_course, user=user, source=CourseObserverGrant.Source.MANUAL
+        ).exists():
+            detail = "This observer already has manual access to the course."
+            raise ConflictError(detail, payload={"field_errors": {"email": [detail]}})
+        grant = CourseObserverGrant.objects.create(
+            course=locked_course,
+            user=user,
+            source=CourseObserverGrant.Source.MANUAL,
+            observe_all=False,
+            created_by=actor,
+        )
+        from apps.courses.models import CourseObserverTarget
+
+        CourseObserverTarget.objects.bulk_create(
+            [CourseObserverTarget(grant=grant, enrollment=enrollment) for enrollment in targets]
+        )
+        _record_observer_event(grant=grant, actor=actor, action=grant.events.model.Action.CREATED)
+        if account_created:
+            account_services.queue_password_reset(email=user.email, app_origin=app_origin)
+        return grant, account_created
+
+
+def update_manual_observer(*, grant: Any, enrollment_ids: list[int], actor: User) -> Any:
+    """Replace a manual grant's targets, reactivating it if needed."""
+    from apps.courses.models import CourseObserverGrant, CourseObserverTarget
+
+    with transaction.atomic():
+        locked = (
+            CourseObserverGrant.objects.select_for_update()
+            .select_related("course")
+            .get(pk=grant.pk)
+        )
+        if locked.source != CourseObserverGrant.Source.MANUAL:
+            raise exceptions.ValidationError(
+                {"detail": "Only manually added observer access can be edited."}
+            )
+        targets = _observer_target_enrollments(locked.course, enrollment_ids)
+        locked.targets.all().delete()
+        CourseObserverTarget.objects.bulk_create(
+            [CourseObserverTarget(grant=locked, enrollment=enrollment) for enrollment in targets]
+        )
+        action = locked.events.model.Action.UPDATED
+        if locked.state != CourseObserverGrant.State.ACTIVE:
+            locked.state = CourseObserverGrant.State.ACTIVE
+            locked.save(update_fields=["state", "updated_at"])
+            action = locked.events.model.Action.REACTIVATED
+        _record_observer_event(grant=locked, actor=actor, action=action)
+        return locked
+
+
+def revoke_manual_observer(*, grant: Any, actor: User) -> Any:
+    """Deactivate manual observer access without deleting its audit history."""
+    from apps.courses.models import CourseObserverGrant
+
+    with transaction.atomic():
+        locked = CourseObserverGrant.objects.select_for_update().get(pk=grant.pk)
+        if locked.source != CourseObserverGrant.Source.MANUAL:
+            raise exceptions.ValidationError(
+                {"detail": "Only manually added observer access can be revoked here."}
+            )
+        if locked.state == CourseObserverGrant.State.ACTIVE:
+            locked.state = CourseObserverGrant.State.INACTIVE
+            locked.save(update_fields=["state", "updated_at"])
+            _record_observer_event(
+                grant=locked, actor=actor, action=locked.events.model.Action.REVOKED
+            )
+        return locked
+
+
+def sync_provider_observer(
+    *, course: Course, connection: Any, provider_user: Any, now: Any
+) -> bool:
+    """Provision/update one provider-backed course-wide observer grant.
+
+    Provider login IDs are accepted as account emails only when they are
+    syntactically valid email addresses. Invalid values deliberately do not
+    create access. Returns whether a usable grant exists after the attempt.
+    """
+    from django.core.exceptions import ValidationError as DjangoValidationError
+    from django.core.validators import validate_email
+
+    from apps.courses.models import CourseObserverGrant
+
+    email = (provider_user.login_id or "").strip()
+    try:
+        validate_email(email)
+    except DjangoValidationError:
+        return False
+    normalized = normalize_email_address(email)
+    user, account_created = _get_or_create_passwordless_user(
+        email=normalized, name=provider_user.name or normalized
+    )
+    if not user.is_active:
+        return False
+    grant = CourseObserverGrant.objects.filter(
+        course=course,
+        connection=connection,
+        provider_user_id=provider_user.provider_user_id[:255],
+        source=CourseObserverGrant.Source.PROVIDER,
+    ).first()
+    action = None
+    if grant is None:
+        grant = CourseObserverGrant(
+            course=course,
+            connection=connection,
+            provider_user_id=provider_user.provider_user_id[:255],
+            source=CourseObserverGrant.Source.PROVIDER,
+            user=user,
+        )
+        action = grant.events.model.Action.CREATED
+    elif grant.state != CourseObserverGrant.State.ACTIVE or grant.user_id != user.pk:
+        action = grant.events.model.Action.REACTIVATED
+    grant.user = user
+    grant.observe_all = True
+    grant.state = CourseObserverGrant.State.ACTIVE
+    grant.provider_name = provider_user.name[:255]
+    grant.last_synced_at = now
+    grant.save()
+    if action is not None:
+        _record_observer_event(grant=grant, actor=None, action=action)
+    if account_created:
+        app_origin = getattr(settings, "APP_ORIGIN", "") or "http://localhost:8000"
+        account_services.queue_password_reset(email=user.email, app_origin=app_origin)
+    return True

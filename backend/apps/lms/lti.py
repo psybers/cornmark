@@ -101,6 +101,10 @@ _ROLE_MAP: dict[str, ProviderRole] = {
     "http://purl.imsglobal.org/vocab/lis/v2/membership#Learner": "student",
     "http://purl.imsglobal.org/vocab/lis/v2/membership#Member": "student",
 }
+_OBSERVER_ROLES = {
+    "http://purl.imsglobal.org/vocab/lis/v2/membership#Mentor",
+    "http://purl.imsglobal.org/vocab/lis/v2/institution/person#Mentor",
+}
 # Roles that may bind/manage a course link (instructor-side launches).
 _STAFF_ROLES = {"instructor"}
 
@@ -489,6 +493,7 @@ def nrps_members(link: Any, *, transport: httpx.BaseTransport | None = None) -> 
             if candidate in mapped_roles:
                 role = cast(ProviderRole, candidate)
                 break
+        observer = bool(_OBSERVER_ROLES.intersection(str(r) for r in roles))
         users.append(
             ProviderUser(
                 provider_user_id=str(user_id)[:255],
@@ -501,6 +506,7 @@ def nrps_members(link: Any, *, transport: httpx.BaseTransport | None = None) -> 
                 or None,
                 login_id=(member.get("email") or "")[:255] or None,
                 role=role,
+                is_observer=observer,
             )
         )
     return users
@@ -1093,3 +1099,10 @@ def roles_from_claims(claims: dict[str, Any]) -> list[ProviderRole]:
 
 def is_staff_launch(claims: dict[str, Any]) -> bool:
     return any(r in _STAFF_ROLES for r in roles_from_claims(claims))
+
+
+def is_observer_launch(claims: dict[str, Any]) -> bool:
+    """Whether the launch roles explicitly assert an LTI Mentor/observer role."""
+    raw = claims.get(ROLES)
+    roles = [raw] if isinstance(raw, str) else raw if isinstance(raw, list) else []
+    return any(str(role) in _OBSERVER_ROLES for role in roles)

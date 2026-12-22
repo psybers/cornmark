@@ -143,7 +143,9 @@ def _learner_scope(request: Request, course_id: str, quiz_id: int) -> tuple[Cour
     )
     if quiz.state != Quiz.State.PUBLISHED:
         raise Http404
-    enrollment = course_services.learner_enrollment_for(cast(User, request.user), course)
+    enrollment = course_services.learner_enrollment_for_request(
+        cast(User, request.user), course, request
+    )
     if enrollment is None:
         raise Http404
     return course, quiz, enrollment
@@ -220,7 +222,9 @@ class LearnerQuizListView(APIView):
         except ValueError:
             raise Http404 from None
         course = get_object_or_404(Course, pk=pk)
-        enrollment = course_services.learner_enrollment_for(cast(User, request.user), course)
+        enrollment = course_services.learner_enrollment_for_request(
+            cast(User, request.user), course, request
+        )
         if enrollment is None:
             raise Http404
         quizzes = list(
@@ -264,6 +268,22 @@ class LearnerQuizListView(APIView):
         return Response({"quizzes": rows})
 
 
+def _learner_shuffle_seed(request: Request, enrollment: Any) -> str:
+    """Stable question-order seed matching the observed student's own view.
+
+    Normal learner access is keyed by the login user. Delegated observer
+    access must reuse the backing student account's seed when one exists;
+    roster-only learners have no login ordering to reproduce, so their
+    enrollment provides a stable fallback.
+    """
+    if request.query_params.get("observed_enrollment") in (None, ""):
+        return f"user:{cast(User, request.user).id}"
+    join = enrollment.join_requests.filter(status="approved").select_related("registration").first()
+    if join is not None:
+        return f"user:{join.registration.user_id}"
+    return f"enrollment:{enrollment.pk}"
+
+
 def _learner_detail_document(
     quiz: Quiz, *, shuffle_seed: str | None = None, enrollment_id: int | None = None
 ) -> dict[str, Any]:
@@ -302,7 +322,7 @@ class LearnerQuizDetailView(APIView):
         return Response(
             _learner_detail_document(
                 quiz,
-                shuffle_seed=f"user:{cast(User, request.user).id}",
+                shuffle_seed=_learner_shuffle_seed(request, enrollment),
                 enrollment_id=enrollment.id,
             )
         )
@@ -315,13 +335,19 @@ class LearnerAttemptView(APIView):
     def get(self, request: Request, course_id: str, quiz_id: int) -> Response:
         _course, quiz, enrollment = _learner_scope(request, course_id, quiz_id)
         attempt = attempts.attempt_for(quiz, enrollment.id)
-        if attempt is not None:
+        observer_mode = request.query_params.get("observed_enrollment") not in (None, "")
+        if attempt is not None and not observer_mode:
             # Opening a re-opened attempt starts its extension clock.
             attempt = attempts.mark_attempt_resumed(attempt=attempt)
             # Lazy auto-submit: a returning learner past the time limit
             # sees the closed attempt even before the beat sweep runs.
             attempt = attempts.expire_attempt_if_due(quiz=quiz, attempt=attempt)
-        return Response(attempts.learner_attempt_document(quiz, attempt))
+        document = attempts.learner_attempt_document(quiz, attempt)
+        if observer_mode and document["attempt"] is not None:
+            # Delegated access is strictly read-only even when the underlying
+            # student attempt is still writable (ADR 0137).
+            document["attempt"]["writable"] = False
+        return Response(document)
 
     @extend_schema(request=None, responses={200: QuizLearnerAttemptEnvelopeSerializer})
     def post(self, request: Request, course_id: str, quiz_id: int) -> Response:

@@ -12,6 +12,8 @@ from apps.courses.api import (
     CourseManualRosterAddView,
     CourseMemberDetailView,
     CourseMemberListView,
+    CourseObserverDetailView,
+    CourseObserverListCreateView,
     CourseRegistrationApproveView,
     CourseRegistrationListView,
     CourseRegistrationRejectView,
@@ -30,9 +32,11 @@ from apps.courses.api import (
     LearnerExamRegradeRequestCreateView,
     LearnerJoinRequestCancelView,
     LearnerRegistrationView,
+    ObserverCourseListView,
 )
 
 urlpatterns = [
+    path("observer/courses/", ObserverCourseListView.as_view(), name="observer-course-list"),
     path("courses/", CourseListView.as_view(), name="course-list"),
     path("courses/<str:course_id>/", CourseDetailView.as_view(), name="course-detail"),
     path(
@@ -54,6 +58,16 @@ urlpatterns = [
         "courses/<str:course_id>/roster/manual/",
         CourseManualRosterAddView.as_view(),
         name="course-roster-manual-add",
+    ),
+    path(
+        "courses/<str:course_id>/roster/observers/",
+        CourseObserverListCreateView.as_view(),
+        name="course-observer-list",
+    ),
+    path(
+        "courses/<str:course_id>/roster/observers/<str:grant_id>/",
+        CourseObserverDetailView.as_view(),
+        name="course-observer-detail",
     ),
     path(
         "courses/<str:course_id>/roster/staff/",

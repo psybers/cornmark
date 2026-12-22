@@ -377,6 +377,41 @@ class TestServiceCalls:
         users = lti.nrps_members(link, transport=httpx.MockTransport(handler))
         assert users[0].role == "instructor"
 
+    def test_nrps_marks_mentor_roles_as_observers(self, link: LtiCourseLink) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            if request.url.path == "/token":
+                return httpx.Response(200, json={"access_token": "t", "expires_in": 60})
+            return httpx.Response(
+                200,
+                json={
+                    "members": [
+                        {
+                            "user_id": "u-observer",
+                            "name": "Sam Observer",
+                            "email": "observer@example.com",
+                            "roles": ["http://purl.imsglobal.org/vocab/lis/v2/membership#Mentor"],
+                            "status": "Active",
+                        },
+                        {
+                            "user_id": "u-overlap",
+                            "name": "Overlap Person",
+                            "roles": [
+                                "http://purl.imsglobal.org/vocab/lis/v2/membership#Learner",
+                                "http://purl.imsglobal.org/vocab/lis/v2/institution/person#Mentor",
+                            ],
+                            "status": "Active",
+                        },
+                    ]
+                },
+            )
+
+        users = lti.nrps_members(link, transport=httpx.MockTransport(handler))
+        by_id = {u.provider_user_id: u for u in users}
+        assert by_id["u-observer"].role == "other"
+        assert by_id["u-observer"].is_observer is True
+        assert by_id["u-overlap"].role == "student"
+        assert by_id["u-overlap"].is_observer is True
+
     def test_service_url_off_issuer_host_rejected(self, link: LtiCourseLink) -> None:
         link.nrps_members_url = "https://evil.example.com/nrps"
         with pytest.raises(LMSProviderError):

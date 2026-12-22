@@ -1,3 +1,5 @@
+import { learnerLandingPath } from "./observer";
+
 export function learnerCourseworkPath(courseId: string): string {
-  return courseId ? `/?course=${encodeURIComponent(courseId)}` : "/";
+  return learnerLandingPath(courseId);
 }

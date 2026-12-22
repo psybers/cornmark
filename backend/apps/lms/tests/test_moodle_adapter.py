@@ -274,6 +274,37 @@ class TestRoster:
         assert "limitnumber" in calls[0]
         assert page.next_page is None  # short page → exhausted
 
+    def test_list_roster_marks_observer_roles_independently(self) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            if _wsfunction(request) == "core_enrol_get_enrolled_users":
+                return httpx.Response(
+                    200,
+                    json=[
+                        {
+                            "id": 55,
+                            "username": "observer@example.com",
+                            "fullname": "Sam Observer",
+                            "suspended": 0,
+                            "roles": [{"shortname": "parent"}],
+                        },
+                        {
+                            "id": 66,
+                            "username": "overlap@example.com",
+                            "fullname": "Overlap Person",
+                            "suspended": 0,
+                            "roles": [{"shortname": "student"}, {"shortname": "mentor"}],
+                        },
+                    ],
+                )
+            return httpx.Response(404)
+
+        page = make_adapter(handler).list_roster("5")
+        by_id = {u.provider_user_id: u for u in page.items}
+        assert by_id["55"].role == "other"
+        assert by_id["55"].is_observer is True
+        assert by_id["66"].role == "student"
+        assert by_id["66"].is_observer is True
+
     def test_list_roster_second_page_uses_offset(self) -> None:
         offsets: list[str] = []
 

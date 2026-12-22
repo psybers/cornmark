@@ -30,7 +30,12 @@ from apps.accounts.models import CourseJoinRequest, StudentRegistration, User
 from apps.assignments.models import Question
 from apps.courses import grading_setup, services
 from apps.courses import permissions as course_permissions
-from apps.courses.models import Course, CourseInvite, CourseMember
+from apps.courses.models import (
+    Course,
+    CourseInvite,
+    CourseMember,
+    CourseObserverGrant,
+)
 from apps.exams import services as exam_services
 from apps.exams.models import (
     BatchStatus,
@@ -538,6 +543,212 @@ class CourseRosterStaffView(ListAPIView[StaffEnrollment]):
                 | models.Q(provider_user_id__icontains=q)
             )
         return qs
+
+
+class ObserverTargetSerializer(serializers.Serializer[Any]):
+    enrollment_id = serializers.IntegerField(read_only=True)
+    student_name = serializers.CharField(read_only=True)
+
+
+class CourseObserverGrantSerializer(serializers.ModelSerializer[CourseObserverGrant]):
+    """Observer access row shown to course instructors on the roster page."""
+
+    id = serializers.CharField(read_only=True)
+    user_name = serializers.CharField(source="user.name", read_only=True)
+    user_email = serializers.CharField(source="user.email", read_only=True)
+    targets = serializers.SerializerMethodField()
+
+    class Meta:
+        model = CourseObserverGrant
+        fields: ClassVar[list[str]] = [
+            "id",
+            "user_name",
+            "user_email",
+            "source",
+            "state",
+            "observe_all",
+            "provider_user_id",
+            "provider_name",
+            "targets",
+            "last_synced_at",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields: ClassVar[list[str]] = fields
+
+    def get_targets(self, obj: CourseObserverGrant) -> list[dict[str, Any]]:
+        if obj.observe_all:
+            return []
+        return [
+            {
+                "enrollment_id": target.enrollment_id,
+                "student_name": target.enrollment.student.name,
+            }
+            for target in obj.targets.all()
+            if target.enrollment.state == Enrollment.State.ACTIVE
+        ]
+
+
+class ManualObserverSerializer(serializers.Serializer[Any]):
+    """Instructor-entered observer identity and explicit target students."""
+
+    name = serializers.CharField(max_length=255)
+    email = serializers.EmailField(max_length=255)
+    enrollment_ids = serializers.ListField(
+        child=serializers.IntegerField(min_value=1), min_length=1, max_length=500
+    )
+
+
+class ManualObserverUpdateSerializer(serializers.Serializer[Any]):
+    enrollment_ids = serializers.ListField(
+        child=serializers.IntegerField(min_value=1), min_length=1, max_length=500
+    )
+
+
+class ManualObserverResponseSerializer(serializers.Serializer[Any]):
+    grant = CourseObserverGrantSerializer(read_only=True)
+    account_created = serializers.BooleanField(read_only=True)
+    password_reset_queued = serializers.BooleanField(read_only=True)
+
+
+class CourseObserverListCreateView(APIView):
+    """Instructor-only observer roster management (ADR 0137)."""
+
+    def initial(self, request: Request, *args: Any, **kwargs: Any) -> None:
+        super().initial(request, *args, **kwargs)
+        self.course, self.membership = _course_and_member(request, str(kwargs["course_id"]))
+        _require_instructor(self.membership, detail="Only course instructors can manage observers.")
+
+    @extend_schema(responses={200: CourseObserverGrantSerializer(many=True)})
+    def get(self, request: Request, course_id: str) -> Response:
+        grants = (
+            CourseObserverGrant.objects.filter(course=self.course)
+            .select_related("user")
+            .prefetch_related("targets__enrollment__student")
+            .order_by("user__email", "id")
+        )
+        return Response(CourseObserverGrantSerializer(grants, many=True).data)
+
+    @extend_schema(
+        request=ManualObserverSerializer, responses={201: ManualObserverResponseSerializer}
+    )
+    def post(self, request: Request, course_id: str) -> Response:
+        serializer = ManualObserverSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        grant, account_created = services.add_manual_observer(
+            course=self.course,
+            name=data["name"],
+            email=data["email"],
+            enrollment_ids=data["enrollment_ids"],
+            actor=cast(User, request.user),
+            app_origin=settings.APP_ORIGIN or request.build_absolute_uri("/").rstrip("/"),
+        )
+        grant = (
+            CourseObserverGrant.objects.select_related("user")
+            .prefetch_related("targets__enrollment__student")
+            .get(pk=grant.pk)
+        )
+        return Response(
+            {
+                "grant": CourseObserverGrantSerializer(grant).data,
+                "account_created": account_created,
+                "password_reset_queued": account_created,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class CourseObserverDetailView(APIView):
+    """Edit or revoke one manual observer grant (instructor-only)."""
+
+    def _resolve(self, request: Request, course_id: str, grant_id: str) -> CourseObserverGrant:
+        _course, membership = _course_and_member(request, course_id)
+        _require_instructor(membership, detail="Only course instructors can manage observers.")
+        try:
+            pk = int(grant_id)
+        except ValueError:
+            raise Http404 from None
+        return get_object_or_404(
+            CourseObserverGrant.objects.select_related("course", "user").prefetch_related(
+                "targets__enrollment__student"
+            ),
+            pk=pk,
+            course_id=int(course_id),
+        )
+
+    @extend_schema(
+        request=ManualObserverUpdateSerializer, responses={200: CourseObserverGrantSerializer}
+    )
+    def patch(self, request: Request, course_id: str, grant_id: str) -> Response:
+        grant = self._resolve(request, course_id, grant_id)
+        serializer = ManualObserverUpdateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        updated = services.update_manual_observer(
+            grant=grant,
+            enrollment_ids=serializer.validated_data["enrollment_ids"],
+            actor=cast(User, request.user),
+        )
+        return Response(CourseObserverGrantSerializer(updated).data)
+
+    @extend_schema(request=None, responses={200: CourseObserverGrantSerializer})
+    def delete(self, request: Request, course_id: str, grant_id: str) -> Response:
+        grant = self._resolve(request, course_id, grant_id)
+        updated = services.revoke_manual_observer(grant=grant, actor=cast(User, request.user))
+        return Response(CourseObserverGrantSerializer(updated).data)
+
+
+class ObserverCourseSerializer(serializers.Serializer[Any]):
+    """One course where the caller has active observer access."""
+
+    id = serializers.CharField(read_only=True)
+    name = serializers.CharField(read_only=True)
+    targets = ObserverTargetSerializer(many=True, read_only=True)
+
+
+class ObserverCourseListView(APIView):
+    """List observable courses/students for the authenticated observer."""
+
+    @extend_schema(responses={200: ObserverCourseSerializer(many=True)})
+    def get(self, request: Request) -> Response:
+        user = cast(User, request.user)
+        rows: dict[int, dict[str, Any]] = {}
+        grants = services.observer_grants_for_user(user)
+        course_ids = [grant.course_id for grant in grants]
+        active_by_course: dict[int, list[Enrollment]] = {}
+        for enrollment in (
+            Enrollment.objects.filter(course_id__in=course_ids, state=Enrollment.State.ACTIVE)
+            .select_related("student")
+            .order_by("student__name", "id")
+        ):
+            active_by_course.setdefault(enrollment.course_id, []).append(enrollment)
+        for grant in grants:
+            row = rows.setdefault(
+                grant.course_id,
+                {
+                    "id": str(grant.course_id),
+                    "name": grant.course.display_name,
+                    "targets": {},
+                },
+            )
+            if grant.observe_all:
+                candidates = active_by_course.get(grant.course_id, [])
+            else:
+                candidates = [
+                    target.enrollment
+                    for target in grant.targets.all()
+                    if target.enrollment.state == Enrollment.State.ACTIVE
+                ]
+            for enrollment in candidates:
+                row["targets"][enrollment.pk] = {
+                    "enrollment_id": enrollment.pk,
+                    "student_name": enrollment.student.name,
+                }
+        payload = [
+            {**row, "targets": list(row["targets"].values())}
+            for row in sorted(rows.values(), key=lambda item: (item["name"], item["id"]))
+        ]
+        return Response(payload)
 
 
 class CourseRosterEnrollmentDetailView(APIView):
@@ -1355,7 +1566,7 @@ def _learner_course_and_enrollment(request: Request, course_id: str) -> tuple[Co
     except ValueError:
         raise Http404 from None
     course = get_object_or_404(Course, pk=pk)
-    enrollment = services.learner_enrollment_for(cast(User, request.user), course)
+    enrollment = services.learner_enrollment_for_request(cast(User, request.user), course, request)
     if enrollment is None:
         raise Http404
     return course, enrollment

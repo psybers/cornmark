@@ -274,7 +274,7 @@ def _learner_attempt(
         # automated outcomes are served by LearnerAttemptResultsView,
         # which passes require_release=False (ADR 0046).
         raise Http404
-    enrollment = submissions.learner_enrollment_for(cast(User, request.user), course)
+    enrollment = submissions.learner_enrollment_for(cast(User, request.user), course, request)
     attempt = get_object_or_404(
         _learner_attempts_qs(project, enrollment).prefetch_related("runs", "manual_scores"),
         pk=attempt_id,

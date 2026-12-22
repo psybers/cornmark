@@ -185,6 +185,44 @@ class TestRoster:
         assert page.items[0].name == "Grace Hopper"
 
 
+class TestRosterObserverRoles:
+    def test_list_roster_marks_observer_roles_independently(self) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            assert request.url.path == f"{API}/v1/courses/CRS1/users"
+            return httpx.Response(
+                200,
+                json=_envelope(
+                    [
+                        {
+                            "id": "m1",
+                            "userId": "_5_5",
+                            "courseRoleId": {"id": "custom-parent", "name": "Parent"},
+                            "user": {"userName": "observer@example.com"},
+                        },
+                        {
+                            "id": "m2",
+                            "userId": "_6_6",
+                            "courseRoleId": "Student",
+                            "user": {"userName": "overlap@example.com"},
+                        },
+                        {
+                            "id": "m3",
+                            "userId": "_6_6",
+                            "courseRoleId": {"id": "custom-mentor", "name": "Mentor"},
+                            "user": {"userName": "overlap@example.com"},
+                        },
+                    ]
+                ),
+            )
+
+        page = make_adapter(handler).list_roster("CRS1")
+        by_id = {u.provider_user_id: u for u in page.items}
+        assert by_id["_5_5"].role == "other"
+        assert by_id["_5_5"].is_observer is True
+        assert by_id["_6_6"].role == "student"
+        assert by_id["_6_6"].is_observer is True
+
+
 class TestAssignments:
     def test_list_assignments_maps_gradable_columns(self) -> None:
         def handler(request: httpx.Request) -> httpx.Response:

@@ -501,6 +501,40 @@ class TestAssignmentsAndRoster:
         page = make_adapter(handler).list_roster("course-1")
         assert page.items[0].sections == ("501",)
 
+    def test_list_roster_marks_observer_enrollments_independently(self) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "user_id": 44,
+                        "type": "ObserverEnrollment",
+                        "user": {
+                            "id": 44,
+                            "name": "Sam Observer",
+                            "login_id": "observer@example.com",
+                        },
+                    },
+                    {
+                        "user_id": 55,
+                        "type": "StudentEnrollment",
+                        "user": {"id": 55, "name": "Overlap Person"},
+                    },
+                    {
+                        "user_id": 55,
+                        "type": "ObserverEnrollment",
+                        "user": {"id": 55, "name": "Overlap Person"},
+                    },
+                ],
+            )
+
+        page = make_adapter(handler).list_roster("course-1")
+        by_id = {u.provider_user_id: u for u in page.items}
+        assert by_id["44"].role == "other"
+        assert by_id["44"].is_observer is True
+        assert by_id["55"].role == "student"
+        assert by_id["55"].is_observer is True
+
     def test_list_roster_sends_repeated_type_params(self) -> None:
         seen: dict[str, Any] = {}
 
@@ -510,7 +544,12 @@ class TestAssignmentsAndRoster:
 
         make_adapter(handler).list_roster("course-1")
         types = seen["query"].get_list("type[]")
-        assert types == ["StudentEnrollment", "TeacherEnrollment", "TaEnrollment"]
+        assert types == [
+            "StudentEnrollment",
+            "TeacherEnrollment",
+            "TaEnrollment",
+            "ObserverEnrollment",
+        ]
         assert "type[]0" not in seen["query"]
         assert seen["query"].get("state[]") == "active"
 

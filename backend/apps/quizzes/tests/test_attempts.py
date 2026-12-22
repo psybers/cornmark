@@ -1030,6 +1030,26 @@ def test_shuffle_questions_is_stable_per_learner(course: Course, members: None) 
         assert any(first_order[i : i + len(expected)] == expected for i in range(len(first_order)))
 
 
+def test_shuffle_questions_observer_matches_backing_student_order(
+    course: Course, members: None
+) -> None:
+    quiz, _nodes = _shuffle_tree_quiz(course)
+    student_user, enrollment = _learner(course, email="shuffle-student@example.com")
+    observer = _observer_grant(course, enrollment, email="shuffle-observer@example.com")
+    student = _client(student_user)
+    observer_client = _client(observer)
+
+    student_order = [n["id"] for n in student.get(_quiz_url(course, quiz)).json()["questions"]]
+    observer_order = [
+        n["id"]
+        for n in observer_client.get(
+            f"{_quiz_url(course, quiz)}?observed_enrollment={enrollment.pk}"
+        ).json()["questions"]
+    ]
+
+    assert observer_order == student_order
+
+
 def test_shuffle_questions_staff_preview_uses_random_order(
     course: Course, members: None, instructor: User, monkeypatch: Any
 ) -> None:
@@ -1949,3 +1969,79 @@ def test_extra_time_revoke_allowed_after_time_limit_cleared(
         content_type="application/json",
     )
     assert resp.status_code == 409
+
+
+# --- observer delegated access (ADR 0137) ---------------------------------
+
+
+def _observer_grant(
+    course: Course, enrollment: Enrollment, email: str = "observer@example.com"
+) -> User:
+    from apps.courses.models import CourseObserverGrant, CourseObserverTarget
+
+    user = User.objects.create_user(email=email, password="pw")
+    grant = CourseObserverGrant.objects.create(
+        course=course,
+        user=user,
+        source=CourseObserverGrant.Source.MANUAL,
+    )
+    CourseObserverTarget.objects.create(grant=grant, enrollment=enrollment)
+    return user
+
+
+def test_observer_attempt_read_never_resumes_or_expires_student_attempt(
+    course: Course, members: None, quiz: Quiz
+) -> None:
+    _publish(quiz)
+    _learner_user, enrollment = _learner(course)
+    attempt = attempt_services.get_or_create_attempt(quiz=quiz, enrollment_id=enrollment.id)[0]
+    now = timezone.now()
+    QuizAttempt.objects.filter(pk=attempt.pk).update(reopened_at=now, resumed_at=None)
+    observer = _observer_grant(course, enrollment)
+    client = _client(observer)
+
+    resp = client.get(f"{_quiz_url(course, quiz, 'attempt/')}?observed_enrollment={enrollment.pk}")
+
+    assert resp.status_code == 200
+    assert resp.json()["attempt"]["writable"] is False
+    attempt.refresh_from_db()
+    assert attempt.resumed_at is None
+    assert attempt.state == QuizAttempt.State.IN_PROGRESS
+
+    # The same read by the student remains the extension-clock contact.
+    student_client = _client(_learner_user)
+    assert student_client.get(_quiz_url(course, quiz, "attempt/")).status_code == 200
+    attempt.refresh_from_db()
+    assert attempt.resumed_at is not None
+
+
+def test_observer_quiz_mutations_are_rejected_before_domain_effects(
+    course: Course, members: None, quiz: Quiz
+) -> None:
+    _publish(quiz)
+    _learner_user, enrollment = _learner(course)
+    observer = _observer_grant(course, enrollment)
+    client = _client(observer)
+    suffix = f"?observed_enrollment={enrollment.pk}"
+
+    question = quiz.questions.first()
+    assert question is not None
+    responses = [
+        client.post(f"{_quiz_url(course, quiz, 'attempt/')}{suffix}"),
+        client.post(f"{_quiz_url(course, quiz, 'attempt/submit/')}{suffix}"),
+        client.put(
+            f"{_resp_url(course, quiz, question.pk)}{suffix}",
+            data=json.dumps({"payload": {"text": "water"}}),
+            content_type="application/json",
+        ),
+        client.delete(f"{_resp_url(course, quiz, question.pk)}file/{suffix}"),
+        client.post(
+            f"{_quiz_url(course, quiz, 'regrade-requests/')}{suffix}",
+            data=json.dumps({"question_id": question.pk, "reason": "review"}),
+            content_type="application/json",
+        ),
+    ]
+
+    assert [response.status_code for response in responses] == [403] * len(responses)
+    assert not QuizAttempt.objects.filter(quiz=quiz, enrollment=enrollment).exists()
+    assert not QuizResponse.objects.exists()

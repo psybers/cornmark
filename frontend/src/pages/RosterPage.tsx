@@ -6,8 +6,10 @@ import {
   listAllCourseMembers,
   listAllRoster,
   listAllRosterStaff,
+  listCourseObservers,
   reviewRosterChanges,
   type CourseMember,
+  type CourseObserverGrant,
   type ManualRosterAddResponse,
   type RosterEnrollment,
   type RosterReviewRequest,
@@ -25,6 +27,7 @@ import {
   type RosterStaffRow,
 } from "../components/RosterManagementDialogs";
 import { StudentRegistrationQueue } from "../components/StudentRegistrationQueue";
+import { ObserverRosterPanel } from "../components/ObserverRosterPanel";
 import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
 
@@ -134,6 +137,7 @@ export function RosterPage() {
   const [rows, setRows] = useState<RosterEnrollment[] | null>(null);
   const [learnerRows, setLearnerRows] = useState<RosterEnrollment[] | null>(null);
   const [staffRows, setStaffRows] = useState<StaffRow[] | null>(null);
+  const [observerGrants, setObserverGrants] = useState<CourseObserverGrant[]>([]);
   const [isInstructor, setIsInstructor] = useState(false);
   const [canUpdateRoster, setCanUpdateRoster] = useState(false);
   const [canManageStudentJoins, setCanManageStudentJoins] = useState(false);
@@ -158,7 +162,10 @@ export function RosterPage() {
         listAllCourseMembers(courseId),
       ]);
       const display = buildStaffRows(providerStaff, members, allRows);
+      const observers =
+        course.role === "instructor" ? await listCourseObservers(courseId) : [];
       setRows(allRows);
+      setObserverGrants(observers);
       setLearnerRows(display.visibleEnrollments);
       setStaffRows(display.staffRows);
       setIsInstructor(course.role === "instructor");
@@ -514,6 +521,19 @@ export function RosterPage() {
                   : `${roleLabel(result.role)} added using the existing account.`,
             );
             void load();
+          }}
+        />
+      ) : null}
+
+      {isInstructor && courseId ? (
+        <ObserverRosterPanel
+          courseId={courseId}
+          grants={observerGrants}
+          activeStudents={active}
+          onChanged={() => void load()}
+          onMessage={(message) => {
+            setActionError(null);
+            setAddSuccess(message);
           }}
         />
       ) : null}

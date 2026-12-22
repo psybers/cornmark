@@ -1980,3 +1980,199 @@ def test_roster_api_denies_non_member(csrf_client: Client, linked_course: Course
     User.objects.create_user(email="stranger@example.com", password="pw")
     _login(csrf_client, "stranger@example.com")
     assert csrf_client.get(f"/api/v1/courses/{linked_course.pk}/roster/").status_code == 404
+
+
+# --- provider observer synchronization (ADR 0137) ----------------------------
+
+
+def _observer(
+    pid: str,
+    name: str = "Observer",
+    login: str | None = "observer@example.com",
+    role: ProviderRole = "other",
+) -> ProviderUser:
+    return ProviderUser(
+        provider_user_id=pid,
+        name=name,
+        login_id=login,
+        role=role,
+        is_observer=True,
+    )
+
+
+@pytest.mark.django_db
+def test_roster_sync_provisions_course_wide_observer_account(
+    linked_course: Course, connection: LmsConnection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from apps.accounts.models import PasswordResetRequest
+    from apps.courses.models import CourseObserverGrant
+    from apps.lms.models import Enrollment
+
+    adapter = _FakeSyncAdapter(
+        rosters={
+            "c1": [
+                _student("s1", "Alex Doe", login="alex@example.com"),
+                _observer("po1", "Sam Observer", "Observer@Example.com"),
+            ]
+        }
+    )
+    _install_adapter(monkeypatch, adapter)
+    job, item = _roster_job(linked_course)
+    sync.sync_course_roster(item, job)
+
+    user = User.objects.get(email="observer@example.com")
+    assert not user.has_usable_password()
+    assert PasswordResetRequest.objects.filter(user=user).count() == 1
+    grant = CourseObserverGrant.objects.get(course=linked_course, user=user)
+    assert grant.source == CourseObserverGrant.Source.PROVIDER
+    assert grant.observe_all is True
+    assert grant.state == CourseObserverGrant.State.ACTIVE
+    assert grant.provider_user_id == "po1"
+    assert grant.provider_name == "Sam Observer"
+
+    # Observer rows are not learner roster identities.
+    assert not Enrollment.objects.filter(
+        course=linked_course, student__provider_user_id="po1"
+    ).exists()
+
+    # Idempotent re-run: no duplicate user/grant/reset intent.
+    sync.sync_course_roster(item, job)
+    assert CourseObserverGrant.objects.filter(course=linked_course, user=user).count() == 1
+    assert PasswordResetRequest.objects.filter(user=user).count() == 1
+
+
+@pytest.mark.django_db
+def test_roster_sync_rejects_invalid_observer_login_without_access(
+    linked_course: Course, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from apps.courses.models import CourseObserverGrant
+
+    adapter = _FakeSyncAdapter(
+        rosters={"c1": [_observer("po-invalid", "Sam Observer", "not-an-email")]}
+    )
+    _install_adapter(monkeypatch, adapter)
+    job, item = _roster_job(linked_course)
+    sync.sync_course_roster(item, job)
+
+    assert not User.objects.filter(email="not-an-email").exists()
+    assert not CourseObserverGrant.objects.filter(course=linked_course).exists()
+
+
+@pytest.mark.django_db
+def test_observer_reconciliation_preserves_independent_manual_grant(
+    linked_course: Course, connection: LmsConnection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from apps.courses import services as course_services
+    from apps.courses.models import CourseObserverGrant
+    from apps.lms.models import Enrollment, Student
+
+    instructor = User.objects.create_user(email="instructor@example.com", password="pw")
+    student = Student.objects.create(connection=connection, provider_user_id="s1", name="Alex Doe")
+    enrollment = Enrollment.objects.create(course=linked_course, student=student)
+    grant, _created = course_services.add_manual_observer(
+        course=linked_course,
+        name="Sam Observer",
+        email="observer@example.com",
+        enrollment_ids=[enrollment.pk],
+        actor=instructor,
+        app_origin="http://testserver",
+    )
+    user = grant.user
+
+    adapter = _FakeSyncAdapter(
+        rosters={
+            "c1": [
+                _student("s1", "Alex Doe"),
+                _observer("po1", "Sam Observer", "observer@example.com"),
+            ]
+        }
+    )
+    _install_adapter(monkeypatch, adapter)
+    job, item = _roster_job(linked_course)
+    sync.sync_course_roster(item, job)
+
+    grant.refresh_from_db()
+    provider_grant = CourseObserverGrant.objects.get(
+        course=linked_course, source=CourseObserverGrant.Source.PROVIDER
+    )
+    assert grant.state == CourseObserverGrant.State.ACTIVE
+    assert provider_grant.user == user
+    assert provider_grant.state == CourseObserverGrant.State.ACTIVE
+
+    # Removing the provider role disables only provider provenance. The manual
+    # target remains independently usable.
+    adapter._rosters = {"c1": [_student("s1", "Alex Doe")]}
+    sync.sync_course_roster(item, job)
+    grant.refresh_from_db()
+    provider_grant.refresh_from_db()
+    assert provider_grant.state == CourseObserverGrant.State.INACTIVE
+    assert grant.state == CourseObserverGrant.State.ACTIVE
+    assert course_services.observer_enrollment_for(user, linked_course, enrollment.pk) is not None
+
+
+@pytest.mark.django_db
+def test_observer_role_overlap_with_staff_is_independent(
+    linked_course: Course, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from apps.courses.models import CourseObserverGrant
+    from apps.lms.models import StaffEnrollment
+
+    adapter = _FakeSyncAdapter(
+        rosters={
+            "c1": [
+                _observer(
+                    "overlap1",
+                    "Sam Observer",
+                    "observer@example.com",
+                    role="instructor",
+                )
+            ]
+        }
+    )
+    _install_adapter(monkeypatch, adapter)
+    job, item = _roster_job(linked_course)
+    sync.sync_course_roster(item, job)
+
+    assert StaffEnrollment.objects.get(course=linked_course).role == "instructor"
+    grant = CourseObserverGrant.objects.get(course=linked_course)
+    assert grant.observe_all is True
+    assert grant.user.email == "observer@example.com"
+
+
+@pytest.mark.django_db
+def test_partial_roster_fetch_does_not_revoke_existing_provider_observer(
+    linked_course: Course, connection: LmsConnection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from django.utils import timezone
+
+    from apps.courses.models import CourseObserverGrant
+
+    user = User.objects.create_user(email="observer@example.com", password=None)
+    grant = CourseObserverGrant.objects.create(
+        course=linked_course,
+        user=user,
+        connection=connection,
+        provider_user_id="po1",
+        source=CourseObserverGrant.Source.PROVIDER,
+        observe_all=True,
+    )
+    adapter = _FakeSyncAdapter(rosters={"c1": [[_observer("po1")], [_student("s2")]]})
+
+    def fail_second_page(course_id: str, page: int = 1, per_page: int = 50) -> ProviderPage[Any]:
+        if page == 2:
+            from apps.lms.adapter import LMSRateLimitError
+
+            raise LMSRateLimitError("slow down")
+        return ProviderPage(items=[_observer("po1")], next_page=2)
+
+    monkeypatch.setattr(adapter, "list_roster", fail_second_page)
+    _install_adapter(monkeypatch, adapter)
+    job, item = _roster_job(linked_course)
+    before = timezone.now()
+    from apps.lms.adapter import LMSRateLimitError
+
+    with pytest.raises(LMSRateLimitError):
+        sync.sync_course_roster(item, job)
+    grant.refresh_from_db()
+    assert grant.state == CourseObserverGrant.State.ACTIVE
+    assert grant.updated_at < before

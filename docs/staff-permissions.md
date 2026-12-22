@@ -56,6 +56,10 @@ restrictive course-policy state. Non-members receive 404.
 - **Own and manage LMS connections** — a connection belongs to one instructor-owner;
   connecting, reconnecting, designating, and connection-level syncing require the
   instructor. (Either role may download cached submission files.)
+- **Manage observer access** — add manual observers, edit their selected students,
+  and revoke manual grants. Observer management is always instructor-only, including
+  when learner-roster updates are delegated to TAs; provider-backed observer grants
+  are reconciled by LMS roster synchronization rather than manual staff edits (ADR 0137).
 - **Manually trigger course syncs** — the generic job-creation endpoint
   (`POST /api/v1/courses/{id}/jobs/`, "Only course instructors can manage jobs") backs
   the UI's on-request refresh actions on the course overview page: syncing

@@ -43,7 +43,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.models import User
-from apps.courses.models import Course, CourseMember
+from apps.courses.models import Course, CourseMember, CourseObserverGrant
 from apps.courses.services import learner_enrollment_for
 from apps.lms import lti
 from apps.lms.adapter import LMSError, LMSProviderError, ensure_point_precision
@@ -690,18 +690,28 @@ def _launch_landing_path(
 
     CornMark membership decides the audience — platform roles only grant
     it. Instructors land on the assignment's setup page; TAs get the
-    course overview (setup APIs are instructor-only); learners land on
-    the take-it page for whichever content type (exam/quiz/PDF/code
-    project) is bound to the assignment. Unresolvable launches keep the
-    course-overview landing.
+    course overview (setup APIs are instructor-only); Mentor-role launches
+    by users with active observer access land on observer student selection;
+    learners land on the take-it page for whichever content type (exam,
+    quiz, PDF, or code project) is bound to the assignment. Unresolvable
+    non-observer launches keep the course-overview landing.
     """
-    assignment = _assignment_for_launch(deployment, context_id, course, claims)
-    if assignment is None:
-        return f"/courses/{course.pk}"
     membership = CourseMember.objects.filter(course=course, user=user).first()
+    assignment = _assignment_for_launch(deployment, context_id, course, claims)
     if membership is not None and membership.role == CourseMember.Role.INSTRUCTOR:
+        if assignment is None:
+            return f"/courses/{course.pk}"
         return f"/courses/{course.pk}/assignments/{assignment.pk}/setup"
     if membership is not None and membership.role == CourseMember.Role.TA:
+        return f"/courses/{course.pk}"
+    if (
+        lti.is_observer_launch(claims)
+        and CourseObserverGrant.objects.filter(
+            course=course, user=user, state=CourseObserverGrant.State.ACTIVE
+        ).exists()
+    ):
+        return f"/observer/courses/{course.pk}"
+    if assignment is None:
         return f"/courses/{course.pk}"
     return _learner_assignment_path(course, assignment) or f"/courses/{course.pk}"
 

@@ -63,6 +63,7 @@ function stubApi(overrides: Record<string, unknown> = {}) {
     "/api/v1/auth/me/": { detail: "unauthenticated", code: "unauthenticated", request_id: "t" },
     "/api/v1/courses/c1/": { ...COURSE },
     "/api/v1/courses/c1/jobs/": { count: 0, next: null, previous: null, results: [] },
+    "/api/v1/courses/c1/roster/observers/": [],
     "/api/v1/courses/c1/roster/": paginated([ENROLLMENT]),
     "/api/v1/courses/c1/roster/staff/": paginated([]),
     "/api/v1/courses/c1/members/": paginated([MEMBER]),
@@ -125,6 +126,8 @@ function stubApiWithReview(role: string = "instructor", postFails = false) {
         flagged = false;
         body = { cleared: 1 };
       }
+    } else if (url.startsWith("/api/v1/courses/c1/roster/observers/")) {
+      body = [];
     } else if (url.startsWith("/api/v1/courses/c1/roster/staff/")) {
       body = paginated([]);
     } else if (url.startsWith("/api/v1/courses/c1/roster/")) {
@@ -233,6 +236,8 @@ function stubApiWithManualAdd(options: {
         };
         status = 201;
       }
+    } else if (url.startsWith("/api/v1/courses/c1/roster/observers/")) {
+      body = [];
     } else if (url.startsWith("/api/v1/courses/c1/roster/staff/")) {
       body = paginated([]);
     } else if (url.startsWith("/api/v1/courses/c1/roster/")) {
@@ -330,6 +335,8 @@ function stubApiWithRosterManagement(options: {
         if (linkedStaff) staffRows.splice(staffRows.indexOf(linkedStaff), 1);
         return Promise.resolve(new Response(null, { status: 204 }));
       }
+    } else if (url.startsWith("/api/v1/courses/c1/roster/observers/")) {
+      body = [];
     } else if (url.startsWith("/api/v1/courses/c1/roster/staff/")) {
       body = paginated(staffRows);
     } else if (url.startsWith("/api/v1/courses/c1/roster/")) {
@@ -404,9 +411,11 @@ describe("RosterPage", () => {
       "fetch",
       vi.fn((input: RequestInfo | URL) => {
         const url = String(input);
-        const body = url.includes("page=2")
-          ? page2
-          : url.includes("/roster/staff/")
+        const body = url.includes("/roster/observers/")
+          ? []
+          : url.includes("page=2")
+            ? page2
+            : url.includes("/roster/staff/")
             ? paginated([])
             : url.includes("/members/")
               ? paginated([MEMBER])

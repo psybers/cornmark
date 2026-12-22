@@ -341,7 +341,9 @@ def _learner_course_and_enrollment(request: Request, course_id: str) -> tuple[Co
     except ValueError:
         raise Http404 from None
     course = get_object_or_404(Course, pk=pk)
-    enrollment = course_services.learner_enrollment_for(cast(User, request.user), course)
+    enrollment = course_services.learner_enrollment_for_request(
+        cast(User, request.user), course, request
+    )
     if enrollment is None:
         raise Http404
     return course, enrollment
