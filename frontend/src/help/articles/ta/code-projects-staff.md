@@ -31,7 +31,7 @@ Grade attempts with manual criterion scores and comments, and annotate source ra
 
 ## Review, release, and export
 
-The **Review & export** tab shows completion counts, distributions, per-test and per-criterion statistics, and a total-score histogram. It is also where staff release results, resolve regrade requests, and re-evaluate selected attempts when tests change — see [Project grading, review, and export](code-project-grading.md#review-release-and-export).
+The **Review & export** tab shows completion counts, distributions, per-test and per-criterion statistics, and a total-score histogram whose bucket ranges and counts are rendered as text rows (the bars are decorative). It is also where staff release results, resolve regrade requests, and re-evaluate selected attempts when tests change — see [Project grading, review, and export](code-project-grading.md#review-release-and-export).
 
 **Release grades to learners** publishes grades course-wide so students see outcomes, automated totals, and released feedback. The action requires inline confirmation. Release is permanent, idempotent, and available to TAs when the course grade-release policy allows all staff (the default).
 
