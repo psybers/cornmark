@@ -63,6 +63,10 @@ describe("Observer course and student selection", () => {
     const link = await screen.findByRole("link", { name: "Open student view" });
     expect(link).toHaveAttribute("href", "/observer/courses/1/students/51");
     expect(screen.getByText("Observing Alex Doe")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Help: Observing students" })).toHaveAttribute(
+      "href",
+      "/help/observing-students",
+    );
   });
 
   it("shows a student picker when several students are available", async () => {
@@ -106,6 +110,9 @@ describe("Observer course and student selection", () => {
 
     expect(await screen.findByText("Probe enrollment 51")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Observing Alex Doe — read-only" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Help: what observers cannot do in Observing students" }),
+    ).toHaveAttribute("href", "/help/observing-students#what-you-cannot-do");
     await waitFor(() =>
       expect(
         requests.some(

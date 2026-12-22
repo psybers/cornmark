@@ -44,6 +44,8 @@ When the LMS reports an observer, parent, guardian, or mentor-style course role,
 
 Observers choose a student from **Observed students** on the home page. If only one student is available, the student is selected automatically; when several are available, the observer can switch students inside the course. A persistent banner names the observed student and makes clear that the view is read-only.
 
+For the observer's own workflow — signing in, choosing and switching students, and exactly what the read-only view shows — see [Observing students](observing-students.md).
+
 ## Joining a course (students)
 
 Students self-register for course access with one reusable account per email:

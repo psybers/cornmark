@@ -1,4 +1,5 @@
 import { render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -81,14 +82,20 @@ describe("ObserverRosterPanel", () => {
     const onChanged = vi.fn();
     const onMessage = vi.fn();
     render(
-      <ObserverRosterPanel
-        courseId="1"
-        grants={[]}
-        activeStudents={STUDENTS}
-        onChanged={onChanged}
-        onMessage={onMessage}
-      />,
+      <MemoryRouter>
+        <ObserverRosterPanel
+          courseId="1"
+          grants={[]}
+          activeStudents={STUDENTS}
+          onChanged={onChanged}
+          onMessage={onMessage}
+        />
+      </MemoryRouter>,
     );
+
+    expect(
+      screen.getByRole("link", { name: "Help: managing observer access in Courses, roles, and joining" }),
+    ).toHaveAttribute("href", "/help/courses-and-roles#observers");
 
     await userEvent.click(screen.getByRole("button", { name: "Add observer" }));
     await userEvent.type(screen.getByLabelText("Observer name"), "Sam Observer");

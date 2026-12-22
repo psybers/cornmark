@@ -13,6 +13,7 @@ import {
   listObserverCourses,
   type ObserverCourse,
 } from "../api/client";
+import { HelpLink } from "../components/HelpLink";
 import { LearnerCoursework } from "../components/LearnerCoursework";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import {
@@ -61,9 +62,12 @@ export function ObserverCourseList({ compact = false }: { compact?: boolean }) {
   return (
     <section aria-labelledby="observer-courses-heading" className="space-y-4">
       <div>
-        <h2 id="observer-courses-heading" className={compact ? "text-xl font-semibold" : "text-2xl font-bold"}>
-          Observed students
-        </h2>
+        <div className="flex items-center gap-2">
+          <h2 id="observer-courses-heading" className={compact ? "text-xl font-semibold" : "text-2xl font-bold"}>
+            Observed students
+          </h2>
+          <HelpLink slug="observing-students" />
+        </div>
         <p className="text-sm text-slate-600">
           Choose a student to view their coursework in read-only mode.
         </p>
@@ -102,9 +106,12 @@ export function ObserverHomePage() {
   return (
     <div className="space-y-6">
       <section aria-labelledby="observer-heading">
-        <h1 id="observer-heading" className="text-2xl font-bold">
-          Observer access
-        </h1>
+        <div className="flex items-center gap-2">
+          <h1 id="observer-heading" className="text-2xl font-bold">
+            Observer access
+          </h1>
+          <HelpLink slug="observing-students" />
+        </div>
         <p className="text-slate-600">
           View a student&apos;s coursework exactly as they see it. Observer mode is read-only.
         </p>
@@ -224,9 +231,12 @@ export function ObserverStudentLayout() {
         >
           <div className="flex flex-wrap items-center gap-3">
             <div className="min-w-0 flex-1">
-              <h2 id="observer-mode-heading" className="font-semibold text-sky-950">
-                Observing {target.student_name} — read-only
-              </h2>
+              <div className="flex items-center gap-2">
+                <h2 id="observer-mode-heading" className="font-semibold text-sky-950">
+                  Observing {target.student_name} — read-only
+                </h2>
+                <HelpLink slug="observing-students" hash="what-you-cannot-do" topic="what observers cannot do" />
+              </div>
               <p className="text-sm text-sky-900">
                 You can view this student&apos;s coursework but cannot submit or change anything.
               </p>

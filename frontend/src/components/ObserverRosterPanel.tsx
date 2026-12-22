@@ -8,6 +8,7 @@ import {
   type RosterEnrollment,
 } from "../api/client";
 import { Button } from "./Button";
+import { HelpLink } from "./HelpLink";
 import { InlineError } from "./states";
 
 function targetSummary(grant: CourseObserverGrant): string {
@@ -144,9 +145,12 @@ export function ObserverRosterPanel({
     <section aria-labelledby="observer-roster-heading" className="space-y-3 rounded-lg border border-slate-200 bg-white p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 id="observer-roster-heading" className="text-lg font-semibold text-slate-900">
-            Observers
-          </h2>
+          <div className="flex items-center gap-2">
+            <h2 id="observer-roster-heading" className="text-lg font-semibold text-slate-900">
+              Observers
+            </h2>
+            <HelpLink slug="courses-and-roles" hash="observers" topic="managing observer access" />
+          </div>
           <p className="text-sm text-slate-600">
             Observers see selected students&apos; coursework in read-only mode. LMS observers can see all active students.
           </p>
