@@ -260,13 +260,12 @@ export function VerifyMatchesPage() {
       ) : null}
 
       <div className="flex flex-wrap items-center gap-3">
-        <div className="flex gap-1" role="tablist" aria-label="Status filter">
+        <div className="flex gap-1" role="group" aria-label="Status filter">
           {STATUS_FILTERS.map((f) => (
             <button
               key={f.value}
               type="button"
-              role="tab"
-              aria-selected={status === f.value}
+              aria-pressed={status === f.value}
               onClick={() => changeFilter(f.value, q)}
               className={`rounded px-3 py-1 text-sm ${
                 status === f.value

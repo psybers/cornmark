@@ -2,6 +2,13 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## Verification status-filter semantics (branch `devin/a11y23-filter-semantics`, 2026-12-22)
+
+- **Change** — accessibility plan item A11Y-23: the status filter on `VerifyMatchesPage` (All / Unmatched / Confirmed) previously rendered `role="tab"` buttons inside a `tablist` without the tabs keyboard interaction model or any controlled `tabpanel`, misstating the control semantics to assistive technology (WCAG 1.3.1, 4.1.2, 2.1.1). Per the plan's preferred simpler filter semantics, the control is now a `role="group"` labelled "Status filter" containing ordinary toggle buttons with `aria-pressed` reflecting the active filter. Keyboard operation is the standard button model: Tab moves focus, Enter/Space activates — no custom keyboard handling needed, and the announced role now matches behavior. Visual appearance unchanged.
+- **Tests** — new `VerifyMatchesPage status filter semantics` regression suite asserts the group role/name, absence of any `tab`/`tablist` roles, correct `aria-pressed` states (and absence of `aria-selected`), and mouse plus keyboard (Enter and Space) activation of every filter with correct pressed-state transitions.
+- **Verification** — focused `pnpm exec vitest run src/pages/VerifyMatchesPage.test.tsx` passed (**1 file / 7 tests**). `cd frontend && pnpm typecheck` clean; `pnpm lint` clean; full `pnpm test` passed (**123 files / 1164 tests**); `pnpm build` succeeded with only the existing large-chunk warning.
+- **Not run / limitations** — backend checks and API drift not applicable: frontend-only semantics change with no API artifact impact. Live browser workflow specs not run locally because they reset shared demo state.
+
 ## Creation forms use modal dialogs (branch `devin/dialog-create-forms`, 2026-12-22)
 
 - **Change** — user-requested UI consistency: **New exam**, **New quiz**, **New code project**, **New assignment**, and the three **New … extension** actions now open their creation forms in the shared `ModalDialog` rather than as inline page panels. Form fields, validation, submission payloads, query-string creation entry points, and post-create navigation are unchanged. Visible titles label the dialogs; the shared primitive supplies `aria-modal`, initial focus in the first control, Tab trapping, Escape/backdrop cancellation, and focus restoration. Invoking buttons now remain mounted underneath an open creation dialog so focus can return to the real opener; the assessment-list header controls likewise remain mounted while a duplicate dialog is open.
