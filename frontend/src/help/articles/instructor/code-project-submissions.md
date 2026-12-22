@@ -15,6 +15,8 @@ The **Submissions** tab tracks upload processing, attempt state, groups, and sta
 
 Open an attempt to inspect source files in the read-only viewer, per-test outcomes, released output, manual scores, comments, and source-range annotations. Staff can also submit on behalf of students from the **Submissions** tab when needed.
 
+Create an annotation either by selecting source text or by opening **Add annotation by exact range** and entering 1-based start/end line and character numbers; the end character is included. The source viewer is keyboard-focusable and scrollable, annotated ranges expose their details on keyboard focus as well as hover, and each annotation card has explicit show-in-source, edit, and delete buttons.
+
 ## Groups and extensions
 
 When **Group submissions** is enabled, students can form groups up to the configured size. Group members share submissions, attempt limits, cooldowns, and the exported grade; staff can also create or edit groups from the project's **Submissions** tab — including a **Not in a group** list that adds a missing student to an existing group in one step. Membership changes invalidate review approval and exports.
