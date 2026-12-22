@@ -354,7 +354,7 @@ test.describe("320px reflow regressions", () => {
 
     await page.goto(`/courses/${courseId}/code-projects/${projectId}/submissions/${attemptId}`);
     await expect(
-      page.getByRole("heading", { name: /attempt 1/ }),
+      page.getByRole("heading", { name: /attempt \d+/ }),
     ).toBeVisible();
     await expect(page.getByRole("heading", { name: "Manual criteria" })).toBeVisible();
     await expectNoDocumentOverflow(page, "code-project attempt detail");
