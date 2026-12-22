@@ -186,16 +186,21 @@ function ExportBatchRow({
                       <td className="px-3 py-2">
                         <ExportItemStatusBadge status={item.status} />
                         {item.needs_reexport ? (
-                          <span
-                            className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-800"
-                            title="Grade changed after this item was accepted"
-                          >
-                            stale
-                          </span>
+                          <>
+                            <span
+                              className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-800"
+                              title="Grade changed after this item was accepted"
+                            >
+                              stale
+                            </span>
+                            <div className="mt-0.5 text-xs text-amber-800">
+                              Grade changed after acceptance.
+                            </div>
+                          </>
                         ) : null}
                       </td>
                       <td className="px-3 py-2">{item.attempts}</td>
-                      <td className="px-3 py-2 max-w-48 truncate text-red-700">
+                      <td className="max-w-48 break-words px-3 py-2 text-red-700">
                         {item.error ?? ""}
                       </td>
                     </tr>

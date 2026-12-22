@@ -48,6 +48,7 @@ import {
 } from "../api/client";
 import { HelpLink } from "../components/HelpLink";
 import { InkToggle } from "../components/InkToggle";
+import { InlineDisclosure } from "../components/InlineDisclosure";
 import { ModalDialog } from "../components/ModalDialog";
 import { OptionRegionsEditor } from "../components/OptionRegionsEditor";
 import { PdfViewerDialog } from "../components/PdfViewerDialog";
@@ -1242,7 +1243,7 @@ function TemplateQuestionCrop({ url, title }: { url: string; title: string }) {
         <p className="text-xs font-medium uppercase tracking-wide text-slate-600">
           Template crop
         </p>
-        <p className="mt-0.5 truncate text-sm font-medium text-slate-800">{title}</p>
+        <p className="mt-0.5 break-words text-sm font-medium text-slate-800">{title}</p>
       </div>
       <img
         src={url}
@@ -1638,15 +1639,22 @@ function GroupCard({
           {group.members.length} answer{group.members.length === 1 ? "" : "s"}
         </span>
         {group.machine_key ? (
-          <span className="text-xs text-slate-600" title="Machine comparison key">
-            key {formatComparisonKey(group.machine_key).slice(0, 24)}
-            {group.machine_key.length > 24 ? "…" : ""}
-          </span>
+          <InlineDisclosure
+            summary="Machine comparison key"
+            className="text-xs"
+          >
+            <code className="break-all font-mono">
+              key {formatComparisonKey(group.machine_key)}
+            </code>
+          </InlineDisclosure>
         ) : null}
       </header>
 
       {canEdit ? (
         <div className="mt-2 flex flex-wrap items-center gap-2">
+          <p className="basis-full text-xs text-slate-600">
+            Select answers below to split or move them. Shift+click selects a range.
+          </p>
           <label className="flex items-center gap-1 text-xs text-slate-600">
             Label
             <input

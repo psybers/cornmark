@@ -187,7 +187,7 @@ function ExportBatchRow({
                         ) : null}
                       </td>
                       <td className="px-3 py-2">{item.attempts}</td>
-                      <td className="px-3 py-2 max-w-48 truncate text-red-700">
+                      <td className="max-w-48 break-words px-3 py-2 text-red-700">
                         {item.error ?? ""}
                       </td>
                     </tr>

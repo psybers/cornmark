@@ -363,7 +363,7 @@ export function QuizQuestionGradePage() {
               onClick={(e) => {
                 if (!confirmDiscardIfDirty()) e.preventDefault();
               }}
-              className="max-w-56 truncate text-sky-700 hover:underline"
+              className="max-w-56 break-words text-sky-700 hover:underline"
             >
               ← {prevQuestion.title}
             </Link>
@@ -390,7 +390,7 @@ export function QuizQuestionGradePage() {
                 onClick={(e) => {
                   if (!confirmDiscardIfDirty()) e.preventDefault();
                 }}
-                className="max-w-56 truncate text-sky-700 hover:underline"
+                className="max-w-56 break-words text-sky-700 hover:underline"
               >
                 {nextQuestion.title} →
               </Link>

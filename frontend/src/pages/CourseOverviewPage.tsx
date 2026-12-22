@@ -599,12 +599,18 @@ export function CourseOverviewPage() {
                       <td className="px-3 py-2">
                         {a.name}{" "}
                         {a.lms_linked === false ? (
-                          <span
-                            className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-800"
-                            title="Not linked to an LMS assignment yet — created in CornMark. Grade export and submission import are disabled until it is linked via LTI."
-                          >
-                            Unlinked
-                          </span>
+                          <>
+                            <span
+                              className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-800"
+                              title="Not linked to an LMS assignment yet — created in CornMark. Grade export and submission import are disabled until it is linked via LTI."
+                            >
+                              Unlinked
+                            </span>
+                            <div className="mt-1 text-xs text-amber-800">
+                              Created in CornMark; link through LTI before grade export
+                              or submission import.
+                            </div>
+                          </>
                         ) : null}{" "}
                         <StatusBadge state={chip.state} className="ml-2">
                           {chip.label}

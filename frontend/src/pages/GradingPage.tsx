@@ -66,7 +66,7 @@ import { QuestionRegionDescription } from "../components/QuestionRegionDescripti
 import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { STAFF_HELP } from "../lib/helpTargets";
 import { usePageTitle } from "../lib/usePageTitle";
-import { formatLocalDateTime, formatLocalTime } from "../lib/timezone";
+import { formatLocalDateTime } from "../lib/timezone";
 import { Button } from "../components/Button";
 
 function errorMessage(e: unknown, fallback: string): string {
@@ -100,7 +100,7 @@ function ProgressBar({
   const value = pct === null ? null : Math.max(0, Math.min(100, pct));
   return (
     <span className="inline-flex items-center gap-1">
-      <span className="max-w-32 truncate">{label}</span>
+      <span className="max-w-32 break-words">{label}</span>
       <span
         role="progressbar"
         aria-label={`${label} progress`}
@@ -118,6 +118,9 @@ function ProgressBar({
       <span className="tabular-nums">
         {value === null ? "—" : `${Math.round(value)}%`}
       </span>
+      {detail ? (
+        <span className="text-slate-600">{detail}</span>
+      ) : null}
     </span>
   );
 }
@@ -999,7 +1002,7 @@ export function GradingPage() {
               />
             ) : null}
             <span className="text-slate-600">
-              updated {formatLocalTime(progress.refreshed_at)}
+              updated {formatLocalDateTime(progress.refreshed_at)}
               {progressError ? " · may be stale" : ""}
             </span>
           </span>
@@ -1101,6 +1104,9 @@ export function GradingPage() {
                 title="Not on this student's exam version"
               >
                 {q.title}: N/A
+                <span className="ml-1 font-normal">
+                  (not on this student&apos;s exam version)
+                </span>
               </span>
             );
           }

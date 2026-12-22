@@ -82,6 +82,11 @@ describe("PageSelectionThumbEditor", () => {
         screen.getByRole("button", { name: new RegExp(`^Page ${n} —`) }),
       ).toBeInTheDocument();
     }
+    expect(
+      screen.getByRole("button", {
+        name: /Page 2 — .*Q2 \(Problem 2\)/,
+      }),
+    ).toBeInTheDocument();
   });
 
   it("clicking a thumb in whole-document mode excludes just that page", async () => {

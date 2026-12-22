@@ -250,7 +250,7 @@ export function CodeProjectGradingPage() {
                 </th>
                 {matrix.tests.map((test) => (
                   <th key={test.test_ref} scope="col" className="px-3 py-2 text-left font-semibold">
-                    <span className="block max-w-32 truncate" title={test.name}>
+                    <span className="block max-w-32 break-words" title={test.name}>
                       {test.name}
                     </span>
                     <span className="text-xs font-normal text-slate-600">
@@ -269,7 +269,7 @@ export function CodeProjectGradingPage() {
                       scope="col"
                       className="px-3 py-2 text-left font-semibold border-l border-slate-200"
                     >
-                      <span className="block max-w-32 truncate" title={criterion.name}>
+                      <span className="block max-w-32 break-words" title={criterion.name}>
                         {criterion.name}
                       </span>
                       <span className="mt-1 flex items-center gap-1">

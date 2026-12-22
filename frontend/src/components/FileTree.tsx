@@ -68,14 +68,18 @@ function DirListing({
                 item.selected ? "bg-sky-100 text-sky-900" : "text-slate-700"
               }`}
             >
-              <span className="truncate">{basename(item.path)}</span>
+              <span className="sr-only">{item.path}</span>
+              <span aria-hidden="true" className="truncate">
+                {basename(item.path)}
+              </span>
               {item.label ? (
                 <span className="ml-auto shrink-0 text-slate-600">{item.label}</span>
               ) : null}
             </button>
           ) : (
             <div className="px-2 py-1 font-mono text-xs text-slate-700" title={item.path}>
-              {basename(item.path)}
+              <span aria-hidden="true">{basename(item.path)}</span>
+              <span className="sr-only">{item.path}</span>
               {item.label ? (
                 <span className="ml-2 text-slate-600">{item.label}</span>
               ) : null}

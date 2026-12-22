@@ -159,7 +159,9 @@ function PageThumb({
 }: PageThumbProps) {
   const chipLabel =
     chips.length > 0
-      ? `; also marked for ${chips.map((c) => `Q${c.number}`).join(", ")}`
+      ? `; also marked for ${chips
+          .map((c) => `Q${c.number} (${c.title})`)
+          .join(", ")}`
       : "";
   // LA-09: the thumbnail image is the only way to tell what a page
   // contains visually — expose the extracted text as a screen-reader

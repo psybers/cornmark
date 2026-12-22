@@ -10,6 +10,7 @@ describe("InkToggle", () => {
     const btn = screen.getByRole("switch", { name: /ink/i });
     expect(btn).toHaveAttribute("aria-checked", "false");
     expect(btn).toHaveTextContent("original");
+    expect(screen.getByText("Enhanced ink is tinted dark red.")).toBeInTheDocument();
 
     fireEvent.click(btn);
     expect(onChange).toHaveBeenCalledWith("enhance");

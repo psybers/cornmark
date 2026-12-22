@@ -481,7 +481,7 @@ export function AttemptDebugDialog({
             <div>
               <dt className="text-xs text-slate-600">image</dt>
               <dd
-                className="truncate font-mono text-xs"
+                className="break-all font-mono text-xs"
                 title={debug.image ?? undefined}
               >
                 {debug.image ?? "—"}

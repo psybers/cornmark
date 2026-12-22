@@ -548,11 +548,11 @@ describe("CodeProjectAttemptPage", () => {
       ],
     });
     renderPage();
-    // Directory rows and basenames render; full paths stay in titles.
+    // Directory rows and basenames render; full paths are accessible names.
     expect(await screen.findByText("pkg/")).toBeInTheDocument();
-    const initButton = screen.getByRole("button", { name: "__init__.py" });
+    const initButton = screen.getByRole("button", { name: "pkg/__init__.py" });
     expect(initButton).toHaveAttribute("title", "pkg/__init__.py");
-    const utilButton = screen.getByRole("button", { name: "util.py" });
+    const utilButton = screen.getByRole("button", { name: "pkg/util.py" });
     expect(utilButton).toHaveAttribute("title", "pkg/util.py");
     // Clicking a nested file selects it (selected-row styling).
     await userEvent.click(utilButton);

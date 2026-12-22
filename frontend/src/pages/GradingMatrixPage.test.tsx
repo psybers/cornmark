@@ -403,6 +403,9 @@ describe("GradingMatrixPage", () => {
     );
     expect(historyCells.length).toBe(2);
     expect(historyCells[0].textContent).toBe("Graded");
+    expect(within(screen.getByText("Excluded Erin").closest("tr")!).getAllByText(
+      "historical — not gradable",
+    )).toHaveLength(2);
     // Amy's graded cell remains a link; Erin's row has no cell links.
     const erinRow = screen.getByText("Excluded Erin").closest("tr")!;
     expect(erinRow.querySelectorAll("a")).toHaveLength(0);
