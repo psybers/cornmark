@@ -179,6 +179,26 @@ describe("VerifyMatchesPage staff permissions", () => {
       screen.getByRole("button", { name: "Confirm selected…" }),
     ).toBeInTheDocument();
   });
+
+  it("shows the disabled bulk-confirm reason as persistent visible text", async () => {
+    stubApi();
+    const user = userEvent.setup();
+    renderApp();
+
+    expect(await screen.findByLabelText("Search roster")).toBeInTheDocument();
+    await user.click(screen.getByRole("checkbox", { name: "Select packet 1" }));
+    expect(await screen.findByText("1 selected")).toBeInTheDocument();
+    // The fixture packet has no OCR suggestion, so the bulk-confirm action is
+    // disabled and its reason must be readable without a `title` tooltip.
+    const confirm = screen.getByRole("button", {
+      name: /Confirm 0 suggestions/,
+    });
+    expect(confirm).toBeDisabled();
+    expect(confirm).not.toHaveAttribute("title");
+    expect(
+      screen.getByText("No selected packet has an OCR suggestion to confirm."),
+    ).toBeInTheDocument();
+  });
 });
 
 describe("VerifyMatchesPage PDF viewer", () => {
