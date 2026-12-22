@@ -887,6 +887,8 @@ def sync_provider_observer(
     from apps.courses.models import CourseObserverGrant
 
     email = (provider_user.login_id or "").strip()
+    if len(email) > 254:
+        return False
     try:
         validate_email(email)
     except DjangoValidationError:

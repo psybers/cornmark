@@ -349,3 +349,54 @@ def test_observer_representative_project_pdf_and_exam_mutations_are_rejected(
         statuses.append(response.status_code)
 
     assert statuses == [403] * len(cases)
+
+
+@pytest.mark.django_db
+def test_observer_grant_response_includes_user_name(
+    csrf_client: Client, course: Course, instructor: User
+) -> None:
+    """Contract regression: the roster row must carry the display name."""
+    enrollment = _enrollment(course, "Alex Doe")
+    _login(csrf_client, instructor.email)
+    response = _send(
+        csrf_client,
+        "POST",
+        f"/api/v1/courses/{course.pk}/roster/observers/",
+        {
+            "name": "Sam Observer",
+            "email": "named-observer@example.com",
+            "enrollment_ids": [enrollment.pk],
+        },
+    )
+    assert response.status_code == 201
+
+    response = csrf_client.get(f"/api/v1/courses/{course.pk}/roster/observers/")
+    assert response.status_code == 200
+    rows = _json(response)
+    row = rows["results"][0] if isinstance(rows, dict) and "results" in rows else rows[0]
+    assert row["user_name"] == "Sam Observer"
+    assert row["user_email"] == "named-observer@example.com"
+
+
+@pytest.mark.django_db
+def test_multiple_observers_can_observe_the_same_student(
+    csrf_client: Client, course: Course, instructor: User
+) -> None:
+    enrollment = _enrollment(course, "Alex Doe")
+    _login(csrf_client, instructor.email)
+    for email in ("first-observer@example.com", "second-observer@example.com"):
+        response = _send(
+            csrf_client,
+            "POST",
+            f"/api/v1/courses/{course.pk}/roster/observers/",
+            {"name": "Observer", "email": email, "enrollment_ids": [enrollment.pk]},
+        )
+        assert response.status_code == 201
+
+    for email in ("first-observer@example.com", "second-observer@example.com"):
+        user = User.objects.get(email=email)
+        assert services.observer_enrollment_for(user, course, enrollment.pk) is not None
+    assert (
+        CourseObserverGrant.objects.filter(course=course, targets__enrollment=enrollment).count()
+        == 2
+    )

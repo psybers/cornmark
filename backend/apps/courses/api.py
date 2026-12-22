@@ -554,7 +554,7 @@ class CourseObserverGrantSerializer(serializers.ModelSerializer[CourseObserverGr
     """Observer access row shown to course instructors on the roster page."""
 
     id = serializers.CharField(read_only=True)
-    user_name = serializers.CharField(source="user.name", read_only=True)
+    user_name = serializers.SerializerMethodField()
     user_email = serializers.CharField(source="user.email", read_only=True)
     targets = serializers.SerializerMethodField()
 
@@ -576,6 +576,9 @@ class CourseObserverGrantSerializer(serializers.ModelSerializer[CourseObserverGr
         ]
         read_only_fields: ClassVar[list[str]] = fields
 
+    def get_user_name(self, obj: CourseObserverGrant) -> str:
+        return obj.user.get_full_name() or obj.provider_name or obj.user.email
+
     def get_targets(self, obj: CourseObserverGrant) -> list[dict[str, Any]]:
         if obj.observe_all:
             return []
@@ -593,7 +596,7 @@ class ManualObserverSerializer(serializers.Serializer[Any]):
     """Instructor-entered observer identity and explicit target students."""
 
     name = serializers.CharField(max_length=255)
-    email = serializers.EmailField(max_length=255)
+    email = serializers.EmailField(max_length=254)
     enrollment_ids = serializers.ListField(
         child=serializers.IntegerField(min_value=1), min_length=1, max_length=500
     )

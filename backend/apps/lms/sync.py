@@ -635,16 +635,26 @@ def sync_course_roster(item: JobItem, job: Job) -> None:
                 course=course, connection=connection, provider_user=provider_user, now=now
             ):
                 usable_observer_ids.add(provider_user.provider_user_id[:255])
-        from apps.courses.models import CourseObserverGrant
+        from apps.courses.models import CourseObserverEvent, CourseObserverGrant
 
-        CourseObserverGrant.objects.filter(
-            course=course,
-            connection=connection,
-            source=CourseObserverGrant.Source.PROVIDER,
-            state=CourseObserverGrant.State.ACTIVE,
-        ).exclude(provider_user_id__in=usable_observer_ids).update(
-            state=CourseObserverGrant.State.INACTIVE, updated_at=now
+        stale_observer_grants = list(
+            CourseObserverGrant.objects.filter(
+                course=course,
+                connection=connection,
+                source=CourseObserverGrant.Source.PROVIDER,
+                state=CourseObserverGrant.State.ACTIVE,
+            ).exclude(provider_user_id__in=usable_observer_ids)
         )
+        for stale_grant in stale_observer_grants:
+            stale_grant.state = CourseObserverGrant.State.INACTIVE
+            stale_grant.updated_at = now
+            stale_grant.save(update_fields=["state", "updated_at"])
+            CourseObserverEvent.objects.create(
+                grant=stale_grant,
+                actor=None,
+                action=CourseObserverEvent.Action.REVOKED,
+                target_enrollment_ids=[],
+            )
         # Roster freshness is tracked separately — assignment-metadata
         # last_sync_at/last_sync_error must not be refreshed or cleared by
         # a roster sync.

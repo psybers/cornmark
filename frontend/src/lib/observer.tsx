@@ -40,6 +40,9 @@ export function currentObservation(): { courseId: string; enrollmentId: number }
 /** Append the observer target to an API path when observer mode is active. */
 export function withObserverParam<T extends string>(path: T): string {
   if (!activeObservation || !path.startsWith("/api/v1/")) return path;
+  // Course-scoped guard: never leak the target into another course's API
+  // traffic, even if stale module state briefly outlives the observer route.
+  if (!path.includes(`/courses/${activeObservation.courseId}/`)) return path;
   const separator = path.includes("?") ? "&" : "?";
   return `${path}${separator}observed_enrollment=${activeObservation.enrollmentId}`;
 }

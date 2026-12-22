@@ -2176,3 +2176,27 @@ def test_partial_roster_fetch_does_not_revoke_existing_provider_observer(
     grant.refresh_from_db()
     assert grant.state == CourseObserverGrant.State.ACTIVE
     assert grant.updated_at < before
+
+
+@pytest.mark.django_db
+def test_full_roster_fetch_revokes_missing_provider_observer_with_audit_event(
+    linked_course: Course, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A complete roster without the observer deactivates the grant and audits it."""
+    from apps.courses.models import CourseObserverEvent, CourseObserverGrant
+
+    adapter = _FakeSyncAdapter(rosters={"c1": [_observer("po1")]})
+    _install_adapter(monkeypatch, adapter)
+    job, item = _roster_job(linked_course)
+    sync.sync_course_roster(item, job)
+    grant = CourseObserverGrant.objects.get(course=linked_course)
+    assert grant.state == CourseObserverGrant.State.ACTIVE
+
+    adapter._rosters = {"c1": [_student("s2")]}
+    Job.objects.filter(pk=job.pk).update(status=Job.Status.SUCCEEDED)
+    job2, item2 = _roster_job(linked_course)
+    sync.sync_course_roster(item2, job2)
+    grant.refresh_from_db()
+    assert grant.state == CourseObserverGrant.State.INACTIVE
+    event = grant.events.filter(action=CourseObserverEvent.Action.REVOKED).get()
+    assert event.actor is None
