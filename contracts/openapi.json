@@ -54277,6 +54277,10 @@
                         "type": "boolean",
                         "readOnly": true
                     },
+                    "student_writable": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
                     "opens_at": {
                         "type": "string",
                         "format": "date-time",
@@ -54373,6 +54377,7 @@
                     "responses",
                     "started_at",
                     "state",
+                    "student_writable",
                     "submitted_at",
                     "time_zone",
                     "writable"

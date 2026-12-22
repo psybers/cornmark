@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { ObserverContext } from "../lib/observer";
 import { LearnerQuizPage } from "./LearnerQuizPage";
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -200,8 +201,9 @@ function stubFetch({
   fileUploadResponse,
 }: StubOptions = {}) {
   const calls: { method: string; url: string; body?: unknown }[] = [];
-  const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+  const fetchMock = vi.fn().mockImplementation((fullUrl: string, init?: RequestInit) => {
     const method = init?.method ?? "GET";
+    const url = fullUrl.split("?")[0];
     if (url === "/api/v1/auth/csrf/") {
       return Promise.resolve(jsonResponse({ csrf_token: "tok" }));
     }
@@ -1246,4 +1248,75 @@ describe("LearnerQuizPage", () => {
       vi.useRealTimers();
     }
   }, 10_000);
+  it("mirrors the backing student's in-progress status in observer mode", async () => {
+    stubFetch({
+      attempt: attemptDoc({
+        writable: false,
+        student_writable: true,
+        auto_submit_at: "2099-01-01T00:05:00Z",
+      }),
+    });
+    render(
+      <MemoryRouter initialEntries={["/observer/courses/1/students/3/quizzes/5"]}>
+        <ObserverContext.Provider
+          value={{
+            courseId: "1",
+            enrollmentId: 3,
+            studentName: "Alex Doe",
+            targets: [],
+            readOnly: true,
+          }}
+        >
+          <Routes>
+            <Route
+              path="/observer/courses/:courseId/students/:enrollmentId/quizzes/:quizId"
+              element={<LearnerQuizPage />}
+            />
+          </Routes>
+        </ObserverContext.Provider>
+      </MemoryRouter>,
+    );
+
+    // The backing student's attempt is still writable, so the observer sees
+    // the student's true in-progress status — not a false deadline expiry.
+    expect(
+      await screen.findByText(/In progress — answers save automatically/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/deadline has passed/)).not.toBeInTheDocument();
+  });
+
+  it("shows the deadline message in observer mode when the student is locked", async () => {
+    stubFetch({
+      attempt: attemptDoc({
+        writable: false,
+        student_writable: false,
+        auto_submit_at: "2020-01-01T00:05:00Z",
+      }),
+    });
+    render(
+      <MemoryRouter initialEntries={["/observer/courses/1/students/3/quizzes/5"]}>
+        <ObserverContext.Provider
+          value={{
+            courseId: "1",
+            enrollmentId: 3,
+            studentName: "Alex Doe",
+            targets: [],
+            readOnly: true,
+          }}
+        >
+          <Routes>
+            <Route
+              path="/observer/courses/:courseId/students/:enrollmentId/quizzes/:quizId"
+              element={<LearnerQuizPage />}
+            />
+          </Routes>
+        </ObserverContext.Provider>
+      </MemoryRouter>,
+    );
+
+    expect(
+      await screen.findByText(/the deadline has passed; answers are locked/),
+    ).toBeInTheDocument();
+  });
+
 });

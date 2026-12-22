@@ -70,6 +70,7 @@ class QuizLearnerAttemptSerializer(serializers.Serializer[dict[str, Any]]):
     submitted_at = serializers.DateTimeField(read_only=True, allow_null=True)
     created_at = serializers.DateTimeField(read_only=True)
     writable = serializers.BooleanField(read_only=True)
+    student_writable = serializers.BooleanField(read_only=True)
     opens_at = serializers.DateTimeField(read_only=True, allow_null=True)
     due_at = serializers.DateTimeField(read_only=True, allow_null=True)
     started_at = serializers.DateTimeField(read_only=True, allow_null=True)

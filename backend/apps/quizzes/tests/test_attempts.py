@@ -2045,3 +2045,32 @@ def test_observer_quiz_mutations_are_rejected_before_domain_effects(
     assert [response.status_code for response in responses] == [403] * len(responses)
     assert not QuizAttempt.objects.filter(quiz=quiz, enrollment=enrollment).exists()
     assert not QuizResponse.objects.exists()
+
+
+def test_observer_attempt_payload_exposes_backing_student_writability(
+    course: Course, members: None, quiz: Quiz
+) -> None:
+    """ADR 0137: observer reads stay read-only (``writable`` false) while
+    ``student_writable`` mirrors the backing student's true attempt state,
+    so observer UIs do not guess at lock reasons."""
+    quiz.time_limit_minutes = 5
+    quiz.save(update_fields=["time_limit_minutes"])
+    _publish(quiz)
+    learner_user, enrollment = _learner(course)
+    attempt = attempt_services.get_or_create_attempt(quiz=quiz, enrollment_id=enrollment.id)[0]
+    QuizAttempt.objects.filter(pk=attempt.pk).update(started_at=timezone.now())
+    observer = _observer_grant(course, enrollment)
+
+    resp = _client(observer).get(
+        f"{_quiz_url(course, quiz, 'attempt/')}?observed_enrollment={enrollment.pk}"
+    )
+
+    assert resp.status_code == 200
+    body = resp.json()["attempt"]
+    assert body["writable"] is False
+    assert body["student_writable"] is True
+
+    # The student's own payload reports the same truth through both fields.
+    own = _client(learner_user).get(_quiz_url(course, quiz, "attempt/")).json()["attempt"]
+    assert own["writable"] is True
+    assert own["student_writable"] is True

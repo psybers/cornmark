@@ -8864,6 +8864,7 @@ export interface components {
             /** Format: date-time */
             readonly created_at: string;
             readonly writable: boolean;
+            readonly student_writable: boolean;
             /** Format: date-time */
             readonly opens_at: string | null;
             /** Format: date-time */
