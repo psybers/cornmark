@@ -30,6 +30,7 @@ import { StudentRegistrationQueue } from "../components/StudentRegistrationQueue
 import { ObserverRosterPanel } from "../components/ObserverRosterPanel";
 import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
+import { ScrollRegion } from "../components/ScrollRegion";
 
 function missingIds(e: RosterEnrollment): string[] {
   const missing: string[] = [];
@@ -286,7 +287,7 @@ export function RosterPage() {
           }
         />
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+        <ScrollRegion label="Course roster table" className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
           <table className="w-full text-left text-sm tabular-nums">
             <thead className="border-b border-slate-200 bg-slate-50">
               <tr>
@@ -460,7 +461,7 @@ export function RosterPage() {
               })}
             </tbody>
           </table>
-        </div>
+        </ScrollRegion>
       )}
 
       {editingEnrollment && courseId ? (
