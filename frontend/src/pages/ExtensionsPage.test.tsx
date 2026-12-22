@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -110,6 +110,7 @@ const QUIZ_EXTENSION = {
   quiz_name: "Quiz 2",
   quiz_due_at: "2026-02-10T23:59:00Z",
   target: { type: "student", id: 11, name: "Ada", members: [] },
+  extra_time_minutes: 15,
   extended_due_at: "2026-02-17T23:59:00Z",
   effective_due_at: "2026-02-17T23:59:00Z",
   created_by_email: "instructor@example.edu",
@@ -190,6 +191,12 @@ function stubFetch({
     }
     if (url === "/api/v1/courses/1/quiz-extensions/" && method === "GET") {
       return Promise.resolve(jsonResponse(quizExtensions));
+    }
+    if (url === "/api/v1/courses/1/quiz-extensions/" && method === "POST") {
+      return Promise.resolve(jsonResponse(QUIZ_EXTENSION, 201));
+    }
+    if (url === "/api/v1/courses/1/quiz-extensions/31/" && method === "PATCH") {
+      return Promise.resolve(jsonResponse({ ...QUIZ_EXTENSION, ...parsed }));
     }
     if (url === "/api/v1/courses/1/pdf-assignments/" && method === "GET") {
       return Promise.resolve(jsonResponse(pdfAssignments));
@@ -340,8 +347,11 @@ describe("ExtensionsPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "New quiz extension" }));
     fireEvent.change(screen.getByLabelText("Quiz"), { target: { value: "6" } });
     fireEvent.change(screen.getByLabelText("Student"), { target: { value: "11" } });
-    fireEvent.change(screen.getByLabelText("Extended due date/time"), {
+    fireEvent.change(screen.getByLabelText(/Extended due date\/time/), {
       target: { value: "2026-02-17T10:00" },
+    });
+    fireEvent.change(screen.getByLabelText(/Extra time in minutes/), {
+      target: { value: "20" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Create extension" }));
     await waitFor(() =>
@@ -354,7 +364,65 @@ describe("ExtensionsPage", () => {
       quiz_id: 6,
       target_type: "learner",
       target_id: 11,
+      extra_time_minutes: 20,
       extended_due_at: "2026-02-17T17:00:00.000Z",
+    });
+  });
+
+  it("edits a quiz extension's total extra time and clears its due date", async () => {
+    const requests = stubFetch({ quizExtensions: [QUIZ_EXTENSION] });
+    renderPage();
+    const grantCell = await screen.findByText(/15 min extra time/);
+    const row = grantCell.closest("tr");
+    expect(row).not.toBeNull();
+
+    fireEvent.click(within(row as HTMLTableRowElement).getByRole("button", { name: "Edit" }));
+    const extraInput = screen.getByLabelText("Extra time in minutes");
+    const dueInput = screen.getByLabelText(/Extended due date/);
+    expect(extraInput).toHaveValue(15);
+    fireEvent.change(extraInput, { target: { value: "30" } });
+    fireEvent.change(dueInput, { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() =>
+      expect(
+        requests.some(
+          (r) => r.url === "/api/v1/courses/1/quiz-extensions/31/" && r.method === "PATCH",
+        ),
+      ).toBe(true),
+    );
+    const patch = requests.find((r) => r.method === "PATCH");
+    expect(patch?.body).toEqual({
+      extra_time_minutes: 30,
+      extended_due_at: null,
+    });
+  });
+
+  it("creates a quiz extension with extra time and no extended due date", async () => {
+    const requests = stubFetch();
+    renderPage();
+    await screen.findByText("Project 1");
+
+    fireEvent.click(screen.getByRole("button", { name: "New quiz extension" }));
+    fireEvent.change(screen.getByLabelText("Quiz"), { target: { value: "6" } });
+    fireEvent.change(screen.getByLabelText("Student"), { target: { value: "11" } });
+    fireEvent.change(screen.getByLabelText(/Extra time in minutes/), {
+      target: { value: "15" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create extension" }));
+
+    await waitFor(() =>
+      expect(
+        requests.some((r) => r.url === "/api/v1/courses/1/quiz-extensions/" && r.method === "POST"),
+      ).toBe(true),
+    );
+    const post = requests.find((r) => r.method === "POST");
+    expect(post?.body).toMatchObject({
+      quiz_id: 6,
+      target_type: "learner",
+      target_id: 11,
+      extra_time_minutes: 15,
+      extended_due_at: null,
     });
   });
 });

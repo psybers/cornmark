@@ -854,7 +854,7 @@ export function CourseSettingsPage() {
               <StaffActionPolicyField
                 id="course-extension-management-policy"
                 label="Who can manage student extensions"
-                description="Controls creating, editing, and deleting due-date or extra-attempt extensions. All staff can view existing extensions."
+                description="Controls creating, editing, and deleting due-date, extra-attempt, or quiz extra-time extensions. All staff can view existing extensions."
                 value={extensionManagementPolicy}
                 error={permissionFieldErrors.extension_management_policy}
                 onChange={(value) => {

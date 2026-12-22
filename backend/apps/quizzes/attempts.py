@@ -45,6 +45,7 @@ from apps.quizzes import services as quiz_services
 from apps.quizzes.models import (
     Quiz,
     QuizAttempt,
+    QuizExtension,
     QuizQuestion,
     QuizQuestionOption,
     QuizResponse,
@@ -55,9 +56,6 @@ from config.exceptions import ConflictError
 MAX_TEXT_ANSWER_CHARS = 20000
 MAX_ESSAY_CHARS = 50000
 MAX_FILE_UPLOAD_BYTES = 10 * 1024 * 1024
-# Generous accommodation bound — one week — that also keeps the
-# accumulated grant far inside the integer column's range.
-MAX_EXTRA_TIME_MINUTES = 10_080
 _FILE_UPLOAD_EXTENSIONS = {
     "pdf",
     "png",
@@ -115,18 +113,20 @@ def _ensure_quiz_takeable(quiz: Quiz, *, require_open: bool) -> None:
         raise ConflictError("This quiz has not opened yet.")
 
 
-def attempt_deadline(quiz: Quiz, attempt: QuizAttempt) -> datetime | None:
-    """Auto-submit instant for a timed attempt (ADR 0112/0113).
+def attempt_deadline_for_extension(
+    quiz: Quiz, attempt: QuizAttempt, extension: QuizExtension | None
+) -> datetime | None:
+    """Auto-submit deadline using an already-resolved learner extension.
 
     Never-submitted attempts count ``time_limit_minutes`` from
     ``attempt.started_at`` (set when the learner starts the quiz; rows
     predating the field fall back to ``created_at``, which is the same
     instant), clamped to the effective due time, plus any staff-granted
-    ``extra_time_minutes`` — the extension is added after the clamp, so
-    it may run past the due date for that attempt.
+    extension ``extra_time_minutes`` — the grant is added after the clamp,
+    so it may run past the due date for that attempt.
 
-    Attempts re-opened by an extra-time grant (``reopened_at`` set)
-    instead get the accumulated extension counted from ``resumed_at``
+    Attempts re-opened by an extra-time grant increase (``reopened_at`` set)
+    instead get the current extension grant counted from ``resumed_at``
     — the instant the learner next opens the attempt — extension
     minutes only, never a fresh full limit. Until then there is no
     deadline: the attempt stays open (due-date freeze only) until grade
@@ -137,15 +137,15 @@ def attempt_deadline(quiz: Quiz, attempt: QuizAttempt) -> datetime | None:
     """
     if quiz.time_limit_minutes is None:
         return None
-    extra = timedelta(minutes=attempt.extra_time_minutes)
+    extra = timedelta(minutes=quiz_extensions.extra_time_for_extension(extension))
+    due = quiz_extensions.effective_due_for_extension(quiz, extension)
+    accept = _acceptance_deadline(quiz, due)
     if attempt.reopened_at is not None:
         if attempt.resumed_at is None:
             return None
         deadline = attempt.resumed_at + extra
         # A reopen may not outlive the acceptance deadline (ADR 0117):
         # the late cutoff is the hard bound even for granted extra time.
-        due = quiz_extensions.effective_due_at(quiz, attempt.enrollment_id)
-        accept = _acceptance_deadline(quiz, due)
         if accept is not None and accept < deadline:
             deadline = accept
         return deadline
@@ -157,11 +157,18 @@ def attempt_deadline(quiz: Quiz, attempt: QuizAttempt) -> datetime | None:
     # for this attempt only; everyone else's deadline is unchanged.
     # ADR 0117: the clamp is the *acceptance* deadline — the late
     # cutoff when enabled, unbounded without one.
-    due = quiz_extensions.effective_due_at(quiz, attempt.enrollment_id)
-    accept = _acceptance_deadline(quiz, due)
     if accept is not None and accept < deadline:
         deadline = accept
     return deadline + extra
+
+
+def attempt_deadline(quiz: Quiz, attempt: QuizAttempt) -> datetime | None:
+    """Auto-submit deadline for one timed attempt, or ``None``."""
+    return attempt_deadline_for_extension(
+        quiz,
+        attempt,
+        quiz_extensions.extension_for(quiz, attempt.enrollment_id),
+    )
 
 
 def _mark_resumed(locked_attempt: QuizAttempt) -> None:
@@ -169,7 +176,7 @@ def _mark_resumed(locked_attempt: QuizAttempt) -> None:
 
     A reopened attempt has no deadline until the learner opens it
     again; the first attempt read or write stamps ``resumed_at`` and
-    the extension window counts from that instant (ADR 0113).
+    the extension window counts from that instant (ADR 0138).
     """
     if (
         locked_attempt.reopened_at is not None
@@ -368,89 +375,44 @@ def auto_submit_attempt(*, quiz: Quiz, attempt: QuizAttempt) -> tuple[QuizAttemp
     return locked_attempt, True
 
 
-def adjust_extra_time(
-    *, quiz: Quiz, attempt: QuizAttempt, minutes: int, actor: User | None = None
-) -> QuizAttempt:
-    """Grant (positive) or revoke (negative) extra minutes on a timed quiz.
+def apply_extra_time_transition(
+    *,
+    quiz: Quiz,
+    attempt: QuizAttempt | None,
+    old_minutes: int | None,
+    new_minutes: int | None,
+    actor: User | None = None,
+) -> None:
+    """Apply attempt-state side effects for a changed extension grant.
 
-    Grants accumulate on ``extra_time_minutes`` and extend the attempt
-    deadline — including past the effective due date for that attempt.
-    A positive adjustment to a ``submitted`` attempt re-opens it: the
-    learner keeps their responses and gets only the accumulated
-    extension counted from the instant they next open the attempt
-    (``resumed_at``); ``submitted_at`` is preserved as the last
-    submission time. Negative adjustments never re-open — they only
-    reduce the stored total (and are still allowed after the quiz's
-    time limit is cleared, so stale grants stay remediable). Revoking
-    down to zero on a re-opened attempt re-closes it as ``submitted``
-    with its preserved responses. Adjustments are rejected once grades
-    are released and on untimed quizzes for positive amounts.
+    The caller must hold the target attempt row lock (when one exists) and
+    the quiz row lock. Increasing the total grant while the attempt is
+    ``submitted`` re-opens it with extension-minutes-only counted from the
+    learner's next contact; removing the whole grant while that reopened
+    window is active closes it again as submitted with its original
+    submission timestamp. Deadline changes for already in-progress attempts
+    need no write — ``attempt_deadline`` reads the current extension grant.
     """
+    if attempt is None or old_minutes == new_minutes:
+        return
+    increased = (new_minutes or 0) > (old_minutes or 0)
+    if increased and attempt.state == QuizAttempt.State.SUBMITTED:
+        attempt.state = QuizAttempt.State.IN_PROGRESS
+        attempt.reopened_at = _now()
+        attempt.resumed_at = None
+        attempt.save(update_fields=["state", "reopened_at", "resumed_at", "updated_at"])
+        quiz.results_revision += 1
+        quiz.save(update_fields=["results_revision", "updated_at"])
+        return
     if (
-        isinstance(minutes, bool)
-        or not isinstance(minutes, int)
-        or minutes == 0
-        or abs(minutes) > MAX_EXTRA_TIME_MINUTES
+        new_minutes is None
+        and attempt.state == QuizAttempt.State.IN_PROGRESS
+        and attempt.reopened_at is not None
     ):
-        raise exceptions.ValidationError(
-            {
-                "minutes": (
-                    "Enter a nonzero whole number of minutes "
-                    f"from -{MAX_EXTRA_TIME_MINUTES} to {MAX_EXTRA_TIME_MINUTES}."
-                )
-            }
-        )
-    with transaction.atomic():
-        locked_attempt = QuizAttempt.objects.select_for_update().get(pk=attempt.pk)
-        locked_quiz = quiz_services._lock(quiz)
-        if locked_quiz.time_limit_minutes is None and minutes > 0:
-            raise ConflictError("This quiz has no time limit; extra time does not apply.")
-        if grading.release_for(locked_quiz) is not None:
-            raise ConflictError("Grades have been released; extra time can no longer be adjusted.")
-        new_extra = locked_attempt.extra_time_minutes + minutes
-        if new_extra < 0:
-            raise exceptions.ValidationError(
-                {"minutes": "Cannot revoke more extra time than was granted."}
-            )
-        reopened = (
-            locked_attempt.reopened_at is not None
-            and locked_attempt.state == QuizAttempt.State.IN_PROGRESS
-        )
-        if new_extra == 0 and reopened:
-            # Full revoke of a re-opened attempt: re-close it. Responses
-            # may have changed during the reopened window, so grades are
-            # recomputed; ``submitted_at`` keeps the original submission
-            # instant rather than stamping the revoke time.
-            locked_attempt.extra_time_minutes = 0
-            locked_attempt.state = QuizAttempt.State.SUBMITTED
-            locked_attempt.reopened_at = None
-            locked_attempt.resumed_at = None
-            locked_attempt.save(
-                update_fields=[
-                    "extra_time_minutes",
-                    "state",
-                    "reopened_at",
-                    "resumed_at",
-                    "updated_at",
-                ]
-            )
-            grading.recompute_attempt_grades(attempt=locked_attempt, actor=actor)
-            locked_quiz.results_revision += 1
-            locked_quiz.save(update_fields=["results_revision", "updated_at"])
-            return locked_attempt
-        locked_attempt.extra_time_minutes = new_extra
-        fields = ["extra_time_minutes", "updated_at"]
-        if locked_attempt.state == QuizAttempt.State.SUBMITTED and minutes > 0:
-            # Only a positive adjustment re-opens; revokes on a
-            # submitted attempt just correct the stored total.
-            locked_attempt.state = QuizAttempt.State.IN_PROGRESS
-            locked_attempt.reopened_at = _now()
-            locked_attempt.resumed_at = None
-            fields += ["state", "reopened_at", "resumed_at"]
-        locked_attempt.save(update_fields=fields)
-        locked_quiz.results_revision += 1
-        locked_quiz.save(update_fields=["results_revision", "updated_at"])
-    return locked_attempt
+        # Full removal of a re-opened grant: re-close it. Responses may
+        # have changed during the reopened window, so grades are recomputed;
+        # ``submitted_at`` keeps the original submission instant.
+        _close_attempt(quiz, attempt, preserve_submitted_at=True, actor=actor)
 
 
 def close_attempts_for_release(*, quiz: Quiz, actor: User | None = None) -> int:
@@ -819,10 +781,12 @@ def learner_attempt_document(quiz: Quiz, attempt: QuizAttempt | None) -> dict[st
         return {"attempt": None}
     open_at, _base_due = quiz.effective_window()
     # The learner's scope extension (ADR 0114) moves the due shown and
-    # enforced for this attempt window only.
-    due_at = quiz_extensions.effective_due_at(quiz, attempt.enrollment_id)
+    # enforced for this attempt window only. Resolve it once so the
+    # displayed due, deadline, and grant are one consistent snapshot.
+    extension = quiz_extensions.extension_for(quiz, attempt.enrollment_id)
+    due_at = quiz_extensions.effective_due_for_extension(quiz, extension)
     now = _now()
-    deadline = attempt_deadline(quiz, attempt)
+    deadline = attempt_deadline_for_extension(quiz, attempt, extension)
     release = grading.release_for(quiz)
     # Mirrors _ensure_writable: a timed attempt's deadline (acceptance
     # clamp + granted extension) governs alone, so an extension may keep
@@ -891,7 +855,7 @@ def learner_attempt_document(quiz: Quiz, attempt: QuizAttempt | None) -> dict[st
             "acceptance_deadline": accept,
             "started_at": attempt.started_at,
             "auto_submit_at": deadline,
-            "extra_time_minutes": attempt.extra_time_minutes,
+            "extra_time_minutes": quiz_extensions.extra_time_for_extension(extension),
             "responses": responses,
             "released": released,
             "grades": grades,
@@ -1006,7 +970,10 @@ def staff_response_entry(attempt: QuizAttempt, response: QuizResponse) -> dict[s
 
 
 def staff_attempt_document(
-    attempt: QuizAttempt, *, feedback_questions: Any = None
+    attempt: QuizAttempt,
+    *,
+    feedback_questions: Any = None,
+    extension_map: dict[int, QuizExtension] | None = None,
 ) -> dict[str, Any]:
     """Staff view of one attempt — payloads, files, grades, and answer marks.
 
@@ -1015,6 +982,11 @@ def staff_attempt_document(
     leaves also carry per-item right/wrong markup for review.
     """
     enrollment = attempt.enrollment
+    extension = (
+        extension_map.get(attempt.enrollment_id)
+        if extension_map is not None
+        else quiz_extensions.extension_for(attempt.quiz, attempt.enrollment_id)
+    )
     grades = {
         str(g.question_id): {
             "state": g.state,
@@ -1034,11 +1006,11 @@ def staff_attempt_document(
         "enrollment_id": enrollment.id,
         "student_name": enrollment.display_name,
         "anon_id": enrollment.anon_id or "",
-        "extra_time_minutes": attempt.extra_time_minutes,
+        "extra_time_minutes": quiz_extensions.extra_time_for_extension(extension),
         # The deadline only matters while the attempt can still
         # auto-submit; a submitted attempt's past deadline is noise.
         "auto_submit_at": (
-            attempt_deadline(attempt.quiz, attempt)
+            attempt_deadline_for_extension(attempt.quiz, attempt, extension)
             if attempt.state != QuizAttempt.State.SUBMITTED
             else None
         ),

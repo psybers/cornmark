@@ -1,6 +1,6 @@
 ---
 title: Quiz attempts and submissions
-description: The learner attempt experience, the submissions list, extra-time grants, and quiz extensions.
+description: The learner attempt experience, the submissions list, and quiz accommodations.
 category: Quizzes
 order: 12
 ---
@@ -13,10 +13,10 @@ Staff preview uses the same learner-safe presentation — including any paginati
 
 ## Submissions
 
-**Submissions** lists every learner attempt with per-question responses (Markdown, images, ordering/matching displays, file downloads). On a quiz with a **time limit**, each attempt also shows an **Extra time** row: enter minutes and **Grant extra time** to extend that learner's deadline — grants add up, can run past the due date for that attempt, and granting to a submitted attempt re-opens it. A re-opened attempt's clock starts when the learner next opens it, and they get the granted minutes only to revise and resubmit. Enter a **negative** number and **Revoke** to take minutes back — revoking the full grant on a re-opened attempt closes it again as submitted.
+**Submissions** lists every learner attempt with per-question responses (Markdown, images, ordering/matching displays, file downloads). Timing information is read-only here: a timed attempt shows any current extra-time total and its automatic submission deadline, but accommodation changes happen on the course **Extensions** tab.
 
 ## Extensions
 
-To give a learner more calendar time instead, create a **quiz extension** on the course **Extensions** tab — a later absolute due date for that learner only, which also feeds the timed-attempt deadline clamp. Quiz extensions are separate from the per-attempt extra-time grants above. Extension management follows the course extension-management policy: instructor-only by default, or all staff when an instructor changes the setting. TAs can always view them.
+Create a **quiz extension** on the course **Extensions** tab to give a learner extra timed-attempt minutes and/or a later absolute due date. Either component is optional, but every extension must grant at least one of them. Extra minutes are a positive whole-number total (up to 10,080 when changed); they extend that learner's timed deadline and may run past the due date for that attempt. Increasing the total after submission re-opens the attempt. The re-opened clock starts when the learner next opens it, and they get the extension minutes only to revise and resubmit. Reducing the total or deleting the extension never re-opens an attempt; removing the whole grant while a re-opened window is active closes it again as submitted. Grade release permanently prevents further extra-time increases. Extension management follows the course extension-management policy: instructor-only by default, or all staff when an instructor changes the setting. TAs can always view them.
 
 See [Quizzes for staff](quizzes-staff.md) for the overall quiz workflow, and [Grading quizzes, review, and export](quiz-grading.md) for what happens next.
