@@ -1,9 +1,11 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
+  type FormEvent,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from "react";
@@ -222,6 +224,106 @@ function describeCharRange(text: string, start: number, end: number): string {
   return `line ${s.line} char ${s.col} → line ${e.line} char ${e.col}`;
 }
 
+function sourceContextExcerpt(
+  text: string,
+  start: number,
+  end: number,
+  maxLength = 180,
+): string {
+  const raw = text.slice(start, end);
+  const normalized = raw.replace(/\s+/g, " ").trim();
+  const excerpt =
+    normalized ||
+    `${raw.length} whitespace character${raw.length === 1 ? "" : "s"}`;
+  if (excerpt.length <= maxLength) return excerpt;
+  return `${excerpt.slice(0, maxLength - 1).trimEnd()}…`;
+}
+
+type RangeField = "startLine" | "startCol" | "endLine" | "endCol";
+
+const RANGE_FIELDS: readonly RangeField[] = [
+  "startLine",
+  "startCol",
+  "endLine",
+  "endCol",
+];
+
+function positiveIntegerInput(value: string): number | null {
+  if (!/^\d+$/.test(value)) return null;
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) && parsed >= 1 ? parsed : null;
+}
+
+function rangeFromLineColumns(
+  text: string,
+  startLineInput: string,
+  startColInput: string,
+  endLineInput: string,
+  endColInput: string,
+):
+  | { start: number; end: number }
+  | { error: string; invalidFields: readonly RangeField[] } {
+  const inputs = [startLineInput, startColInput, endLineInput, endColInput];
+  const parsed = inputs.map(positiveIntegerInput);
+  const unparsedFields = RANGE_FIELDS.filter((_, index) => parsed[index] === null);
+  if (unparsedFields.length > 0) {
+    return {
+      error: "Enter whole line and character numbers of 1 or greater.",
+      invalidFields: unparsedFields,
+    };
+  }
+  const [startLine, startCol, endLine, endCol] = parsed as number[];
+  const lines = text.split("\n");
+  if (lines.length === 1 && lines[0].length === 0) {
+    return { error: "This file has no text to annotate.", invalidFields: [] };
+  }
+  for (const [label, line, field] of [
+    ["Start", startLine, "startLine"],
+    ["End", endLine, "endLine"],
+  ] as const) {
+    if (line > lines.length) {
+      return {
+        error: `${label} line ${line} is beyond the end of the file (${lines.length} lines).`,
+        invalidFields: [field],
+      };
+    }
+  }
+  for (const [label, line, col, field] of [
+    ["Start", startLine, startCol, "startCol"],
+    ["End", endLine, endCol, "endCol"],
+  ] as const) {
+    const length = lines[line - 1].length;
+    if (length === 0) {
+      return {
+        error: `${label} line ${line} has no characters to annotate.`,
+        invalidFields: [field],
+      };
+    }
+    if (col > length) {
+      return {
+        error: `${label} character ${col} is outside line ${line} (${length} characters).`,
+        invalidFields: [field],
+      };
+    }
+  }
+
+  const starts: number[] = [];
+  let acc = 0;
+  for (const line of lines) {
+    starts.push(acc);
+    acc += line.length + 1;
+  }
+  const start = starts[startLine - 1] + startCol - 1;
+  const end = starts[endLine - 1] + endCol;
+  if (end <= start) {
+    return {
+      error: "The end position must be at or after the start position.",
+      invalidFields: ["endLine", "endCol"],
+    };
+  }
+  return { start, end };
+}
+
 // --- Annotation highlight rendering ------------------------------------
 // The source <pre> renders one <span> per line with <mark> segments for
 // annotated ranges, so textContent still equals the file text exactly.
@@ -340,7 +442,7 @@ function SourceFileView({
   annotations: Annotation[];
   /** file path → text for every source file (null for binary). */
   fileTexts: Record<string, string | null>;
-  onAnnotationsChanged: () => void;
+  onAnnotationsChanged: () => Promise<void>;
   onJumpAnnotation: (filePath: string, offset: number) => void;
   /** Pending scroll target (file char offset) set by the parent. */
   jumpOffset: number | null;
@@ -350,14 +452,32 @@ function SourceFileView({
   const boxRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const annotationsHeadingRef = useRef<HTMLHeadingElement>(null);
+  const rangeFieldRefs = useRef<Partial<Record<RangeField, HTMLInputElement | null>>>({});
+  const editorInvokerRef = useRef<HTMLElement | null>(null);
+  const tipId = useId();
+  const sourceHelpId = useId();
+  const rangeHintId = useId();
+  const rangeErrorId = useId();
   const [activeIds, setActiveIds] = useState<ReadonlySet<number>>(new Set());
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [selection, setSelection] = useState<{ start: number; end: number } | null>(null);
   const [anchor, setAnchor] = useState<EditorAnchor | null>(null);
   const [body, setBody] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [actionStatus, setActionStatus] = useState("");
   const [editing, setEditing] = useState<Annotation | null>(null);
   const [busy, setBusy] = useState(false);
+  const [rangeFields, setRangeFields] = useState({
+    startLine: "",
+    startCol: "",
+    endLine: "",
+    endCol: "",
+  });
+  const [rangeError, setRangeError] = useState<string | null>(null);
+  const [rangeInvalidFields, setRangeInvalidFields] = useState<ReadonlySet<RangeField>>(
+    new Set(),
+  );
   // Annotations deleted this session fade/collapse out, then leave the
   // list. Older `deleted` records keep the static strikethrough style.
   const [removingIds, setRemovingIds] = useState<ReadonlySet<number>>(new Set());
@@ -397,8 +517,14 @@ function SourceFileView({
       ),
     [fileAnnotations],
   );
-  const { tip, onMouseOver, onMouseOut, dismiss: dismissTip } =
-    useMarkHoverTip(preRef, wrapRef, fileAnnotations);
+  const {
+    tip,
+    onMouseOver,
+    onMouseOut,
+    onFocusIn,
+    onFocusOut,
+    dismiss: dismissTip,
+  } = useMarkHoverTip(preRef, wrapRef, fileAnnotations);
 
   // The list-selected annotation (ignored once deleted), and its range on
   // this file if any. Its mark segments render in the selection color.
@@ -521,6 +647,11 @@ function SourceFileView({
           ) : (
             slice
           );
+        const containingRange = highlightRanges.find(
+          ([rangeStart, rangeEnd]) => rangeStart <= mid && mid < rangeEnd,
+        );
+        const isRangeStart =
+          !inDraft && containingRange !== undefined && containingRange[0] === start + ls;
         nodes.push(
           marked ? (
             <mark
@@ -534,6 +665,8 @@ function SourceFileView({
               }
               data-s={start + ls}
               data-e={start + le}
+              tabIndex={isRangeStart ? 0 : undefined}
+              aria-describedby={isRangeStart ? tipId : undefined}
             >
               {inner}
             </mark>
@@ -549,11 +682,11 @@ function SourceFileView({
         </span>
       );
     });
-  }, [text, highlightRanges, selectedRange, draftRange, segments]);
+  }, [text, highlightRanges, selectedRange, draftRange, segments, tipId]);
 
   // Wrapper-relative position for the floating annotation box, anchored
   // just below the start of the selection (above when near the bottom).
-  function computeAnchor(rect: DOMRect) {
+  const computeAnchor = useCallback((rect: DOMRect) => {
     const wrap = wrapRef.current;
     if (!wrap) return null;
     const wrapRect = wrap.getBoundingClientRect();
@@ -568,7 +701,42 @@ function SourceFileView({
       top: above ? rect.top - wrapRect.top - 6 : belowTop,
       above,
     };
+  }, []);
+
+  const focusAfterRender = useCallback((target: () => HTMLElement | null) => {
+    window.requestAnimationFrame(() => {
+      target()?.focus();
+    });
+  }, []);
+
+  function rememberEditorInvoker() {
+    const active = document.activeElement;
+    editorInvokerRef.current =
+      active instanceof HTMLElement && active !== document.body ? active : null;
   }
+
+  const focusEditorInvoker = useCallback(() => {
+    const invoker = editorInvokerRef.current;
+    focusAfterRender(() =>
+      invoker?.isConnected ? invoker : preRef.current,
+    );
+  }, [focusAfterRender]);
+
+  const focusAnnotationAction = useCallback(
+    (id: number, action: "jump" | "edit") => {
+      const invoker = editorInvokerRef.current;
+      focusAfterRender(
+        () =>
+          document.querySelector<HTMLElement>(`[data-annotation-${action}="${id}"]`) ??
+          (invoker?.isConnected ? invoker : preRef.current),
+      );
+    },
+    [focusAfterRender],
+  );
+
+  const focusAnnotationsHeading = useCallback(() => {
+    focusAfterRender(() => annotationsHeadingRef.current);
+  }, [focusAfterRender]);
 
   function captureSelection() {
     const pre = preRef.current;
@@ -595,9 +763,23 @@ function SourceFileView({
     caret.collapse(true);
     const nextAnchor = computeAnchor(rangeRect(caret));
     sel.removeAllRanges();
+    rememberEditorInvoker();
+    setEditing(null);
+    setBody("");
     setSelection({ start: Math.min(start, end), end: Math.max(start, end) });
     setAnchor(nextAnchor);
   }
+
+  const anchorEditorAtOffset = useCallback((offset: number) => {
+    const pre = preRef.current;
+    if (!pre) return;
+    const point = domPointForOffset(pre, offset);
+    if (!point) return;
+    const range = document.createRange();
+    range.setStart(point.node, point.offset);
+    range.collapse(true);
+    setAnchor(computeAnchor(rangeRect(range)));
+  }, [computeAnchor]);
 
   // Keep the floating box glued to its anchor while the code scrolls.
   function handlePreScroll() {
@@ -607,15 +789,7 @@ function SourceFileView({
       : editing && editing.file_path === filePath
         ? editing.start_offset
         : null;
-    if (offset === null) return;
-    const pre = preRef.current;
-    if (!pre) return;
-    const point = domPointForOffset(pre, offset);
-    if (!point) return;
-    const range = document.createRange();
-    range.setStart(point.node, point.offset);
-    range.collapse(true);
-    setAnchor(computeAnchor(rangeRect(range)));
+    if (offset !== null) anchorEditorAtOffset(offset);
   }
 
   // Anchor the edit popover at the annotation's location once its file
@@ -623,17 +797,10 @@ function SourceFileView({
   useEffect(() => {
     if (!editing || editing.file_path !== filePath) return;
     const raf = requestAnimationFrame(() => {
-      const pre = preRef.current;
-      if (!pre) return;
-      const point = domPointForOffset(pre, editing.start_offset);
-      if (!point) return;
-      const range = document.createRange();
-      range.setStart(point.node, point.offset);
-      range.collapse(true);
-      setAnchor(computeAnchor(rangeRect(range)));
+      anchorEditorAtOffset(editing.start_offset);
     });
     return () => cancelAnimationFrame(raf);
-  }, [editing, filePath, text, segments]);
+  }, [editing, filePath, text, segments, anchorEditorAtOffset]);
 
   // Clicking the source resolves the caret position to a file offset and
   // emphasizes every annotation covering it (marks merge overlapping
@@ -702,11 +869,65 @@ function SourceFileView({
     onJumpComplete();
   }, [jumpOffset, text, onJumpComplete]);
 
-  function cancelAnnotation() {
-    setSelection(null);
-    setAnchor(null);
-    setBody("");
+  function updateRangeField(field: RangeField, value: string) {
+    setRangeFields((fields) => ({ ...fields, [field]: value }));
+    setRangeError(null);
+    setRangeInvalidFields(new Set());
   }
+
+  function beginRangeAnnotation(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const result = rangeFromLineColumns(
+      text,
+      rangeFields.startLine,
+      rangeFields.startCol,
+      rangeFields.endLine,
+      rangeFields.endCol,
+    );
+    if ("error" in result) {
+      setRangeError(result.error);
+      setRangeInvalidFields(new Set(result.invalidFields));
+      const firstInvalid = result.invalidFields[0];
+      if (firstInvalid) {
+        focusAfterRender(() => rangeFieldRefs.current[firstInvalid] ?? null);
+      }
+      return;
+    }
+    setRangeError(null);
+    setRangeInvalidFields(new Set());
+    setError(null);
+    setActionStatus("");
+    rememberEditorInvoker();
+    setEditing(null);
+    setBody("");
+    setSelection({ start: result.start, end: result.end });
+    setAnchor(null);
+    const line = offsetToLineCol(text, result.start).line;
+    preRef.current
+      ?.querySelector(`[data-line="${line}"]`)
+      ?.scrollIntoView?.({ block: "center" });
+    window.requestAnimationFrame(() => anchorEditorAtOffset(result.start));
+  }
+
+  const cancelAnnotation = useCallback(
+    (restoreFocus = true) => {
+      setSelection(null);
+      setAnchor(null);
+      setBody("");
+      if (restoreFocus) focusEditorInvoker();
+    },
+    [focusEditorInvoker],
+  );
+
+  const cancelEdit = useCallback(
+    (restoreFocus = true) => {
+      setEditing(null);
+      setBody("");
+      setAnchor(null);
+      if (restoreFocus) focusEditorInvoker();
+    },
+    [focusEditorInvoker],
+  );
 
   // Deselect the list-selected annotation on outside mousedown or Escape;
   // j/k and arrow keys move the selection through the annotation list.
@@ -766,20 +987,21 @@ function SourceFileView({
     if (!selection && !editing) return;
     function onDown(e: globalThis.MouseEvent) {
       if (boxRef.current && !boxRef.current.contains(e.target as Node)) {
-        if (selection) cancelAnnotation();
-        else cancelEdit();
+        if (selection) cancelAnnotation(false);
+        else cancelEdit(false);
       }
     }
     document.addEventListener("mousedown", onDown);
     return () => document.removeEventListener("mousedown", onDown);
-  }, [selection, editing]);
+  }, [selection, editing, cancelAnnotation, cancelEdit]);
 
   async function addAnnotation() {
     if (!selection || !body.trim()) return;
     setBusy(true);
     setError(null);
+    setActionStatus("");
     try {
-      await createAttemptAnnotation(courseId, projectId, attemptId, {
+      const created = await createAttemptAnnotation(courseId, projectId, attemptId, {
         file_path: filePath,
         start_offset: selection.start,
         end_offset: selection.end,
@@ -788,7 +1010,9 @@ function SourceFileView({
       setBody("");
       setSelection(null);
       setAnchor(null);
-      onAnnotationsChanged();
+      await onAnnotationsChanged();
+      setActionStatus("Annotation added.");
+      focusAnnotationAction(created.id, "jump");
     } catch (e) {
       setError(errorDetail(e, "Failed to add annotation."));
     } finally {
@@ -799,6 +1023,7 @@ function SourceFileView({
   async function saveEdit(annotation: Annotation) {
     setBusy(true);
     setError(null);
+    setActionStatus("");
     try {
       await updateAttemptAnnotation(courseId, projectId, attemptId, annotation.id, {
         body,
@@ -807,7 +1032,9 @@ function SourceFileView({
       setEditing(null);
       setBody("");
       setAnchor(null);
-      onAnnotationsChanged();
+      await onAnnotationsChanged();
+      setActionStatus("Annotation updated.");
+      focusAnnotationAction(annotation.id, "edit");
     } catch (e) {
       setError(errorDetail(e, "Failed to update annotation."));
     } finally {
@@ -815,23 +1042,20 @@ function SourceFileView({
     }
   }
 
-  function cancelEdit() {
-    setEditing(null);
-    setBody("");
-    setAnchor(null);
-  }
-
   function startEdit(annotation: Annotation) {
+    rememberEditorInvoker();
     setSelection(null);
     setEditing(annotation);
     setBody(annotation.body);
     setAnchor(null);
+    setActionStatus("");
     onJumpAnnotation(annotation.file_path, annotation.start_offset);
   }
 
   async function removeAnnotation(annotation: Annotation) {
     setBusy(true);
     setError(null);
+    setActionStatus("");
     try {
       await deleteAttemptAnnotation(
         courseId,
@@ -849,7 +1073,9 @@ function SourceFileView({
         });
         setRemovedIds((prev) => new Set(prev).add(annotation.id));
       }, 500);
-      onAnnotationsChanged();
+      void onAnnotationsChanged();
+      setActionStatus("Annotation deleted.");
+      focusAnnotationsHeading();
     } catch (e) {
       setError(errorDetail(e, "Failed to delete annotation."));
     } finally {
@@ -865,7 +1091,12 @@ function SourceFileView({
           : `chars ${editing.start_offset}–${editing.end_offset}`;
       })()
     : null;
-
+  const editingText = editing ? fileTexts[editing.file_path] : null;
+  const editorSourceContext = selection
+    ? sourceContextExcerpt(text, selection.start, selection.end)
+    : editing && editingText != null
+      ? sourceContextExcerpt(editingText, editing.start_offset, editing.end_offset)
+      : undefined;
   return (
     <div className="space-y-3">
       <div ref={wrapRef} className="relative">
@@ -875,7 +1106,19 @@ function SourceFileView({
           onClick={handleCodeClick}
           onMouseOver={onMouseOver}
           onMouseOut={onMouseOut}
+          onFocus={onFocusIn}
+          onBlur={onFocusOut}
+          onKeyDown={(e) => {
+            if (e.key === "Escape" && tip) {
+              e.stopPropagation();
+              dismissTip();
+            }
+          }}
           onScroll={handlePreScroll}
+          tabIndex={0}
+          role="region"
+          aria-label={`Source code: ${filePath}`}
+          aria-describedby={sourceHelpId}
           className="source-viewer max-h-96 overflow-auto rounded border border-slate-200 bg-slate-50 p-3 text-xs leading-5"
         >
           {sourceContent}
@@ -895,6 +1138,7 @@ function SourceFileView({
                 <>Editing annotation · {editLocation}</>
               )
             }
+            sourceContext={editorSourceContext}
             value={body}
             onChange={setBody}
             busy={busy}
@@ -909,20 +1153,83 @@ function SourceFileView({
         <AnnotationHoverTip
           tip={tip}
           authorOf={(a) => a.author_name ?? a.author_email}
+          id={tipId}
         />
       </div>
-      <p className="text-xs text-slate-600">
-        Select text in the file above to attach an annotation.
+      <p id={sourceHelpId} className="text-xs text-slate-600">
+        Select text in the file above to attach an annotation, or use the exact-range
+        form. The source view is keyboard-focusable and can be scrolled with the
+        keyboard; annotated ranges expose their details on focus as well as hover.
       </p>
-      {error ? <InlineError>{error}</InlineError> : null}
-      {visibleAnnotations.length > 0 ? (
-        <div className="border-t border-slate-100 pt-3">
-          <p className="mb-2 text-xs font-semibold text-slate-600">
-            Annotations ({visibleAnnotations.length})
+      <details className="rounded border border-slate-200 bg-white px-3 py-2 text-sm">
+        <summary className="cursor-pointer font-medium text-slate-700">
+          Add annotation by exact range
+        </summary>
+        <form className="mt-3 space-y-3" onSubmit={beginRangeAnnotation} noValidate>
+          <p id={rangeHintId} className="text-xs text-slate-600">
+            This range applies to {filePath}. Line and character numbers are 1-based;
+            the end character is included in the annotation.
           </p>
-          <ul ref={listRef} className="space-y-2">
-            {visibleAnnotations
-              .map((a) => {
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            {(
+              [
+                ["startLine", "Start line", rangeFields.startLine],
+                ["startCol", "Start character", rangeFields.startCol],
+                ["endLine", "End line", rangeFields.endLine],
+                ["endCol", "End character", rangeFields.endCol],
+              ] as const
+            ).map(([field, label, value]) => {
+              const invalid = rangeInvalidFields.has(field);
+              return (
+                <label key={field} className="text-xs font-medium text-slate-700">
+                  {label}
+                  <input
+                    ref={(input) => {
+                      rangeFieldRefs.current[field] = input;
+                    }}
+                    type="number"
+                    min={1}
+                    inputMode="numeric"
+                    value={value}
+                    onChange={(e) => updateRangeField(field, e.target.value)}
+                    aria-invalid={invalid ? true : undefined}
+                    aria-describedby={[
+                      rangeHintId,
+                      invalid && rangeError ? rangeErrorId : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" ")}
+                    className="mt-1 w-full rounded border border-slate-300 px-2 py-1 text-sm font-normal"
+                  />
+                </label>
+              );
+            })}
+          </div>
+          {rangeError ? (
+            <p id={rangeErrorId} role="alert" className="text-sm text-red-700">
+              {rangeError}
+            </p>
+          ) : null}
+          <Button type="submit" size="sm" disabled={busy}>
+            Annotate range
+          </Button>
+        </form>
+      </details>
+      {error ? <InlineError>{error}</InlineError> : null}
+      <StatusText className="min-h-4 text-xs text-emerald-700">
+        {actionStatus}
+      </StatusText>
+      <div className="border-t border-slate-100 pt-3">
+        <h3
+          ref={annotationsHeadingRef}
+          tabIndex={-1}
+          className="mb-2 text-xs font-semibold text-slate-600 focus:outline-2 focus:outline-sky-600"
+        >
+          Annotations ({visibleAnnotations.length})
+        </h3>
+        {visibleAnnotations.length > 0 ? (
+          <ul ref={listRef} className="space-y-2" aria-label="Source annotations">
+            {visibleAnnotations.map((a) => {
               const isRemoving = removingIds.has(a.id);
               const isGone = a.deleted || isRemoving;
               const isActive = activeIds.has(a.id);
@@ -933,78 +1240,103 @@ function SourceFileView({
                   ? describeCharRange(fileText, a.start_offset, a.end_offset)
                   : `chars ${a.start_offset}–${a.end_offset}`;
               const author = a.author_name ?? a.author_email;
+              const selectAndJump = () => {
+                if (!isGone) {
+                  setSelectedId((prev) => (prev === a.id ? null : a.id));
+                }
+                onJumpAnnotation(a.file_path, a.start_offset);
+              };
               return (
-            <li
-              key={a.id}
-              data-annotation-id={a.id}
-              className={`rounded border border-slate-200 bg-white p-3 text-sm ${
-                editing?.id === a.id ? "" : "cursor-pointer hover:bg-slate-50"
-              } ${
-                isSelected
-                  ? "ring-2 ring-violet-400 bg-violet-50"
-                  : isActive
-                    ? "ring-2 ring-sky-400 bg-sky-50"
-                    : ""
-              }`}
-              onClick={
-                editing?.id === a.id
-                  ? undefined
-                  : () => {
-                      if (!isGone) {
-                        setSelectedId((prev) => (prev === a.id ? null : a.id));
-                      }
-                      onJumpAnnotation(a.file_path, a.start_offset);
-                    }
-              }
-              style={{
-                transition:
-                  "opacity .45s ease, max-height .45s ease, padding .45s ease",
-                maxHeight: isRemoving ? 0 : 1200,
-                opacity: isRemoving ? 0 : 1,
-                padding: isRemoving ? 0 : undefined,
-                overflow: isRemoving ? "hidden" : undefined,
-              }}
-            >
-              {isGone ? (
-                <div className="text-slate-600 line-through">
-                  <AnnotationMarkdown text={a.body} />
-                </div>
-              ) : (
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <p className="font-mono text-xs text-slate-600">
-                      {a.file_path} · {location}
-                      {author ? ` · ${author}` : ""}
-                    </p>
-                    <div className="mt-0.5">
+                <li
+                  key={a.id}
+                  data-annotation-id={a.id}
+                  className={`rounded border border-slate-200 bg-white p-3 text-sm ${
+                    editing?.id === a.id ? "" : "cursor-pointer hover:bg-slate-50"
+                  } ${
+                    isSelected
+                      ? "ring-2 ring-violet-400 bg-violet-50"
+                      : isActive
+                        ? "ring-2 ring-sky-400 bg-sky-50"
+                        : ""
+                  }`}
+                  onClick={editing?.id === a.id ? undefined : selectAndJump}
+                  style={{
+                    transition:
+                      "opacity .45s ease, max-height .45s ease, padding .45s ease",
+                    maxHeight: isRemoving ? 0 : 1200,
+                    opacity: isRemoving ? 0 : 1,
+                    padding: isRemoving ? 0 : undefined,
+                    overflow: isRemoving ? "hidden" : undefined,
+                  }}
+                >
+                  {isGone ? (
+                    <div className="text-slate-600 line-through">
                       <AnnotationMarkdown text={a.body} />
                     </div>
-                  </div>
-                  <div
-                    className="flex shrink-0 gap-1"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <Button variant="secondary" size="xs" className="py-1"
-                      disabled={busy}
-                      onClick={() => startEdit(a)}
-                    >
-                      Edit
-                    </Button>
-                    <Button variant="secondary" size="xs" className="py-1 border-transparent bg-red-100 text-red-700 hover:bg-red-200"
-                      disabled={busy}
-                      onClick={() => void removeAnnotation(a)}
-                    >
-                      Delete
-                    </Button>
-                  </div>
-                </div>
-              )}
-            </li>
+                  ) : (
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="font-mono text-xs text-slate-600">
+                          <button
+                            type="button"
+                            data-annotation-jump={a.id}
+                            aria-pressed={isSelected}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              selectAndJump();
+                            }}
+                            className="rounded text-left font-mono text-xs text-slate-600 hover:bg-slate-100"
+                          >
+                            <span className="sr-only">Show annotation at</span>{" "}
+                            {a.file_path} · {location}
+                          </button>
+                          {author ? ` · ${author}` : ""}
+                        </p>
+                        <div
+                          className="mt-0.5"
+                          onClick={(e) => {
+                            if ((e.target as Element).closest("a")) e.stopPropagation();
+                          }}
+                        >
+                          <AnnotationMarkdown text={a.body} />
+                        </div>
+                      </div>
+                      <div
+                        className="flex shrink-0 gap-1"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <Button
+                          variant="secondary"
+                          size="xs"
+                          className="py-1"
+                          data-annotation-edit={a.id}
+                          aria-label={`Edit annotation at ${a.file_path} ${location}`}
+                          disabled={busy}
+                          onClick={() => startEdit(a)}
+                        >
+                          Edit
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          size="xs"
+                          className="py-1 border-transparent bg-red-100 text-red-700 hover:bg-red-200"
+                          aria-label={`Delete annotation at ${a.file_path} ${location}`}
+                          disabled={busy}
+                          onClick={() => void removeAnnotation(a)}
+                        >
+                          Delete
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </li>
               );
             })}
           </ul>
-        </div>
-      ) : null}
+        ) : (
+          <p className="text-sm text-slate-600">No annotations yet.</p>
+        )}
+      </div>
     </div>
   );
 }
@@ -1151,10 +1483,14 @@ export function CodeProjectAttemptPage() {
     };
   }, [courseId, pid, aid, results]);
 
-  function refreshAnnotations() {
-    if (!courseId || !Number.isInteger(pid) || !Number.isInteger(aid)) return;
-    void listAttemptAnnotations(courseId, pid, aid)
-      .then(setAnnotations)
+  function refreshAnnotations(): Promise<void> {
+    if (!courseId || !Number.isInteger(pid) || !Number.isInteger(aid)) {
+      return Promise.resolve();
+    }
+    return listAttemptAnnotations(courseId, pid, aid)
+      .then((items) => {
+        setAnnotations(items);
+      })
       .catch(() => undefined);
   }
 
