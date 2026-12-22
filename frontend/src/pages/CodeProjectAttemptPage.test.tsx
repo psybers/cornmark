@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -883,17 +883,14 @@ describe("CodeProjectAttemptPage", () => {
     expect(title.className).toContain("bg-slate-100");
     const tipRoot = title.parentElement!.parentElement as HTMLElement;
     expect(within(tipRoot).getByText("Nice start.")).toBeInTheDocument();
-    // Re-query each poll: highlighting may still rebuild the marks.
-    await waitFor(
-      () => {
-        const liveMark = document.querySelector("mark");
-        if (liveMark) {
-          fireEvent.mouseOut(liveMark, { relatedTarget: document.body });
-        }
-        expect(screen.queryByText("TA One")).toBeNull();
-      },
-      { timeout: 3000, interval: 50 },
-    );
+    // Leaving the marked region hides it after the intentional hoverable-
+    // content bridge delay. Fire mouseOut once; repeated events would keep
+    // restarting that delay and would not reflect a real pointer departure.
+    const liveMark = document.querySelector("mark");
+    if (liveMark) fireEvent.mouseOut(liveMark, { relatedTarget: document.body });
+    await waitFor(() => {
+      expect(screen.queryByText("TA One")).toBeNull();
+    });
   });
 
   it("exposes annotation details when a marked range receives keyboard focus", async () => {
@@ -904,7 +901,9 @@ describe("CodeProjectAttemptPage", () => {
       expect(document.querySelector("mark")).toHaveAttribute("tabindex", "0");
     });
     const mark = document.querySelector("mark") as HTMLElement;
-    mark.focus();
+    act(() => {
+      mark.focus();
+    });
     expect(await screen.findByText("TA One")).toBeInTheDocument();
     const descriptionId = mark.getAttribute("aria-describedby");
     expect(descriptionId).toBeTruthy();
@@ -913,6 +912,53 @@ describe("CodeProjectAttemptPage", () => {
     await waitFor(() => {
       expect(screen.queryByText("TA One")).not.toBeInTheDocument();
     });
+  });
+
+  it("exposes all overlapping staff annotations through the merged keyboard-focusable range", async () => {
+    const overlapping = [
+      {
+        ...ANNOTATIONS[0],
+        id: 9,
+        start_offset: 0,
+        end_offset: 5,
+        body: "first overlapping staff note",
+      },
+      {
+        ...ANNOTATIONS[1],
+        id: 10,
+        start_offset: 3,
+        end_offset: 8,
+        body: "second overlapping staff note",
+      },
+    ];
+    stubFetch(ATTEMPT, DEBUG, overlapping);
+    renderPage();
+    await screen.findByRole("heading", { name: "Annotations (2)" });
+    await waitFor(() => {
+      expect(document.querySelector("mark[tabindex='0']")).not.toBeNull();
+    });
+    const focusable = [...document.querySelectorAll("mark")].filter(
+      (mark) => mark.getAttribute("tabindex") === "0",
+    );
+    expect(focusable).toHaveLength(1);
+    expect(focusable[0]).toHaveAttribute("data-s", "0");
+    expect(focusable[0]).toHaveAttribute("data-e", "8");
+
+    act(() => {
+      (focusable[0] as HTMLElement).focus();
+    });
+    const descriptionId = focusable[0].getAttribute("aria-describedby");
+    expect(descriptionId).toBeTruthy();
+    await waitFor(() => {
+      const description = document.getElementById(descriptionId!)!;
+      expect(description).toHaveTextContent("first overlapping staff note");
+      expect(description).toHaveTextContent("second overlapping staff note");
+    });
+
+    fireEvent.scroll(document.querySelector("pre.source-viewer")!);
+    expect(document.getElementById(descriptionId!)).toHaveTextContent(
+      "first overlapping staff note",
+    );
   });
 
   it("creates an annotation through the keyboard-operable exact-range form", async () => {
@@ -986,6 +1032,102 @@ describe("CodeProjectAttemptPage", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(
       requests.find((r) => r.method === "POST" && r.url.endsWith("/annotations/")),
+    ).toBeUndefined();
+  });
+
+  it("cancels a file-bound exact-range draft when the file tree is activated by keyboard", async () => {
+    const requests = stubFetch(ATTEMPT, DEBUG, ANNOTATIONS, {
+      files: [
+        { path: "solution.py", size: 24, text: "def main():\n    return 1\n" },
+        { path: "helper.py", size: 20, text: "def helper():\n    return 2\n" },
+      ],
+    });
+    renderPage();
+    await screen.findByText("Nice start.");
+    await userEvent.click(screen.getByText("Add annotation by exact range"));
+    await userEvent.type(screen.getByLabelText("Start line"), "1");
+    await userEvent.type(screen.getByLabelText("Start character"), "1");
+    await userEvent.type(screen.getByLabelText("End line"), "1");
+    await userEvent.type(screen.getByLabelText("End character"), "3");
+    await userEvent.click(screen.getByRole("button", { name: "Annotate range" }));
+    await screen.findByRole("dialog", {
+      name: /Annotating line 1, chars 1–3 of solution\.py/,
+    });
+    await userEvent.keyboard("Would attach here");
+
+    const helperButton = screen.getByRole("button", { name: "helper.py" });
+    helperButton.focus();
+    await userEvent.keyboard("{Enter}");
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+    expect(await screen.findByText("Annotation draft canceled because the file changed."))
+      .toBeInTheDocument();
+    expect(helperButton).toHaveFocus();
+    expect((screen.getByLabelText("Start line") as HTMLInputElement).value).toBe("");
+    expect(
+      requests.find((r) => r.method === "POST" && r.url.endsWith("/annotations/")),
+    ).toBeUndefined();
+  });
+
+  it("preserves an edit when its own cross-file jump changes the displayed file", async () => {
+    const twoFiles = {
+      files: [
+        { path: "solution.py", size: 24, text: "def main():\n    return 1\n" },
+        { path: "helper.py", size: 28, text: "def helper():\n    return 2\n" },
+      ],
+    };
+    const helperAnnotation = {
+      ...ANNOTATIONS[0],
+      id: 12,
+      file_path: "helper.py",
+      start_offset: 0,
+      end_offset: 3,
+      body: "Helper note.",
+    };
+    stubFetch(ATTEMPT, DEBUG, [...ANNOTATIONS, helperAnnotation], twoFiles);
+    renderPage();
+    await screen.findByText("Helper note.");
+
+    await userEvent.click(
+      screen.getByRole("button", { name: /^Edit annotation at helper\.py/ }),
+    );
+
+    expect(
+      await screen.findByRole("dialog", { name: /Editing annotation/ }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Annotation edit canceled because the file changed."))
+      .not.toBeInTheDocument();
+  });
+
+  it("cancels an in-progress edit with status when keyboard activation switches files", async () => {
+    const requests = stubFetch(ATTEMPT, DEBUG, ANNOTATIONS, {
+      files: [
+        { path: "solution.py", size: 24, text: "def main():\n    return 1\n" },
+        { path: "helper.py", size: 28, text: "def helper():\n    return 2\n" },
+      ],
+    });
+    renderPage();
+    const card = (await screen.findByText("Nice start.")).closest("li")!;
+    await userEvent.click(within(card).getByRole("button", { name: /^Edit annotation at/ }));
+    expect(
+      await screen.findByRole("dialog", { name: /Editing annotation/ }),
+    ).toBeInTheDocument();
+    await userEvent.keyboard("Unsaved edit text");
+
+    const helperButton = screen.getByRole("button", { name: "helper.py" });
+    helperButton.focus();
+    await userEvent.keyboard("{Enter}");
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+    expect(await screen.findByText("Annotation edit canceled because the file changed."))
+      .toBeInTheDocument();
+    expect(helperButton).toHaveFocus();
+    expect(
+      requests.find((r) => r.method === "PATCH" && r.url.includes("/annotations/")),
     ).toBeUndefined();
   });
 
