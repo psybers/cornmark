@@ -263,6 +263,13 @@ const RANGE_FIELDS: readonly RangeField[] = [
   "endCol",
 ];
 
+const EMPTY_RANGE_FIELDS: Record<RangeField, string> = {
+  startLine: "",
+  startCol: "",
+  endLine: "",
+  endCol: "",
+};
+
 function positiveIntegerInput(value: string): number | null {
   if (!/^\d+$/.test(value)) return null;
   const parsed = Number(value);
@@ -357,6 +364,20 @@ function mergeIntervals(intervals: [number, number][]): [number, number][] {
     else merged.push([s, e]);
   }
   return merged;
+}
+
+/** See the matching AnnotatedSourceView helper: newline-only range prefixes
+ * do not render mark fragments, so the first visible fragment may begin
+ * after the raw merged-range start. */
+function isFirstVisibleRangeFragment(
+  text: string,
+  rangeStart: number,
+  fragmentStart: number,
+): boolean {
+  for (let offset = rangeStart; offset < fragmentStart; offset++) {
+    if (text[offset] !== "\n") return false;
+  }
+  return true;
 }
 
 /** File offset of the first text position inside (or at) `target`. */
@@ -480,19 +501,28 @@ function SourceFileView({
   const rangeErrorId = useId();
   const [activeIds, setActiveIds] = useState<ReadonlySet<number>>(new Set());
   const [selectedId, setSelectedId] = useState<number | null>(null);
-  const [selection, setSelection] = useState<{ start: number; end: number } | null>(null);
+  const [selection, setSelection] = useState<{
+    filePath: string;
+    start: number;
+    end: number;
+  } | null>(null);
   const [anchor, setAnchor] = useState<EditorAnchor | null>(null);
   const [body, setBody] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [actionStatus, setActionStatus] = useState("");
   const [editing, setEditing] = useState<Annotation | null>(null);
   const [busy, setBusy] = useState(false);
-  const [rangeFields, setRangeFields] = useState({
-    startLine: "",
-    startCol: "",
-    endLine: "",
-    endCol: "",
-  });
+  const [rangeFieldDraft, setRangeFieldDraft] = useState<{
+    filePath: string;
+    values: Record<RangeField, string>;
+  }>({ filePath, values: EMPTY_RANGE_FIELDS });
+  // Like the floating editor, exact-range input is bound to its originating
+  // file. A mismatched render immediately sees empty values rather than
+  // offering stale line numbers for submission against the newly shown file.
+  const rangeFields =
+    rangeFieldDraft.filePath === filePath
+      ? rangeFieldDraft.values
+      : EMPTY_RANGE_FIELDS;
   const [rangeError, setRangeError] = useState<string | null>(null);
   const [rangeInvalidFields, setRangeInvalidFields] = useState<ReadonlySet<RangeField>>(
     new Set(),
@@ -538,10 +568,15 @@ function SourceFileView({
   );
   const {
     tip,
+    onPreMouseDown,
+    onPreMouseMove,
     onMouseOver,
     onMouseOut,
     onFocusIn,
     onFocusOut,
+    handleScroll: handleTipScroll,
+    tipHandlers,
+    tooltipElementRef,
     dismiss: dismissTip,
   } = useMarkHoverTip(preRef, wrapRef, fileAnnotations);
 
@@ -561,9 +596,16 @@ function SourceFileView({
         : null,
     [selectedAnnotation, filePath],
   );
+  // A draft belongs to the file where it was created. File-tree keyboard
+  // activation does not emit the outside-mousedown cancellation path, so
+  // never let offsets captured in one file become submittable in another.
+  const activeSelection = selection?.filePath === filePath ? selection : null;
   const draftRange = useMemo(
-    () => (selection ? ([selection.start, selection.end] as [number, number]) : null),
-    [selection],
+    () =>
+      activeSelection
+        ? ([activeSelection.start, activeSelection.end] as [number, number])
+        : null,
+    [activeSelection],
   );
 
   // `deleted` records only remain visible while their delete animation
@@ -670,7 +712,9 @@ function SourceFileView({
           ([rangeStart, rangeEnd]) => rangeStart <= mid && mid < rangeEnd,
         );
         const isRangeStart =
-          !inDraft && containingRange !== undefined && containingRange[0] === start + ls;
+          !inDraft &&
+          containingRange !== undefined &&
+          isFirstVisibleRangeFragment(text, containingRange[0], start + ls);
         nodes.push(
           marked ? (
             <mark
@@ -682,8 +726,8 @@ function SourceFileView({
                     ? "cursor-pointer bg-violet-300"
                     : "cursor-pointer bg-amber-200"
               }
-              data-s={start + ls}
-              data-e={start + le}
+              data-s={containingRange?.[0] ?? start + ls}
+              data-e={containingRange?.[1] ?? start + le}
               tabIndex={isRangeStart ? 0 : undefined}
               aria-describedby={isRangeStart ? tipId : undefined}
             >
@@ -785,7 +829,11 @@ function SourceFileView({
     rememberEditorInvoker();
     setEditing(null);
     setBody("");
-    setSelection({ start: Math.min(start, end), end: Math.max(start, end) });
+    setSelection({
+      filePath,
+      start: Math.min(start, end),
+      end: Math.max(start, end),
+    });
     setAnchor(nextAnchor);
   }
 
@@ -802,9 +850,9 @@ function SourceFileView({
 
   // Keep the floating box glued to its anchor while the code scrolls.
   function handlePreScroll() {
-    dismissTip();
-    const offset = selection
-      ? selection.start
+    handleTipScroll();
+    const offset = activeSelection
+      ? activeSelection.start
       : editing && editing.file_path === filePath
         ? editing.start_offset
         : null;
@@ -889,7 +937,10 @@ function SourceFileView({
   }, [jumpOffset, text, onJumpComplete]);
 
   function updateRangeField(field: RangeField, value: string) {
-    setRangeFields((fields) => ({ ...fields, [field]: value }));
+    setRangeFieldDraft({
+      filePath,
+      values: { ...rangeFields, [field]: value },
+    });
     setRangeError(null);
     setRangeInvalidFields(new Set());
   }
@@ -919,7 +970,7 @@ function SourceFileView({
     rememberEditorInvoker();
     setEditing(null);
     setBody("");
-    setSelection({ start: result.start, end: result.end });
+    setSelection({ filePath, start: result.start, end: result.end });
     setAnchor(null);
     const line = offsetToLineCol(text, result.start).line;
     preRef.current
@@ -947,6 +998,49 @@ function SourceFileView({
     },
     [focusEditorInvoker],
   );
+
+  // Cancel file-bound editor state when the displayed file changes. Pointer
+  // dismissal already cancels before a file-tree click, but keyboard file
+  // activation emits click without mousedown; this effect is the reliable
+  // cancellation path. Focus deliberately remains on the file-tree control
+  // (or other invoking control), while the status region explains the loss
+  // of transient state. Cross-file edit jumps are allowed because the edit
+  // target matches the newly displayed file.
+  const previousFilePathRef = useRef(filePath);
+  useEffect(() => {
+    if (previousFilePathRef.current === filePath) return;
+    previousFilePathRef.current = filePath;
+    const hadOpenDraft = selection !== null;
+    const hadRangeInput =
+      Object.values(rangeFieldDraft.values).some((value) => value !== "") ||
+      rangeError !== null ||
+      rangeInvalidFields.size > 0;
+    const editIsElsewhere = editing !== null && editing.file_path !== filePath;
+    if (!hadOpenDraft && !hadRangeInput && !editIsElsewhere) return;
+
+    // Deferred a microtask so the state update does not run synchronously
+    // in the effect body (react-hooks/set-state-in-effect). Rendering already
+    // hides mismatched drafts immediately, so submission cannot race this.
+    void Promise.resolve().then(() => {
+      setSelection(null);
+      if (editIsElsewhere) setEditing(null);
+      setAnchor(null);
+      setBody("");
+      editorInvokerRef.current = null;
+      if (hadRangeInput) {
+        setRangeFieldDraft({ filePath, values: EMPTY_RANGE_FIELDS });
+        setRangeError(null);
+        setRangeInvalidFields(new Set());
+      }
+      setActionStatus(
+        editIsElsewhere
+          ? "Annotation edit canceled because the file changed."
+          : hadOpenDraft
+            ? "Annotation draft canceled because the file changed."
+            : "Exact-range input cleared because the file changed.",
+      );
+    });
+  }, [filePath, selection, editing, rangeFieldDraft, rangeError, rangeInvalidFields]);
 
   // Deselect the list-selected annotation on outside mousedown or Escape;
   // j/k and arrow keys move the selection through the annotation list.
@@ -1021,15 +1115,16 @@ function SourceFileView({
   }, [selection, editing, cancelAnnotation, cancelEdit]);
 
   async function addAnnotation() {
-    if (!selection || !body.trim()) return;
+    const draft = activeSelection;
+    if (!draft || !body.trim()) return;
     setBusy(true);
     setError(null);
     setActionStatus("");
     try {
       const created = await createAttemptAnnotation(courseId, projectId, attemptId, {
-        file_path: filePath,
-        start_offset: selection.start,
-        end_offset: selection.end,
+        file_path: draft.filePath,
+        start_offset: draft.start,
+        end_offset: draft.end,
         body: body.trim(),
       });
       setBody("");
@@ -1117,8 +1212,8 @@ function SourceFileView({
       })()
     : null;
   const editingText = editing ? fileTexts[editing.file_path] : null;
-  const editorSourceContext = selection
-    ? sourceContextExcerpt(text, selection.start, selection.end)
+  const editorSourceContext = activeSelection
+    ? sourceContextExcerpt(text, activeSelection.start, activeSelection.end)
     : editing && editingText != null
       ? sourceContextExcerpt(editingText, editing.start_offset, editing.end_offset)
       : undefined;
@@ -1127,6 +1222,8 @@ function SourceFileView({
       <div ref={wrapRef} className="relative">
         <pre
           ref={preScrollRef}
+          onMouseDown={onPreMouseDown}
+          onMouseMove={onPreMouseMove}
           onMouseUp={captureSelection}
           onClick={handleCodeClick}
           onMouseOver={onMouseOver}
@@ -1149,16 +1246,16 @@ function SourceFileView({
         >
           {sourceContent}
         </pre>
-        {anchor && (selection || (editing && editing.file_path === filePath)) ? (
+        {anchor && (activeSelection || (editing && editing.file_path === filePath)) ? (
           <MarkdownEditor
             boxRef={boxRef}
             anchor={anchor}
             title={
-              selection ? (
+              activeSelection ? (
                 <>
                   Annotating{" "}
-                  {describeCharRange(text, selection.start, selection.end)} of{" "}
-                  {filePath}
+                  {describeCharRange(text, activeSelection.start, activeSelection.end)} of{" "}
+                  {activeSelection.filePath}
                 </>
               ) : (
                 <>Editing annotation · {editLocation}</>
@@ -1168,18 +1265,20 @@ function SourceFileView({
             value={body}
             onChange={setBody}
             busy={busy}
-            submitLabel={selection ? "Add annotation" : "Save"}
+            submitLabel={activeSelection ? "Add annotation" : "Save"}
             onSubmit={() => {
-              if (selection) void addAnnotation();
+              if (activeSelection) void addAnnotation();
               else if (editing) void saveEdit(editing);
             }}
-            onCancel={selection ? cancelAnnotation : cancelEdit}
+            onCancel={activeSelection ? cancelAnnotation : cancelEdit}
           />
         ) : null}
         <AnnotationHoverTip
           tip={tip}
           authorOf={(a) => a.author_name ?? a.author_email}
           id={tipId}
+          tooltipElementRef={tooltipElementRef}
+          {...tipHandlers}
         />
       </div>
       <p id={sourceHelpId} className="text-xs text-slate-600">
@@ -1194,7 +1293,8 @@ function SourceFileView({
         <form className="mt-3 space-y-3" onSubmit={beginRangeAnnotation} noValidate>
           <p id={rangeHintId} className="text-xs text-slate-600">
             This range applies to {filePath}. Line and character numbers are 1-based;
-            the end character is included in the annotation.
+            the end character is included in the annotation. Changing files clears
+            unfinished input and cancels an open annotation draft or edit.
           </p>
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
             {(

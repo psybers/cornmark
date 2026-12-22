@@ -44,6 +44,23 @@ function mergeIntervals(intervals: [number, number][]): [number, number][] {
   return merged;
 }
 
+/**
+ * Newline characters separate line spans rather than rendering inside marks.
+ * When a range starts on newline boundaries, its first visible fragment can
+ * therefore begin after the raw range start; treating that fragment as the
+ * range start preserves the single keyboard stop for such annotations.
+ */
+function isFirstVisibleRangeFragment(
+  text: string,
+  rangeStart: number,
+  fragmentStart: number,
+): boolean {
+  for (let offset = rangeStart; offset < fragmentStart; offset++) {
+    if (text[offset] !== "\n") return false;
+  }
+  return true;
+}
+
 export type SourceAnnotation = HoverTipAnnotation;
 
 interface AnnotatedSourceViewProps {
@@ -101,10 +118,15 @@ export function AnnotatedSourceView({
   const highlightRanges = useMemo(() => mergeIntervals(ranges ?? []), [ranges]);
   const {
     tip,
+    onPreMouseDown,
+    onPreMouseMove,
     onMouseOver,
     onMouseOut,
     onFocusIn,
     onFocusOut,
+    handleScroll: handleTipScroll,
+    tipHandlers,
+    tooltipElementRef,
     dismiss: dismissTip,
   } = useMarkHoverTip(preRef, wrapRef, annotations);
   const tipId = useId();
@@ -195,7 +217,8 @@ export function AnnotatedSourceView({
         // fragments of one annotation share a single tip, so tabbing every
         // token-edge split would multiply stops without adding information.
         const isRangeStart =
-          containingRange !== undefined && containingRange[0] === start + ls;
+          containingRange !== undefined &&
+          isFirstVisibleRangeFragment(text, containingRange[0], start + ls);
         nodes.push(
           marked ? (
             <mark
@@ -205,8 +228,8 @@ export function AnnotatedSourceView({
                   ? "bg-violet-300"
                   : "bg-amber-200"
               }
-              data-s={start + ls}
-              data-e={start + le}
+              data-s={containingRange?.[0] ?? start + ls}
+              data-e={containingRange?.[1] ?? start + le}
               tabIndex={isRangeStart ? 0 : undefined}
               aria-describedby={isRangeStart ? tipId : undefined}
             >
@@ -240,6 +263,8 @@ export function AnnotatedSourceView({
     <div ref={wrapRef} className="relative">
       <pre
         ref={preRef}
+        onMouseDown={onPreMouseDown}
+        onMouseMove={onPreMouseMove}
         onMouseOver={onMouseOver}
         onMouseOut={onMouseOut}
         onFocus={onFocusIn}
@@ -247,7 +272,7 @@ export function AnnotatedSourceView({
         onKeyDown={(e) => {
           if (e.key === "Escape") dismissTip();
         }}
-        onScroll={dismissTip}
+        onScroll={handleTipScroll}
         tabIndex={0}
         role="region"
         aria-label={`Source code: ${filePath}`}
@@ -255,7 +280,12 @@ export function AnnotatedSourceView({
       >
         {sourceContent}
       </pre>
-      <AnnotationHoverTip tip={tip} id={tipId} />
+      <AnnotationHoverTip
+        tip={tip}
+        id={tipId}
+        tooltipElementRef={tooltipElementRef}
+        {...tipHandlers}
+      />
     </div>
   );
 }
