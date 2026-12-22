@@ -331,20 +331,24 @@ export function CodeProjectReviewPage() {
         {review.statistics.histogram.length === 0 ? (
           <p className="mt-2 text-sm text-slate-600">No complete scores yet.</p>
         ) : (
-          <div className="mt-3 flex h-36 items-end gap-1" aria-label="Adjusted total histogram">
+          <ul className="mt-3 space-y-1">
             {review.statistics.histogram.map((bucket) => (
-              <div key={`${bucket.lower}-${bucket.upper}`} className="flex min-w-8 flex-1 flex-col items-center gap-1">
-                <div
-                  className="w-full rounded-t bg-sky-500"
+              <li key={`${bucket.lower}-${bucket.upper}`} className="flex items-center gap-2 text-sm">
+                <span className="w-32 shrink-0 text-right tabular-nums text-slate-600">
+                  {bucket.lower}–{bucket.upper}
+                </span>
+                <span
+                  className="h-4 rounded bg-sky-500"
                   style={{
-                    height: `${bucket.count === 0 ? 0 : Math.max(4, (bucket.count / maxHistogram) * 110)}px`,
+                    width: `${(bucket.count / maxHistogram) * 60}%`,
+                    minWidth: bucket.count ? 4 : 0,
                   }}
-                  title={`${bucket.lower}–${bucket.upper}: ${bucket.count}`}
+                  aria-hidden="true"
                 />
-                <div className="text-[10px] tabular-nums text-slate-600">{bucket.count}</div>
-              </div>
+                <span className="tabular-nums text-slate-700">{bucket.count}</span>
+              </li>
             ))}
-          </div>
+          </ul>
         )}
       </section>
 
