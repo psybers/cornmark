@@ -2,6 +2,12 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## Extension form row layout (branch `devin/extensions-layout`, 2026-12-22)
+
+- **Change** — user-requested minor layout adjustment for the shared assignment/quiz extension creation form in `frontend/src/pages/ExtensionsPage.tsx`: the assignment/quiz selector and student selector now form the first two-column row on wide viewports, with the extended due date/time control wrapping to the second row below them. Field order, labels, validation, error associations, keyboard behavior, and submission logic are unchanged.
+- **Verification** — `cd frontend && pnpm typecheck` clean; `pnpm lint` clean; focused `pnpm test src/pages/ExtensionsPage.test.tsx` passed (**1 file / 6 tests**); full `pnpm test` passed (**123 files / 1172 tests**); `pnpm build` succeeded with only the existing large-chunk warning.
+- **Not run / limitations** — backend checks and API drift not applicable: frontend-only CSS grid-class change with no backend, API, contract, dependency, or interaction-logic change. Live browser workflow specs not run locally because they reset shared demo state.
+
 ## PDF pan-control target size, contrast, and discoverability (branch `devin/a11y21-pdf-pan-controls`, 2026-12-22)
 
 - **Change** — ADA-plan item A11Y-21 (WCAG 2.5.8 Target Size, 1.4.3/1.4.11 Contrast, 2.1.1 Keyboard) in `frontend/src/components/PdfPane.tsx`:
