@@ -23,9 +23,23 @@ function renderEditor(overrides: Partial<Parameters<typeof MarkdownEditor>[0]> =
 }
 
 const ta = () =>
-  screen.getByPlaceholderText("Annotation comment") as HTMLTextAreaElement;
+  screen.getByRole("textbox", { name: "Annotation comment" }) as HTMLTextAreaElement;
 
 describe("MarkdownEditor", () => {
+  it("uses the visible annotation context as the dialog name and labels editing controls", () => {
+    renderEditor({ value: "existing body", sourceContext: "def main():" });
+    const dialog = screen.getByRole("dialog", { name: "Annotating line 1" });
+    expect(dialog).toBeInTheDocument();
+    const descriptionId = dialog.getAttribute("aria-describedby");
+    expect(descriptionId).toBeTruthy();
+    expect(document.getElementById(descriptionId!)).toHaveTextContent(
+      "Selected source excerpt: def main():",
+    );
+    expect(ta()).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Bold" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Italic" })).toBeInTheDocument();
+  });
+
   it("focuses the textarea with the caret at char 0 on open", () => {
     renderEditor({ value: "existing body" });
     expect(ta()).toHaveFocus();
