@@ -242,6 +242,21 @@ describe("QuizzesPage", () => {
     expect(await screen.findByText("No quizzes yet")).toBeInTheDocument();
   });
 
+  it("exposes the clipped quiz table as a named scroll region (A11Y-20)", async () => {
+    stubFetch();
+    renderPage();
+    expect(await screen.findByText("Chapter 3 quiz")).toBeInTheDocument();
+    const region = screen.getByRole("region", { name: "Quizzes table" });
+    // The region wraps the table so keyboard users can scroll clipped columns;
+    // table semantics inside are preserved.
+    expect(region).toContainElement(
+      screen.getByRole("columnheader", { name: "Actions" }),
+    );
+    // jsdom reports zero layout dimensions, so nothing overflows here and the
+    // region correctly stays out of the tab order.
+    expect(region).not.toHaveAttribute("tabindex");
+  });
+
   it("creates a quiz from an available LMS assignment", async () => {
     const requests = stubFetch();
     renderPage("/courses/1/quizzes?new=1&assignment=6");

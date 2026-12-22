@@ -29,6 +29,7 @@ import { ApiError } from "../api/client";
 import { Button } from "./Button";
 import { StatusText } from "./StatusText";
 import { formatPoints } from "../lib/points";
+import { ScrollablePre } from "./ScrollRegion";
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -212,11 +213,14 @@ function PageThumb({
             <summary className="cursor-pointer text-[11px] text-slate-600 hover:text-slate-800">
               Page text
             </summary>
-            <p className="mt-0.5 max-h-40 overflow-y-auto whitespace-pre-wrap rounded border border-slate-100 bg-slate-50 p-1 text-[11px] text-slate-700">
+            <ScrollablePre
+              label="Recovered page text"
+              className="mt-0.5 max-h-40 overflow-y-auto whitespace-pre-wrap rounded border border-slate-100 bg-slate-50 p-1 text-[11px] text-slate-700"
+            >
               {pageText.trim()
                 ? pageText.trim()
                 : "No text could be recovered from this page — it may be blank or handwritten."}
-            </p>
+            </ScrollablePre>
           </details>
         </>
       ) : null}

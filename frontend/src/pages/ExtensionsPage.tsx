@@ -45,6 +45,7 @@ import { formatDateTimeInTimeZone, formatInTimeZone, parseInTimeZone } from "../
 import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
 import { formatAttempts } from "../lib/points";
+import { ScrollRegion } from "../components/ScrollRegion";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -359,7 +360,7 @@ export function ExtensionsPage() {
             }
           />
         ) : (
-          <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+          <ScrollRegion label="Project extensions table" className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
             <table className="w-full text-left text-sm tabular-nums">
               <thead className="border-b border-slate-200 bg-slate-50">
                 <tr>
@@ -474,7 +475,7 @@ export function ExtensionsPage() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </ScrollRegion>
         )}
       </section>
     </div>
@@ -563,7 +564,7 @@ function DueExtensionSection({
           }
         />
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+        <ScrollRegion label={`${config.sectionTitle} extensions table`} className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
           <table className="w-full text-left text-sm tabular-nums">
             <thead className="border-b border-slate-200 bg-slate-50">
               <tr>
@@ -678,7 +679,7 @@ function DueExtensionSection({
               ))}
             </tbody>
           </table>
-        </div>
+        </ScrollRegion>
       )}
     </section>
   );

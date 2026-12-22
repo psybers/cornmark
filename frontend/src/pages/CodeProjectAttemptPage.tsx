@@ -59,6 +59,7 @@ import { STAFF_HELP } from "../lib/helpTargets";
 import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
 import { formatPoints } from "../lib/points";
+import { ScrollablePre, ScrollRegion } from "../components/ScrollRegion";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -876,6 +877,9 @@ function SourceFileView({
           onMouseOver={onMouseOver}
           onMouseOut={onMouseOut}
           onScroll={handlePreScroll}
+          tabIndex={0}
+          role="region"
+          aria-label={`Source code: ${filePath}`}
           className="source-viewer max-h-96 overflow-auto rounded border border-slate-200 bg-slate-50 p-3 text-xs leading-5"
         >
           {sourceContent}
@@ -1386,17 +1390,23 @@ export function CodeProjectAttemptPage() {
                           <p className="font-semibold text-slate-600">
                             stdout{details.truncated ? " (truncated)" : ""}
                           </p>
-                          <pre className="mt-1 max-h-40 overflow-auto rounded bg-slate-50 p-2 whitespace-pre-wrap">
+                          <ScrollablePre
+                            label="Standard output"
+                            className="mt-1 max-h-40 overflow-auto rounded bg-slate-50 p-2 whitespace-pre-wrap"
+                          >
                             {details.stdout}
-                          </pre>
+                          </ScrollablePre>
                         </div>
                       ) : null}
                       {details.stderr ? (
                         <div className="mt-2">
                           <p className="font-semibold text-slate-600">stderr</p>
-                          <pre className="mt-1 max-h-40 overflow-auto rounded bg-slate-50 p-2 whitespace-pre-wrap">
+                          <ScrollablePre
+                            label="Standard error"
+                            className="mt-1 max-h-40 overflow-auto rounded bg-slate-50 p-2 whitespace-pre-wrap"
+                          >
                             {details.stderr}
-                          </pre>
+                          </ScrollablePre>
                         </div>
                       ) : null}
                       {details.cases && details.cases.length > 0 ? (
@@ -1442,9 +1452,12 @@ export function CodeProjectAttemptPage() {
                                       : ""}
                                   </span>
                                   {Object.keys(rest).length > 0 ? (
-                                    <pre className="mt-1 max-h-32 overflow-auto rounded bg-slate-50 p-2 whitespace-pre-wrap">
+                                    <ScrollablePre
+                                      label="Test case details"
+                                      className="mt-1 max-h-32 overflow-auto rounded bg-slate-50 p-2 whitespace-pre-wrap"
+                                    >
                                       {JSON.stringify(rest, null, 2)}
-                                    </pre>
+                                    </ScrollablePre>
                                   ) : null}
                                 </li>
                               );
@@ -1454,9 +1467,12 @@ export function CodeProjectAttemptPage() {
                       ) : null}
                       {!details.stdout && !details.stderr &&
                       !(details.cases && details.cases.length > 0) ? (
-                        <pre className="max-h-40 overflow-auto rounded bg-slate-50 p-2 whitespace-pre-wrap">
+                        <ScrollablePre
+                          label="Run details"
+                          className="max-h-40 overflow-auto rounded bg-slate-50 p-2 whitespace-pre-wrap"
+                        >
                           {JSON.stringify(run.details, null, 2)}
-                        </pre>
+                        </ScrollablePre>
                       ) : null}
                     </div>
                   ) : null}
@@ -1479,7 +1495,7 @@ export function CodeProjectAttemptPage() {
             No manual criteria configured for this project version.
           </p>
         ) : (
-          <div className="mt-3 overflow-x-auto">
+          <ScrollRegion label="Manual criteria table" className="mt-3 overflow-x-auto">
             <table className="w-full text-left text-sm tabular-nums">
               <thead className="border-b border-slate-200 bg-slate-50">
                 <tr>
@@ -1514,7 +1530,7 @@ export function CodeProjectAttemptPage() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </ScrollRegion>
         )}
       </section>
 
@@ -1573,9 +1589,12 @@ export function CodeProjectAttemptPage() {
         {attempt.requirements_text ? (
           <details className="mt-4 text-sm">
             <summary className="cursor-pointer text-sky-700">Requirements text</summary>
-            <pre className="mt-2 max-h-48 overflow-auto rounded bg-slate-50 p-3 text-xs">
+            <ScrollablePre
+              label="Requirements text"
+              className="mt-2 max-h-48 overflow-auto rounded bg-slate-50 p-3 text-xs"
+            >
               {attempt.requirements_text}
-            </pre>
+            </ScrollablePre>
           </details>
         ) : null}
       </section>

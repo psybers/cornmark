@@ -33,6 +33,7 @@ import { DuplicateAction } from "../components/DuplicateAction";
 import { InlineRouterLink } from "../components/InlineLink";
 import { formatPoints } from "../lib/points";
 import { type DuplicationCourseRow } from "../lib/duplication";
+import { ScrollRegion } from "../components/ScrollRegion";
 
 function isExamMapped(assignment: Assignment): boolean {
   return (
@@ -188,7 +189,7 @@ export function CourseDetailPage() {
           }
         />
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+        <ScrollRegion label="Exams table" className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
           <table className="w-full text-left text-sm tabular-nums">
             <thead className="border-b border-slate-200 bg-slate-50">
               <tr>
@@ -275,7 +276,7 @@ export function CourseDetailPage() {
               })}
             </tbody>
           </table>
-        </div>
+        </ScrollRegion>
       )}
     </div>
   );

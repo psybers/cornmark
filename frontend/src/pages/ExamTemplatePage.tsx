@@ -1165,6 +1165,11 @@ function VersionEditor({
 
       <div
         ref={scrollRef}
+        // A11Y-20: the zoomed template image clips inside this scroll area;
+        // keyboard focus lets keyboard-only users scroll it into view.
+        tabIndex={0}
+        role="region"
+        aria-label="Template page viewer"
         className="overflow-auto rounded-lg border border-slate-200 bg-white p-2"
         data-testid="template-page-viewer"
       >
