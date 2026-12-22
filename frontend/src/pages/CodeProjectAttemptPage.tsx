@@ -135,8 +135,8 @@ function ManualScoreRow({
   }
 
   return (
-    <tr className="border-t border-slate-100 align-top">
-      <th scope="row" className="px-3 py-2 text-left font-normal">
+    <tr className="border-t border-slate-100 align-top max-sm:block max-sm:space-y-2 max-sm:px-2 max-sm:py-3">
+      <th scope="row" className="px-3 py-2 text-left font-normal max-sm:block max-sm:p-0">
         <div className="font-medium">{criterion.name}</div>
         <div className="text-xs text-slate-600">
           max {formatPoints(criterion.max_points)}
@@ -164,31 +164,45 @@ function ManualScoreRow({
           <StatusText className="mt-1 text-xs text-emerald-700">Saved.</StatusText>
         ) : null}
       </th>
-      <td className="px-3 py-2">
+      <td className="px-3 py-2 max-sm:block max-sm:p-0">
+        <label
+          htmlFor={`score-${criterion.stable_key}`}
+          className="mb-1 block text-xs font-semibold text-slate-600 sm:hidden"
+        >
+          Manual score
+        </label>
         <input
+          id={`score-${criterion.stable_key}`}
           type="text"
           inputMode="decimal"
           value={score}
           onChange={(e) => setScore(e.target.value)}
           placeholder="score"
-          aria-label={`Score for ${criterion.name}`}
-          className="w-24 rounded border border-slate-300 px-2 py-1 text-sm"
+          aria-label={`Manual score for ${criterion.name}`}
+          className="w-20 rounded border border-slate-300 px-2 py-1 text-sm sm:w-24"
         />
       </td>
-      <td className="px-3 py-2">
+      <td className="px-3 py-2 max-sm:block max-sm:p-0">
+        <label
+          htmlFor={`comment-${criterion.stable_key}`}
+          className="mb-1 block text-xs font-semibold text-slate-600 sm:hidden"
+        >
+          Manual comment
+        </label>
         <input
+          id={`comment-${criterion.stable_key}`}
           type="text"
           value={comment}
           onChange={(e) => setComment(e.target.value)}
           placeholder="comment"
-          aria-label={`Comment for ${criterion.name}`}
-          className="w-full min-w-48 rounded border border-slate-300 px-2 py-1 text-sm"
+          aria-label={`Manual comment for ${criterion.name}`}
+          className="w-full min-w-0 rounded border border-slate-300 px-2 py-1 text-sm"
         />
       </td>
-      <td className="px-3 py-2">
+      <td className="px-3 py-2 max-sm:block max-sm:p-0">
         <Button
           variant="primary"
-          size="md"
+          size="sm"
           type="button"
           disabled={busy}
           onClick={() => void save()}
@@ -1274,9 +1288,9 @@ function SourceFileView({
                       <AnnotationMarkdown text={a.body} />
                     </div>
                   ) : (
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <p className="font-mono text-xs text-slate-600">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        <p className="break-words font-mono text-xs text-slate-600">
                           <button
                             type="button"
                             data-annotation-jump={a.id}
@@ -1285,7 +1299,7 @@ function SourceFileView({
                               e.stopPropagation();
                               selectAndJump();
                             }}
-                            className="rounded text-left font-mono text-xs text-slate-600 hover:bg-slate-100"
+                            className="break-words rounded text-left font-mono text-xs text-slate-600 hover:bg-slate-100"
                           >
                             <span className="sr-only">Show annotation at</span>{" "}
                             {a.file_path} · {location}
@@ -1535,14 +1549,14 @@ export function CodeProjectAttemptPage() {
     <div className="space-y-8">
       <div>
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-          <div>
+          <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-2xl font-bold">
+              <h1 className="break-words text-2xl font-bold">
                 {attempt.student_name} — attempt {attempt.attempt_number}
               </h1>
               <HelpLink {...STAFF_HELP.projectAttempt} />
             </div>
-            <p className="text-sm text-slate-600">
+            <p className="break-words text-sm text-slate-600">
               {projectName ? `${projectName} · ` : ""}
               <StatusText
                 as="span"
@@ -1653,7 +1667,7 @@ export function CodeProjectAttemptPage() {
 
       <section
         aria-labelledby="results-heading"
-        className="rounded-lg border border-slate-200 bg-white p-6"
+        className="rounded-lg border border-slate-200 bg-white p-3 sm:p-6"
       >
         <h2 id="results-heading" className="text-lg font-semibold">
           Automated results
@@ -1688,7 +1702,7 @@ export function CodeProjectAttemptPage() {
                     className="flex w-full flex-wrap items-center justify-between gap-2 px-3 py-2 text-left text-sm"
                     aria-expanded={expanded}
                   >
-                    <span className="font-medium">
+                    <span className="min-w-0 break-words font-medium">
                       {run.name}
                       {disputed ? (
                         <span className="ml-2 rounded bg-sky-100 px-1.5 py-0.5 text-xs font-medium text-sky-800">
@@ -1696,7 +1710,7 @@ export function CodeProjectAttemptPage() {
                         </span>
                       ) : null}
                     </span>
-                    <span className="text-xs text-slate-600">
+                    <span className="min-w-0 break-words text-xs text-slate-600">
                       <span
                         className={`mr-2 rounded px-1.5 py-0.5 font-medium ${
                           run.status === "passed"
@@ -1805,7 +1819,7 @@ export function CodeProjectAttemptPage() {
 
       <section
         aria-labelledby="manual-heading"
-        className="rounded-lg border border-slate-200 bg-white p-6"
+        className="rounded-lg border border-slate-200 bg-white p-3 sm:p-6"
       >
         <h2 id="manual-heading" className="text-lg font-semibold">
           Manual criteria
@@ -1816,8 +1830,8 @@ export function CodeProjectAttemptPage() {
           </p>
         ) : (
           <div className="mt-3 overflow-x-auto">
-            <table className="w-full text-left text-sm tabular-nums">
-              <thead className="border-b border-slate-200 bg-slate-50">
+            <table className="w-full text-left text-sm tabular-nums max-sm:block">
+              <thead className="border-b border-slate-200 bg-slate-50 max-sm:hidden">
                 <tr>
                   <th scope="col" className="px-3 py-2 text-left font-semibold">Criterion</th>
                   <th scope="col" className="px-3 py-2 text-left font-semibold">Score</th>
@@ -1827,7 +1841,7 @@ export function CodeProjectAttemptPage() {
                   </th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="max-sm:block">
                 {scores.map((criterion) => (
                   <ManualScoreRow
                     // Remount when the persisted score revision changes so
@@ -1856,7 +1870,7 @@ export function CodeProjectAttemptPage() {
 
       <section
         aria-labelledby="source-heading"
-        className="rounded-lg border border-slate-200 bg-white p-6"
+        className="rounded-lg border border-slate-200 bg-white p-3 sm:p-6"
       >
         <h2 id="source-heading" className="text-lg font-semibold">
           Source &amp; annotations
@@ -1866,9 +1880,9 @@ export function CodeProjectAttemptPage() {
             No source files available for this attempt.
           </p>
         ) : (
-          <div className="mt-3 grid gap-4 md:grid-cols-[16rem_1fr]">
+          <div className="mt-3 grid gap-4 md:grid-cols-[16rem_minmax(0,1fr)]">
             <FileTree
-              className="max-h-96 overflow-auto rounded border border-slate-200 p-2"
+              className="max-h-96 min-w-0 overflow-auto rounded border border-slate-200 p-2"
               items={files.files.map((f) => ({
                 path: f.path,
                 selected: currentFile?.path === f.path,
@@ -1876,7 +1890,7 @@ export function CodeProjectAttemptPage() {
               }))}
               onSelect={setSelectedFile}
             />
-            <div>
+            <div className="min-w-0">
               {currentFile ? (
                 currentFile.text === null ? (
                   <p className="text-sm text-slate-600">

@@ -25,6 +25,10 @@ If you use a screen reader, the practical alternatives are:
 
 When a question has a marked answer region, screen-reader users are told which page the region is on and where it sits on the page, as text, instead of relying on the dashed visual outline. The current page, zoom level, and pan position are all keyboard-operable: focus the viewer and use the arrow keys (Shift for larger steps), Page Up/Page Down, Home to reset, and +/− to zoom. The same instructions are available to sighted users in the viewer itself: a visible hint sits at the viewer's bottom-right corner, and the adjacent **Keyboard help** button opens a panel listing the complete keyboard controls. The directional pad at the bottom-left corner pans the page one step per click, so panning never requires a drag gesture.
 
+## Narrow screens, zoom, and text spacing
+
+Core grading and project-review controls reflow on narrow screens and at high browser zoom: toolbars and metadata wrap, manual project criteria stack into one column, and floating annotation controls shrink to their source pane. A few intrinsically two-dimensional artifacts — especially source code, PDF pages, and dense matrices — may scroll within their own viewing region rather than forcing the whole page sideways.
+
 ## Authoring guidance for instructors
 
 If you create fixed-template exams or fixed-length assignments yourself, you control how accessible the source document is:
