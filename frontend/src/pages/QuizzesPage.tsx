@@ -40,6 +40,7 @@ import { deriveDisplayState, displayStateLabel } from "../lib/displayState";
 import { formatDateTimeInTimeZone, formatInTimeZone, parseInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
+import { ModalDialog } from "../components/ModalDialog";
 import { DuplicateQuizDialog } from "../components/DuplicateQuizDialog";
 import { DuplicateAction } from "../components/DuplicateAction";
 import { formatPoints } from "../lib/points";
@@ -140,7 +141,7 @@ export function QuizzesPage() {
         title="Quizzes"
         description="Students answer online; instructors author questions and publish grades."
         actions={
-          isStaff && !showCreate && !showDuplicate ? (
+          isStaff ? (
             <>
               <DuplicateAction enabled={canDuplicate} onClick={() => setShowDuplicate(true)} />
               <Button variant="primary" size="lg"
@@ -395,152 +396,157 @@ function CreateQuizForm({
   }
 
   return (
-    <form
-      onSubmit={(e) => void handleSubmit(e)}
-      className="space-y-4 rounded-lg border border-slate-200 bg-white p-6"
-      aria-label="New quiz"
+    <ModalDialog
+      ariaLabelledBy="create-quiz-title"
+      className="w-full max-w-3xl"
+      onClose={onCancel}
     >
-      <h2 className="text-lg font-semibold">New quiz</h2>
-      <FieldErrorSummary errors={fieldErrors} targets={CREATE_QUIZ_FIELD_TARGETS} />
-      <FormError message={formError} className="text-sm text-red-700" />
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="sm:col-span-2">
-          <label htmlFor="quiz-assignment" className="block text-sm font-medium">
-            {hasLms ? "LMS assignment" : "Assignment"}
-          </label>
-          <select
-            id="quiz-assignment"
-            required
-            value={assignmentId}
-            onChange={(e) => {
-              setAssignmentId(e.target.value);
-              clearFieldError("assignment_id");
-              const selected = assignments.find((a) => a.id === e.target.value);
-              // Prefill the quiz window from the LMS assignment's
-              // availability dates, shown in the course timezone like
-              // LMS; leave fields untouched when unset.
-              if (selected?.unlock_at) setOpenAt(formatInTimeZone(selected.unlock_at, timeZone));
-              if (selected?.due_at) setDueAt(formatInTimeZone(selected.due_at, timeZone));
-            }}
-            {...fieldErrorProps("quiz-assignment", fieldErrors.assignment_id)}
-            className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
-          >
-            <option value="">Select an assignment…</option>
-            {canCreateLocal ? (
-              <option value={NEW_LOCAL_ASSIGNMENT}>
-                + New CornMark assignment…
-              </option>
-            ) : null}
-            {assignments.map((a) => {
-              const reason = assignmentUnavailableReason(
-                a,
-                linkedAssignmentIds.has(Number(a.id)),
-              );
-              return (
-                <option key={a.id} value={a.id} disabled={reason !== null}>
-                  {a.name} ({formatPoints(a.points_possible)}){reason ? ` — ${reason}` : ""}
+      <form
+        onSubmit={(e) => void handleSubmit(e)}
+        className="space-y-4"
+      >
+        <h2 id="create-quiz-title" className="text-lg font-semibold">New quiz</h2>
+        <FieldErrorSummary errors={fieldErrors} targets={CREATE_QUIZ_FIELD_TARGETS} />
+        <FormError message={formError} className="text-sm text-red-700" />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="sm:col-span-2">
+            <label htmlFor="quiz-assignment" className="block text-sm font-medium">
+              {hasLms ? "LMS assignment" : "Assignment"}
+            </label>
+            <select
+              id="quiz-assignment"
+              required
+              value={assignmentId}
+              onChange={(e) => {
+                setAssignmentId(e.target.value);
+                clearFieldError("assignment_id");
+                const selected = assignments.find((a) => a.id === e.target.value);
+                // Prefill the quiz window from the LMS assignment's
+                // availability dates, shown in the course timezone like
+                // LMS; leave fields untouched when unset.
+                if (selected?.unlock_at) setOpenAt(formatInTimeZone(selected.unlock_at, timeZone));
+                if (selected?.due_at) setDueAt(formatInTimeZone(selected.due_at, timeZone));
+              }}
+              {...fieldErrorProps("quiz-assignment", fieldErrors.assignment_id)}
+              className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
+            >
+              <option value="">Select an assignment…</option>
+              {canCreateLocal ? (
+                <option value={NEW_LOCAL_ASSIGNMENT}>
+                  + New CornMark assignment…
                 </option>
-              );
-            })}
-          </select>
-          <FieldErrors id="quiz-assignment" messages={fieldErrors.assignment_id} />
-          <p className="mt-1 text-xs text-slate-600">
-            {hasLms
-              ? canCreateLocal
-                ? "Quizzes link to an existing LMS assignment or a new CornMark assignment. LMS dates are shown in the course timezone."
-                : "Quizzes link to an existing LMS assignment; CornMark never creates assignments. LMS dates are shown in the course timezone."
-              : "Quizzes link to a CornMark assignment. Dates are shown in the course timezone."}
-          </p>
-          {isNewLocalAssignment(assignmentId) ? (
-            <div className="mt-3">
-              <LocalAssignmentFields
-                idPrefix="quiz-new-assignment"
-                name={newName}
-                points={newPoints}
-                onNameChange={(value) => {
-                  setNewName(value);
-                  clearFieldError("name");
-                }}
-                onPointsChange={(value) => {
-                  setNewPoints(value);
-                  clearFieldError("points_possible");
-                }}
-                nameErrors={fieldErrors.name}
-                pointsErrors={fieldErrors.points_possible}
-              />
-            </div>
-          ) : null}
+              ) : null}
+              {assignments.map((a) => {
+                const reason = assignmentUnavailableReason(
+                  a,
+                  linkedAssignmentIds.has(Number(a.id)),
+                );
+                return (
+                  <option key={a.id} value={a.id} disabled={reason !== null}>
+                    {a.name} ({formatPoints(a.points_possible)}){reason ? ` — ${reason}` : ""}
+                  </option>
+                );
+              })}
+            </select>
+            <FieldErrors id="quiz-assignment" messages={fieldErrors.assignment_id} />
+            <p className="mt-1 text-xs text-slate-600">
+              {hasLms
+                ? canCreateLocal
+                  ? "Quizzes link to an existing LMS assignment or a new CornMark assignment. LMS dates are shown in the course timezone."
+                  : "Quizzes link to an existing LMS assignment; CornMark never creates assignments. LMS dates are shown in the course timezone."
+                : "Quizzes link to a CornMark assignment. Dates are shown in the course timezone."}
+            </p>
+            {isNewLocalAssignment(assignmentId) ? (
+              <div className="mt-3">
+                <LocalAssignmentFields
+                  idPrefix="quiz-new-assignment"
+                  name={newName}
+                  points={newPoints}
+                  onNameChange={(value) => {
+                    setNewName(value);
+                    clearFieldError("name");
+                  }}
+                  onPointsChange={(value) => {
+                    setNewPoints(value);
+                    clearFieldError("points_possible");
+                  }}
+                  nameErrors={fieldErrors.name}
+                  pointsErrors={fieldErrors.points_possible}
+                />
+              </div>
+            ) : null}
+          </div>
+          <div>
+            <label htmlFor="quiz-open-at" className="block text-sm font-medium">
+              Opens at (optional)
+            </label>
+            <input
+              id="quiz-open-at"
+              type="datetime-local"
+              value={openAt}
+              onChange={(e) => {
+                setOpenAt(e.target.value);
+                clearFieldError("open_at");
+              }}
+              {...fieldErrorProps("quiz-open-at", fieldErrors.open_at)}
+              className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
+            />
+            <FieldErrors id="quiz-open-at" messages={fieldErrors.open_at} />
+          </div>
+          <div>
+            <label htmlFor="quiz-due-at" className="block text-sm font-medium">
+              Due at (optional)
+            </label>
+            <input
+              id="quiz-due-at"
+              type="datetime-local"
+              value={dueAt}
+              onChange={(e) => {
+                setDueAt(e.target.value);
+                clearFieldError("due_at");
+              }}
+              {...fieldErrorProps("quiz-due-at", fieldErrors.due_at)}
+              className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
+            />
+            <FieldErrors id="quiz-due-at" messages={fieldErrors.due_at} />
+          </div>
+          <div className="sm:col-span-2">
+            <label htmlFor="quiz-description" className="block text-sm font-medium">
+              Description (Markdown, shown to students)
+            </label>
+            <textarea
+              id="quiz-description"
+              value={description}
+              onChange={(e) => {
+                setDescription(e.target.value);
+                clearFieldError("description");
+              }}
+              {...fieldErrorProps("quiz-description", fieldErrors.description)}
+              rows={4}
+              className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
+            />
+            <FieldErrors id="quiz-description" messages={fieldErrors.description} />
+          </div>
         </div>
-        <div>
-          <label htmlFor="quiz-open-at" className="block text-sm font-medium">
-            Opens at (optional)
-          </label>
-          <input
-            id="quiz-open-at"
-            type="datetime-local"
-            value={openAt}
-            onChange={(e) => {
-              setOpenAt(e.target.value);
-              clearFieldError("open_at");
-            }}
-            {...fieldErrorProps("quiz-open-at", fieldErrors.open_at)}
-            className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
-          />
-          <FieldErrors id="quiz-open-at" messages={fieldErrors.open_at} />
+        <div className="flex gap-2">
+          <Button
+            variant="primary"
+            size="lg"
+            type="submit"
+            disabled={submitting || !assignmentId}
+          >
+            {submitting ? "Creating…" : "Create quiz"}
+          </Button>
+          <Button
+            variant="secondary"
+            size="lg"
+            type="button"
+            onClick={onCancel}
+          >
+            Cancel
+          </Button>
         </div>
-        <div>
-          <label htmlFor="quiz-due-at" className="block text-sm font-medium">
-            Due at (optional)
-          </label>
-          <input
-            id="quiz-due-at"
-            type="datetime-local"
-            value={dueAt}
-            onChange={(e) => {
-              setDueAt(e.target.value);
-              clearFieldError("due_at");
-            }}
-            {...fieldErrorProps("quiz-due-at", fieldErrors.due_at)}
-            className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
-          />
-          <FieldErrors id="quiz-due-at" messages={fieldErrors.due_at} />
-        </div>
-        <div className="sm:col-span-2">
-          <label htmlFor="quiz-description" className="block text-sm font-medium">
-            Description (Markdown, shown to students)
-          </label>
-          <textarea
-            id="quiz-description"
-            value={description}
-            onChange={(e) => {
-              setDescription(e.target.value);
-              clearFieldError("description");
-            }}
-            {...fieldErrorProps("quiz-description", fieldErrors.description)}
-            rows={4}
-            className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
-          />
-          <FieldErrors id="quiz-description" messages={fieldErrors.description} />
-        </div>
-      </div>
-      <div className="flex gap-2">
-        <Button
-          variant="primary"
-          size="lg"
-          type="submit"
-          disabled={submitting || !assignmentId}
-        >
-          {submitting ? "Creating…" : "Create quiz"}
-        </Button>
-        <Button
-          variant="secondary"
-          size="lg"
-          type="button"
-          onClick={onCancel}
-        >
-          Cancel
-        </Button>
-      </div>
-    </form>
+      </form>
+    </ModalDialog>
   );
 }

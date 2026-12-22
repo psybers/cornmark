@@ -362,6 +362,10 @@ describe("CodeProjectsPage", () => {
     renderPage();
     await screen.findByText("Project 1");
     fireEvent.click(screen.getByRole("button", { name: "New code project" }));
+    expect(screen.getByRole("dialog", { name: "New code project" })).toHaveAttribute(
+      "aria-modal",
+      "true",
+    );
     fireEvent.change(screen.getByLabelText(/LMS assignment/), {
       target: { value: "6" },
     });

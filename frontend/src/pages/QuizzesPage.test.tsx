@@ -260,6 +260,10 @@ describe("QuizzesPage", () => {
   it("creates a quiz from an available LMS assignment", async () => {
     const requests = stubFetch();
     renderPage("/courses/1/quizzes?new=1&assignment=6");
+    expect(await screen.findByRole("dialog", { name: "New quiz" })).toHaveAttribute(
+      "aria-modal",
+      "true",
+    );
     expect(
       await screen.findByLabelText("LMS assignment"),
     ).toBeInTheDocument();
@@ -274,6 +278,22 @@ describe("QuizzesPage", () => {
       expect(post).toBeDefined();
       expect(post?.body).toMatchObject({ assignment_id: 6 });
     });
+  });
+
+  it("closes quiz creation with Escape and restores opener focus", async () => {
+    stubFetch();
+    renderPage();
+    await screen.findByText("Chapter 3 quiz");
+    const opener = screen.getByRole("button", { name: "New quiz" });
+    opener.focus();
+    fireEvent.click(opener);
+    expect(screen.getByLabelText("LMS assignment")).toHaveFocus();
+
+    fireEvent.keyDown(document.activeElement as Element, { key: "Escape" });
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "New quiz" })).not.toBeInTheDocument(),
+    );
+    expect(opener).toHaveFocus();
   });
 
   it("creates a quiz with a new CornMark assignment on a disconnected course", async () => {

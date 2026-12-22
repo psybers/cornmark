@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useNavigate, useParams } from "react-router";
 
 import {
@@ -29,6 +29,7 @@ import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { deriveDisplayState, displayStateLabel } from "../lib/displayState";
 import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
+import { ModalDialog } from "../components/ModalDialog";
 import { DuplicateAction } from "../components/DuplicateAction";
 import { InlineRouterLink } from "../components/InlineLink";
 import { formatPoints } from "../lib/points";
@@ -133,13 +134,11 @@ export function CourseDetailPage() {
           isStaff ? (
             <>
               <DuplicateAction enabled={canDuplicate} onClick={() => setShowDuplicate(true)} />
-              {!showNewExam ? (
-                <Button variant="primary" size="lg"
-                  onClick={() => setShowNewExam(true)}
-                >
-                  New exam
-                </Button>
-              ) : null}
+              <Button variant="primary" size="lg"
+                onClick={() => setShowNewExam(true)}
+              >
+                New exam
+              </Button>
             </>
           ) : null
         }
@@ -317,7 +316,6 @@ function NewExamForm({
     clearErrors,
     applyApiError,
   } = useFormErrors("Failed to create the assignment.");
-  const assignmentSelectRef = useRef<HTMLSelectElement>(null);
   const eligibleAssignments = assignments.filter(
     (a) =>
       !isExamMapped(a) &&
@@ -325,10 +323,6 @@ function NewExamForm({
       !a.has_pdf_assignment &&
       !a.has_quiz,
   );
-
-  useEffect(() => {
-    assignmentSelectRef.current?.focus();
-  }, []);
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -357,99 +351,103 @@ function NewExamForm({
   }
 
   return (
-    <form
-      onSubmit={(event) => void handleSubmit(event)}
-      className="max-w-xl space-y-4 rounded-lg border border-slate-200 bg-white p-6"
-      aria-label="New exam"
+    <ModalDialog
+      ariaLabelledBy="new-exam-title"
+      className="w-full max-w-xl"
+      onClose={onCancel}
     >
-      <div>
-        <h2 className="text-lg font-semibold">New exam</h2>
-        <p className="mt-1 text-sm text-slate-600">
-          {hasLms
-            ? canCreateLocal
-              ? "Choose an existing LMS assignment or create a new CornMark assignment, then upload its blank exam template."
-              : "Choose the existing LMS assignment to map, then upload its blank exam template."
-            : "Create a CornMark assignment for this exam, then upload its blank exam template."}
-        </p>
-      </div>
-      <FieldErrorSummary errors={fieldErrors} targets={NEW_EXAM_ASSIGNMENT_FIELD_TARGETS} />
-      <FormError message={formError} className="text-sm text-red-700" />
-      <div>
-        <label htmlFor="new-exam-assignment" className="block text-sm font-medium">
-          {hasLms ? "LMS assignment" : "Assignment"}
-        </label>
-        <select
-          id="new-exam-assignment"
-          ref={assignmentSelectRef}
-          required
-          aria-describedby="new-exam-assignment-hint"
-          value={assignmentId}
-          onChange={(event) => setAssignmentId(event.target.value)}
-          className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
-        >
-          <option value="">Select an assignment…</option>
-          {canCreateLocal ? (
-            <option value={NEW_LOCAL_ASSIGNMENT}>
-              + New CornMark assignment…
-            </option>
-          ) : null}
-          {eligibleAssignments.map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.name} ({formatPoints(a.points_possible)})
-            </option>
-          ))}
-        </select>
-        <p id="new-exam-assignment-hint" className="mt-1 text-xs text-slate-600">
-          {hasLms
-            ? canCreateLocal
-              ? "Only assignments not already used by another workflow are listed."
-              : "Only LMS assignments not already used by another workflow are listed. Exams link to an existing LMS assignment; CornMark never creates assignments."
-            : "Create a CornMark assignment for this exam; it can be linked to the LMS later."}
-        </p>
-        {eligibleAssignments.length === 0 && !canCreateLocal ? (
-          <p className="mt-1 text-xs text-amber-700">
-            No unmapped LMS assignments are available.
+      <form
+        onSubmit={(event) => void handleSubmit(event)}
+        className="space-y-4"
+      >
+        <div>
+          <h2 id="new-exam-title" className="text-lg font-semibold">New exam</h2>
+          <p className="mt-1 text-sm text-slate-600">
+            {hasLms
+              ? canCreateLocal
+                ? "Choose an existing LMS assignment or create a new CornMark assignment, then upload its blank exam template."
+                : "Choose the existing LMS assignment to map, then upload its blank exam template."
+              : "Create a CornMark assignment for this exam, then upload its blank exam template."}
           </p>
-        ) : null}
-        {isNewLocalAssignment(assignmentId) ? (
-          <div className="mt-3">
-            <LocalAssignmentFields
-              idPrefix="exam-new-assignment"
-              name={newName}
-              points={newPoints}
-              onNameChange={(value) => {
-                setNewName(value);
-                clearFieldError("name");
-              }}
-              onPointsChange={(value) => {
-                setNewPoints(value);
-                clearFieldError("points_possible");
-              }}
-              nameErrors={fieldErrors.name}
-              pointsErrors={fieldErrors.points_possible}
-            />
-          </div>
-        ) : null}
-      </div>
-      <div className="flex gap-2">
-        <Button
-          variant="primary"
-          size="lg"
-          type="submit"
-          disabled={submitting || !assignmentId}
-        >
-          {submitting ? "Creating…" : "Continue to template"}
-        </Button>
-        <Button
-          variant="secondary"
-          size="lg"
-          type="button"
-          onClick={onCancel}
-        >
-          Cancel
-        </Button>
-      </div>
-    </form>
+        </div>
+        <FieldErrorSummary errors={fieldErrors} targets={NEW_EXAM_ASSIGNMENT_FIELD_TARGETS} />
+        <FormError message={formError} className="text-sm text-red-700" />
+        <div>
+          <label htmlFor="new-exam-assignment" className="block text-sm font-medium">
+            {hasLms ? "LMS assignment" : "Assignment"}
+          </label>
+          <select
+            id="new-exam-assignment"
+            required
+            aria-describedby="new-exam-assignment-hint"
+            value={assignmentId}
+            onChange={(event) => setAssignmentId(event.target.value)}
+            className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
+          >
+            <option value="">Select an assignment…</option>
+            {canCreateLocal ? (
+              <option value={NEW_LOCAL_ASSIGNMENT}>
+                + New CornMark assignment…
+              </option>
+            ) : null}
+            {eligibleAssignments.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name} ({formatPoints(a.points_possible)})
+              </option>
+            ))}
+          </select>
+          <p id="new-exam-assignment-hint" className="mt-1 text-xs text-slate-600">
+            {hasLms
+              ? canCreateLocal
+                ? "Only assignments not already used by another workflow are listed."
+                : "Only LMS assignments not already used by another workflow are listed. Exams link to an existing LMS assignment; CornMark never creates assignments."
+              : "Create a CornMark assignment for this exam; it can be linked to the LMS later."}
+          </p>
+          {eligibleAssignments.length === 0 && !canCreateLocal ? (
+            <p className="mt-1 text-xs text-amber-700">
+              No unmapped LMS assignments are available.
+            </p>
+          ) : null}
+          {isNewLocalAssignment(assignmentId) ? (
+            <div className="mt-3">
+              <LocalAssignmentFields
+                idPrefix="exam-new-assignment"
+                name={newName}
+                points={newPoints}
+                onNameChange={(value) => {
+                  setNewName(value);
+                  clearFieldError("name");
+                }}
+                onPointsChange={(value) => {
+                  setNewPoints(value);
+                  clearFieldError("points_possible");
+                }}
+                nameErrors={fieldErrors.name}
+                pointsErrors={fieldErrors.points_possible}
+              />
+            </div>
+          ) : null}
+        </div>
+        <div className="flex gap-2">
+          <Button
+            variant="primary"
+            size="lg"
+            type="submit"
+            disabled={submitting || !assignmentId}
+          >
+            {submitting ? "Creating…" : "Continue to template"}
+          </Button>
+          <Button
+            variant="secondary"
+            size="lg"
+            type="button"
+            onClick={onCancel}
+          >
+            Cancel
+          </Button>
+        </div>
+      </form>
+    </ModalDialog>
   );
 }
 
