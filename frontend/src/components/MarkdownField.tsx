@@ -9,6 +9,11 @@ import { applyMdTool, MD_TOOLS } from "../lib/mdTools";
  * Inline Markdown editing field: the same toolbar tools as the
  * annotation popover (MarkdownEditor) plus an optional rendered
  * preview. For form settings like the code-project description.
+ *
+ * Every usage must have a persistent visible name, normally through an
+ * external `<label htmlFor={id}>` or through `ariaLabelledby` pointing at
+ * visible question/context text. Placeholder text is supplemental input
+ * guidance only and is never the field's label.
  */
 export function MarkdownField({
   id,
@@ -41,6 +46,8 @@ export function MarkdownField({
 }) {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const [showPreview, setShowPreview] = useState(false);
+  const hintId = `${id}-markdown-hint`;
+  const descriptionIds = [ariaDescribedby, hintId].filter(Boolean).join(" ");
 
   function runTool(tool: (typeof MD_TOOLS)[number]) {
     const ta = inputRef.current;
@@ -62,6 +69,7 @@ export function MarkdownField({
           <button
             key={tool.title}
             type="button"
+            aria-label={tool.title}
             title={tool.title}
             disabled={disabled || showPreview}
             onClick={() => runTool(tool)}
@@ -88,7 +96,7 @@ export function MarkdownField({
           ref={inputRef}
           aria-label={ariaLabel}
           aria-labelledby={ariaLabelledby}
-          aria-describedby={ariaDescribedby}
+          aria-describedby={descriptionIds}
           aria-invalid={ariaInvalid}
           rows={rows}
           value={value}
@@ -98,7 +106,7 @@ export function MarkdownField({
           className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
         />
       )}
-      {!showPreview ? <MarkdownEditingHint behavior={saveBehavior} /> : null}
+      {!showPreview ? <MarkdownEditingHint id={hintId} behavior={saveBehavior} /> : null}
     </div>
   );
 }

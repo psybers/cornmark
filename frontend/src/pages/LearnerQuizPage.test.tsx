@@ -823,7 +823,9 @@ describe("LearnerQuizPage", () => {
     renderPage();
 
     const box = await screen.findByRole("textbox", { name: "Explain diffusion" });
+    expect(box).toHaveAttribute("aria-describedby", "essay-12-markdown-hint");
     // MarkdownField toolbar + Write/Preview toggle, like other editors.
+    expect(screen.getByRole("button", { name: "Bulleted list" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Preview" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Write" })).toBeInTheDocument();
     expect(

@@ -17,10 +17,92 @@ describe("MarkdownField", () => {
     render(<MarkdownField id="f" value="plain" onChange={onChange} />);
     const ta = document.getElementById("f") as HTMLTextAreaElement;
     ta.setSelectionRange(0, 5);
-    fireEvent.click(screen.getByTitle("Bold"));
+    fireEvent.click(screen.getByRole("button", { name: "Bold" }));
     expect(onChange).toHaveBeenCalledWith("**plain**");
   });
 
+  it("gives terse toolbar controls explicit accessible names", () => {
+    render(<MarkdownField id="f" value="hello" onChange={() => {}} />);
+
+    for (const name of [
+      "Bold",
+      "Italic",
+      "Inline code",
+      "Code block",
+      "Heading 1",
+      "Heading 2",
+      "Heading 3",
+      "Link",
+      "Bulleted list",
+      "Numbered list",
+      "Horizontal rule",
+    ]) {
+      expect(screen.getByRole("button", { name })).toBeInTheDocument();
+    }
+    expect(screen.getByRole("button", { name: "Inline code" })).toHaveTextContent("</>");
+  });
+
+  it("supports a persistent external visible label", () => {
+    render(
+      <>
+        <label htmlFor="f">Project description</label>
+        <MarkdownField
+          id="f"
+          value="hello"
+          placeholder="Write project details"
+          onChange={() => {}}
+        />
+      </>,
+    );
+
+    expect(screen.getByRole("textbox", { name: "Project description" })).toBeInTheDocument();
+  });
+
+  it("supports labelling by visible question context", () => {
+    render(
+      <>
+        <h3 id="question-title">Explain diffusion</h3>
+        <MarkdownField
+          id="f"
+          ariaLabelledby="question-title"
+          value="hello"
+          onChange={() => {}}
+        />
+      </>,
+    );
+
+    expect(screen.getByRole("textbox", { name: "Explain diffusion" })).toBeInTheDocument();
+  });
+
+  it("connects the visible keyboard hint as part of the field description", () => {
+    render(<MarkdownField id="f" value="hello" onChange={() => {}} />);
+
+    const field = document.getElementById("f") as HTMLTextAreaElement;
+    expect(field).toHaveAttribute("aria-describedby", "f-markdown-hint");
+    expect(field).toHaveAccessibleDescription(
+      "Press Enter for a new line. Save the surrounding form to apply changes.",
+    );
+  });
+
+  it("preserves caller-provided descriptions alongside the keyboard hint", () => {
+    render(
+      <>
+        <p id="question-body">Use complete sentences.</p>
+        <p id="f-error">Enter an answer.</p>
+        <MarkdownField
+          id="f"
+          ariaDescribedby="question-body f-error"
+          value="hello"
+          onChange={() => {}}
+        />
+      </>,
+    );
+
+    expect(document.getElementById("f")).toHaveAttribute(
+      "aria-describedby",
+      "question-body f-error f-markdown-hint",
+    );
+  });
 
   it("shows the form-save keyboard hint while writing and hides it in preview", () => {
     render(<MarkdownField id="f" value="hello" onChange={() => {}} />);

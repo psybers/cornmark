@@ -115,13 +115,23 @@ describe("QuizPage", () => {
       screen.getByRole("link", { name: /Help: creating and configuring quizzes/ }),
     ).toHaveAttribute("href", "/help/quizzes-staff#creating-and-settings");
     expect(screen.getByText("20.00 pts")).toBeInTheDocument();
+    const description = screen.getByRole("textbox", {
+      name: "Description (Markdown, shown to students)",
+    });
+    expect(description).toHaveAttribute(
+      "aria-describedby",
+      "quiz-settings-description-markdown-hint",
+    );
+    expect(screen.getByRole("button", { name: "Bold" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Save settings" })).toBeInTheDocument();
   });
 
   it("saves settings with the current revision", async () => {
     const requests = stubFetch();
     renderPage();
-    const desc = await screen.findByLabelText(/Description/);
+    const desc = await screen.findByRole("textbox", {
+      name: "Description (Markdown, shown to students)",
+    });
     fireEvent.change(desc, { target: { value: "New desc" } });
     fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
     await waitFor(() => {
@@ -136,7 +146,7 @@ describe("QuizPage", () => {
     expect(await screen.findByText("Settings saved.")).toBeInTheDocument();
     // Toolbar edits are programmatic (no DOM change event) but must still
     // clear stale success feedback through the shared fingerprint hook.
-    fireEvent.click(screen.getByTitle("Bold"));
+    fireEvent.click(screen.getByRole("button", { name: "Bold" }));
     expect(screen.queryByText("Settings saved.")).not.toBeInTheDocument();
   });
 
