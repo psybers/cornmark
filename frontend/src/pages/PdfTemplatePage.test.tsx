@@ -175,6 +175,18 @@ describe("PdfTemplatePage", () => {
     );
   });
 
+  it("exposes the template viewer as a named scroll region with dynamic focus (A11Y-20)", async () => {
+    stubApi();
+    renderPage();
+    const region = await screen.findByTestId("template-page-viewer");
+    expect(region).toHaveAttribute("role", "region");
+    expect(region).toHaveAttribute("aria-label", "Template page viewer");
+    // jsdom reports zero layout dimensions, so nothing overflows and the
+    // viewer correctly stays out of the tab order — dynamic overflow-based
+    // focus rather than a permanent tab stop.
+    await waitFor(() => expect(region).not.toHaveAttribute("tabindex"));
+  });
+
   it("renders regions and saves them as a new revision", async () => {
     const requests = stubApi();
     renderPage();

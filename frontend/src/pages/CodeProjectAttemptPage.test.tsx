@@ -397,9 +397,9 @@ describe("CodeProjectAttemptPage", () => {
     expect(await screen.findByText("Nice start.")).toBeInTheDocument();
     expect(screen.getByText(/TA One/)).toBeInTheDocument();
     expect(screen.queryByText(/ta@example\.com/)).not.toBeInTheDocument();
-    // The annotated char range is highlighted in the keyboard-focusable source region.
+    // The annotated char range is highlighted in the named source region. In jsdom it fits without clipping, so the dynamic A11Y-20 tab stop is correctly absent; overflow-dependent focus is covered by ScrollRegion tests.
     const sourceRegion = screen.getByRole("region", { name: "Source code: solution.py" });
-    expect(sourceRegion).toHaveAttribute("tabindex", "0");
+    expect(sourceRegion).not.toHaveAttribute("tabindex");
     const sourceDescriptionId = sourceRegion.getAttribute("aria-describedby");
     expect(sourceDescriptionId).toBeTruthy();
     expect(document.getElementById(sourceDescriptionId!)).toHaveTextContent(
@@ -823,6 +823,31 @@ describe("CodeProjectAttemptPage", () => {
       expect(card10.className).toContain("ring-violet-400"),
     );
     expect(card9.className).not.toContain("ring-violet-400");
+  });
+
+  it("does not move annotation selection for arrow keys inside scroll regions (A11Y-20)", async () => {
+    stubFetch();
+    renderPage();
+    const card9 = (await screen.findByText("Nice start.")).closest("li")!;
+    const card10 = screen.getByText("Magic return.").closest("li")!;
+    await userEvent.click(card9);
+    expect(card9.className).toContain("ring-violet-400");
+    // Arrow keys inside the focused source/output scroll regions belong to
+    // keyboard scrolling — the annotation navigation must not preventDefault
+    // or move the selection.
+    const source = screen.getByRole("region", {
+      name: /Source code: /,
+    });
+    fireEvent.keyDown(source, { key: "ArrowDown" });
+    // Give the (incorrect) navigation a chance to happen.
+    await new Promise((r) => setTimeout(r, 50));
+    expect(card9.className).toContain("ring-violet-400");
+    expect(card10.className).not.toContain("ring-violet-400");
+    // Control: the same key outside any scroll region still navigates.
+    fireEvent.keyDown(document.body, { key: "ArrowDown" });
+    await waitFor(() =>
+      expect(card10.className).toContain("ring-violet-400"),
+    );
   });
 
   it("shows a title-bar tooltip with author and Markdown on mark hover", async () => {
