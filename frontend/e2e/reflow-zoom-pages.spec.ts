@@ -40,12 +40,12 @@ async function login(page: Page, email: string) {
 async function expectNoDocumentOverflow(page: Page, label: string) {
   const overflow = await page.evaluate(() => ({
     scrollWidth: document.documentElement.scrollWidth,
-    innerWidth: window.innerWidth,
+    clientWidth: document.documentElement.clientWidth,
   }));
   expect(
     overflow.scrollWidth,
-    `${label}: document scrollWidth ${overflow.scrollWidth} exceeds viewport ${overflow.innerWidth}`,
-  ).toBeLessThanOrEqual(overflow.innerWidth + 1);
+    `${label}: document scrollWidth ${overflow.scrollWidth} exceeds viewport ${overflow.clientWidth}`,
+  ).toBeLessThanOrEqual(overflow.clientWidth + 1);
 }
 
 async function applyTextSpacingOverride(page: Page) {
