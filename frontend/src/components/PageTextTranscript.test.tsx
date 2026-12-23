@@ -84,3 +84,34 @@ describe("PageTextTranscript", () => {
     ).toBeInTheDocument();
   });
 });
+
+describe("PageTextTranscript staff audience", () => {
+  it("omits the learner-facing instructor instruction when failed", () => {
+    render(<PageTextTranscript doc={doc("failed")} error={null} audience="staff" />);
+    expect(
+      screen.getByText(/Text could not be extracted automatically/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/instructor for an accessible copy/),
+    ).not.toBeInTheDocument();
+  });
+
+  it("explains redacted pages honestly instead of rendering text", () => {
+    render(
+      <PageTextTranscript
+        doc={doc("complete", [
+          { page: 1, text: "", source: "redacted" },
+          { page: 2, text: "Answer text", source: "ocr" },
+        ])}
+        error={null}
+        audience="staff"
+      />,
+    );
+    expect(
+      screen.getByText(/withheld because it contains the student/),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/anonymizes grading/)).toBeInTheDocument();
+    // No redacted text leaks through, and other pages are unaffected.
+    expect(screen.getByText("Answer text")).toBeInTheDocument();
+  });
+});

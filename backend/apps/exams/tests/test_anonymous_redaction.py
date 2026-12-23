@@ -605,3 +605,142 @@ def test_submission_file_download_404_when_packet_link_lost(
     resp = client.get(_file_url(course, submission_file))
     assert resp.status_code == 200
     assert b"".join(cast("Any", resp).streaming_content) == EXAM_PDF_3PAGE
+
+
+# --- staff page-text endpoint (A11Y-01, ADR 0066 non-pixel channel) ------------
+
+
+def _page_text_url(course: Course, submission_file: SubmissionFile) -> str:
+    return f"/api/v1/courses/{course.pk}/submission-files/{submission_file.pk}/page-text/"
+
+
+def _complete_page_texts(submission_file: SubmissionFile) -> None:
+    """Pre-populate a completed extraction so the endpoint serves stored
+    text without dispatching the OCR pipeline — redaction is serve-time
+    logic independent of how the text was recovered."""
+    page_count = submission_file.page_count or 1
+    SubmissionFile.objects.filter(pk=submission_file.pk).update(
+        page_texts=[
+            {"page": i + 1, "text": f"Recovered text of page {i + 1}", "source": "ocr"}
+            for i in range(page_count)
+        ],
+        page_text_status=SubmissionFile.PageTextStatus.COMPLETE,
+    )
+
+
+def _staff_get(
+    client: Client, course: Course, instructor: User, submission_file: SubmissionFile
+) -> Any:
+    CourseMember.objects.get_or_create(
+        course=course, user=instructor, role=CourseMember.Role.INSTRUCTOR
+    )
+    client.force_login(instructor)
+    resp = client.get(_page_text_url(course, submission_file))
+    assert resp.status_code == 200, resp.content
+    return resp.json()
+
+
+@pytest.mark.django_db
+def test_staff_page_text_redacts_identity_pages_when_anonymous(
+    client: Client,
+    private_root: Any,
+    instructor: User,
+    course: Course,
+    assignment: Assignment,
+    packets: list[ExamPacket],
+    student_a: Student,
+) -> None:
+    """The template marks name/ID regions on page 0, so packet page 1's
+    full-page extracted text — which would contain the handwritten
+    identity — is blanked; other pages serve intact."""
+    submission_file = _exam_submission_file(packets[0], assignment, student_a)
+    _complete_page_texts(submission_file)
+    _set_anonymous(course, True)
+    body = _staff_get(client, course, instructor, submission_file)
+    by_page = {p["page"]: p for p in body["pages"]}
+    assert by_page[1]["text"] == ""
+    assert by_page[1]["source"] == "redacted"
+    assert by_page[2]["text"] == "Recovered text of page 2"
+    assert by_page[2]["source"] == "ocr"
+
+
+@pytest.mark.django_db
+def test_staff_page_text_intact_when_not_anonymous(
+    client: Client,
+    private_root: Any,
+    instructor: User,
+    course: Course,
+    assignment: Assignment,
+    packets: list[ExamPacket],
+    student_a: Student,
+) -> None:
+    submission_file = _exam_submission_file(packets[0], assignment, student_a)
+    _complete_page_texts(submission_file)
+    body = _staff_get(client, course, instructor, submission_file)
+    assert all(p["source"] == "ocr" for p in body["pages"])
+    assert body["pages"][0]["text"] == "Recovered text of page 1"
+
+
+@pytest.mark.django_db
+def test_staff_page_text_fail_closed_when_packet_link_lost(
+    client: Client,
+    private_root: Any,
+    instructor: User,
+    course: Course,
+    assignment: Assignment,
+    student_a: Student,
+) -> None:
+    """exam_packet is SET_NULL: with the packet gone there is no
+    trustworthy region mapping, so every page redacts — the scan text
+    may contain identity on any page."""
+    enrollment = Enrollment.objects.get(course=course, student=student_a)
+    submission = Submission.objects.create(
+        assignment=assignment, enrollment=enrollment, state=Submission.State.SUBMITTED
+    )
+    version = SubmissionVersion.objects.create(
+        submission=submission,
+        attempt=1,
+        source_type=SubmissionVersion.SourceType.UPLOADED_EXAM,
+        exam_packet=None,
+        provider_submission_id="orphaned-packet-text",
+    )
+    object_key = "orphaned-scan-text.pdf"
+    default_store.put(object_key, EXAM_PDF_3PAGE)
+    submission_file = SubmissionFile.objects.create(
+        version=version,
+        position=0,
+        provider_file_id="orphaned-packet-text",
+        filename="orphaned.pdf",
+        content_type="application/pdf",
+        size_bytes=len(EXAM_PDF_3PAGE),
+        object_key=object_key,
+        sha256="0" * 64,
+        page_count=3,
+        status=SubmissionFile.Status.IMPORTED,
+    )
+    _complete_page_texts(submission_file)
+    _set_anonymous(course, True)
+    body = _staff_get(client, course, instructor, submission_file)
+    assert body["pages"], "expected redacted page entries, not an empty list"
+    assert all(p["source"] == "redacted" and p["text"] == "" for p in body["pages"])
+
+
+@pytest.mark.django_db
+def test_staff_page_text_fail_closed_without_revision(
+    client: Client,
+    private_root: Any,
+    instructor: User,
+    course: Course,
+    assignment: Assignment,
+    packets: list[ExamPacket],
+    student_a: Student,
+    template: Any,
+) -> None:
+    """No current template revision → no trustworthy marked regions →
+    fail closed, same as the pixel renders."""
+    submission_file = _exam_submission_file(packets[0], assignment, student_a)
+    _complete_page_texts(submission_file)
+    _set_anonymous(course, True)
+    _clear_revisions(template)
+    body = _staff_get(client, course, instructor, submission_file)
+    assert all(p["source"] == "redacted" and p["text"] == "" for p in body["pages"])

@@ -72,10 +72,14 @@ export function PageTextTranscript({
   doc,
   error,
   headingLevel: Heading = "h3",
+  audience = "learner",
 }: {
   doc: PageTextDocument | null;
   error: string | null;
   headingLevel?: "h2" | "h3" | "h4";
+  /** Learner surfaces direct students to their instructor; staff need
+   * no such instruction — they grade the work themselves. */
+  audience?: "learner" | "staff";
 }) {
   return (
     <details className="rounded-lg border border-slate-200 bg-white p-4">
@@ -101,8 +105,10 @@ export function PageTextTranscript({
         ) : null}
         {doc && doc.status === "failed" ? (
           <p className="text-sm text-slate-600">
-            Text could not be extracted automatically for this document. Ask
-            your instructor for an accessible copy.
+            Text could not be extracted automatically for this document.
+            {audience === "learner"
+              ? " Ask your instructor for an accessible copy."
+              : ""}
           </p>
         ) : null}
         {doc && doc.status === "complete" && doc.pages.length === 0 ? (
@@ -119,7 +125,14 @@ export function PageTextTranscript({
                 >
                   Page {page.page}
                 </Heading>
-                {page.text ? (
+                {page.source === "redacted" ? (
+                  <p className="mt-1 text-sm text-slate-600">
+                    This page&apos;s text is withheld because it contains the
+                    student&apos;s handwritten name or ID, and this course
+                    anonymizes grading. The rest of the page is readable in
+                    the redacted page images.
+                  </p>
+                ) : page.text ? (
                   <>
                     <p className="mt-1 whitespace-pre-wrap text-sm text-slate-700">
                       {page.text}

@@ -63,6 +63,7 @@ import {
   rotateRegionRect,
 } from "../components/PdfPane";
 import { QuestionRegionDescription } from "../components/QuestionRegionDescription";
+import { StaffFileTranscript } from "../components/StaffFileTranscript";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { STAFF_HELP } from "../lib/helpTargets";
 import { usePageTitle } from "../lib/usePageTitle";
@@ -1331,6 +1332,15 @@ export function GradingPage() {
             </>
             ) : null}
           </div>
+          {fileId !== null && currentFile ? (
+            <div className="max-h-56 overflow-y-auto border-t border-slate-200 px-3 py-2">
+              <StaffFileTranscript
+                courseId={courseId!}
+                fileId={fileId}
+                headingLevel="h2"
+              />
+            </div>
+          ) : null}
         </section>
 
         {/* Right pane: question selector (grading controls arrive in later P07 tasks). */}

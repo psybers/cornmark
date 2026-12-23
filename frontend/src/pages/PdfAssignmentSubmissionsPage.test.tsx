@@ -275,6 +275,16 @@ function stubFetch(
       }
       return Promise.resolve(jsonResponse({ detail: "nf" }, 404));
     }
+    if (url.match(/\/api\/v1\/courses\/1\/submission-files\/\d+\/page-text\/$/)) {
+      return Promise.resolve(
+        jsonResponse({
+          status: "complete",
+          pages: [
+            { page: 1, text: "Lab report introduction text.", source: "embedded" },
+          ],
+        }),
+      );
+    }
     if (url === "/api/v1/courses/1/pdf-assignments/7/submissions/31/") {
       return Promise.resolve(jsonResponse(detail));
     }
@@ -511,5 +521,38 @@ describe("PdfAssignmentSubmissionPage", () => {
     expect(
       within(attempt1).getByRole("button", { name: "Save selections" }),
     ).toBeDisabled();
+  });
+});
+
+describe("PdfAssignmentSubmissionPage page-text transcript", () => {
+  function renderDetail() {
+    render(
+      <MemoryRouter
+        initialEntries={["/courses/1/assignments/5/submissions/31"]}
+      >
+        <Routes>
+          <Route
+            path="/courses/:courseId/assignments/:assignmentId/submissions/:submissionId"
+            element={<PdfAssignmentSubmissionPage />}
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+  }
+
+  it("renders a per-file text transcript for staff", async () => {
+    stubFetch();
+    renderDetail();
+    // Both attempts' files fetch the transcript; the embedded text of
+    // each page appears inside the (collapsed) disclosure.
+    expect(
+      (await screen.findAllByText("Lab report introduction text.")).length,
+    ).toBeGreaterThan(0);
+    expect(
+      screen.getAllByText("Text transcript of the scanned PDF").length,
+    ).toBeGreaterThan(0);
+    expect(
+      screen.queryByText(/Ask\s*your instructor/),
+    ).not.toBeInTheDocument();
   });
 });

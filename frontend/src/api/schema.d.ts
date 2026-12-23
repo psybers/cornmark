@@ -4275,6 +4275,37 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/courses/{course_id}/submission-files/{file_id}/page-text/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description GET the per-page text alternative for one submission file (staff).
+         *
+         *     Serves both exam-scan and PDF-assignment submission files under the
+         *     same course-membership authorization and scoping as the download
+         *     endpoint — the grading workspace's file URL — so the transcript is
+         *     available wherever staff read the scan (A11Y-01). First read
+         *     lazy-triggers extraction for content created before the pipeline
+         *     existed. Under course anonymous grading the text of packet pages
+         *     whose template page carries a marked name/ID region is blanked:
+         *     the full-page extracted text would leak the student's handwritten
+         *     identity through a non-pixel channel (ADR 0066). When the page
+         *     mapping cannot be determined the response fails closed and every
+         *     page is redacted.
+         */
+        get: operations["courses_submission_files_page_text_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health/": {
         parameters: {
             query?: never;
@@ -9845,6 +9876,12 @@ export interface components {
             readonly pending_replacement: boolean;
             readonly excluded_reason: string;
             readonly import_error: string | null;
+        };
+        SubmissionFilePageText: {
+            readonly status: string;
+            readonly pages: {
+                [key: string]: unknown;
+            }[];
         };
         SubmissionVersion: {
             readonly id: number;
@@ -34504,6 +34541,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": string;
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    courses_submission_files_page_text_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: string;
+                file_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubmissionFilePageText"];
                 };
             };
             /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */

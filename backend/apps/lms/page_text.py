@@ -284,3 +284,77 @@ def page_text_document(submission_file: SubmissionFile) -> dict[str, Any]:
         if submission_file.page_text_status == SubmissionFile.PageTextStatus.COMPLETE
         else [],
     }
+
+
+# Redacted page entries carry this source; the UI renders an honest
+# explanation instead of text. Distinct from ``none`` (no text could be
+# recovered) — the text exists but is deliberately withheld.
+REDACTED_SOURCE = "redacted"
+
+
+def _staff_redacted_pages(submission_file: SubmissionFile) -> set[int] | None:
+    """1-based page numbers whose text must be withheld from staff (ADR 0066).
+
+    Only uploaded-exam scans carry marked identity regions; LMS-imported
+    and student-uploaded files (including fixed-length PDF-assignment
+    submissions — their templates have question regions only, never
+    name/ID) return an empty set. For packet-backed scans the template
+    page carrying any name/ID region maps 1:1 onto the packet page at
+    the same index, so the full-page extracted text of those pages
+    would contain the handwritten identity. Returns ``None`` when the
+    mapping cannot be determined (packet link lost to SET_NULL, or no
+    current template revision): fail closed, every page is redacted.
+    """
+    from apps.exams.services import identity_regions, packet_current_revision
+    from apps.lms.models import SubmissionVersion
+
+    version = submission_file.version
+    if version.source_type != SubmissionVersion.SourceType.UPLOADED_EXAM:
+        return set()
+    packet = version.exam_packet
+    if packet is None:
+        return None
+    revision = packet_current_revision(packet)
+    if revision is None:
+        return None
+    pages: set[int] = set()
+    for region in identity_regions(revision.regions):
+        try:
+            pages.add(int(region.get("page", -1)) + 1)
+        except (TypeError, ValueError):
+            return None
+    return pages
+
+
+def staff_page_text_document(submission_file: SubmissionFile, *, course: Any) -> dict[str, Any]:
+    """Staff API document for one file's page-text extraction state.
+
+    Same extraction/lazy-dispatch path as the learner document, but
+    while the course anonymizes grading the text of any scan page whose
+    template page carries a marked name/ID region is blanked — the
+    full-page OCR/embedded text of those pages would leak the student's
+    handwritten identity into a second, non-pixel channel (ADR 0066).
+    When the page mapping cannot be determined the document fails
+    closed and every page is redacted. Redacted entries keep their page
+    number with empty text and source ``redacted`` so the UI can
+    explain the gap honestly.
+    """
+    from apps.exams.services import anonymous_grading
+
+    document = page_text_document(submission_file)
+    if not anonymous_grading(course) or not document["pages"]:
+        return document
+    redacted_pages = _staff_redacted_pages(submission_file)
+    if redacted_pages is not None and not redacted_pages:
+        return document
+
+    def _apply(entry: dict[str, Any]) -> dict[str, Any]:
+        try:
+            page_no = int(entry.get("page", -1))
+        except (TypeError, ValueError):
+            page_no = -1
+        if redacted_pages is None or page_no in redacted_pages:
+            return {"page": entry.get("page"), "text": "", "source": REDACTED_SOURCE}
+        return entry
+
+    return {**document, "pages": [_apply(entry) for entry in document["pages"]]}

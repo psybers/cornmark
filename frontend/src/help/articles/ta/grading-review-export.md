@@ -13,7 +13,7 @@ Open a submission from the grading matrix to grade leaf-by-leaf. The matrix can 
 
 In the workspace:
 
-- **Left pane:** the PDF, one page at a time, with zoom/pan/rotate and saved views per question.
+- **Left pane:** the PDF, one page at a time, with zoom/pan/rotate and saved views per question. Beneath the viewer, **Text transcript of the scanned PDF** opens a plain-text alternative to the page images — the embedded text layer for born-digital pages, best-effort OCR otherwise. OCR of handwriting is approximate and its reading order is unreliable, so it is labelled as such; extraction takes a moment the first time and the transcript appears when ready. Under anonymous grading, pages whose template page carries the marked name/ID regions are withheld from the transcript because the recognized text would reveal the student's handwritten identity — the transcript says so honestly instead of showing a gap.
 - **Right pane:** question picker, rubric items, manual score/adjustment, comments, and per-leaf status.
 - **Keyboard:** arrows move between submissions, `PageUp`/`PageDown` turn pages, `,`/`.` switch questions, `1`–`9` toggle rubric items, `z` jumps to the next ungraded submission, `?` shows shortcuts.
 

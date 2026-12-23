@@ -31,6 +31,7 @@ from apps.jobs.api import JobDetailSerializer, JobSerializer
 from apps.jobs.models import Job
 from apps.lms import services
 from apps.lms.models import LmsConnection, SubmissionFile, SubmissionVersion
+from apps.lms.page_text import staff_page_text_document
 from apps.storage import UnsafeObjectKeyError, default_store
 from config.authentication import CornMarkSessionAuthentication
 
@@ -288,3 +289,51 @@ class SubmissionFileDownloadView(APIView):
         response["Cache-Control"] = "private, no-store"
         response["X-Content-Type-Options"] = "nosniff"
         return response
+
+
+class SubmissionFilePageTextSerializer(serializers.Serializer[dict[str, Any]]):
+    status = serializers.CharField(read_only=True)
+    pages = serializers.ListField(child=serializers.DictField(), read_only=True)
+
+
+class SubmissionFilePageTextView(APIView):
+    """GET the per-page text alternative for one submission file (staff).
+
+    Serves both exam-scan and PDF-assignment submission files under the
+    same course-membership authorization and scoping as the download
+    endpoint — the grading workspace's file URL — so the transcript is
+    available wherever staff read the scan (A11Y-01). First read
+    lazy-triggers extraction for content created before the pipeline
+    existed. Under course anonymous grading the text of packet pages
+    whose template page carries a marked name/ID region is blanked:
+    the full-page extracted text would leak the student's handwritten
+    identity through a non-pixel channel (ADR 0066). When the page
+    mapping cannot be determined the response fails closed and every
+    page is redacted.
+    """
+
+    @extend_schema(responses={200: SubmissionFilePageTextSerializer})
+    def get(self, request: Request, course_id: str, file_id: int) -> Response:
+        try:
+            pk = int(course_id)
+        except ValueError:
+            raise Http404 from None
+        course = get_object_or_404(Course, pk=pk)
+        if course_services.membership_for(cast(User, request.user), course) is None:
+            raise Http404
+        submission_file = get_object_or_404(
+            SubmissionFile.objects.select_related(
+                "version__exam_packet__version__current_revision",
+                "version__exam_packet__batch__version__current_revision",
+                "version__exam_packet__template__current_revision",
+                "version__exam_packet__assignment__course",
+            ),
+            pk=file_id,
+            version__submission__assignment__course=course,
+        )
+        if (
+            submission_file.status != SubmissionFile.Status.IMPORTED
+            or not submission_file.object_key
+        ):
+            raise Http404
+        return Response(staff_page_text_document(submission_file, course=course))
