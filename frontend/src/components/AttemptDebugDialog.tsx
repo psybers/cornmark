@@ -357,7 +357,7 @@ function ContainerSection({
         </span>
       </div>
       <details className="border-t border-slate-100 px-3 py-2">
-        <summary className="cursor-pointer text-xs font-medium text-sky-700 underline underline-offset-2 hover:text-sky-900 focus-visible:outline-2 focus-visible:outline-sky-600">
+        <summary className="cursor-pointer py-1 text-xs font-medium text-sky-700 underline underline-offset-2 hover:text-sky-900 focus-visible:outline-2 focus-visible:outline-sky-600">
           Container logs
         </summary>
         <div className="mt-2 space-y-2">
@@ -516,7 +516,7 @@ export function AttemptDebugDialog({
           ) : null}
           {debug.resolved_requirements ? (
             <details className="text-sm">
-              <summary className="cursor-pointer text-sky-700 underline underline-offset-2 hover:text-sky-900 focus-visible:outline-2 focus-visible:outline-sky-600">
+              <summary className="cursor-pointer py-1 text-sky-700 underline underline-offset-2 hover:text-sky-900 focus-visible:outline-2 focus-visible:outline-sky-600">
                 Resolved requirements
               </summary>
               <ScrollablePre

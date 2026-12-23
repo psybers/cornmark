@@ -99,6 +99,41 @@ describe("A11Y-17 target size guard", () => {
     expect(offenders).toEqual([]);
   });
 
+  it("requires hit-slop elements to establish their own positioning context", () => {
+    // .hit-slop::after is absolutely positioned: without `absolute` or
+    // `relative` on the element itself the slop would resolve against an
+    // ancestor and enlarge the wrong area (or nothing useful) — the one
+    // dangerous misuse of the utility.
+    const offenders: string[] = [];
+    const classAttr = /className="([^"]*hit-slop[^"]*)"/g;
+    for (const path of productionTsxFiles()) {
+      const src = readSource(path);
+      for (const match of src.matchAll(classAttr)) {
+        const cls = match[1];
+        if (!/\b(absolute|relative)\b/.test(cls)) {
+          const line = src.slice(0, match.index).split("\n").length;
+          offenders.push(`${path}:${line}: ${cls}`);
+        }
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  it("keeps disclosure summaries padded to the 24px row target", () => {
+    // Nit-3 normalization: summaries are full-width but were only 13–20px
+    // tall. Padding (not display:flex) preserves the native disclosure
+    // triangle while reaching the target floor.
+    for (const path of [
+      "components/InlineDisclosure.tsx",
+      "components/PageTextTranscript.tsx",
+    ]) {
+      const src = readSource(path);
+      const summary = src.match(/<summary className="([^"]*)"/);
+      expect(summary).not.toBeNull();
+      expect(summary![1]).toMatch(/\bpy-/);
+    }
+  });
+
   it("keeps the Markdown toolbar and mode-toggle minimum sizing", () => {
     for (const path of ["components/MarkdownEditor.tsx", "components/MarkdownField.tsx"]) {
       const src = readSource(path);

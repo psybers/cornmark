@@ -47,12 +47,16 @@ written rationale here.
 | `AttemptDebugDialog` close × | ~18×20px | same treatment |
 | Option-region reorder ↑↓ and remove × list buttons (`OptionRegionsEditor`) | ~16×16px (`px-1`, no vertical padding) | `min-h-6 min-w-6` + flex centering |
 | Outline drag-to-reorder handle (`OutlinePage`) | ~16px tall | `min-h-6 min-w-6` + flex centering |
+| Scan-batch preview close × (`ScanBatchesPage`, raw `<button>`) | ~18×26px (`text-lg leading-none`, **no vertical padding** — the original audit's "28px+" claim was wrong because `leading-none` collapses line-height to the font size) | `min-h-6 min-w-6` + flex centering |
+| Disclosure `<summary>` rows (9 production instances: `InlineDisclosure`, debug dialog, page transcript, thumb-editor page text, review/attempt/answer-group disclosures) | full-width but only ~13–20px tall | `py-1` (or `py-1.5` for the 11px thumb-editor summary) added — padding rather than `display: flex` so the native disclosure triangle survives in every engine; heights now ≥24px for text-xs and larger |
+| Answer-group selection checkboxes (`AnswerGroupsPage` merge/split/new-group `RangeCheckbox` rows) | author-sized 16×16 (`h-4 w-4`), bare input with aria-label only — no label-row target, in a high-frequency shift-click range-selection workflow | actual size `h-6 w-6` (24×24); alignment spacer spans updated to match |
 
 ### C. Small-visual affordances with hit-slop expansion
 
 | Control | Visual size | Hit area |
 | --- | --- | --- |
 | Template-region resize handles (`templateRegionEditor`, 8 edge/corner handles) | 12×12px (unchanged) | ≥24×24 via `.hit-slop` |
+| Template-region overlay remove × (`templateRegionEditor`) | 24×24 (`Button` xs floor) | n/a — repositioned; see hit-area collision analysis below |
 | Option-region resize handle (`OptionRegionsEditor`) | 12×12px (unchanged) | ≥24×24 via `.hit-slop` |
 | Option-region overlay remove × (`OptionRegionsEditor`) | 16×16px (unchanged) | ≥24×24 via `.hit-slop` |
 
@@ -82,8 +86,9 @@ written rationale here.
 | `CopyIconButton` | exactly 24×24px (`p-1` + 16px icon) |
 | `InkToggle` switch | ~24px tall with text label widening beyond 24px |
 | Grading-workspace shortcuts toggle | 28px+ (`px-2 py-1 text-xl`) |
-| ExamTemplate/ScanBatches disclosure close × buttons | 28px+ tall (`text-xl`/`text-lg leading-none` + padding) |
-| Checkbox/radio inputs | native ~13–16px, **but** every instance sits inside a wrapping `<label>` with row padding, making the full label row the click target (≥24px tall) — the label association is the compliant target, consistent with the WCAG target being the clickable region rather than the glyph |
+| ExamTemplate dialog close × | shared `Button` xs — covered by the primitive floor (the `leading-none` glyph sizing does not shrink the box) |
+| Checkbox/radio inputs inside wrapping `<label>` rows (grading controls etc.) | the padded label row is the click target (≥24px tall), consistent with the WCAG target being the clickable region rather than the glyph |
+| Unstyled native checkboxes with no author sizing (`VerifyMatchesPage` candidate selection ~704, `QuizQuestionEditor` applicable-question grid ~452–471) | **user-agent exception** claimed, documented honestly: these inputs carry no author sizing, so SC 2.5.8's user-agent exception applies ("the size of the target is determined by the user agent and is not modified by the author"). They are *not* the answer-grouping case — those were author-sized `h-4 w-4` and are fixed in section B. If either surface is ever restyled with explicit sizing, the exception lapses and the control must meet 24×24 directly. |
 
 ## Documented exceptions and rationale
 
@@ -95,15 +100,53 @@ written rationale here.
    x/y/width/height inputs (shipped in #590), so precise operation never
    depends on the small spatial target. Keyboard canvas editing is
    tracked separately under A11Y-03.
-2. **Resize-handle hit-slop overlap on very small regions**: when a
-   region is smaller than ~24px, adjacent handle hit areas may overlap.
+2. **Resize-handle hit-slop overlap on small regions** (corrected
+   arithmetic): each 12px handle carries a centered 24px slop, so slop
+   areas reach 11px beyond the handle box on every side. Along one edge
+   of a region, a corner handle's slop and the edge-center handle's slop
+   first intersect when the edge length drops below **48px** (two
+   centered 24px slop boxes abut at exactly 48px; strictly, with the 1px
+   handle-center offset, intersection begins just under 50px), and the
+   two corner handles of one edge intersect below ~26px. So overlap is a
+   normal condition for small regions, not an edge case at 24px.
    Accepted because the overlapping slop is centered on each handle, the
-   visual affordances remain distinct, and the numeric inputs provide a
-   non-spatial precise alternative (same as above).
-3. **Checkbox/radio native glyphs**: see E — the label row, not the
-   glyph, is the target. Where a bare checkbox ever ships without a
-   wrapping/associated label, that is a regression to fix, not an
-   exception.
+   visual affordances remain distinct, grabbing the "wrong" handle still
+   resizes the same region, and the numeric inputs provide a non-spatial
+   precise alternative (same as above).
+3. **Option-region overlay remove × vs resize-handle slop overlap on
+   short boxes** (`OptionRegionsEditor`): the remove × sits at the
+   top-right (`-right-2 -top-2`) and the resize handle at the bottom-right
+   (`-bottom-1 -right-1`); both have centered 24px hit areas, so on boxes
+   shorter than ~36px their slop areas intersect vertically. Accepted:
+   an equivalent remove control exists per region in the region-order
+   list below the canvas (the real target WCAG's equivalent-control
+   exception anticipates), and resize remains fully operable through the
+   keyboard nudge/resize support on the region body.
+
+### Hit-area collision analysis — template remove × vs `ne` handle
+
+The template-editor remove × was originally at `-right-6 -top-6`: its
+24×24 box then occupied x ∈ [W, W+24], y ∈ [-24, 0] relative to the
+region's top-right corner — and the `ne` handle's slop (x ∈ [W−13, W+11],
+y ∈ [-11, 13]) overlapped its bottom-left quadrant by ~11×11px. Because
+the handles render later in DOM order, the slop hit-tested *above* the
+delete button: clicks in the overlap started a resize instead of
+deleting (review blocker). The button now sits at `-right-9 -top-9`,
+occupying x ∈ [W+12, W+36], y ∈ [-36, -12] — no overlap with any
+right-side handle slop on the x-axis (slops end at W+11) **and** no
+overlap on the y-axis (slops begin at −11), for any region size; the
+horizontal separation alone suffices independently of height because
+all right-side handles (`ne`, `e`, `se`) share the same x-extent, and
+the edge-center `n` handle's slop can never reach x > W+12 (its maximum
+is W/2+12). The same analysis applies to the other three corners by
+symmetry: each corner's slop extends 11px past the corner diagonally,
+and no other overlay control exists near the remaining corners.
+4. **Checkbox/radio native glyphs**: see E — label-wrapped instances use
+   the label row as the target; unstyled instances claim the user-agent
+   exception with the exact scope documented there. Author-sized
+   checkboxes have no exception — the answer-grouping ones are fixed in
+   section B, and any future author-sized checkbox below 24×24 is a
+   regression to fix, not an exception.
 
 ## What axe cannot check — manual measurement notes
 

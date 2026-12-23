@@ -231,7 +231,7 @@ export function RegionBox<R extends { id: number; kind: string; rect: Rect }>({
             variant="danger"
             size="xs"
             onClick={onRemove}
-            className="pointer-events-auto absolute -right-6 -top-6 rounded-full px-1.5"
+            className="pointer-events-auto absolute -right-9 -top-9 rounded-full px-1.5"
             aria-label={`Remove ${region.kind} region`}
           >
             ×

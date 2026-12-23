@@ -18,7 +18,7 @@ export function InlineDisclosure({
 }) {
   return (
     <details className={className}>
-      <summary className="cursor-pointer select-none text-slate-600 underline decoration-slate-400 underline-offset-2 hover:text-slate-800">
+      <summary className="cursor-pointer select-none py-1 text-slate-600 underline decoration-slate-400 underline-offset-2 hover:text-slate-800">
         {summary}
       </summary>
       <div className="mt-1 rounded border border-slate-200 bg-slate-50 px-2 py-1 text-slate-700">

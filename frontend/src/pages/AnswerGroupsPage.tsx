@@ -1438,7 +1438,7 @@ function ConfigSection({
       open={open}
       className="rounded-lg border border-slate-200 bg-white p-3 text-sm"
     >
-      <summary className="cursor-pointer font-medium">
+      <summary className="cursor-pointer py-1 font-medium">
         Answer configuration
         <span className="ml-2 text-xs font-normal text-slate-600">
           {config.answer_kind === "multiple_choice" ? "Multiple choice" : "Short answer"}
@@ -1621,7 +1621,7 @@ function GroupCard({
             checked={mergeChecked}
             onChange={onToggleMerge}
             aria-label={`Select group ${group.label || group.id} for merge`}
-            className="h-4 w-4"
+            className="h-6 w-6"
           />
         ) : null}
         <span className="text-sm font-semibold">
@@ -1949,10 +1949,10 @@ function MemberRow({
           checked={splitChecked}
           onToggle={onToggleSplit}
           label={`Select ${member.student_name ?? "answer"}`}
-          className="mt-1 h-4 w-4"
+          className="mt-1 h-6 w-6"
         />
       ) : (
-        <span className="mt-1 inline-block h-4 w-4" aria-hidden="true" />
+        <span className="mt-1 inline-block h-6 w-6" aria-hidden="true" />
       )}
       <AnswerCrop
         courseId={courseId}
@@ -2035,10 +2035,10 @@ function AnswerRow({
           label={
             selectLabel ?? `Select ${answer.student_name ?? "answer"} for new group`
           }
-          className="mt-1 h-4 w-4"
+          className="mt-1 h-6 w-6"
         />
       ) : (
-        <span className="mt-1 inline-block h-4 w-4" aria-hidden="true" />
+        <span className="mt-1 inline-block h-6 w-6" aria-hidden="true" />
       )}
       <AnswerCrop
         courseId={courseId}

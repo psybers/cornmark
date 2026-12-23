@@ -120,7 +120,7 @@ export function PageTextTranscript({
         }
       }}
     >
-      <summary className="cursor-pointer text-sm font-medium text-slate-800">
+      <summary className="cursor-pointer py-1 text-sm font-medium text-slate-800">
         Text transcript of the scanned PDF
       </summary>
       <div className="mt-3 space-y-4">

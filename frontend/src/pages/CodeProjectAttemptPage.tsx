@@ -1287,7 +1287,7 @@ function SourceFileView({
         keyboard; annotated ranges expose their details on focus as well as hover.
       </p>
       <details className="rounded border border-slate-200 bg-white px-3 py-2 text-sm">
-        <summary className="cursor-pointer font-medium text-slate-700">
+        <summary className="cursor-pointer py-1 font-medium text-slate-700">
           Add annotation by exact range
         </summary>
         <form className="mt-3 space-y-3" onSubmit={beginRangeAnnotation} noValidate>
@@ -2046,7 +2046,7 @@ export function CodeProjectAttemptPage() {
         )}
         {attempt.requirements_text ? (
           <details className="mt-4 text-sm">
-            <summary className="cursor-pointer text-sky-700 underline underline-offset-2 hover:text-sky-900 focus-visible:outline-2 focus-visible:outline-sky-600">Requirements text</summary>
+            <summary className="cursor-pointer py-1 text-sky-700 underline underline-offset-2 hover:text-sky-900 focus-visible:outline-2 focus-visible:outline-sky-600">Requirements text</summary>
             <ScrollablePre
               label="Requirements text"
               className="mt-2 max-h-48 overflow-auto rounded bg-slate-50 p-3 text-xs"

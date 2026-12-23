@@ -212,7 +212,7 @@ function PageThumb({
             {digest ? `Page content: ${digest}` : ""}
           </span>
           <details className="mt-0.5">
-            <summary className="cursor-pointer text-[11px] text-slate-600 hover:text-slate-800">
+            <summary className="cursor-pointer py-1.5 text-[11px] text-slate-600 hover:text-slate-800">
               Page text
             </summary>
             <ScrollablePre
