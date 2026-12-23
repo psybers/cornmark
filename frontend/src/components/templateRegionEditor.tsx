@@ -249,3 +249,288 @@ export function RegionBox<R extends { id: number; kind: string; rect: Rect }>({
     </div>
   );
 }
+
+// --- Numeric region editing (A11Y-01 item 4) -------------------------------
+//
+// Drag create/resize is pointer-only, so every region also exposes its
+// geometry as editable numeric form fields: page number, x, y, width,
+// and height in the same normalized 0–1 coordinate system the API
+// stores (fractions of the page width/height, origin at the top-left).
+// Edits mutate the same in-progress region state the drag gestures
+// update, so they ride the same immutable-revision save flow. Invalid
+// input never commits and never destroys the typed text: the field
+// reports the problem through aria-describedby error text and keeps
+// what the user wrote for correction. Width/height below MIN_REGION
+// clamp up to the minimum, matching the drag resize behavior.
+
+/** Validate one candidate rect against the normalized page bounds.
+ * Returns the clamped rect, or an error string when the geometry cannot
+ * fit the page. Width/height below MIN_REGION clamp up; anything that
+ * would push the region outside the page is an error, never a silent
+ * resize. */
+export function validateRegionRect(rect: Rect): { rect: Rect } | { error: string } {
+  const [x, y, w, h] = rect;
+  if (![x, y, w, h].every((v) => Number.isFinite(v))) {
+    return { error: "Coordinates must be finite numbers." };
+  }
+  if (x < 0 || x > 1 || y < 0 || y > 1) {
+    return { error: "X and Y must be between 0 and 1." };
+  }
+  if (w <= 0 || w > 1 || h <= 0 || h > 1) {
+    return { error: "Width and height must be greater than 0 and at most 1." };
+  }
+  const cw = Math.max(w, MIN_REGION);
+  const ch = Math.max(h, MIN_REGION);
+  if (x + cw > 1) {
+    return { error: "X + width must not exceed 1 — the region would leave the page." };
+  }
+  if (y + ch > 1) {
+    return { error: "Y + height must not exceed 1 — the region would leave the page." };
+  }
+  return { rect: [x, y, cw, ch] };
+}
+
+function formatCoord(v: number): string {
+  return String(Math.round(v * 10000) / 10000);
+}
+
+/** One labelled numeric input with commit-on-blur/Enter semantics.
+ * Invalid input is surfaced through linked error text without losing
+ * the typed draft; valid input commits and the field resyncs to the
+ * canonical value. */
+function CoordinateInput({
+  id,
+  label,
+  value,
+  disabled,
+  integer = false,
+  min,
+  max,
+  validate,
+  onCommit,
+}: {
+  id: string;
+  label: string;
+  value: number;
+  disabled: boolean;
+  integer?: boolean;
+  min?: number;
+  max?: number;
+  /** Extra cross-field validation: return an error string or null. */
+  validate?: (v: number) => string | null;
+  onCommit: (v: number) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const errorId = `${id}-error`;
+
+  function commit() {
+    if (draft === null) return;
+    const trimmed = draft.trim();
+    const parsed = integer ? Number(trimmed) : Number.parseFloat(trimmed);
+    let problem: string | null = null;
+    if (trimmed === "" || !Number.isFinite(parsed)) {
+      problem = "Enter a number.";
+    } else if (integer && !Number.isInteger(parsed)) {
+      problem = "Enter a whole number.";
+    } else if (min !== undefined && parsed < min) {
+      problem = `Must be at least ${min}.`;
+    } else if (max !== undefined && parsed > max) {
+      problem = `Must be at most ${max}.`;
+    } else if (validate) {
+      problem = validate(parsed);
+    }
+    if (problem !== null) {
+      setError(problem);
+      // The draft stays in place: the user corrects rather than retypes.
+      return;
+    }
+    setError(null);
+    setDraft(null);
+    onCommit(parsed);
+  }
+
+  return (
+    <span className="inline-flex flex-col">
+      <label htmlFor={id} className="text-xs text-slate-600">
+        {label}
+      </label>
+      <input
+        id={id}
+        type="number"
+        inputMode="decimal"
+        disabled={disabled}
+        step={integer ? 1 : 0.001}
+        value={draft ?? formatCoord(value)}
+        aria-invalid={error !== null || undefined}
+        aria-describedby={error !== null ? errorId : undefined}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            commit();
+          } else if (e.key === "Escape") {
+            setDraft(null);
+            setError(null);
+          }
+        }}
+        className="w-24 rounded border border-slate-300 px-1.5 py-1 text-sm focus-visible:outline-2 focus-visible:outline-sky-600"
+      />
+      {error !== null ? (
+        <span id={errorId} className="mt-0.5 max-w-48 text-xs text-red-700">
+          {error}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+export type RegionGeometryUpdate = { page?: number; rect?: Rect };
+
+/** Accessible numeric editing row for one template region: exposes the
+ * region type/question association and page as readable text, plus
+ * editable numeric inputs for page/x/y/width/height. Edits flow into
+ * the same region state the pointer gestures mutate. */
+export function RegionNumericRow<R extends { id: number; page: number; rect: Rect }>({
+  region,
+  title,
+  pageCount,
+  canEdit,
+  onChange,
+  onRemove,
+}: {
+  region: R;
+  /** Type + question association summary, e.g. "Question: Q1 — Matrix". */
+  title: string;
+  pageCount: number;
+  canEdit: boolean;
+  onChange: (id: number, update: RegionGeometryUpdate) => void;
+  onRemove: (id: number) => void;
+}) {
+  const [x, y, w, h] = region.rect;
+  const prefix = `region-${region.id}`;
+
+  function commitRect(index: 0 | 1 | 2 | 3) {
+    return (v: number) => {
+      const candidate = [...region.rect] as Rect;
+      candidate[index] = v;
+      const result = validateRegionRect(candidate);
+      if ("error" in result) {
+        // Cross-field failures cannot arise here: the per-field
+        // validator checks them before commit. Guard anyway by
+        // ignoring the impossible commit.
+        return;
+      }
+      onChange(region.id, { rect: result.rect });
+    };
+  }
+
+  function validateRectWith(index: 0 | 1 | 2 | 3) {
+    return (v: number): string | null => {
+      const candidate = [...region.rect] as Rect;
+      candidate[index] = v;
+      const result = validateRegionRect(candidate);
+      return "error" in result ? result.error : null;
+    };
+  }
+
+  return (
+    <li className="rounded border border-slate-200 px-3 py-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="rounded bg-slate-100 px-2 py-0.5 text-sm">
+          {title} · page {region.page + 1}
+        </span>
+        {canEdit ? (
+          <button
+            type="button"
+            onClick={() => onRemove(region.id)}
+            className="text-sm text-red-700 hover:underline"
+          >
+            remove
+          </button>
+        ) : null}
+      </div>
+      {canEdit ? (
+        <fieldset className="mt-2">
+          <legend className="sr-only">
+            Numeric geometry for {title} region on page {region.page + 1}
+          </legend>
+          <div className="flex flex-wrap items-start gap-3">
+            <CoordinateInput
+              id={`${prefix}-page`}
+              label={`Page (1–${pageCount})`}
+              value={region.page + 1}
+              disabled={!canEdit}
+              integer
+              min={1}
+              max={pageCount}
+              onCommit={(v) => onChange(region.id, { page: v - 1 })}
+            />
+            <CoordinateInput
+              id={`${prefix}-x`}
+              label="X (0–1 of page width)"
+              value={x}
+              disabled={!canEdit}
+              validate={validateRectWith(0)}
+              onCommit={commitRect(0)}
+            />
+            <CoordinateInput
+              id={`${prefix}-y`}
+              label="Y (0–1 of page height)"
+              value={y}
+              disabled={!canEdit}
+              validate={validateRectWith(1)}
+              onCommit={commitRect(1)}
+            />
+            <CoordinateInput
+              id={`${prefix}-w`}
+              label="Width (0–1)"
+              value={w}
+              disabled={!canEdit}
+              validate={validateRectWith(2)}
+              onCommit={commitRect(2)}
+            />
+            <CoordinateInput
+              id={`${prefix}-h`}
+              label="Height (0–1)"
+              value={h}
+              disabled={!canEdit}
+              validate={validateRectWith(3)}
+              onCommit={commitRect(3)}
+            />
+          </div>
+          <p className="mt-1 text-xs text-slate-600">
+            Coordinates are normalized fractions of the page: x/y locate
+            the region&apos;s top-left corner from the page&apos;s
+            top-left, width/height its size. Values smaller than the
+            minimum region size ({MIN_REGION}) round up to it.
+          </p>
+        </fieldset>
+      ) : (
+        <p className="mt-1 text-sm text-slate-600">
+          x={x.toFixed(3)} y={y.toFixed(3)} w={w.toFixed(3)} h={h.toFixed(3)}
+          {" — normalized fractions of the page"}
+        </p>
+      )}
+    </li>
+  );
+}
+
+/** Human-readable page geometry for one template page, from the
+ * revision's stored PDF MediaBox dimensions (points). */
+export function pageSizeText(
+  rev: { page_dimensions?: unknown },
+  page: number,
+): string | null {
+  const dims = rev.page_dimensions;
+  if (!Array.isArray(dims)) return null;
+  const entry = dims[page] as { width_pt?: unknown; height_pt?: unknown } | undefined;
+  if (
+    entry == null ||
+    typeof entry.width_pt !== "number" ||
+    typeof entry.height_pt !== "number"
+  ) {
+    return null;
+  }
+  return ` · page ${page + 1} size ${Math.round(entry.width_pt)} × ${Math.round(entry.height_pt)} pt`;
+}

@@ -14,6 +14,7 @@ import {
   type SubmissionVersionFile,
 } from "../api/client";
 import { PageSelectionThumbEditor } from "../components/PageSelectionThumbEditor";
+import { StaffFileTranscript } from "../components/StaffFileTranscript";
 import { PdfViewerDialog } from "../components/PdfViewerDialog";
 import { HelpLink } from "../components/HelpLink";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
@@ -133,20 +134,30 @@ export function PdfAssignmentSubmissionPage() {
                   </p>
                 </div>
               </div>
-              <ul className="mt-2 space-y-1">
+              <ul className="mt-2 space-y-2">
                 {v.files.map((f) => (
-                  <li key={f.id} className="flex items-center gap-3 text-sm">
-                    <button
-                      type="button"
-                      onClick={() => setViewing(f)}
-                      className="text-sky-700 hover:underline"
-                    >
-                      {f.filename}
-                    </button>
-                    <span className="text-xs text-slate-600">
-                      {(f.size_bytes / 1024).toFixed(1)} KB
-                      {f.page_count !== null ? ` · ${f.page_count} pages` : ""}
-                    </span>
+                  <li key={f.id} className="text-sm">
+                    <div className="flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setViewing(f)}
+                        className="text-sky-700 hover:underline"
+                      >
+                        {f.filename}
+                      </button>
+                      <span className="text-xs text-slate-600">
+                        {(f.size_bytes / 1024).toFixed(1)} KB
+                        {f.page_count !== null ? ` · ${f.page_count} pages` : ""}
+                      </span>
+                    </div>
+                    <div className="mt-1">
+                      <StaffFileTranscript
+                        courseId={courseId}
+                        fileId={f.id}
+                        headingLevel="h3"
+                        lazy
+                      />
+                    </div>
                   </li>
                 ))}
               </ul>

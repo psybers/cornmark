@@ -321,8 +321,8 @@ test.describe("uploaded-exam verify-matches workflow", () => {
     // Draw below the name region but still in the upper part of the
     // page image, clear of its edge/corner resize handles.
     await drag(0.05, 0.22, 0.60, 0.32);
-    await expect(page.getByText("NAME · page 1")).toBeVisible();
-    await expect(page.getByText("ID · page 1")).toBeVisible();
+    await expect(page.getByText("NAME region · page 1")).toBeVisible();
+    await expect(page.getByText("ID region · page 1")).toBeVisible();
 
     // Saving creates revision 2 carrying the regions.
     await page

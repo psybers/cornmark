@@ -253,6 +253,7 @@ function stubApi(
     regradeDetail?: unknown;
     resolveDetail?: unknown;
     resolveFails?: boolean;
+    pageText?: unknown;
   } = {},
 ) {
   const calls: RecordedCall[] = [];
@@ -466,6 +467,20 @@ function stubApi(
     if (url === `${base}/grading/score-preview/`) {
       return Promise.resolve(
         jsonResponse({ score: "0.00", max_points: "10.00", scoring_mode: "additive" }),
+      );
+    }
+    if (url.match(/\/api\/v1\/courses\/c1\/submission-files\/\d+\/page-text\/$/)) {
+      return Promise.resolve(
+        jsonResponse(
+          opts.pageText ?? {
+            status: "complete",
+            pages: [
+              { page: 1, text: "", source: "redacted" },
+              { page: 2, text: "The answer to question one is forty-two.", source: "ocr" },
+              { page: 3, text: "", source: "none" },
+            ],
+          },
+        ),
       );
     }
     return Promise.resolve(
@@ -1724,6 +1739,56 @@ describe("GradingPage", () => {
     // Indicator reflects the override without a reload.
     expect(
       await screen.findByText("Selected pages: p1, p3"),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("GradingPage page-text transcript", () => {
+  it("renders the current file's transcript with redacted and OCR states", async () => {
+    renderApp();
+    expect(await screen.findByText(/Stu Dent/)).toBeInTheDocument();
+    // Extraction is lazy: nothing fetches until the disclosure is opened.
+    await userEvent.click(
+      await screen.findByText("Text transcript of the scanned PDF"),
+    );
+    expect(
+      await screen.findByText(/withheld because it contains the student/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("The answer to question one is forty-two."),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Recognized by OCR/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/No text could be recovered from this page/),
+    ).toBeInTheDocument();
+    // Staff copy must not send graders to "their instructor".
+    expect(
+      screen.queryByText(/Ask\s*your instructor/),
+    ).not.toBeInTheDocument();
+  });
+
+  it("announces extraction progress while pending", async () => {
+    stubApi({ pageText: { status: "pending", pages: [] } });
+    renderApp();
+    expect(await screen.findByText(/Stu Dent/)).toBeInTheDocument();
+    await userEvent.click(
+      await screen.findByText("Text transcript of the scanned PDF"),
+    );
+    await waitFor(() =>
+      expect(screen.getAllByRole("status").some((el) =>
+        /Text extraction is in progress/.test(el.textContent ?? ""),
+      )).toBe(true),
+    );
+  });
+
+  it("says when extraction failed", async () => {
+    stubApi({ pageText: { status: "failed", pages: [] } });
+    renderApp();
+    await userEvent.click(
+      await screen.findByText("Text transcript of the scanned PDF"),
+    );
+    expect(
+      await screen.findByText(/Text could not be extracted automatically/),
     ).toBeInTheDocument();
   });
 });

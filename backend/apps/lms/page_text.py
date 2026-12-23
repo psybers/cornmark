@@ -195,11 +195,28 @@ def extract_and_store(file_id: int) -> str:
         # Nothing to extract from yet — a redelivery after the import
         # finalizes will pick it up via the lazy dispatch path.
         return submission_file.page_text_status
+    # Provenance capture: extraction reads these bytes, and every write
+    # below is conditional on the row still pointing at the SAME object.
+    # A packet page-order rewrite re-points active submission files at
+    # new content-addressed bytes mid-extraction; an unconditional write
+    # would persist text extracted from the OLD page order against the
+    # new file — misaligned at best, an anonymous-grading identity leak
+    # (ADR 0066) when the name/ID page moved. The rewrite itself resets
+    # the extraction state, so a mismatched write is simply dropped and
+    # the lazy path re-extracts from the new bytes.
+    source_object_key = submission_file.object_key
+    source_sha256 = submission_file.sha256
+
+    def _provenance_filter() -> Any:
+        return SubmissionFile.objects.filter(
+            pk=file_id, object_key=source_object_key, sha256=source_sha256
+        )
+
     try:
         data = default_store.open(submission_file.object_key).read()
     except (FileNotFoundError, UnsafeObjectKeyError):
         logger.warning("page-text extraction: bytes missing for file %s", file_id)
-        SubmissionFile.objects.filter(pk=file_id).update(
+        _provenance_filter().update(
             page_text_status=SubmissionFile.PageTextStatus.FAILED,
         )
         return "failed"
@@ -207,14 +224,20 @@ def extract_and_store(file_id: int) -> str:
         pages = extract_page_texts(data)
     except Exception:
         logger.warning("page-text extraction failed for file %s", file_id, exc_info=True)
-        SubmissionFile.objects.filter(pk=file_id).update(
+        _provenance_filter().update(
             page_text_status=SubmissionFile.PageTextStatus.FAILED,
         )
         return "failed"
-    SubmissionFile.objects.filter(pk=file_id).update(
+    updated = _provenance_filter().update(
         page_texts=pages,
         page_text_status=SubmissionFile.PageTextStatus.COMPLETE,
     )
+    if not updated:
+        logger.info(
+            "page-text extraction for file %s dropped: source bytes changed "
+            "mid-extraction (packet rewrite); re-extraction is re-armed",
+            file_id,
+        )
     return "complete"
 
 
@@ -284,3 +307,85 @@ def page_text_document(submission_file: SubmissionFile) -> dict[str, Any]:
         if submission_file.page_text_status == SubmissionFile.PageTextStatus.COMPLETE
         else [],
     }
+
+
+# Redacted page entries carry this source; the UI renders an honest
+# explanation instead of text. Distinct from ``none`` (no text could be
+# recovered) — the text exists but is deliberately withheld.
+REDACTED_SOURCE = "redacted"
+
+
+def _staff_redacted_pages(submission_file: SubmissionFile) -> set[int] | None:
+    """1-based page numbers whose text must be withheld from staff (ADR 0066).
+
+    Only uploaded-exam scans carry marked identity regions; LMS-imported
+    and student-uploaded files (including fixed-length PDF-assignment
+    submissions — their templates have question regions only, never
+    name/ID) return an empty set. For packet-backed scans the template
+    page carrying any name/ID region maps 1:1 onto the packet page at
+    the same index, so the full-page extracted text of those pages
+    would contain the handwritten identity. Returns ``None`` when the
+    mapping cannot be determined (packet link lost to SET_NULL, or no
+    current template revision): fail closed, every page is redacted.
+    """
+    from apps.exams.services import identity_regions, packet_current_revision
+    from apps.lms.models import SubmissionVersion
+
+    version = submission_file.version
+    if version.source_type != SubmissionVersion.SourceType.UPLOADED_EXAM:
+        return set()
+    packet = version.exam_packet
+    if packet is None:
+        return None
+    revision = packet_current_revision(packet)
+    if revision is None:
+        return None
+    pages: set[int] = set()
+    for region in identity_regions(revision.regions):
+        # Strict validation, fail closed: a missing key previously
+        # became ``-1 + 1 = 0`` which never matches a 1-based page, so
+        # malformed region data silently disabled redaction entirely.
+        # Booleans are rejected explicitly (``True`` is an int in
+        # Python) and out-of-range pages indicate corrupt region data —
+        # either way the safe answer is to redact everything.
+        page = region.get("page")
+        if isinstance(page, bool) or not isinstance(page, int):
+            return None
+        if page < 0 or page >= revision.page_count:
+            return None
+        pages.add(page + 1)
+    return pages
+
+
+def staff_page_text_document(submission_file: SubmissionFile, *, course: Any) -> dict[str, Any]:
+    """Staff API document for one file's page-text extraction state.
+
+    Same extraction/lazy-dispatch path as the learner document, but
+    while the course anonymizes grading the text of any scan page whose
+    template page carries a marked name/ID region is blanked — the
+    full-page OCR/embedded text of those pages would leak the student's
+    handwritten identity into a second, non-pixel channel (ADR 0066).
+    When the page mapping cannot be determined the document fails
+    closed and every page is redacted. Redacted entries keep their page
+    number with empty text and source ``redacted`` so the UI can
+    explain the gap honestly.
+    """
+    from apps.exams.services import anonymous_grading
+
+    document = page_text_document(submission_file)
+    if not anonymous_grading(course) or not document["pages"]:
+        return document
+    redacted_pages = _staff_redacted_pages(submission_file)
+    if redacted_pages is not None and not redacted_pages:
+        return document
+
+    def _apply(entry: dict[str, Any]) -> dict[str, Any]:
+        try:
+            page_no = int(entry.get("page", -1))
+        except (TypeError, ValueError):
+            page_no = -1
+        if redacted_pages is None or page_no in redacted_pages:
+            return {"page": entry.get("page"), "text": "", "source": REDACTED_SOURCE}
+        return entry
+
+    return {**document, "pages": [_apply(entry) for entry in document["pages"]]}

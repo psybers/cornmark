@@ -16,12 +16,16 @@ CornMark displays scanned exams and PDF submissions in a built-in viewer.
 
 Most exams graded in CornMark are handwritten paper submissions scanned to PDF. Scans are images: they contain no embedded text, and handwriting cannot reliably be converted to text by software. CornMark does not claim these images are accessible.
 
+Learner exam/submission views and the staff grading workspace and submission review pages offer a **text transcript** disclosure: a per-page plain-text alternative built from the PDF's embedded text layer when one exists, and from best-effort OCR otherwise. OCR of handwriting is approximate at best — wording and reading order can be wrong — so every OCR'd page is labelled as such, and the transcript is a mitigation, not a faithful reproduction. On courses using anonymous grading, staff transcripts withhold pages whose template page carries the marked name/ID regions, because the recognized text would expose the student's handwritten identity.
+
 If you use a screen reader, the practical alternatives are:
 
 - **Learners:** ask your instructor for your graded PDF and use the download link to open it in a viewer you control. If you need your feedback in another format, contact your instructor — they can export or transcribe comments and scores.
 - **Instructors and TAs supporting screen-reader users:** the grading notes and scores you enter in CornMark are text and are accessible; the student's handwritten original is not. Plan an alternative channel — for example reading the work with the student, or having a grader transcribe needed passages — the same way you would for paper grading outside CornMark.
 
 ## What is exposed programmatically
+
+Template regions are never drag-only: the exam and fixed-length template editors list every region with its type, question association, page, and editable numeric x/y/width/height inputs in normalized page coordinates, so precise region geometry is fully operable without a pointer. The revision's page size in points and rotation are shown as text.
 
 When a question has a marked answer region, screen-reader users are told which page the region is on and where it sits on the page, as text, instead of relying on the dashed visual outline. The current page, zoom level, and pan position are all keyboard-operable: focus the viewer and use the arrow keys (Shift for larger steps), Page Up/Page Down, Home to reset, and +/− to zoom. The same instructions are available to sighted users in the viewer itself: a visible hint sits at the viewer's bottom-right corner, and the adjacent **Keyboard help** button opens a panel listing the complete keyboard controls. The directional pad at the bottom-left corner pans the page one step per click, so panning never requires a drag gesture.
 

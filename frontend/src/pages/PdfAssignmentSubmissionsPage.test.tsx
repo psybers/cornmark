@@ -275,6 +275,16 @@ function stubFetch(
       }
       return Promise.resolve(jsonResponse({ detail: "nf" }, 404));
     }
+    if (url.match(/\/api\/v1\/courses\/1\/submission-files\/\d+\/page-text\/$/)) {
+      return Promise.resolve(
+        jsonResponse({
+          status: "complete",
+          pages: [
+            { page: 1, text: "Lab report introduction text.", source: "embedded" },
+          ],
+        }),
+      );
+    }
     if (url === "/api/v1/courses/1/pdf-assignments/7/submissions/31/") {
       return Promise.resolve(jsonResponse(detail));
     }
@@ -511,5 +521,46 @@ describe("PdfAssignmentSubmissionPage", () => {
     expect(
       within(attempt1).getByRole("button", { name: "Save selections" }),
     ).toBeDisabled();
+  });
+});
+
+describe("PdfAssignmentSubmissionPage page-text transcript", () => {
+  function renderDetail() {
+    render(
+      <MemoryRouter
+        initialEntries={["/courses/1/assignments/5/submissions/31"]}
+      >
+        <Routes>
+          <Route
+            path="/courses/:courseId/assignments/:assignmentId/submissions/:submissionId"
+            element={<PdfAssignmentSubmissionPage />}
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+  }
+
+  it("defers extraction fetch until the disclosure is opened, then renders the transcript", async () => {
+    const requests = stubFetch();
+    renderDetail();
+    // The detail page mounts one transcript per file of every attempt —
+    // none of them may fetch (let alone lazy-dispatch heavy-queue OCR)
+    // before a user actually opens the disclosure.
+    const summaries = await screen.findAllByText("Text transcript of the scanned PDF");
+    expect(summaries.length).toBeGreaterThan(0);
+    expect(screen.queryByText("Lab report introduction text.")).not.toBeInTheDocument();
+    expect(
+      requests.some((r) => r.url.includes("/page-text/")),
+    ).toBe(false);
+
+    // Opening one transcript fetches exactly that file's document; the
+    // embedded text appears inside the disclosure.
+    await userEvent.click(summaries[0]);
+    expect(await screen.findByText("Lab report introduction text.")).toBeInTheDocument();
+    const transcriptFetches = requests.filter((r) => r.url.includes("/page-text/"));
+    expect(transcriptFetches.length).toBe(1);
+    expect(
+      screen.queryByText(/Ask\s*your instructor/),
+    ).not.toBeInTheDocument();
   });
 });

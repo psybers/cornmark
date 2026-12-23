@@ -2873,6 +2873,20 @@ export function getLearnerPdfFilePageText(
   );
 }
 
+/** Staff page-text document for any submission file in a staffed course
+ * (exam scans and PDF-assignment uploads share the endpoint, mirroring
+ * the download URL). Under anonymous grading, scan pages whose template
+ * page carries marked name/ID regions come back with empty text and
+ * source "redacted" (ADR 0066). */
+export function getStaffFilePageText(
+  courseId: string,
+  fileId: number,
+): Promise<PageTextDocument> {
+  return apiFetch<PageTextDocument>(
+    `/api/v1/courses/${courseId}/submission-files/${fileId}/page-text/`,
+  );
+}
+
 /** Same-origin URL for one of the learner's own exam files. */
 export function learnerExamFileUrl(
   courseId: string,

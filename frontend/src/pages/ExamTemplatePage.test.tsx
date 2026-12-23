@@ -472,3 +472,40 @@ describe("parsePagePermutation", () => {
     expect(() => parsePagePermutation("1,2,2", 3)).toThrow(/must not repeat/);
   });
 });
+
+describe("ExamTemplatePage numeric region editing", () => {
+  it("exposes region type, page, and labelled numeric geometry inputs", async () => {
+    stubApi();
+    await renderTemplatePage();
+    expect(screen.getAllByText(/NAME region/).length).toBeGreaterThan(0);
+    expect(screen.getByLabelText(/X \(0–1 of page width\)/)).toHaveValue(0.1);
+    expect(screen.getByLabelText(/Width \(0–1\)/)).toHaveValue(0.5);
+    expect(screen.getByLabelText(/Page \(1–2\)/)).toHaveValue(1);
+  });
+
+  it("commits numeric edits into the in-progress region state", async () => {
+    stubApi();
+    await renderTemplatePage();
+    const input = screen.getByLabelText(/X \(0–1 of page width\)/);
+    fireEvent.change(input, { target: { value: "0.3" } });
+    fireEvent.blur(input);
+    expect((input as HTMLInputElement).value).toBe("0.3");
+  });
+
+  it("rejects out-of-page edits with error text and preserves the draft", async () => {
+    stubApi();
+    await renderTemplatePage();
+    const input = screen.getByLabelText(/X \(0–1 of page width\)/);
+    fireEvent.change(input, { target: { value: "0.9" } });
+    fireEvent.blur(input);
+    expect(await screen.findByText(/X \+ width must not exceed 1/)).toBeInTheDocument();
+    expect((input as HTMLInputElement).value).toBe("0.9");
+  });
+
+  it("exposes page rotation as editable geometry context", async () => {
+    stubApi();
+    await renderTemplatePage();
+    expect(screen.getByLabelText(/Rotation \(°\)/)).toBeInTheDocument();
+    expect(screen.getByText(/rotation 0°/)).toBeInTheDocument();
+  });
+});

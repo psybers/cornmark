@@ -1162,7 +1162,16 @@ def default_current_revision(template: ExamTemplate | None) -> TemplateRevision 
 
 
 def batch_version(batch: ScanBatch) -> TemplateVersion | None:
-    """The version a batch's packets belong to (legacy rows → default)."""
+    """The version a batch's packets belong to (legacy rows → default).
+
+    Version-held batches (ADR 0082) have NO determined version — the
+    whole point of the hold is that automatic detection could not pick
+    one — so they must not resolve through the default version: the
+    default's geometry is exactly the wrong answer when the scan turns
+    out to be another form. ``None`` callers into fail-closed handling.
+    """
+    if batch.version_hold:
+        return None
     if batch.version_id is not None:
         return batch.version
     return default_version(batch.template)
@@ -1176,20 +1185,43 @@ def packet_version(packet: ExamPacket) -> TemplateVersion | None:
 
 
 def packet_current_revision(packet: ExamPacket) -> TemplateRevision | None:
-    """The template revision a packet resolves regions/geometry through."""
-    revision = version_current_revision(packet_version(packet))
-    if revision is not None:
-        return revision
-    # Pre-version rows may lack version links entirely; fall back to the
-    # template-level pointer kept in sync with the default version.
+    """The template revision a packet resolves regions/geometry through.
+
+    Fail-closed resolution: once a version IS determined for the packet
+    (pinned, or defaulted for pre-version rows in a versioned template),
+    a missing current revision returns ``None`` rather than falling back
+    to the template-level pointer. That pointer tracks the DEFAULT
+    version (``_sync_template_current_revision``), so falling back would
+    resolve a non-default form's regions/geometry through the wrong
+    layout — under anonymous grading, redaction rects would then be
+    applied to the wrong positions. The template-level fallback is kept
+    ONLY for legacy rows in templates that have no versions at all.
+    """
+    version = packet_version(packet)
+    if version is not None:
+        return version_current_revision(version)
+    if packet.template.versions.exists():
+        # The template is versioned but this packet resolves to no
+        # version (e.g. a version-held batch) — there is no correct
+        # revision to fall back to.
+        return None
     return packet.template.current_revision
 
 
 def batch_current_revision(batch: ScanBatch) -> TemplateRevision | None:
-    """The template revision a batch aligns/renders against."""
-    revision = version_current_revision(batch_version(batch))
-    if revision is not None:
-        return revision
+    """The template revision a batch aligns/renders against.
+
+    Same fail-closed rule as ``packet_current_revision``: version-held
+    batches have no determined version (``batch_version`` returns
+    ``None``) and a pinned/defaulted version missing its current
+    revision must not silently resolve through the default form. Only
+    templates with no versions at all use the legacy template pointer.
+    """
+    version = batch_version(batch)
+    if version is not None:
+        return version_current_revision(version)
+    if batch.version_hold or batch.template.versions.exists():
+        return None
     return batch.template.current_revision
 
 
@@ -1615,6 +1647,14 @@ def _invalidate_rewritten_packet(*, packet: ExamPacket, actor: Any, now: str) ->
     for version in SubmissionVersion.objects.select_for_update().filter(
         exam_packet=packet, superseded=False
     ):
+        # The re-pointed bytes invalidate any completed/in-flight page
+        # text extraction: the old extraction described the old page
+        # order, so serving it would misalign text with pages — and
+        # under anonymous grading the identity page may have moved,
+        # leaking name/ID OCR text on an unredacted page (ADR 0066).
+        # Resetting to NONE re-arms the lazy extraction path; the
+        # provenance-conditional writes in ``extract_and_store`` cover
+        # the in-flight race.
         SubmissionFile.objects.filter(
             version=version, status=SubmissionFile.Status.IMPORTED
         ).update(
@@ -1622,6 +1662,9 @@ def _invalidate_rewritten_packet(*, packet: ExamPacket, actor: Any, now: str) ->
             sha256=packet.sha256,
             size_bytes=packet.size_bytes,
             page_count=len(packet.page_map),
+            page_texts=[],
+            page_text_status=SubmissionFile.PageTextStatus.NONE,
+            page_text_dispatched_at=None,
         )
 
 

@@ -11,9 +11,56 @@ function doc(status: string, pages: PageTextDocument["pages"] = []): PageTextDoc
 describe("PageTextTranscript", () => {
   it("announces extraction progress in a polite live region while pending", () => {
     render(<PageTextTranscript doc={doc("pending")} error={null} />);
-    expect(screen.getByRole("status")).toHaveTextContent(
-      /Text extraction is in progress/,
+    const progress = screen.getByText(/Text extraction is in progress/);
+    expect(progress).toHaveAttribute("role", "status");
+  });
+
+  it("announces extraction completion in a persistent live region", () => {
+    const { rerender } = render(<PageTextTranscript doc={doc("pending")} error={null} />);
+    rerender(
+      <PageTextTranscript
+        doc={doc("complete", [{ page: 1, text: "Done", source: "embedded" }])}
+        error={null}
+      />,
     );
+    const statuses = screen.getAllByRole("status");
+    expect(
+      statuses.some((el) => el.textContent?.includes("Text extraction finished")),
+    ).toBe(true);
+  });
+
+  it("does not announce completion when the document loads already complete", () => {
+    render(
+      <PageTextTranscript
+        doc={doc("complete", [{ page: 1, text: "Done", source: "embedded" }])}
+        error={null}
+      />,
+    );
+    const statuses = screen.getAllByRole("status");
+    expect(
+      statuses.every((el) => !el.textContent?.includes("Text extraction finished")),
+    ).toBe(true);
+  });
+
+  it("scopes page heading ids per instance so multiple transcripts never duplicate", () => {
+    const one = doc("complete", [{ page: 1, text: "First file", source: "embedded" }]);
+    const two = doc("complete", [{ page: 1, text: "Second file", source: "embedded" }]);
+    render(
+      <>
+        <PageTextTranscript doc={one} error={null} />
+        <PageTextTranscript doc={two} error={null} />
+      </>,
+    );
+    const headings = screen.getAllByRole("heading", { name: "Page 1" });
+    expect(headings).toHaveLength(2);
+    expect(headings[0].id).not.toBe("");
+    expect(headings[0].id).not.toBe(headings[1].id);
+  });
+
+  it("announces extraction failure in a live region", () => {
+    render(<PageTextTranscript doc={doc("failed")} error={null} />);
+    const failure = screen.getByText(/Text could not be extracted automatically/);
+    expect(failure.closest('[role="status"]')).not.toBeNull();
   });
 
   it("renders per-page headings and text when complete", () => {
@@ -82,5 +129,36 @@ describe("PageTextTranscript", () => {
     expect(
       screen.getByText("The text alternative could not be loaded."),
     ).toBeInTheDocument();
+  });
+});
+
+describe("PageTextTranscript staff audience", () => {
+  it("omits the learner-facing instructor instruction when failed", () => {
+    render(<PageTextTranscript doc={doc("failed")} error={null} audience="staff" />);
+    expect(
+      screen.getByText(/Text could not be extracted automatically/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/instructor for an accessible copy/),
+    ).not.toBeInTheDocument();
+  });
+
+  it("explains redacted pages honestly instead of rendering text", () => {
+    render(
+      <PageTextTranscript
+        doc={doc("complete", [
+          { page: 1, text: "", source: "redacted" },
+          { page: 2, text: "Answer text", source: "ocr" },
+        ])}
+        error={null}
+        audience="staff"
+      />,
+    );
+    expect(
+      screen.getByText(/withheld because it contains the student/),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/anonymizes grading/)).toBeInTheDocument();
+    // No redacted text leaks through, and other pages are unaffected.
+    expect(screen.getByText("Answer text")).toBeInTheDocument();
   });
 });

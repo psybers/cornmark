@@ -15,6 +15,8 @@ An **exam template** describes the physical layout of your blank exam so CornMar
 
 Each layout save creates an immutable template revision; corrections produce a new revision rather than editing history. Version labels, expected marker texts, and applicable-question sets can be updated separately, and inapplicable questions appear as N/A in grading totals.
 
+Regions can be marked by dragging on the page image, but every region is also fully editable as numbers: the region list below the page viewer exposes each region's type, question association, and page, with labelled inputs for **page number, x, y, width, and height**. Coordinates are normalized fractions of the page (0–1, measured from the top-left corner), the page size in points and the revision rotation are shown above the viewer, and invalid input is rejected in place with an explanation — nothing you typed is lost. Width and height below the minimum region size round up to it. Numeric edits participate in the same immutable-revision save as drag edits.
+
 ![Exam template page](images/exam-template.png)
 
 ## Outlines

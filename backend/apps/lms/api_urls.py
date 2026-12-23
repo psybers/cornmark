@@ -11,6 +11,7 @@ from apps.lms.api import (
     ConnectionSyncView,
     OAuthCallbackView,
     SubmissionFileDownloadView,
+    SubmissionFilePageTextView,
 )
 from apps.lms.lti_api import (
     LtiDeepLinkAssignmentsView,
@@ -83,5 +84,10 @@ urlpatterns = [
         "courses/<str:course_id>/submission-files/<int:file_id>/",
         SubmissionFileDownloadView.as_view(),
         name="submission-file-download",
+    ),
+    path(
+        "courses/<str:course_id>/submission-files/<int:file_id>/page-text/",
+        SubmissionFilePageTextView.as_view(),
+        name="submission-file-page-text",
     ),
 ]
