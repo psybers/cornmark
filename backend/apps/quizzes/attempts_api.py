@@ -103,6 +103,7 @@ class QuizLearnerDetailSerializer(serializers.Serializer[dict[str, Any]]):
     allow_late_submissions = serializers.BooleanField(read_only=True)
     late_acceptance_deadline = serializers.DateTimeField(read_only=True, allow_null=True)
     time_limit_minutes = serializers.IntegerField(read_only=True, allow_null=True)
+    extra_time_minutes = serializers.IntegerField(read_only=True)
     paginate_by_group = serializers.BooleanField(read_only=True)
     grade_released = serializers.BooleanField(read_only=True)
     time_zone = serializers.CharField(read_only=True, allow_null=True)
@@ -307,6 +308,16 @@ def _learner_detail_document(
         "allow_late_submissions": quiz.allow_late_submissions,
         "late_acceptance_deadline": attempts._acceptance_deadline(quiz, due_at),
         "time_limit_minutes": quiz.time_limit_minutes,
+        # The learner's current extension-granted extra minutes, exposed
+        # pre-start so a timed accommodation is confirmable before the
+        # single attempt commits (staff preview passes no enrollment).
+        "extra_time_minutes": (
+            quiz_extensions.extra_time_for_extension(
+                quiz_extensions.extension_for(quiz, enrollment_id)
+            )
+            if enrollment_id is not None
+            else 0
+        ),
         "paginate_by_group": quiz.paginate_by_group,
         "grade_released": grading.release_for(quiz) is not None,
         "time_zone": quiz.course.lms_time_zone,

@@ -155,6 +155,7 @@ const QUIZ = {
   opens_at: null,
   due_at: "2099-01-01T00:00:00Z",
   time_limit_minutes: null,
+  extra_time_minutes: 0,
   time_zone: "America/Chicago",
   questions: [SHORT_ANSWER, ESSAY],
 };
@@ -1111,12 +1112,59 @@ describe("LearnerQuizPage", () => {
     expect(screen.queryByRole("navigation", { name: "Quiz pages" })).not.toBeInTheDocument();
   });
 
-  it("shows the time limit on the start screen", async () => {
+  it("discloses the time limit and accommodation path before starting", async () => {
     stubFetch({ quiz: { ...QUIZ, time_limit_minutes: 30 }, attempt: null });
     renderPage();
 
-    expect(await screen.findByText(/30-minute time limit/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Start quiz" })).toBeInTheDocument();
+    // Plain visible text in the main reading flow — not behind a
+    // tooltip, icon, or color-only treatment (A11Y-27).
+    const limit = await screen.findByText(/Time limit: 30 minutes once you start/);
+    expect(limit).toHaveTextContent(/submits itself when time runs out/);
+    const accommodation = screen.getByText(/contact your instructor before you start/);
+    expect(accommodation).toHaveTextContent(/disability accommodation or need extra time/);
+    const start = screen.getByRole("button", { name: "Start quiz" });
+
+    // Both disclosures precede the committing Start button in DOM order,
+    // so a screen-reader user encounters them before the control.
+    for (const disclosure of [limit, accommodation]) {
+      expect(
+        disclosure.compareDocumentPosition(start) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    }
+  });
+
+  it("does not show timed-quiz accommodation copy for an untimed quiz", async () => {
+    stubFetch({ quiz: QUIZ, attempt: null });
+    renderPage();
+
+    expect(await screen.findByRole("button", { name: "Start quiz" })).toBeInTheDocument();
+    expect(screen.queryByText(/Time limit:/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/contact your instructor before you start/),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows granted extra time on the start screen before the attempt begins", async () => {
+    stubFetch({
+      quiz: { ...QUIZ, time_limit_minutes: 30, extra_time_minutes: 15 },
+      attempt: null,
+    });
+    renderPage();
+
+    const grant = await screen.findByText(/granted you 15 minutes of extra time/);
+    expect(grant).toHaveTextContent(/time limit is up to 45 minutes/);
+    const start = screen.getByRole("button", { name: "Start quiz" });
+    expect(
+      grant.compareDocumentPosition(start) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("does not show a grant line when no extra time has been granted", async () => {
+    stubFetch({ quiz: { ...QUIZ, time_limit_minutes: 30 }, attempt: null });
+    renderPage();
+
+    expect(await screen.findByText(/Time limit: 30 minutes/)).toBeInTheDocument();
+    expect(screen.queryByText(/extra time — your time limit/)).not.toBeInTheDocument();
   });
 
   it("shows a countdown while a timed attempt is in progress", async () => {

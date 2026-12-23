@@ -8923,6 +8923,7 @@ export interface components {
             /** Format: date-time */
             readonly late_acceptance_deadline: string | null;
             readonly time_limit_minutes: number | null;
+            readonly extra_time_minutes: number;
             readonly paginate_by_group: boolean;
             readonly grade_released: boolean;
             readonly time_zone: string | null;
