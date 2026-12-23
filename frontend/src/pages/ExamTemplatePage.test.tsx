@@ -120,7 +120,7 @@ function renderApp() {
 
 async function renderTemplatePage() {
   renderApp();
-  await screen.findByRole("img", { name: "Template page 1" });
+  await screen.findByRole("img", { name: /^Template page 1 of/ });
 }
 
 
@@ -188,7 +188,7 @@ describe("ExamTemplatePage route validation", () => {
     });
     render(<RouterProvider router={router} />);
 
-    await screen.findByRole("img", { name: "Template page 1" });
+    await screen.findByRole("img", { name: /^Template page 1 of/ });
     await waitFor(() => expect(document.title).toBe("CornMark — Exam template"));
 
     act(() => {
@@ -271,7 +271,7 @@ describe("ExamTemplatePage staff permissions", () => {
     expect(
       screen.getByRole("link", { name: /Help: exam templates/ }),
     ).toHaveAttribute("href", "/help/exam-template-outline#exam-templates");
-    expect(screen.queryByRole("img", { name: "Template page 1" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: /^Template page 1 of/ })).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Preview crops" }),
     ).not.toBeInTheDocument();
@@ -283,7 +283,7 @@ describe("ExamTemplatePage versions", () => {
   it("shows version settings cards collapsed by default and expands on click", async () => {
     stubApi();
     renderApp();
-    await screen.findByRole("img", { name: "Template page 1" });
+    await screen.findByRole("img", { name: /^Template page 1 of/ });
 
     const toggle = screen.getByRole("button", { name: /Version A/ });
     expect(toggle).toHaveAttribute("aria-expanded", "false");

@@ -850,7 +850,7 @@ function PacketCard({
                   className="w-full rounded border border-slate-200"
                 />
                 <figcaption className="text-xs text-slate-600">
-                  {c.kind}
+                  {c.kind}, page {c.page + 1}
                 </figcaption>
               </figure>
             ))}

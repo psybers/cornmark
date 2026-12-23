@@ -989,6 +989,12 @@ export function AnswerGroupsPage() {
           ) : null}
 
           <section aria-label="Answer groups" className="space-y-3">
+            <p className="text-xs text-slate-600">
+              Answer crop images show handwritten student work, for which no
+              text transcription is available. Open a crop to view it in the
+              full submission page; the grading workspace also offers a
+              best-effort text transcript of each scanned page.
+            </p>
             {groups.length === 0 ? (
               <EmptyState
                 title="No groups yet"
@@ -1245,7 +1251,7 @@ function TemplateQuestionCrop({ url, title }: { url: string; title: string }) {
       </div>
       <img
         src={url}
-        alt={`Template crop for ${title}`}
+        alt={`Blank template region for ${title}`}
         className="max-h-32 w-auto max-w-full rounded border border-slate-200 object-contain"
         loading="lazy"
         onError={() => setFailed(true)}
@@ -1843,7 +1849,11 @@ function AnswerCrop({
   const img = (
     <img
       src={answerCropUrl(courseId, aid, runId, versionId, ink)}
-      alt={`Answer crop for ${name}`}
+      alt={
+        page !== null
+          ? `Answer crop for ${name} on page ${page + 1} of the submission`
+          : `Answer crop for ${name}`
+      }
       className="h-16 w-24 rounded border border-slate-200 object-contain transition group-hover:border-sky-400 group-hover:shadow-md group-focus-visible:border-sky-400"
       loading="lazy"
     />

@@ -49,6 +49,7 @@ import { InkToggle } from "../components/InkToggle";
 import { ModalDialog } from "../components/ModalDialog";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { STAFF_HELP } from "../lib/helpTargets";
+import { templatePageAlt } from "../lib/imageAlt";
 import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
 import { useScrollableFocus } from "../components/ScrollRegion";
@@ -892,6 +893,7 @@ function VersionEditor({
   const [newPdf, setNewPdf] = useState<File | null>(null);
   const [scanFile, setScanFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<CropPreviewResponse | null>(null);
+  const [previewScanPage, setPreviewScanPage] = useState<number | null>(null);
   const [previewInk, setPreviewInk] = useState<InkVariant>("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -1068,6 +1070,7 @@ function VersionEditor({
         "both",
       );
       setPreview(result);
+      setPreviewScanPage(page);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Preview failed.");
     } finally {
@@ -1193,7 +1196,16 @@ function VersionEditor({
             ref={imgRef}
             key={imageUrl}
             src={imageUrl}
-            alt={`Template page ${page + 1}`}
+            alt={templatePageAlt(
+              page,
+              rev.page_count,
+              regions.map((r) => ({
+                kind: r.kind,
+                page: r.page,
+                label:
+                  r.kind === "question" ? questionTitle(r.question_id) : undefined,
+              })),
+            )}
             draggable={false}
             onMouseDown={onImageMouseDown}
             onLoad={measureBase}
@@ -1338,10 +1350,14 @@ function VersionEditor({
                         ? c.image_enhanced
                         : c.image
                     }
-                    alt={`${c.kind} crop`}
+                    alt={`${c.kind} identity crop from sample scan page ${
+                      (previewScanPage ?? page) + 1
+                    }`}
                     className="rounded border border-slate-300"
                   />
-                  <figcaption className="text-xs text-slate-600">{c.kind}</figcaption>
+                  <figcaption className="text-xs text-slate-600">
+                    {c.kind} — sample scan page {(previewScanPage ?? page) + 1}
+                  </figcaption>
                 </figure>
               ))}
               {preview.crops.length === 0 ? (

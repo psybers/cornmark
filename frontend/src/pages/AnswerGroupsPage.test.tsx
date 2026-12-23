@@ -502,7 +502,7 @@ describe("AnswerGroupsPage", () => {
     renderApp();
 
     const firstCrop = await screen.findByRole("img", {
-      name: "Template crop for Question 1",
+      name: "Blank template region for Question 1",
     });
     expect(firstCrop).toHaveAttribute(
       "src",
@@ -512,7 +512,7 @@ describe("AnswerGroupsPage", () => {
     await user.selectOptions(screen.getByRole("combobox", { name: "Question" }), "6");
 
     const secondCrop = await screen.findByRole("img", {
-      name: "Template crop for Question 2",
+      name: "Blank template region for Question 2",
     });
     expect(secondCrop).toHaveAttribute(
       "src",
@@ -1163,7 +1163,7 @@ describe("AnswerGroupsPage", () => {
       screen.queryByRole("button", { name: "View full submission PDF for Ada" }),
     ).not.toBeInTheDocument();
     expect(
-      screen.getByRole("img", { name: "Answer crop for Ada" }),
+      screen.getByRole("img", { name: /^Answer crop for Ada/ }),
     ).toBeInTheDocument();
   });
 

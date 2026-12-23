@@ -15,7 +15,7 @@
  * stays valid for the close animation.
  */
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { ComponentProps } from "react";
 
 import { useDialogFocus } from "../lib/useDialogFocus";
@@ -104,6 +104,7 @@ function ScreenshotLightbox({
 }: LightboxProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const imgRef = useRef<HTMLImageElement>(null);
+  const captionId = useId();
   const [entered, setEntered] = useState(false);
   const [animate, setAnimate] = useState(false);
   const [thumbTransform, setThumbTransform] = useState<string | null>(null);
@@ -163,6 +164,7 @@ function ScreenshotLightbox({
       role="dialog"
       aria-modal="true"
       aria-label={alt || "Screenshot preview"}
+      aria-describedby={alt ? captionId : undefined}
       tabIndex={-1}
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
@@ -186,6 +188,18 @@ function ScreenshotLightbox({
         style={imgStyle}
         className="max-h-full max-w-full rounded-lg object-contain shadow-2xl"
       />
+      {alt ? (
+        // The enlarged image itself carries the content, so the dialog
+        // cannot rely on its label alone (A11Y-15): repeat the image's
+        // text equivalent as a visible caption, referenced with
+        // aria-describedby for screen-reader users inside the dialog.
+        <p
+          id={captionId}
+          className="absolute bottom-4 left-1/2 max-w-3xl -translate-x-1/2 rounded bg-slate-950/80 px-4 py-2 text-center text-sm text-white"
+        >
+          {alt}
+        </p>
+      ) : null}
     </div>
   );
 }

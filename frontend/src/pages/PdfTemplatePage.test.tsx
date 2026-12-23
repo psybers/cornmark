@@ -202,7 +202,7 @@ describe("PdfTemplatePage", () => {
     );
     // Page renders come from the per-revision render endpoint.
     expect(
-      screen.getByAltText("Template page 1"),
+      screen.getByAltText(/^Template page 1 of 2/),
     ).toHaveAttribute(
       "src",
       "/api/v1/courses/c1/pdf-assignments/7/template/revisions/30/pages/0/render/",
