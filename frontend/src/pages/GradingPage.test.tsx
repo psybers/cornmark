@@ -1747,7 +1747,10 @@ describe("GradingPage page-text transcript", () => {
   it("renders the current file's transcript with redacted and OCR states", async () => {
     renderApp();
     expect(await screen.findByText(/Stu Dent/)).toBeInTheDocument();
-    // The disclosure content is in the DOM even while collapsed.
+    // Extraction is lazy: nothing fetches until the disclosure is opened.
+    await userEvent.click(
+      await screen.findByText("Text transcript of the scanned PDF"),
+    );
     expect(
       await screen.findByText(/withheld because it contains the student/),
     ).toBeInTheDocument();
@@ -1768,6 +1771,9 @@ describe("GradingPage page-text transcript", () => {
     stubApi({ pageText: { status: "pending", pages: [] } });
     renderApp();
     expect(await screen.findByText(/Stu Dent/)).toBeInTheDocument();
+    await userEvent.click(
+      await screen.findByText("Text transcript of the scanned PDF"),
+    );
     await waitFor(() =>
       expect(screen.getAllByRole("status").some((el) =>
         /Text extraction is in progress/.test(el.textContent ?? ""),
@@ -1778,6 +1784,9 @@ describe("GradingPage page-text transcript", () => {
   it("says when extraction failed", async () => {
     stubApi({ pageText: { status: "failed", pages: [] } });
     renderApp();
+    await userEvent.click(
+      await screen.findByText("Text transcript of the scanned PDF"),
+    );
     expect(
       await screen.findByText(/Text could not be extracted automatically/),
     ).toBeInTheDocument();
