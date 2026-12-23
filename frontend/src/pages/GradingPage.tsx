@@ -17,7 +17,6 @@ import {
   useState,
 } from "react";
 import {
-  Link,
   useBlocker,
   useBeforeUnload,
   useNavigate,
@@ -292,7 +291,7 @@ export function GradingPage() {
     return () => {
       cancelled = true;
     };
-     
+
   }, [courseId, aid, vid]);
 
   // Progress refresh (P08-03): fetch once, then on window focus and a
@@ -1072,12 +1071,12 @@ export function GradingPage() {
         </Button>
         {questionId !== null && supportsAnswerGroups ? (
           <span className="ml-auto flex min-w-0 flex-wrap gap-4">
-            <Link
+            <InlineRouterLink
               to={`/courses/${courseId}/exams/${aid}/answer-groups?question=${questionId}`}
-              className="text-sm text-sky-700 hover:underline focus-visible:outline-2 focus-visible:outline-sky-600"
+              className="text-sm"
             >
               Answer groups
-            </Link>
+            </InlineRouterLink>
           </span>
         ) : null}
       </header>

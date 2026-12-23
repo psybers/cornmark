@@ -8,7 +8,9 @@ export type ButtonVariant =
   | "subtle"
   | "warning"
   | "emphasis"
-  | "success";
+  | "success"
+  | "text"
+  | "textDanger";
 export type ButtonSize = "xs" | "sm" | "md" | "lg";
 
 const BASE_CLASS =
@@ -27,6 +29,13 @@ const VARIANT_CLASS: Record<ButtonVariant, string> = {
   emphasis: "bg-slate-700 text-white hover:bg-slate-800",
   // Positive confirmation actions (e.g. confirming OCR match suggestions).
   success: "bg-emerald-700 text-white hover:bg-emerald-800",
+  // Compact text-level actions in dense rows and toolbars (A11Y-28). These
+  // share the subtle treatment — colored text with padding and a hover
+  // background — so they read as buttons rather than being misrepresented
+  // as links; the underline-free text plus hover fill is the standardized
+  // replacement for one-off colored-text hover-only-underline classes.
+  text: "text-sky-700 hover:bg-sky-100",
+  textDanger: "text-red-700 hover:bg-red-100",
 };
 
 const SIZE_CLASS: Record<ButtonSize, string> = {

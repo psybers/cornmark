@@ -57,6 +57,25 @@ describe("Button", () => {
     expect(ref.current).toBe(screen.getByRole("button", { name: "Save form" }));
   });
 
+  it("offers compact text-action variants that read as buttons rather than links", () => {
+    render(
+      <>
+        <Button variant="text" size="xs">
+          Edit
+        </Button>
+        <Button variant="textDanger" size="xs">
+          Delete
+        </Button>
+      </>,
+    );
+    const edit = screen.getByRole("button", { name: "Edit" });
+    expect(edit).toHaveClass("text-sky-700", "hover:bg-sky-100", "px-2", "py-0.5");
+    expect(edit).not.toHaveClass("underline", "hover:underline");
+    const del = screen.getByRole("button", { name: "Delete" });
+    expect(del).toHaveClass("text-red-700", "hover:bg-red-100");
+    expect(del).not.toHaveClass("underline", "hover:underline");
+  });
+
   it("lets callers override conflicting visual utilities when necessary", () => {
     render(
       <Button variant="secondary" size="sm" className="px-1.5 py-0.5 text-red-700">

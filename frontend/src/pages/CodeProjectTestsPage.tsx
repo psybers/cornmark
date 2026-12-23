@@ -281,63 +281,59 @@ export function CodeProjectTestsPage() {
                   {test.visibility}
                 </span>
                 <span className="text-xs text-slate-600">{test.timeout_seconds}s</span>
-                <button
+                <Button variant="text" size="sm"
                   type="button"
                   disabled={busy || index === 0}
                   onClick={() => void handleMoveTest(test, -1)}
-                  className="text-sm text-sky-700 hover:underline disabled:text-slate-300"
+
                   aria-label={`Move ${test.name} up`}
                 >
                   ↑
-                </button>
-                <button
+                </Button>
+                <Button variant="text" size="sm"
                   type="button"
                   disabled={busy || index === project.tests.length - 1}
                   onClick={() => void handleMoveTest(test, 1)}
-                  className="text-sm text-sky-700 hover:underline disabled:text-slate-300"
+
                   aria-label={`Move ${test.name} down`}
                 >
                   ↓
-                </button>
-                <button
+                </Button>
+                <Button variant="text" size="sm"
                   type="button"
                   disabled={busy}
                   onClick={() => {
                     clearTestErrors();
                     setEditingTest(test);
                   }}
-                  className="text-sm text-sky-700 hover:underline disabled:opacity-50"
                 >
                   Edit
-                </button>
+                </Button>
                 {confirmDeleteTestId === test.id ? (
                   <span className="flex items-center gap-2 text-sm">
                     <span className="text-red-700">Delete?</span>
-                    <button
+                    <Button variant="textDanger" size="sm"
                       type="button"
                       disabled={busy}
                       onClick={() => void handleDeleteTest(test)}
-                      className="font-medium text-red-700 hover:underline"
                     >
                       Confirm
-                    </button>
-                    <button
+                    </Button>
+                    <Button variant="subtle" size="sm"
                       type="button"
                       onClick={() => setConfirmDeleteTestId(null)}
-                      className="text-slate-600 hover:underline"
                     >
                       Keep
-                    </button>
+                    </Button>
                   </span>
                 ) : (
-                  <button
+                  <Button variant="textDanger" size="sm"
                     type="button"
                     disabled={busy}
                     onClick={() => setConfirmDeleteTestId(test.id)}
-                    className="text-sm text-red-700 hover:underline disabled:opacity-50"
                   >
                     Delete
-                  </button>
+                  </Button>
                 )}
               </li>
             ))}

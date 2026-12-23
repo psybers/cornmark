@@ -670,22 +670,20 @@ function AllowedFileTypesEditor({
         </div>
         <div className="flex shrink-0 items-center gap-3">
           {!isFullSet ? (
-            <button
+            <Button variant="text" size="xs"
               type="button"
               onClick={reset}
-              className="text-xs font-medium text-sky-700 hover:underline"
             >
               Reset
-            </button>
+            </Button>
           ) : null}
           {value.length > 0 ? (
-            <button
+            <Button variant="text" size="xs"
               type="button"
               onClick={toggleAll}
-              className="text-xs font-medium text-sky-700 hover:underline"
             >
               {allSelected ? "Clear selection" : "Select all"}
-            </button>
+            </Button>
           ) : null}
         </div>
       </div>
@@ -1257,23 +1255,21 @@ function QuestionNodeView({
             {confirmingDelete === q.id ? (
               <span className="flex items-center gap-1 rounded border border-red-200 bg-red-50 px-2 py-0.5 text-xs text-red-800">
                 {hasChildren ? "Delete the whole subtree?" : "Delete?"}
-                <button
+                <Button variant="textDanger" size="xs"
                   type="button"
                   aria-label={`Confirm delete ${q.title}`}
                   onClick={() => handlers.onConfirmDelete(node)}
                   disabled={busy}
-                  className="font-semibold hover:underline"
-                >
+              className="font-semibold">
                   Confirm
-                </button>
-                <button
+                </Button>
+                <Button variant="subtle" size="xs"
                   type="button"
                   aria-label={`Cancel delete ${q.title}`}
                   onClick={handlers.onCancelDelete}
-                  className="hover:underline"
                 >
                   Cancel
-                </button>
+                </Button>
               </span>
             ) : (
               <Button variant="secondary" size="xs" className="px-1.5 border-red-200 text-red-700"

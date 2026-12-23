@@ -390,9 +390,9 @@ export function LateSubmissionSettings({
                         <span>
                           After {t.afterHours}h late → {formatThresholdAmount(t.amount)}
                         </span>
-                        <button
+                        <Button variant="textDanger" size="sm"
                           type="button"
-                          className="text-red-600 hover:underline"
+
                           onClick={() =>
                             setCustom({
                               thresholds: custom.thresholds.filter(
@@ -402,7 +402,7 @@ export function LateSubmissionSettings({
                           }
                         >
                           Remove
-                        </button>
+                        </Button>
                       </li>
                     ))}
                   </ul>

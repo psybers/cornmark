@@ -204,30 +204,28 @@ export function LearnerPdfGroupSection({
                     }}
                   >
                     <span className="text-red-700">Remove {m.name}?</span>
-                    <button
+                    <Button variant="textDanger" size="sm"
                       ref={removeConfirmRef}
                       type="button"
                       disabled={busy}
                       onClick={() => {
                         void handleRemove(m.enrollment_id);
                       }}
-                      className="font-medium text-red-700 hover:underline disabled:opacity-50"
                     >
                       Confirm
-                    </button>
-                    <button
+                    </Button>
+                    <Button variant="subtle" size="sm"
                       type="button"
                       onClick={() => {
                         restoreRemoveFocusRef.current = m.enrollment_id;
                         setConfirmRemoveId(null);
                       }}
-                      className="text-slate-600 hover:underline"
                     >
                       Keep
-                    </button>
+                    </Button>
                   </span>
                 ) : (
-                  <button
+                  <Button variant="textDanger" size="xs"
                     type="button"
                     ref={(el) => {
                       if (el) removeTriggerRefs.current.set(m.enrollment_id, el);
@@ -237,10 +235,9 @@ export function LearnerPdfGroupSection({
                     onClick={() => setConfirmRemoveId(m.enrollment_id)}
                     aria-label={`Remove ${m.name}`}
                     aria-expanded={confirmRemoveId === m.enrollment_id}
-                    className="text-xs text-red-600 hover:underline disabled:opacity-50"
                   >
                     Remove
-                  </button>
+                  </Button>
                 )
               ) : null}
             </li>

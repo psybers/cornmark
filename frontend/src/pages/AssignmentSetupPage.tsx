@@ -412,13 +412,12 @@ export function AssignmentSetupPage({
               >
                 {deleteBusy ? "Deleting…" : "Confirm delete"}
               </Button>
-              <button
+              <Button variant="subtle" size="sm"
                 type="button"
                 onClick={() => setConfirmingDelete(false)}
-                className="text-sm text-slate-600 hover:underline"
               >
                 Keep
-              </button>
+              </Button>
             </div>
           ) : (
             <Button

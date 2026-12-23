@@ -255,13 +255,12 @@ export function PdfAssignmentPage() {
               >
                 Confirm delete
               </Button>
-              <button
+              <Button variant="subtle" size="sm"
                 type="button"
                 onClick={() => setConfirmingDelete(false)}
-                className="text-sm text-slate-600 hover:underline"
               >
                 Keep
-              </button>
+              </Button>
             </div>
           ) : (
             <Button variant="secondary" size="md" className="mt-2 border-red-300 text-red-700 hover:bg-red-100"

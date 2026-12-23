@@ -155,14 +155,13 @@ export function RegradeRequestStatus({
         </div>
       ) : null}
       {mayDispute ? (
-        <button
+        <Button variant="text" size="xs"
           ref={focusRefs?.triggerRef}
           type="button"
           onClick={onDispute}
-          className="text-xs text-sky-700 hover:underline focus-visible:outline-2 focus-visible:outline-sky-600"
         >
           {latest === null ? "Request a regrade" : "Request another regrade"}
-        </button>
+        </Button>
       ) : null}
     </div>
   );

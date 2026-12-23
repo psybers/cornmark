@@ -562,7 +562,7 @@ export function RubricPanel({
                     {childCount > 0
                       ? `Delete group and its ${childCount} item(s)?`
                       : "Delete?"}
-                    <button
+                    <Button variant="textDanger" size="xs"
                       type="button"
                       disabled={busy}
                       onClick={() => {
@@ -577,17 +577,15 @@ export function RubricPanel({
                           ),
                         );
                       }}
-                      className="font-semibold hover:underline"
-                    >
+              className="font-semibold">
                       Confirm
-                    </button>
-                    <button
+                    </Button>
+                    <Button variant="subtle" size="xs"
                       type="button"
                       onClick={() => setConfirmDeleteId(null)}
-                      className="hover:underline"
                     >
                       Cancel
-                    </button>
+                    </Button>
                   </span>
                   ) : (
                     <Button variant="secondary" size="xs" className="px-1.5 border-red-200 text-red-700"

@@ -392,7 +392,7 @@ export function VerifyMatchesPage() {
                           <span>
                             → <strong>{pick.student_name}</strong>
                           </span>
-                          <button
+                          <Button variant="text" size="xs"
                             type="button"
                             onClick={() =>
                               setBulkPicks((m) => {
@@ -401,10 +401,9 @@ export function VerifyMatchesPage() {
                                 return next;
                               })
                             }
-                            className="text-xs text-sky-700 hover:underline"
                           >
                             change
-                          </button>
+                          </Button>
                         </p>
                       ) : (
                         <div className="mt-1">
@@ -736,12 +735,11 @@ function PacketCard({
         </p>
       ) : null}
       {packet.suggestion?.status && !showOcr ? (
-        <button
+        <Button variant="text" size="sm"
           type="button"
           onClick={() => setShowOcr(true)}
           aria-expanded={false}
-          className="mt-2 text-sm text-violet-700 hover:underline"
-        >
+              className="mt-2 text-violet-700 hover:bg-violet-100">
           OCR suggestion: {packet.suggestion.status}
           {packet.suggestion.basis
             ? ` (${packet.suggestion.basis}-based)`
@@ -750,7 +748,7 @@ function PacketCard({
             ? ` → ${packet.suggested_student_name}`
             : ""}{" "}
           — show
-        </button>
+        </Button>
       ) : null}
 
       {packet.suggestion?.status && showOcr ? (
@@ -789,23 +787,21 @@ function PacketCard({
             </p>
           ) : null}
           <p className="mt-1 text-xs">
-            <button
+            <Button variant="text" size="xs"
               type="button"
               onClick={() => setShowOcr(false)}
               aria-expanded={true}
-              className="text-violet-700 hover:underline"
-            >
+              className="text-violet-700 hover:bg-violet-100">
               Hide suggestion
-            </button>
+            </Button>
             {" · "}
-            <button
+            <Button variant="text" size="xs"
               type="button"
               onClick={() => void toggleOcrDetail()}
-              className="text-violet-700 hover:underline"
-            >
+              className="text-violet-700 hover:bg-violet-100">
               {ocrDetail !== null ? "Hide" : "Show"} OCR text
               {ocrDetailLoading ? "…" : ""}
-            </button>
+            </Button>
             {packet.suggestion.engine
               ? ` · ${packet.suggestion.engine} ${packet.suggestion.engine_version ?? ""}`
               : ""}
@@ -868,14 +864,13 @@ function PacketCard({
           Full packet PDF
         </NewTabLink>
         {" · "}
-        <button
+        <Button variant="text" size="sm"
           type="button"
           onClick={() => setShowPages((v) => !v)}
           aria-expanded={showPages}
-          className="text-sky-700 hover:underline"
         >
           {showPages ? "Hide" : "Show"} packet pages
-        </button>
+        </Button>
       </p>
 
       {showPages ? (

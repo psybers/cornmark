@@ -700,21 +700,19 @@ export function CourseSettingsPage() {
                 confirmingReset ? (
                   <span className="flex items-center gap-2 text-sm">
                     <span className="text-amber-700">Reset all overrides?</span>
-                    <button
+                    <Button variant="textDanger" size="sm"
                       type="button"
                       disabled={saving}
                       onClick={() => void handleResetToLmsDefaults()}
-                      className="font-medium text-red-700 hover:underline disabled:opacity-50"
                     >
                       Confirm
-                    </button>
-                    <button
+                    </Button>
+                    <Button variant="subtle" size="sm"
                       type="button"
                       onClick={() => setConfirmingReset(false)}
-                      className="text-slate-600 hover:underline"
                     >
                       Keep
-                    </button>
+                    </Button>
                   </span>
                 ) : (
                   <Button

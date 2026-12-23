@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Link } from "react-router";
+import { InlineRouterLink } from "./InlineLink";
 
 export function PhaseLink({
   to,
@@ -26,8 +26,8 @@ export function PhaseLink({
     );
   }
   return (
-    <Link to={to} className="text-sky-700 hover:underline">
+    <InlineRouterLink to={to}>
       {children}
-    </Link>
+    </InlineRouterLink>
   );
 }
