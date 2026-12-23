@@ -110,13 +110,13 @@ export function LoginPage() {
           </p>
           <ul className="mt-1 list-inside list-disc">
             <li>
-              <code>instructor@demo.cornmark.com</code> — instructor
+              <code className="break-all">instructor@demo.cornmark.com</code> — instructor
             </li>
             <li>
-              <code>ta@demo.cornmark.com</code> — teaching assistant
+              <code className="break-all">ta@demo.cornmark.com</code> — teaching assistant
             </li>
             <li>
-              <code>blake.student@demo.cornmark.com</code> — learner
+              <code className="break-all">blake.student@demo.cornmark.com</code> — learner
             </li>
           </ul>
         </div>
