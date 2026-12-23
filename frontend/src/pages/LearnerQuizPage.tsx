@@ -1054,7 +1054,7 @@ export function LearnerQuizPage() {
                 This quiz is open. You get one attempt — start when you are
                 ready. You can keep editing your answers until the due date
                 {detail.time_limit_minutes
-                  ? ", or until your time limit runs out — whichever comes first"
+                  ? ", or until your time limit runs out — whichever comes first (granted extra time can extend past the due date)"
                   : ""}
                 .
               </p>
