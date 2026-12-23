@@ -8,7 +8,13 @@ function productionTsxFiles(dir = srcRoot): string[] {
   return readdirSync(dir).flatMap((entry) => {
     const path = join(dir, entry);
     if (statSync(path).isDirectory()) return productionTsxFiles(path);
-    if (!entry.endsWith(".tsx") || entry.endsWith(".test.tsx")) return [];
+    if (
+      !(entry.endsWith(".tsx") || entry.endsWith(".ts")) ||
+      entry.endsWith(".test.tsx") ||
+      entry.endsWith(".test.ts") ||
+      entry.endsWith(".d.ts")
+    )
+      return [];
     return [relative(srcRoot, path)];
   });
 }

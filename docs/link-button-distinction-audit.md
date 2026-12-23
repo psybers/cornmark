@@ -74,6 +74,7 @@ covers the remaining one-off occurrences.
 | `pages/GradingMatrixPage.tsx` (answer-groups column-subheader link) | 1 | permanent underline (slate secondary tone kept) |
 | `pages/GradingMatrixPage.tsx`, `pages/QuizGradingPage.tsx`, `pages/CodeProjectGradingPage.tsx` (grading-matrix score-cell navigation chips) | 4 | permanent `underline underline-offset-2` on the existing chip styling |
 | `pages/ReviewPage.tsx` (score-snapshot `<summary>`) | 1 | permanent underline consistent with `InlineDisclosure` |
+| `pages/CodeProjectAttemptPage.tsx` (requirements-text `<summary>`), `components/AttemptDebugDialog.tsx` (two debug `<summary>` elements) | 3 | permanent underline consistent with `InlineDisclosure` (review follow-up — same treatment as the score-snapshot summary) |
 
 ### C. Visually similar patterns audited and kept with rationale (no conversion needed)
 
@@ -86,7 +87,7 @@ covers the remaining one-off occurrences.
 
 ## Regression guard
 
-`frontend/src/link-button-distinction.test.ts` fails if any production `.tsx`
+`frontend/src/link-button-distinction.test.ts` fails if any production `.ts`/`.tsx`
 file reintroduces the `hover:underline` utility outside an explicit
 allowlist (currently empty — no occurrence needed one), and pins the shared
 primitive treatments. Any genuinely justified future exception must be
