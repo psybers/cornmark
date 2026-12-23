@@ -211,7 +211,7 @@ export function CourseInvitePanel({
             </p>
           )}
           <dl className="grid gap-3 text-sm sm:grid-cols-2">
-            <div>
+            <div className="min-w-0">
               <dt className="font-medium text-slate-700">Status</dt>
               <dd className="mt-1">
                 {invite.active ? (
@@ -221,7 +221,7 @@ export function CourseInvitePanel({
                 )}
               </dd>
             </div>
-            <div>
+            <div className="min-w-0">
               <dt className="font-medium text-slate-700">Approval mode</dt>
               <dd className="mt-1">
                 <select

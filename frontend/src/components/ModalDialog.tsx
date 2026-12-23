@@ -41,7 +41,7 @@ export function ModalDialog({
         aria-label={ariaLabel}
         aria-labelledby={ariaLabelledBy}
         className={twMerge(
-          "max-h-[90vh] overflow-y-auto rounded-lg bg-white p-6 shadow-xl",
+          "max-h-[90vh] max-w-full overflow-y-auto rounded-lg bg-white p-6 shadow-xl",
           className,
         )}
       >

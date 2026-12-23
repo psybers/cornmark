@@ -35,7 +35,7 @@ Interactive controls are at least 24×24 CSS pixels, including the compact butto
 
 ## Narrow screens, zoom, and text spacing
 
-Core grading and project-review controls reflow on narrow screens and at high browser zoom: toolbars and metadata wrap, manual project criteria stack into one column, and floating annotation controls shrink to their source pane. A few intrinsically two-dimensional artifacts — especially source code, PDF pages, and dense matrices — may scroll within their own viewing region rather than forcing the whole page sideways.
+Core grading and project-review controls reflow on narrow screens and at high browser zoom: toolbars and metadata wrap, manual project criteria stack into one column, form controls such as drop-downs shrink to fit instead of widening the page, and floating annotation controls shrink to their source pane. Dialogs stay within the viewport and remain dismissible. A few intrinsically two-dimensional artifacts — especially source code, PDF pages, and dense matrices — may scroll within their own viewing region rather than forcing the whole page sideways.
 
 ## Authoring guidance for instructors
 
