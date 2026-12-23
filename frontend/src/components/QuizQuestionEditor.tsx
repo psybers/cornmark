@@ -836,7 +836,9 @@ function QuestionEditForm({
     const file = pendingImage;
     if (!file) return;
     // Square brackets would break the Markdown image syntax.
-    const alt = (imageAlt.trim() || imageStem(file) || "image").replace(/[[\]]/g, "");
+    // A deliberately cleared field falls back to a generic label rather
+    // than the meaningless filename stem the guidance warns against.
+    const alt = (imageAlt.trim() || "image").replace(/[[\]]/g, "");
     const url = await onInsertImage(file);
     if (url) {
       setBody((prev) => {
@@ -1040,6 +1042,7 @@ function QuestionEditForm({
             <label className="block text-xs font-medium text-slate-700">
               Image description (alt text) for {pendingImage.name}
               <input
+                autoFocus
                 value={imageAlt}
                 onChange={(e) => setImageAlt(e.target.value)}
                 aria-describedby={imageAltHintId}
