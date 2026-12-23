@@ -825,14 +825,13 @@ export function AnswerGroupsPage() {
     <div className="space-y-5">
       <div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          <button
+          <Button variant="text" size="sm"
             type="button"
             disabled={gradingNav || effectiveQuestionId === null}
             onClick={handleGradeQuestion}
-            className="ml-auto text-sm text-sky-700 hover:underline disabled:opacity-50"
-          >
+              className="ml-auto">
             {gradingNav ? "Opening grading…" : "Grade this question →"}
-          </button>
+          </Button>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="mt-1 text-2xl font-bold">Answer groups</h1>
@@ -980,13 +979,12 @@ export function AnswerGroupsPage() {
               >
                 Merge selected
               </Button>
-              <button
+              <Button variant="subtle" size="sm"
                 type="button"
                 onClick={() => setMergeSelection(new Set())}
-                className="text-sm text-slate-600 hover:underline"
               >
                 Clear
-              </button>
+              </Button>
             </div>
           ) : null}
 

@@ -201,40 +201,36 @@ export function GroupsPanel({
                   {confirmDeleteId === g.id ? (
                     <>
                       <span className="text-xs text-red-700">Delete?</span>
-                      <button
+                      <Button variant="textDanger" size="xs"
                         type="button"
                         disabled={busy}
                         onClick={() => void remove(g.id)}
-                        className="text-xs font-medium text-red-700 hover:underline disabled:opacity-50"
                       >
                         Confirm
-                      </button>
-                      <button
+                      </Button>
+                      <Button variant="subtle" size="xs"
                         type="button"
                         onClick={() => setConfirmDeleteId(null)}
-                        className="text-xs text-slate-600 hover:underline"
                       >
                         Keep
-                      </button>
+                      </Button>
                     </>
                   ) : (
                     <>
-                      <button
+                      <Button variant="text" size="xs"
                         type="button"
                         disabled={busy}
                         onClick={() => startEdit(g.id, g.members.map((m) => m.enrollment_id))}
-                        className="text-xs text-sky-700 hover:underline disabled:opacity-50"
                       >
                         Edit members
-                      </button>
-                      <button
+                      </Button>
+                      <Button variant="textDanger" size="xs"
                         type="button"
                         disabled={busy}
                         onClick={() => setConfirmDeleteId(g.id)}
-                        className="text-xs text-red-700 hover:underline disabled:opacity-50"
                       >
                         Delete
-                      </button>
+                      </Button>
                     </>
                   )}
                 </span>
@@ -415,14 +411,13 @@ function MemberPicker({
         >
           Save members
         </Button>
-        <button
+        <Button variant="subtle" size="xs"
           type="button"
           disabled={busy}
           onClick={onCancel}
-          className="text-xs text-slate-600 hover:underline"
         >
           Cancel
-        </button>
+        </Button>
         <span className="text-xs text-slate-600">{selected.size} selected</span>
       </div>
       <FieldErrors id="group-member-picker" messages={errors} />

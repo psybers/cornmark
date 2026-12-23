@@ -135,24 +135,22 @@ export function ManualCriteriaEditor({
                     className={`${inputClass} w-24`}
                   />
                   <FieldErrors id={`mc-max-${criterion.id}`} messages={editingId === criterion.id ? fieldErrors.max_points : undefined} />
-                  <button
+                  <Button variant="text" size="sm"
                     type="button"
                     disabled={busy}
                     onClick={() => handleUpdate(criterion)}
-                    className="text-sm text-sky-700 hover:underline disabled:opacity-50"
                   >
                     Save
-                  </button>
-                  <button
+                  </Button>
+                  <Button variant="subtle" size="sm"
                     type="button"
                     onClick={() => {
                       clearErrors();
                       setEditingId(null);
                     }}
-                    className="text-sm text-slate-600 hover:underline"
                   >
                     Cancel
-                  </button>
+                  </Button>
                 </>
               ) : (
                 <>
@@ -160,36 +158,35 @@ export function ManualCriteriaEditor({
                   <span className="text-sm text-slate-600">
                     max {formatPoints(criterion.max_points)}
                   </span>
-                  <button
+                  <Button variant="text" size="sm"
                     type="button"
                     disabled={busy || index === 0}
                     onClick={() => void onMove(criterion, -1)}
-                    className="text-sm text-sky-700 hover:underline disabled:text-slate-300"
+
                     aria-label={`Move ${criterion.name} up`}
                   >
                     ↑
-                  </button>
-                  <button
+                  </Button>
+                  <Button variant="text" size="sm"
                     type="button"
                     disabled={busy || index === criteria.length - 1}
                     onClick={() => void onMove(criterion, 1)}
-                    className="text-sm text-sky-700 hover:underline disabled:text-slate-300"
+
                     aria-label={`Move ${criterion.name} down`}
                   >
                     ↓
-                  </button>
-                  <button
+                  </Button>
+                  <Button variant="text" size="sm"
                     type="button"
                     disabled={busy}
                     onClick={() => startEdit(criterion)}
-                    className="text-sm text-sky-700 hover:underline disabled:opacity-50"
                   >
                     Edit
-                  </button>
+                  </Button>
                   {confirmDeleteId === criterion.id ? (
                     <span className="flex items-center gap-2 text-sm">
                       <span className="text-red-700">Delete this criterion?</span>
-                      <button
+                      <Button variant="textDanger" size="sm"
                         type="button"
                         disabled={busy}
                         onClick={() => {
@@ -197,27 +194,24 @@ export function ManualCriteriaEditor({
                             if (ok) setConfirmDeleteId(null);
                           });
                         }}
-                        className="font-medium text-red-700 hover:underline"
                       >
                         Confirm
-                      </button>
-                      <button
+                      </Button>
+                      <Button variant="subtle" size="sm"
                         type="button"
                         onClick={() => setConfirmDeleteId(null)}
-                        className="text-slate-600 hover:underline"
                       >
                         Keep
-                      </button>
+                      </Button>
                     </span>
                   ) : (
-                    <button
+                    <Button variant="textDanger" size="sm"
                       type="button"
                       disabled={busy}
                       onClick={() => setConfirmDeleteId(criterion.id)}
-                      className="text-sm text-red-700 hover:underline disabled:opacity-50"
                     >
                       Delete
-                    </button>
+                    </Button>
                   )}
                 </>
               )}

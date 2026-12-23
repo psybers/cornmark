@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import { useNavigate, useParams, useSearchParams } from "react-router";
 
 import {
   ApiError,
@@ -38,6 +38,7 @@ import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { STAFF_HELP } from "../lib/helpTargets";
 import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
+import { InlineRouterLink } from "../components/InlineLink";
 import { formatAttempts, formatPoints, formatScoreOutOf } from "../lib/points";
 
 function errorDetail(e: unknown, fallback: string): string {
@@ -358,15 +359,15 @@ export function QuizQuestionGradePage() {
           className="flex items-center justify-between gap-3 text-sm"
         >
           {prevQuestion ? (
-            <Link
+            <InlineRouterLink
               to={gradingHref(prevQuestion.id)}
               onClick={(e) => {
                 if (!confirmDiscardIfDirty()) e.preventDefault();
               }}
-              className="max-w-56 break-words text-sky-700 hover:underline"
+              className="max-w-56 break-words"
             >
               ← {prevQuestion.title}
-            </Link>
+            </InlineRouterLink>
           ) : (
             <span />
           )}
@@ -375,25 +376,24 @@ export function QuizQuestionGradePage() {
           </span>
           <span className="flex items-center gap-2">
             {nextUngradedMember ? (
-              <button
+              <Button variant="text" size="sm"
                 type="button"
                 onClick={() => requestExpandAttempt(nextUngradedMember.attempt_id)}
                 title="Next ungraded student (z)"
-                className="text-amber-800 hover:underline"
-              >
+              className="text-amber-800 hover:bg-amber-100">
                 Next ungraded
-              </button>
+              </Button>
             ) : null}
             {nextQuestion ? (
-              <Link
+              <InlineRouterLink
                 to={gradingHref(nextQuestion.id)}
                 onClick={(e) => {
                   if (!confirmDiscardIfDirty()) e.preventDefault();
                 }}
-                className="max-w-56 break-words text-sky-700 hover:underline"
+                className="max-w-56 break-words"
               >
                 {nextQuestion.title} →
-              </Link>
+              </InlineRouterLink>
             ) : (
               <span />
             )}
@@ -782,14 +782,13 @@ function GroupMemberRow({
             regrade request
           </span>
         ) : null}
-        <button
+        <Button variant="text" size="sm"
           type="button"
           onClick={onExpand}
           aria-expanded={expanded}
-          className="text-sky-700 hover:underline"
         >
           {expanded ? "Hide grade editor" : "Edit grade"}
-        </button>
+        </Button>
       </div>
       {showResponse ? (
         <div className="mt-1 pl-7 text-sm text-slate-700">

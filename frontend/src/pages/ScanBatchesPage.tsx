@@ -208,16 +208,15 @@ function ScanBatchesPanel({
       <ul className="mt-3 space-y-1 text-sm">
         {batches.map((b) => (
           <li key={b.id}>
-            <button
+            <Button variant="text" size="sm"
               type="button"
               onClick={() =>
                 detail?.id === b.id ? setDetail(null) : void openBatch(b.id)
               }
               aria-expanded={detail?.id === b.id}
-              className="text-sky-700 hover:underline"
             >
               {b.original_filename || `Batch ${b.id}`}
-            </button>{" "}
+            </Button>{" "}
             — {b.page_count} pages, {b.packet_count} packets,{" "}
             {b.version_hold
               ? "version needed, "

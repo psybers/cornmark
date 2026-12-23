@@ -445,44 +445,40 @@ export function ExtensionsPage() {
                         ) : confirmDeleteId === `project-${extension.id}` ? (
                           <span className="flex items-center gap-2">
                             <span className="text-xs text-red-700">Delete?</span>
-                            <button
+                            <Button variant="textDanger" size="xs"
                               type="button"
                               disabled={busyId === `project-${extension.id}`}
                               onClick={() => void removeProject(extension)}
-                              className="text-xs font-medium text-red-700 hover:underline disabled:opacity-50"
                             >
                               Confirm
-                            </button>
-                            <button
+                            </Button>
+                            <Button variant="subtle" size="xs"
                               type="button"
                               onClick={() => setConfirmDeleteId(null)}
-                              className="text-xs text-slate-600 hover:underline"
                             >
                               Keep
-                            </button>
+                            </Button>
                           </span>
                         ) : (
                           <span className="flex items-center gap-3">
-                            <button
+                            <Button variant="text" size="xs"
                               type="button"
                               onClick={() => {
                                 setEditingId(extension.id);
                                 setConfirmDeleteId(null);
                               }}
-                              className="text-xs text-sky-700 hover:underline"
                             >
                               Edit
-                            </button>
-                            <button
+                            </Button>
+                            <Button variant="textDanger" size="xs"
                               type="button"
                               onClick={() => {
                                 setConfirmDeleteId(`project-${extension.id}`);
                                 setEditingId(null);
                               }}
-                              className="text-xs text-red-700 hover:underline"
                             >
                               Delete
-                            </button>
+                            </Button>
                           </span>
                         )}
                       </td>
@@ -650,44 +646,40 @@ function DueExtensionSection({
                       ) : confirmDeleteId === deleteKey(row.id) ? (
                         <span className="flex items-center gap-2">
                           <span className="text-xs text-red-700">Delete?</span>
-                          <button
+                          <Button variant="textDanger" size="xs"
                             type="button"
                             disabled={busyId === deleteKey(row.id)}
                             onClick={() => onDelete(row.id)}
-                            className="text-xs font-medium text-red-700 hover:underline disabled:opacity-50"
                           >
                             Confirm
-                          </button>
-                          <button
+                          </Button>
+                          <Button variant="subtle" size="xs"
                             type="button"
                             onClick={() => setConfirmDeleteId(null)}
-                            className="text-xs text-slate-600 hover:underline"
                           >
                             Keep
-                          </button>
+                          </Button>
                         </span>
                       ) : (
                         <span className="flex items-center gap-3">
-                          <button
+                          <Button variant="text" size="xs"
                             type="button"
                             onClick={() => {
                               setEditingId(row.id);
                               setConfirmDeleteId(null);
                             }}
-                            className="text-xs text-sky-700 hover:underline"
                           >
                             Edit
-                          </button>
-                          <button
+                          </Button>
+                          <Button variant="textDanger" size="xs"
                             type="button"
                             onClick={() => {
                               setConfirmDeleteId(deleteKey(row.id));
                               setEditingId(null);
                             }}
-                            className="text-xs text-red-700 hover:underline"
                           >
                             Delete
-                          </button>
+                          </Button>
                         </span>
                       )}
                     </td>
@@ -1129,13 +1121,12 @@ function DueExtensionEditForm({
         >
           {submitting ? "Saving…" : "Save"}
         </Button>
-        <button
+        <Button variant="subtle" size="xs"
           type="button"
           onClick={onCancel}
-          className="text-xs text-slate-600 hover:underline"
         >
           Cancel
-        </button>
+        </Button>
       </div>
     </form>
   );
@@ -1478,13 +1469,12 @@ function ExtensionEditForm({
         >
           {submitting ? "Saving…" : "Save"}
         </Button>
-        <button
+        <Button variant="subtle" size="xs"
           type="button"
           onClick={onCancel}
-          className="text-xs text-slate-600 hover:underline"
         >
           Cancel
-        </button>
+        </Button>
       </div>
     </form>
   );

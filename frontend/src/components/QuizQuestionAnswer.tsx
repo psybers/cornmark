@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Button } from "./Button";
 
 import {
   learnerQuizResponseFileUrl,
@@ -290,13 +291,12 @@ function SaveBadge({ status }: { status: QuizAnswerSaveStatus }) {
           Changed elsewhere — reload to continue (unsaved edits in other
           questions will be lost)
         </StatusText>{" "}
-        <button
+        <Button variant="subtle" size="xs"
           type="button"
           onClick={() => window.location.reload()}
-          className="hover:underline"
         >
           reload
-        </button>
+        </Button>
       </span>
     );
   }
@@ -563,13 +563,12 @@ export function QuizQuestionAnswer({
                 <p className="text-sm">
                   Uploaded: {saved?.file_filename ?? "file"}{" "}
                   <span className="text-xs text-slate-600">(preview only)</span>{" "}
-                  <button
+                  <Button variant="textDanger" size="sm"
                     type="button"
                     onClick={() => onFile(null)}
-                    className="text-red-700 hover:underline"
                   >
                     Clear
-                  </button>
+                  </Button>
                 </p>
               ) : null}
               <FilePicker
@@ -620,7 +619,7 @@ export function QuizQuestionAnswer({
                       }}
                     >
                       <span className="text-slate-700">Remove this file?</span>
-                      <button
+                      <Button variant="textDanger" size="sm"
                         ref={removeConfirmRef}
                         type="button"
                         disabled={fileBusy}
@@ -628,20 +627,18 @@ export function QuizQuestionAnswer({
                           setConfirmingRemove(false);
                           onFile(null);
                         }}
-                        className="font-medium text-red-700 hover:underline disabled:opacity-50"
                       >
                         Confirm
-                      </button>
-                      <button
+                      </Button>
+                      <Button variant="subtle" size="sm"
                         type="button"
                         onClick={() => {
                           restoreRemoveFocusRef.current = true;
                           setConfirmingRemove(false);
                         }}
-                        className="text-slate-600 hover:underline"
                       >
                         Keep
-                      </button>
+                      </Button>
                     </span>
                   ) : (
                     <>

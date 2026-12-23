@@ -830,15 +830,14 @@ export function GradingControls({
         )}
         {result && (
           <div className="mt-1">
-            <button
+            <Button variant="text" size="xs"
               type="button"
               onClick={() => setHistoryOpen((o) => !o)}
               aria-expanded={historyOpen}
-              className="text-xs text-sky-700 hover:underline focus-visible:outline-2 focus-visible:outline-sky-600"
             >
               Grading history
               {historyEntries ? ` (${historyEntries.length})` : ""}
-            </button>
+            </Button>
             {historyOpen && (
               <ScrollableList label="Grading history" className="mt-1 max-h-40 space-y-1 overflow-y-auto text-xs text-slate-600">
                 {historyFailed && (

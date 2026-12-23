@@ -229,12 +229,12 @@ export function QuizGradingPage() {
                     p && p.total > 0 ? (p.graded / p.total) * 100 : null;
                   return (
                     <th key={q.id} scope="col" className="px-3 py-2 text-left font-semibold">
-                      <Link
+                      <InlineRouterLink
                         to={gradingQuestionHref(courseId, quiz.id, q.id)}
-                        className="block max-w-32 break-words text-sky-700 hover:underline"
+                        className="block max-w-32 break-words"
                       >
                         {q.title}
-                      </Link>
+                      </InlineRouterLink>
                       <span className="mt-1 flex items-center gap-1">
                         <span
                           role="progressbar"
@@ -323,7 +323,7 @@ function MatrixRow({
           <td key={q.id} className="px-3 py-2 align-middle">
             <Link
               to={gradingQuestionHref(courseId, quizId, q.id)}
-              className={`inline-block rounded px-2 py-0.5 text-xs font-medium hover:underline ${
+              className={`inline-block rounded px-2 py-0.5 text-xs font-medium underline underline-offset-2 ${
                 isGraded
                   ? "bg-sky-100 text-sky-900"
                   : grade?.state === "ungraded"

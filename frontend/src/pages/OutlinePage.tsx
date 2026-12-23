@@ -352,17 +352,16 @@ function QuestionRow({
                 {q.descendant_count > 0
                   ? `Delete and its ${q.descendant_count} descendant(s)?`
                   : "Delete?"}
-                <button
+                <Button variant="textDanger" size="xs"
                   type="button"
                   onClick={() => handlers.onConfirmDelete(q)}
                   disabled={busy}
-                  className="font-semibold hover:underline"
-                >
+              className="font-semibold">
                   Confirm
-                </button>
-                <button type="button" onClick={handlers.onCancelDelete} className="hover:underline">
+                </Button>
+                <Button variant="subtle" size="xs" type="button" onClick={handlers.onCancelDelete} >
                   Cancel
-                </button>
+                </Button>
               </span>
             ) : (
               <Button variant="secondary" size="xs" className="px-1.5 border-red-200 text-red-700"

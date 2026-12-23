@@ -549,7 +549,7 @@ export function ReviewPage() {
               </p>
               {preview.students.length > 0 && (
                 <details className="mt-2">
-                  <summary className="cursor-pointer text-sm text-sky-700 hover:underline focus-visible:outline-2 focus-visible:outline-sky-600">
+                  <summary className="cursor-pointer text-sm text-sky-700 underline underline-offset-2 hover:text-sky-900 focus-visible:outline-2 focus-visible:outline-sky-600">
                     Score snapshot ({preview.students.length})
                   </summary>
                   <ScrollableList label="Score snapshot" className="mt-1 max-h-48 overflow-y-auto text-sm">
@@ -683,40 +683,37 @@ export function ReviewPage() {
                         </span>
                         {canExportGrades &&
                           Number(b.outcome_counts?.uncertain ?? 0) > 0 && (
-                            <button
+                            <Button variant="text" size="xs"
                               type="button"
                               onClick={() => void onReconcileExport(b.id)}
                               disabled={exportActionBusy === b.id}
-                              className="text-xs text-sky-700 hover:underline disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-sky-600"
                             >
                               {exportActionBusy === b.id
                                 ? "Reconciling…"
                                 : "Reconcile uncertain"}
-                            </button>
+                            </Button>
                           )}
                         {canExportGrades &&
                           Number(b.outcome_counts?.failed ?? 0) > 0 &&
                           b.status !== "pending" &&
                           b.status !== "running" && (
-                            <button
+                            <Button variant="text" size="xs"
                               type="button"
                               onClick={() => void onRetryExport(b.id)}
                               disabled={exportActionBusy === b.id}
-                              className="text-xs text-sky-700 hover:underline disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-sky-600"
                             >
                               {exportActionBusy === b.id
                                 ? "Retrying…"
                                 : "Retry failed"}
-                            </button>
+                            </Button>
                           )}
-                        <button
+                        <Button variant="text" size="xs"
                           type="button"
                           onClick={() => toggleExportDetail(b.id)}
                           aria-expanded={expanded}
-                          className="ml-auto text-xs text-sky-700 hover:underline focus-visible:outline-2 focus-visible:outline-sky-600"
-                        >
+              className="ml-auto">
                           {expanded ? "Hide outcomes" : "Show outcomes"}
-                        </button>
+                        </Button>
                       </div>
                       {expanded && (
                         <div className="mt-2">

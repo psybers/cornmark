@@ -441,13 +441,12 @@ export function RegionNumericRow<R extends { id: number; page: number; rect: Rec
           {title} · page {region.page + 1}
         </span>
         {canEdit ? (
-          <button
+          <Button variant="textDanger" size="sm"
             type="button"
             onClick={() => onRemove(region.id)}
-            className="text-sm text-red-700 hover:underline"
           >
             remove
-          </button>
+          </Button>
         ) : null}
       </div>
       {canEdit ? (

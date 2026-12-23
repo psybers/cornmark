@@ -281,19 +281,20 @@ export function GradingMatrixPage() {
                       : null;
                   return (
                     <th key={q.id} scope="col" className="px-3 py-2 text-left font-semibold">
-                      <button
-                        type="button"
+                      <Button
+                        variant="text"
+                        size="xs"
                         aria-label={`Next ungraded for ${q.title}`}
                         title={`Next ungraded for ${q.title}`}
                         onClick={() => void goNextUngraded(q.id)}
-                        className="block max-w-28 break-words text-left text-sky-700 hover:underline"
+                        className="block max-w-28 break-words text-left text-sm font-semibold"
                       >
                         {q.title}
-                      </button>
+                      </Button>
                       {matrix.supports_answer_groups ? (
                         <Link
                           to={`/courses/${courseId}/exams/${aid}/answer-groups?question=${q.id}`}
-                          className="block text-xs font-normal text-slate-600 hover:underline"
+                          className="block text-xs font-normal text-slate-600 underline underline-offset-2 hover:text-slate-800"
                         >
                           Answer groups
                         </Link>
@@ -498,7 +499,7 @@ function MatrixRowView({
                 <Link
                   to={gradingHref(courseId, aid, row, q.id)}
                   aria-label={`Grade ${row.student_name}, ${q.title} — currently ${CELL_LABELS[cell ?? "ungraded"] ?? cell}`}
-                  className={`inline-block rounded px-2 py-0.5 text-xs font-medium hover:underline ${tint || "text-sky-800"}`}
+                  className={`inline-block rounded px-2 py-0.5 text-xs font-medium underline underline-offset-2 ${tint || "text-sky-800"}`}
                   data-cell-status={cell}
                 >
                   {CELL_LABELS[cell ?? "ungraded"] ?? cell}

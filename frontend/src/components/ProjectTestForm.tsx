@@ -360,13 +360,12 @@ function CaseEditor({ index, kind, caseForm, lang, onChange, onRemove, canRemove
       <div className="flex items-center justify-between">
         <h4 className="text-sm font-semibold">{title}</h4>
         {canRemove ? (
-          <button
+          <Button variant="textDanger" size="sm"
             type="button"
             onClick={onRemove}
-            className="text-sm text-red-700 hover:underline"
           >
             Remove case
-          </button>
+          </Button>
         ) : null}
       </div>
       <div>
@@ -501,14 +500,14 @@ function FunctionCaseFields({
               placeholder={'e.g. 42, "text", [1, 2], (1, 2), None'}
               className={`${inputClass} mt-0 flex-1 font-mono`}
             />
-            <button
+            <Button variant="textDanger" size="sm"
               type="button"
               onClick={() => patch({ args: form.args.filter((_, i) => i !== argIndex) })}
-              className="text-sm text-red-700 hover:underline"
+
               aria-label={`Remove argument ${argIndex + 1}`}
             >
               Remove
-            </button>
+            </Button>
           </div>
         ))}
         <Button variant="secondary" size="xs" className="mt-2 py-1 hover:bg-white"

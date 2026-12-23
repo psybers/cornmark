@@ -319,13 +319,12 @@ export function CodeProjectPage() {
               >
                 Confirm delete
               </Button>
-              <button
+              <Button variant="subtle" size="sm"
                 type="button"
                 onClick={() => setConfirmingDeleteProject(false)}
-                className="text-sm text-slate-600 hover:underline"
               >
                 Keep
-              </button>
+              </Button>
             </div>
           ) : (
             <Button variant="secondary" size="md" className="mt-2 border-red-300 text-red-700 hover:bg-red-100"
@@ -572,21 +571,19 @@ function ProjectSettingsForm({
               {project.tests.length} project test{project.tests.length === 1 ? "" : "s"} and
               reset required packages. Published versions keep their original language.
             </span>
-            <button
+            <Button variant="textDanger" size="sm"
               type="button"
               disabled={busy}
               onClick={() => void performSubmit()}
-              className="font-medium text-amber-800 hover:underline"
             >
               Change language and delete tests
-            </button>
-            <button
+            </Button>
+            <Button variant="subtle" size="sm"
               type="button"
               onClick={() => setConfirmingLanguage(false)}
-              className="text-slate-600 hover:underline"
             >
               Cancel
-            </button>
+            </Button>
           </div>
         ) : null}
         <div>

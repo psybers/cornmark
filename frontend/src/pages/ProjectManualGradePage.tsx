@@ -16,6 +16,7 @@ import {
   GradingShortcutHelpDialog,
   useGradingWorkspaceShortcuts,
 } from "../components/GradingWorkspaceShortcuts";
+import { InlineRouterLink } from "../components/InlineLink";
 import { StatusText } from "../components/StatusText";
 import { HelpLink } from "../components/HelpLink";
 import { ErrorState, InlineError, LoadingState } from "../components/states";
@@ -233,9 +234,9 @@ export function ProjectManualGradePage() {
       >
         <span className="min-w-28">
           {previous ? (
-            <Link to={targetHref(previous) ?? "#"} onClick={guardNavigation} className="text-sky-700 hover:underline">
+            <InlineRouterLink to={targetHref(previous) ?? "#"} onClick={guardNavigation}>
               ← Previous student
-            </Link>
+            </InlineRouterLink>
           ) : null}
         </span>
         <span className="text-slate-600">
@@ -243,19 +244,19 @@ export function ProjectManualGradePage() {
         </span>
         <span className="flex min-w-28 items-center justify-end gap-2">
           {nextUngraded ? (
-            <Link
+            <InlineRouterLink
               to={targetHref(nextUngraded) ?? "#"}
               onClick={guardNavigation}
               title="Next ungraded student (z)"
-              className="text-amber-800 hover:underline"
+              className="text-amber-800 hover:text-amber-900"
             >
               Next ungraded
-            </Link>
+            </InlineRouterLink>
           ) : null}
           {next ? (
-            <Link to={targetHref(next) ?? "#"} onClick={guardNavigation} className="text-sky-700 hover:underline">
+            <InlineRouterLink to={targetHref(next) ?? "#"} onClick={guardNavigation}>
               Next student →
-            </Link>
+            </InlineRouterLink>
           ) : null}
           <GradingShortcutHelpButton onOpen={openHelp} />
         </span>

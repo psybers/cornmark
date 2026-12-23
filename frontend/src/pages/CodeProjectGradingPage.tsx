@@ -340,7 +340,7 @@ export function CodeProjectGradingPage() {
                           {wholeProject ? (
                             <Link
                               to={wholeProject}
-                              className={`inline-block rounded px-2 py-0.5 text-xs font-medium hover:underline ${testCellClass(cell)}`}
+                              className={`inline-block rounded px-2 py-0.5 text-xs font-medium underline underline-offset-2 ${testCellClass(cell)}`}
                               aria-label={`Grade ${row.student_name}, ${test.name} — currently ${label}`}
                             >
                               {label}
@@ -362,7 +362,7 @@ export function CodeProjectGradingPage() {
                           {row.selected_attempt_id && cell && cell.state !== "missing" ? (
                             <Link
                               to={manualHref(courseId, pid, row, criterion.criterion_key)}
-                              className={`inline-block rounded px-2 py-0.5 text-xs font-medium hover:underline ${manualCellClass(cell)}`}
+                              className={`inline-block rounded px-2 py-0.5 text-xs font-medium underline underline-offset-2 ${manualCellClass(cell)}`}
                               aria-label={`Grade ${row.student_name}, ${criterion.name} — currently ${label}`}
                             >
                               {label}

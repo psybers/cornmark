@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { Button } from "../components/Button";
 import { useParams } from "react-router";
 
 import {
@@ -138,13 +139,12 @@ export function PdfAssignmentSubmissionPage() {
                 {v.files.map((f) => (
                   <li key={f.id} className="text-sm">
                     <div className="flex items-center gap-3">
-                      <button
+                      <Button variant="text" size="sm"
                         type="button"
                         onClick={() => setViewing(f)}
-                        className="text-sky-700 hover:underline"
                       >
                         {f.filename}
-                      </button>
+                      </Button>
                       <span className="text-xs text-slate-600">
                         {(f.size_bytes / 1024).toFixed(1)} KB
                         {f.page_count !== null ? ` · ${f.page_count} pages` : ""}
