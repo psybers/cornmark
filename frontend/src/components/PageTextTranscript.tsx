@@ -16,7 +16,7 @@
  * approximation, never a faithful transcript.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import type { PageTextDocument } from "../api/client";
 import { StatusText } from "./StatusText";
@@ -73,6 +73,7 @@ export function PageTextTranscript({
   error,
   headingLevel: Heading = "h3",
   audience = "learner",
+  onFirstOpen,
 }: {
   doc: PageTextDocument | null;
   error: string | null;
@@ -80,9 +81,45 @@ export function PageTextTranscript({
   /** Learner surfaces direct students to their instructor; staff need
    * no such instruction — they grade the work themselves. */
   audience?: "learner" | "staff";
+  /** Called the first time the disclosure is opened — lets callers
+   * defer the (potentially heavy) extraction fetch until a user
+   * actually wants the transcript instead of fanning out on mount. */
+  onFirstOpen?: () => void;
 }) {
+  // Instance-scoped id prefix: several transcripts can render on one
+  // page (every file of every attempt on the submission detail page),
+  // so a static `page-text-N` id would duplicate across instances.
+  const idPrefix = useId();
+  const [opened, setOpened] = useState(false);
+  // Extraction completion is an asynchronous status transition and must
+  // be perceivable without focus moving (WCAG 4.1.3): when the document
+  // flips from pending/none to complete while the transcript is mounted,
+  // a persistent polite live region announces it. The region stays
+  // mounted (empty otherwise) so the announcement is not lost to a
+  // re-mount, per the StatusText guidance.
+  const [completionAnnounced, setCompletionAnnounced] = useState(false);
+  const prevStatus = useRef<string | null>(null);
+  useEffect(() => {
+    const status = doc?.status ?? null;
+    if (
+      status === "complete" &&
+      (prevStatus.current === "pending" || prevStatus.current === "none") &&
+      !completionAnnounced
+    ) {
+      setCompletionAnnounced(true);
+    }
+    prevStatus.current = status;
+  }, [doc, completionAnnounced]);
   return (
-    <details className="rounded-lg border border-slate-200 bg-white p-4">
+    <details
+      className="rounded-lg border border-slate-200 bg-white p-4"
+      onToggle={(event) => {
+        if ((event.target as HTMLDetailsElement).open && !opened) {
+          setOpened(true);
+          onFirstOpen?.();
+        }
+      }}
+    >
       <summary className="cursor-pointer text-sm font-medium text-slate-800">
         Text transcript of the scanned PDF
       </summary>
@@ -91,7 +128,14 @@ export function PageTextTranscript({
           A plain-text alternative to the page images, for screen readers and
           text-only reading.
         </p>
-        {error ? <p className="text-sm text-red-700">{error}</p> : null}
+        <p role="status" className="sr-only">
+          {completionAnnounced ? "Text extraction finished — the transcript is available." : ""}
+        </p>
+        {error ? (
+          <StatusText tone="assertive" className="text-sm text-red-700">
+            {error}
+          </StatusText>
+        ) : null}
         {!doc && !error ? (
           <StatusText tone="polite" className="text-sm text-slate-600">
             Loading text transcript…
@@ -104,12 +148,12 @@ export function PageTextTranscript({
           </StatusText>
         ) : null}
         {doc && doc.status === "failed" ? (
-          <p className="text-sm text-slate-600">
+          <StatusText tone="polite" className="text-sm text-slate-600">
             Text could not be extracted automatically for this document.
             {audience === "learner"
               ? " Ask your instructor for an accessible copy."
               : ""}
-          </p>
+          </StatusText>
         ) : null}
         {doc && doc.status === "complete" && doc.pages.length === 0 ? (
           <p className="text-sm text-slate-600">
@@ -118,9 +162,9 @@ export function PageTextTranscript({
         ) : null}
         {doc && doc.status === "complete"
           ? doc.pages.map((page) => (
-              <section key={page.page} aria-labelledby={`page-text-${page.page}`}>
+              <section key={page.page} aria-labelledby={`${idPrefix}-page-text-${page.page}`}>
                 <Heading
-                  id={`page-text-${page.page}`}
+                  id={`${idPrefix}-page-text-${page.page}`}
                   className="text-sm font-semibold text-slate-800"
                 >
                   Page {page.page}
@@ -129,8 +173,8 @@ export function PageTextTranscript({
                   <p className="mt-1 text-sm text-slate-600">
                     This page&apos;s text is withheld because it contains the
                     student&apos;s handwritten name or ID, and this course
-                    anonymizes grading. The rest of the page is readable in
-                    the redacted page images.
+                    anonymizes grading. The rest of the page is visible in
+                    the redacted page image, but is not available as text.
                   </p>
                 ) : page.text ? (
                   <>

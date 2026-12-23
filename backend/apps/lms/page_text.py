@@ -195,11 +195,28 @@ def extract_and_store(file_id: int) -> str:
         # Nothing to extract from yet — a redelivery after the import
         # finalizes will pick it up via the lazy dispatch path.
         return submission_file.page_text_status
+    # Provenance capture: extraction reads these bytes, and every write
+    # below is conditional on the row still pointing at the SAME object.
+    # A packet page-order rewrite re-points active submission files at
+    # new content-addressed bytes mid-extraction; an unconditional write
+    # would persist text extracted from the OLD page order against the
+    # new file — misaligned at best, an anonymous-grading identity leak
+    # (ADR 0066) when the name/ID page moved. The rewrite itself resets
+    # the extraction state, so a mismatched write is simply dropped and
+    # the lazy path re-extracts from the new bytes.
+    source_object_key = submission_file.object_key
+    source_sha256 = submission_file.sha256
+
+    def _provenance_filter() -> Any:
+        return SubmissionFile.objects.filter(
+            pk=file_id, object_key=source_object_key, sha256=source_sha256
+        )
+
     try:
         data = default_store.open(submission_file.object_key).read()
     except (FileNotFoundError, UnsafeObjectKeyError):
         logger.warning("page-text extraction: bytes missing for file %s", file_id)
-        SubmissionFile.objects.filter(pk=file_id).update(
+        _provenance_filter().update(
             page_text_status=SubmissionFile.PageTextStatus.FAILED,
         )
         return "failed"
@@ -207,14 +224,20 @@ def extract_and_store(file_id: int) -> str:
         pages = extract_page_texts(data)
     except Exception:
         logger.warning("page-text extraction failed for file %s", file_id, exc_info=True)
-        SubmissionFile.objects.filter(pk=file_id).update(
+        _provenance_filter().update(
             page_text_status=SubmissionFile.PageTextStatus.FAILED,
         )
         return "failed"
-    SubmissionFile.objects.filter(pk=file_id).update(
+    updated = _provenance_filter().update(
         page_texts=pages,
         page_text_status=SubmissionFile.PageTextStatus.COMPLETE,
     )
+    if not updated:
+        logger.info(
+            "page-text extraction for file %s dropped: source bytes changed "
+            "mid-extraction (packet rewrite); re-extraction is re-armed",
+            file_id,
+        )
     return "complete"
 
 
@@ -319,10 +342,18 @@ def _staff_redacted_pages(submission_file: SubmissionFile) -> set[int] | None:
         return None
     pages: set[int] = set()
     for region in identity_regions(revision.regions):
-        try:
-            pages.add(int(region.get("page", -1)) + 1)
-        except (TypeError, ValueError):
+        # Strict validation, fail closed: a missing key previously
+        # became ``-1 + 1 = 0`` which never matches a 1-based page, so
+        # malformed region data silently disabled redaction entirely.
+        # Booleans are rejected explicitly (``True`` is an int in
+        # Python) and out-of-range pages indicate corrupt region data —
+        # either way the safe answer is to redact everything.
+        page = region.get("page")
+        if isinstance(page, bool) or not isinstance(page, int):
             return None
+        if page < 0 or page >= revision.page_count:
+            return None
+        pages.add(page + 1)
     return pages
 
 

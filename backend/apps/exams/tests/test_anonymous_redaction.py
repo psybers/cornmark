@@ -744,3 +744,166 @@ def test_staff_page_text_fail_closed_without_revision(
     _clear_revisions(template)
     body = _staff_get(client, course, instructor, submission_file)
     assert all(p["source"] == "redacted" and p["text"] == "" for p in body["pages"])
+
+
+# --- malformed identity-region data fails closed (A11Y-01 review) ------------
+
+
+def _set_regions(template: Any, regions: list[dict[str, Any]]) -> None:
+    """Rewrite the current revision's regions JSON in place (test-only
+    shortcut — production revisions are immutable, but corruption
+    tolerance is exactly what is under test)."""
+    version = TemplateVersion.objects.get(template=template)
+    revision = version.current_revision
+    assert revision is not None
+    revision.regions = regions
+    revision.save(update_fields=["regions"])
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "malformed",
+    [
+        {"kind": "name", "rect": NAME_RECT},  # page key missing entirely
+        {"kind": "name", "page": "0", "rect": NAME_RECT},  # string page
+        {"kind": "name", "page": True, "rect": NAME_RECT},  # bool is an int subclass
+        {"kind": "name", "page": 0.0, "rect": NAME_RECT},  # float page
+        {"kind": "name", "page": 99, "rect": NAME_RECT},  # out of range
+        {"kind": "name", "page": -1, "rect": NAME_RECT},  # negative page
+    ],
+)
+def test_staff_page_text_fail_closed_malformed_region_page(
+    client: Client,
+    private_root: Any,
+    instructor: User,
+    course: Course,
+    assignment: Assignment,
+    packets: list[ExamPacket],
+    student_a: Student,
+    template: Any,
+    malformed: dict[str, Any],
+) -> None:
+    """Missing/non-integer/out-of-range identity-region pages previously
+    fell through the int() coercion: a missing key became page 0 after
+    +1, which never matches a 1-based page — so NO page was redacted and
+    identity text leaked. Malformed data must redact everything."""
+    _set_regions(template, [malformed])
+    submission_file = _exam_submission_file(packets[0], assignment, student_a)
+    _complete_page_texts(submission_file)
+    _set_anonymous(course, True)
+    body = _staff_get(client, course, instructor, submission_file)
+    assert body["pages"], "expected redacted page entries, not an empty list"
+    assert all(p["source"] == "redacted" and p["text"] == "" for p in body["pages"])
+
+
+@pytest.mark.django_db
+def test_staff_page_text_wellformed_regions_still_redact_only_identity_pages(
+    client: Client,
+    private_root: Any,
+    instructor: User,
+    course: Course,
+    assignment: Assignment,
+    packets: list[ExamPacket],
+    student_a: Student,
+) -> None:
+    """Control for the malformed-data tests: the well-formed fixture
+    regions redact exactly the identity page and nothing else."""
+    submission_file = _exam_submission_file(packets[0], assignment, student_a)
+    _complete_page_texts(submission_file)
+    _set_anonymous(course, True)
+    body = _staff_get(client, course, instructor, submission_file)
+    by_page = {p["page"]: p for p in body["pages"]}
+    assert by_page[1]["source"] == "redacted"
+    assert by_page[2]["source"] == "ocr"
+    assert by_page[3]["source"] == "ocr"
+
+
+# --- packet rewrite invalidates extraction (A11Y-01 review blocker) ----------
+
+
+@pytest.mark.django_db
+def test_packet_rewrite_invalidates_completed_page_text(
+    private_root: Any,
+    instructor: User,
+    assignment: Assignment,
+    batch: Any,
+    packets: list[ExamPacket],
+    student_a: Student,
+    monkeypatch: Any,
+) -> None:
+    """Regression: a page-order correction rewrites packet bytes and
+    re-points active submission files at them. The completed extraction
+    described the OLD page order, so it must be dropped — serving it
+    misaligned text with pages, and when the identity page moved its
+    OCR text would surface on an unredacted page (ADR 0066)."""
+    submission_file = _exam_submission_file(packets[0], assignment, student_a)
+    _complete_page_texts(submission_file)
+    old_sha = submission_file.sha256
+    # Move scan page 3 into packet 0's first position (boundary cross).
+    services.reorder_batch_pages(batch=batch, actor=instructor, new_page_order=[3, 1, 2, 0, 4, 5])
+    submission_file.refresh_from_db()
+    assert submission_file.sha256 != old_sha, "file should be re-pointed at rewritten bytes"
+    assert submission_file.page_texts == [], "stale extraction must be dropped"
+    assert submission_file.page_text_status == SubmissionFile.PageTextStatus.NONE
+    assert submission_file.page_text_dispatched_at is None
+    # Re-extraction re-arms through the lazy path: the next document
+    # read dispatches and (eager task) completes with text extracted
+    # from the NEW bytes — never the stale pre-reorder content.
+    sentinel = [
+        {"page": i + 1, "text": f"fresh post-reorder page {i + 1}", "source": "embedded"}
+        for i in range(3)
+    ]
+    monkeypatch.setattr("apps.lms.page_text.extract_page_texts", lambda data: sentinel)
+    from apps.lms.page_text import page_text_document
+
+    document = page_text_document(submission_file)
+    assert document["status"] == SubmissionFile.PageTextStatus.COMPLETE
+    assert [p["text"] for p in document["pages"]] == [s["text"] for s in sentinel]
+
+
+@pytest.mark.django_db
+def test_extract_and_store_drops_stale_write_when_packet_rewritten_midflight(
+    private_root: Any,
+    instructor: User,
+    assignment: Assignment,
+    batch: Any,
+    packets: list[ExamPacket],
+    student_a: Student,
+    monkeypatch: Any,
+) -> None:
+    """Race regression: extraction reads the source bytes, then the
+    packet is rewritten BEFORE the extraction write lands. The write
+    must be provenance-conditional and dropped — otherwise text from
+    the old page order persists against the new bytes."""
+    from apps.lms import page_text as page_text_module
+
+    submission_file = _exam_submission_file(packets[0], assignment, student_a)
+    assert submission_file.page_text_status == SubmissionFile.PageTextStatus.NONE
+
+    real_extract = page_text_module.extract_page_texts
+
+    def extract_then_reorder(data: bytes) -> list[dict[str, Any]]:
+        # The reorder lands mid-extraction: file row re-pointed and
+        # extraction state reset before the write below completes.
+        services.reorder_batch_pages(
+            batch=batch, actor=instructor, new_page_order=[3, 1, 2, 0, 4, 5]
+        )
+        return [
+            {"page": i + 1, "text": f"stale pre-reorder page {i + 1}", "source": "ocr"}
+            for i in range(3)
+        ]
+
+    monkeypatch.setattr(page_text_module, "extract_page_texts", extract_then_reorder)
+    page_text_module.extract_and_store(submission_file.pk)
+    submission_file.refresh_from_db()
+    assert submission_file.page_texts == [], "stale mid-flight write must be dropped"
+    assert submission_file.page_text_status == SubmissionFile.PageTextStatus.NONE
+    # And a subsequent extraction (no reorder this time) completes
+    # normally — provenance matches again.
+    monkeypatch.setattr(page_text_module, "extract_page_texts", real_extract)
+    sentinel = [{"page": 1, "text": "post-reorder text", "source": "embedded"}]
+    monkeypatch.setattr(page_text_module, "extract_page_texts", lambda data: sentinel)
+    page_text_module.extract_and_store(submission_file.pk)
+    submission_file.refresh_from_db()
+    assert submission_file.page_text_status == SubmissionFile.PageTextStatus.COMPLETE
+    assert submission_file.page_texts == sentinel

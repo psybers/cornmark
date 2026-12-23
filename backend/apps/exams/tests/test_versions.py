@@ -1028,3 +1028,143 @@ def test_api_versions_require_instructor(
     outsider = User.objects.create_user(email="voutsider@example.com", password="pw")
     client.force_login(outsider)
     assert client.get(_versions_url(course, assignment)).status_code == 404
+
+
+# --- Fail-closed revision resolution (ADR 0058/0066) -------------------------
+
+
+def _split(batch: Any) -> None:
+    from apps.jobs.models import JobItem
+    from apps.jobs.services import create_job
+
+    job, _ = create_job(
+        kind=services.KIND_BATCH_SPLIT, actor=None, course=batch.template.assignment.course
+    )
+    item = JobItem.objects.get(job=job, key=str(batch.pk))
+    services.split_scan_batch(item, job)
+
+
+def _two_versions(template: ExamTemplate, instructor: User) -> tuple[Any, Any]:
+    version_a = _version(template)
+    if not version_a.marker_texts:
+        _give_marker(version_a, instructor)
+    version_b, _warnings = services.create_version_from_pdf(
+        template=template,
+        actor=instructor,
+        pdf_bytes=PDF_BYTES,
+        copy_mode="index",
+        source_version_id=version_a.pk,
+        marker_texts=["Version B"],
+    )
+    return version_a, version_b
+
+
+def test_packet_revision_fail_closed_pinned_version_missing_revision(
+    private_root: Path, template: ExamTemplate, instructor: User
+) -> None:
+    """A packet pinned to a version whose current revision is missing
+    must resolve to None — never the template-level pointer, which
+    tracks the DEFAULT version's layout. Under anonymous grading the
+    wrong form's regions would misplace (or omit) redaction."""
+    version_a, version_b = _two_versions(template, instructor)
+    batch, _created = services.create_scan_batch(
+        template=template, actor=instructor, pdf_bytes=PDF_BYTES, version=version_b
+    )
+    _split(batch)
+    packet = batch.packets.get(packet_index=0)
+    assert packet.version_id == version_b.pk
+    # Sanity: resolution works while the revision exists.
+    assert services.packet_current_revision(packet) is not None
+    # The pinned (non-default) version loses its current revision while
+    # the template-level pointer still tracks the default version.
+    TemplateVersion.objects.filter(pk=version_b.pk).update(current_revision=None)
+    template.refresh_from_db()
+    assert template.current_revision_id is not None
+    packet.refresh_from_db()
+    assert services.packet_current_revision(packet) is None
+    # The default version is unaffected.
+    version_a.refresh_from_db()
+    assert version_a.current_revision_id is not None
+
+
+def test_batch_revision_resolution_fail_closed_version_hold(
+    private_root: Path, template: ExamTemplate, instructor: User
+) -> None:
+    """A version-held batch has NO determined version — resolving it
+    through the default version would apply the wrong form's geometry
+    to a scan that may belong to another version (ADR 0082)."""
+    _version_a, _version_b = _two_versions(template, instructor)
+    batch, _created = services.create_scan_batch(
+        template=template,
+        actor=instructor,
+        pdf_bytes=PDF_BYTES,
+        hold_for_version=True,
+    )
+    assert batch.version_hold
+    assert batch.version_id is None
+    assert services.batch_version(batch) is None
+    assert services.batch_current_revision(batch) is None
+    # Once staff pin a version, resolution works through that version.
+    version_a = _version(template)
+    batch = services.set_batch_version(batch=batch, version=version_a, actor=instructor)
+    assert services.batch_version(batch) is not None
+    assert services.batch_current_revision(batch) is not None
+
+
+def test_packet_revision_legacy_fallback_without_versions(
+    private_root: Path, assignment: Assignment, instructor: User
+) -> None:
+    """Pre-version legacy rows (template/revision/packet/batch without
+    any TemplateVersion) still resolve through the template-level
+    pointer — the fallback is preserved where it is legitimate."""
+    from apps.exams.models import ExamPacket, TemplateRevision
+    from apps.lms.models import SubmissionFile  # noqa: F401  (import sanity)
+
+    object_key = "legacy-template.pdf"
+    from apps.storage import default_store
+
+    default_store.put(object_key, PDF_BYTES)
+    template = ExamTemplate.objects.create(assignment=assignment, created_by=instructor)
+    revision = TemplateRevision.objects.create(
+        template=template,
+        version=None,
+        revision=1,
+        object_key=object_key,
+        sha256="0" * 64,
+        page_count=3,
+        page_dimensions=[],
+        regions=[],
+        settings={},
+        created_by=instructor,
+    )
+    template.current_revision = revision
+    template.save(update_fields=["current_revision"])
+    batch = ScanBatch.objects.create(
+        template=template,
+        version=None,
+        uploaded_by=instructor,
+        object_key=object_key,
+        sha256="1" * 64,
+        page_count=3,
+        page_dimensions=[],
+        status="ready",
+        packet_size=3,
+    )
+    packet = ExamPacket.objects.create(
+        batch=batch,
+        packet_index=0,
+        template=template,
+        version=None,
+        assignment=assignment,
+        page_map=[0, 1, 2],
+        object_key=object_key,
+        sha256="2" * 64,
+        size_bytes=100,
+    )
+    assert not template.versions.exists()
+    resolved = services.packet_current_revision(packet)
+    assert resolved is not None
+    assert resolved.pk == revision.pk
+    batch_resolved = services.batch_current_revision(batch)
+    assert batch_resolved is not None
+    assert batch_resolved.pk == revision.pk

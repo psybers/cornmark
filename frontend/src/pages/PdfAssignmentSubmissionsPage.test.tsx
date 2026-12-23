@@ -540,17 +540,25 @@ describe("PdfAssignmentSubmissionPage page-text transcript", () => {
     );
   }
 
-  it("renders a per-file text transcript for staff", async () => {
-    stubFetch();
+  it("defers extraction fetch until the disclosure is opened, then renders the transcript", async () => {
+    const requests = stubFetch();
     renderDetail();
-    // Both attempts' files fetch the transcript; the embedded text of
-    // each page appears inside the (collapsed) disclosure.
+    // The detail page mounts one transcript per file of every attempt —
+    // none of them may fetch (let alone lazy-dispatch heavy-queue OCR)
+    // before a user actually opens the disclosure.
+    const summaries = await screen.findAllByText("Text transcript of the scanned PDF");
+    expect(summaries.length).toBeGreaterThan(0);
+    expect(screen.queryByText("Lab report introduction text.")).not.toBeInTheDocument();
     expect(
-      (await screen.findAllByText("Lab report introduction text.")).length,
-    ).toBeGreaterThan(0);
-    expect(
-      screen.getAllByText("Text transcript of the scanned PDF").length,
-    ).toBeGreaterThan(0);
+      requests.some((r) => r.url.includes("/page-text/")),
+    ).toBe(false);
+
+    // Opening one transcript fetches exactly that file's document; the
+    // embedded text appears inside the disclosure.
+    await userEvent.click(summaries[0]);
+    expect(await screen.findByText("Lab report introduction text.")).toBeInTheDocument();
+    const transcriptFetches = requests.filter((r) => r.url.includes("/page-text/"));
+    expect(transcriptFetches.length).toBe(1);
     expect(
       screen.queryByText(/Ask\s*your instructor/),
     ).not.toBeInTheDocument();

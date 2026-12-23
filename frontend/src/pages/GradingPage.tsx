@@ -63,6 +63,7 @@ import {
   rotateRegionRect,
 } from "../components/PdfPane";
 import { QuestionRegionDescription } from "../components/QuestionRegionDescription";
+import { isInsideScrollRegion, ScrollRegion } from "../components/ScrollRegion";
 import { StaffFileTranscript } from "../components/StaffFileTranscript";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { STAFF_HELP } from "../lib/helpTargets";
@@ -741,6 +742,10 @@ export function GradingPage() {
     if (!shortcutsActive) return;
     const onKey = (e: KeyboardEvent) => {
       if (isEditableTarget(e.target) || isDialogTarget(e.target)) return;
+      // Inside the transcript scroll region (or any other A11Y-20
+      // region) arrow/page keys scroll the region — they must not
+      // trigger the workspace's page/submission stepping.
+      if (isInsideScrollRegion(e.target)) return;
       // "?" inherently requires Shift on US layouts, so it is handled
       // before the modified-key guard; Ctrl/Meta/Alt still suppress it.
       if (e.key === "?") {
@@ -1333,13 +1338,16 @@ export function GradingPage() {
             ) : null}
           </div>
           {fileId !== null && currentFile ? (
-            <div className="max-h-56 overflow-y-auto border-t border-slate-200 px-3 py-2">
+            <ScrollRegion
+              label="Text transcript of the scanned PDF"
+              className="max-h-56 overflow-y-auto border-t border-slate-200 px-3 py-2"
+            >
               <StaffFileTranscript
                 courseId={courseId!}
                 fileId={fileId}
                 headingLevel="h2"
               />
-            </div>
+            </ScrollRegion>
           ) : null}
         </section>
 

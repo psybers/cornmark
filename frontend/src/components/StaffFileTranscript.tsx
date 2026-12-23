@@ -11,7 +11,7 @@
  * explain the gap instead of rendering withheld identity text.
  */
 
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 
 import { getStaffFilePageText } from "../api/client";
 import { PageTextTranscript, usePageTextDocument } from "./PageTextTranscript";
@@ -20,22 +20,36 @@ export function StaffFileTranscript({
   courseId,
   fileId,
   headingLevel = "h3",
+  lazy = false,
 }: {
   courseId: string;
   fileId: number;
   headingLevel?: "h2" | "h3" | "h4";
+  /** When true, the first fetch is deferred until the transcript
+   * disclosure is actually opened. Pages listing many files (the
+   * submission detail page mounts one transcript per file of every
+   * attempt) must use this — otherwise every mount lazy-dispatches a
+   * heavy-queue OCR extraction nobody asked for. */
+  lazy?: boolean;
 }) {
+  const [opened, setOpened] = useState(false);
+  const active = !lazy || opened;
   const fetcher = useCallback(
     () => getStaffFilePageText(courseId, fileId),
     [courseId, fileId],
   );
-  const { doc, error } = usePageTextDocument(fetcher, [courseId, fileId]);
+  const { doc, error } = usePageTextDocument(active ? fetcher : null, [
+    courseId,
+    fileId,
+    active,
+  ]);
   return (
     <PageTextTranscript
       doc={doc}
       error={error}
       audience="staff"
       headingLevel={headingLevel}
+      onFirstOpen={() => setOpened(true)}
     />
   );
 }

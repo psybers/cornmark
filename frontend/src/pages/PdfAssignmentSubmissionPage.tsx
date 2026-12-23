@@ -155,6 +155,7 @@ export function PdfAssignmentSubmissionPage() {
                         courseId={courseId}
                         fileId={f.id}
                         headingLevel="h3"
+                        lazy
                       />
                     </div>
                   </li>
