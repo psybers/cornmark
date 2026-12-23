@@ -1049,14 +1049,38 @@ export function LearnerQuizPage() {
           </div>
         ) : (
           <div className="rounded-lg border border-slate-200 bg-white p-5">
-            <p className="mb-3 text-sm text-slate-600">
-              This quiz is open. Start when you are ready — you can keep editing
-              your answers until the due date
-              {detail.time_limit_minutes
-                ? `, or until your ${detail.time_limit_minutes}-minute time limit runs out — whichever comes first; the quiz submits itself when time runs out`
-                : ""}
-              .
-            </p>
+            <div className="mb-3 space-y-2 text-sm text-slate-600">
+              <p>
+                This quiz is open. You get one attempt — start when you are
+                ready. You can keep editing your answers until the due date
+                {detail.time_limit_minutes
+                  ? ", or until your time limit runs out — whichever comes first"
+                  : ""}
+                .
+              </p>
+              {detail.time_limit_minutes ? (
+                <>
+                  <p className="font-medium text-slate-800">
+                    Time limit: {detail.time_limit_minutes} minutes once you
+                    start — the quiz submits itself when time runs out.
+                  </p>
+                  {(detail.extra_time_minutes ?? 0) > 0 ? (
+                    <p className="text-slate-800">
+                      Your instructor has granted you{" "}
+                      {detail.extra_time_minutes} minutes of extra time — your
+                      time limit is up to{" "}
+                      {detail.time_limit_minutes + (detail.extra_time_minutes ?? 0)}{" "}
+                      minutes.
+                    </p>
+                  ) : null}
+                  <p>
+                    If you have a disability accommodation or need extra time,
+                    contact your instructor before you start — extra time is
+                    granted by course staff.
+                  </p>
+                </>
+              ) : null}
+            </div>
             <Button variant="primary" size="lg"
               onClick={() => void onStart()}
             >

@@ -1311,6 +1311,22 @@ def test_learner_detail_exposes_time_limit(course: Course, members: None) -> Non
     assert resp.json()["time_limit_minutes"] == 20
 
 
+def test_learner_detail_exposes_granted_extra_time(course: Course, members: None) -> None:
+    """The pre-start disclosure needs the learner's extension grant."""
+    quiz = _timed_quiz(course, minutes=20)
+    user, enrollment = _learner(course)
+    resp = _client(user).get(_quiz_url(course, quiz))
+    assert resp.status_code == 200
+    assert resp.json()["extra_time_minutes"] == 0
+
+    from apps.quizzes.models import QuizExtension
+
+    QuizExtension.objects.create(quiz=quiz, enrollment=enrollment, extra_time_minutes=15)
+    resp = _client(user).get(_quiz_url(course, quiz))
+    assert resp.status_code == 200
+    assert resp.json()["extra_time_minutes"] == 15
+
+
 def test_attempt_cannot_start_after_due_timed(course: Course, members: None) -> None:
     """A timed quiz started after the due date must not auto-submit zeros."""
     quiz = _timed_quiz(course, minutes=30)

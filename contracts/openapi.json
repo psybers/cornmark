@@ -54398,6 +54398,10 @@
                         "readOnly": true,
                         "nullable": true
                     },
+                    "extra_time_minutes": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
                     "paginate_by_group": {
                         "type": "boolean",
                         "readOnly": true
@@ -54424,6 +54428,7 @@
                     "allow_late_submissions",
                     "description",
                     "due_at",
+                    "extra_time_minutes",
                     "grade_released",
                     "id",
                     "late_acceptance_deadline",
