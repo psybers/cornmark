@@ -442,7 +442,7 @@ export function AttemptDebugDialog({
           type="button"
           onClick={onClose}
           aria-label="Close debug dialog"
-          className="rounded px-1.5 py-0.5 text-sm leading-none text-slate-600 hover:bg-slate-100 hover:text-slate-700"
+          className="inline-flex min-h-6 min-w-6 items-center justify-center rounded px-1.5 py-1 text-sm leading-none text-slate-600 hover:bg-slate-100 hover:text-slate-700"
         >
           ×
         </button>

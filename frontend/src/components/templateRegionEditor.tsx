@@ -240,7 +240,7 @@ export function RegionBox<R extends { id: number; kind: string; rect: Rect }>({
             <div
               key={edge}
               onMouseDown={(e) => onResizeStart(region, edge, e)}
-              className="pointer-events-auto absolute h-3 w-3 border border-sky-600 bg-white"
+              className="hit-slop pointer-events-auto absolute h-3 w-3 border border-sky-600 bg-white"
               style={style}
             />
           ))}

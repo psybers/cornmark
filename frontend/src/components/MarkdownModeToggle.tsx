@@ -13,7 +13,7 @@ export function MarkdownModeToggle({
         type="button"
         onClick={() => onToggle(false)}
         aria-pressed={!showPreview}
-        className={`px-2 py-0.5 ${
+        className={`inline-flex min-h-6 items-center px-2 py-0.5 ${
           !showPreview
             ? "bg-slate-700 font-medium text-white"
             : "text-slate-600 hover:bg-slate-50"
@@ -25,7 +25,7 @@ export function MarkdownModeToggle({
         type="button"
         onClick={() => onToggle(true)}
         aria-pressed={showPreview}
-        className={`px-2 py-0.5 ${
+        className={`inline-flex min-h-6 items-center px-2 py-0.5 ${
           showPreview
             ? "bg-slate-700 font-medium text-white"
             : "text-slate-600 hover:bg-slate-50"

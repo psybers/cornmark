@@ -81,6 +81,24 @@ describe("OptionRegionsEditor", () => {
     expect(screen.getByText(/counts must match/)).toBeInTheDocument();
   });
 
+
+  it("keeps compact overlay affordances at a 24px hit area via hit-slop (A11Y-17)", () => {
+    renderEditor();
+    // The visual glyphs stay small for canvas-overlay density, but the
+    // hit-slop pseudo-element expands the hit-testable area to 24×24.
+    const resize = screen.getByRole("button", { name: "Resize option region A" });
+    expect(resize).toHaveClass("hit-slop");
+    const overlayRemove = document.querySelector(
+      'button[aria-label="Remove option region A"].hit-slop',
+    );
+    expect(overlayRemove).not.toBeNull();
+    // The list-row reorder/remove text buttons carry explicit min sizing.
+    const list = screen.getByRole("list", { name: "Option region order" });
+    expect(
+      within(list).getByRole("button", { name: "Move option A later" }),
+    ).toHaveClass("min-h-6", "min-w-6");
+  });
+
   it("disables editing controls when disabled", () => {
     renderEditor({ disabled: true });
     expect(screen.getByRole("button", { name: "Auto-detect regions" })).toBeDisabled();
