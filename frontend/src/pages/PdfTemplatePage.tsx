@@ -24,6 +24,8 @@ import {
   MAX_ZOOM,
   ZOOM_STEP,
   RegionBox,
+  RegionNumericRow,
+  pageSizeText,
   useZoomedPageImage,
   type Edge,
   type Gesture,
@@ -410,6 +412,8 @@ function TemplateEditor({
       <div className="flex flex-wrap items-center gap-3 text-sm">
         <p className="text-slate-600">
           Revision {rev.revision} · {rev.page_count} pages
+          {pageSizeText(rev, page)}
+          {" "}· rotation {rotation}°
         </p>
         <InlineLink
           href={pdfTemplateFileUrl(courseId, pid)}
@@ -557,26 +561,29 @@ function TemplateEditor({
       ) : null}
 
       {regions.length > 0 ? (
-        <ul className="space-y-1 text-sm">
+        <ul className="space-y-2 text-sm">
           {regions.map((r) => (
-            <li key={r.id} className="flex items-center gap-2">
-              <span className="rounded bg-slate-100 px-2 py-0.5">
-                {questionTitle(r.question_id)} · page {r.page + 1}
-              </span>
-              <span className="text-slate-600">
-                x={r.rect[0].toFixed(3)} y={r.rect[1].toFixed(3)} w=
-                {r.rect[2].toFixed(3)} h={r.rect[3].toFixed(3)}
-              </span>
-              {canEdit ? (
-                <button
-                  type="button"
-                  onClick={() => setRegions((rs) => rs.filter((x) => x.id !== r.id))}
-                  className="text-red-700 hover:underline"
-                >
-                  remove
-                </button>
-              ) : null}
-            </li>
+            <RegionNumericRow
+              key={r.id}
+              region={r}
+              title={`Question: ${questionTitle(r.question_id)}`}
+              pageCount={rev.page_count}
+              canEdit={canEdit}
+              onChange={(id, update) =>
+                setRegions((rs) =>
+                  rs.map((x) =>
+                    x.id === id
+                      ? {
+                          ...x,
+                          ...(update.page !== undefined ? { page: update.page } : {}),
+                          ...(update.rect !== undefined ? { rect: update.rect } : {}),
+                        }
+                      : x,
+                  ),
+                )
+              }
+              onRemove={(id) => setRegions((rs) => rs.filter((x) => x.id !== id))}
+            />
           ))}
         </ul>
       ) : (
