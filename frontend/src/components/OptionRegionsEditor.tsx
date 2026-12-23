@@ -268,7 +268,7 @@ export function OptionRegionsEditor({
                   e.stopPropagation();
                   onChange(regions.filter((_, j) => j !== i));
                 }}
-                className="absolute -right-2 -top-2 flex h-4 w-4 items-center justify-center rounded-full bg-red-600 text-[10px] leading-none text-white hover:bg-red-700 disabled:opacity-50"
+                className="hit-slop absolute -right-2 -top-2 flex h-4 w-4 items-center justify-center rounded-full bg-red-600 text-[10px] leading-none text-white hover:bg-red-700 disabled:opacity-50"
               >
                 ×
               </button>
@@ -276,7 +276,7 @@ export function OptionRegionsEditor({
                 role="button"
                 aria-label={`Resize option region ${label}`}
                 tabIndex={disabled ? -1 : 0}
-                className="absolute -bottom-1 -right-1 h-3 w-3 cursor-nwse-resize rounded-sm border border-sky-700 bg-sky-500 focus-visible:outline-2 focus-visible:outline-sky-600 focus-visible:ring-1 focus-visible:ring-sky-900"
+                className="hit-slop absolute -bottom-1 -right-1 h-3 w-3 cursor-nwse-resize rounded-sm border border-sky-700 bg-sky-500 focus-visible:outline-2 focus-visible:outline-sky-600 focus-visible:ring-1 focus-visible:ring-sky-900"
                 onPointerDown={(e) => startBoxDrag(i, "resize", e)}
                 onKeyDown={(e) => onBoxKeyDown(i, e, true)}
               />
@@ -310,7 +310,7 @@ export function OptionRegionsEditor({
                   aria-label={`Move option ${label} earlier`}
                   disabled={disabled || i === 0}
                   onClick={() => onChange(moveRegion(regions, i, -1))}
-                  className="rounded px-1 text-slate-600 hover:bg-slate-100 disabled:opacity-30"
+                  className="inline-flex min-h-6 min-w-6 items-center justify-center rounded px-1 text-slate-600 hover:bg-slate-100 disabled:opacity-30"
                 >
                   ↑
                 </button>
@@ -319,7 +319,7 @@ export function OptionRegionsEditor({
                   aria-label={`Move option ${label} later`}
                   disabled={disabled || i === regions.length - 1}
                   onClick={() => onChange(moveRegion(regions, i, 1))}
-                  className="rounded px-1 text-slate-600 hover:bg-slate-100 disabled:opacity-30"
+                  className="inline-flex min-h-6 min-w-6 items-center justify-center rounded px-1 text-slate-600 hover:bg-slate-100 disabled:opacity-30"
                 >
                   ↓
                 </button>
@@ -328,7 +328,7 @@ export function OptionRegionsEditor({
                   aria-label={`Remove option region ${label}`}
                   disabled={disabled}
                   onClick={() => onChange(regions.filter((_, j) => j !== i))}
-                  className="rounded px-1 text-red-700 hover:bg-red-50 disabled:opacity-30"
+                  className="inline-flex min-h-6 min-w-6 items-center justify-center rounded px-1 text-red-700 hover:bg-red-50 disabled:opacity-30"
                 >
                   ×
                 </button>

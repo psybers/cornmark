@@ -1323,7 +1323,7 @@ function QuestionNodeView({
               {editing ? "Close" : "Edit"}
             </Button>
             {confirmingDelete === q.id ? (
-              <span className="flex items-center gap-1 rounded border border-red-200 bg-red-50 px-2 py-0.5 text-xs text-red-800">
+              <span className="flex items-center gap-2 rounded border border-red-200 bg-red-50 px-2 py-0.5 text-xs text-red-800">
                 {hasChildren ? "Delete the whole subtree?" : "Delete?"}
                 <Button variant="textDanger" size="xs"
                   type="button"

@@ -125,7 +125,7 @@ export function MarkdownEditor({
         type="button"
         onClick={onCancel}
         aria-label="Cancel annotation"
-        className="absolute top-1.5 right-1.5 rounded px-1.5 py-0.5 text-sm leading-none text-slate-600 hover:bg-slate-100 hover:text-slate-700"
+        className="inline-flex min-h-6 min-w-6 items-center justify-center absolute top-1.5 right-1.5 rounded px-1.5 py-1 text-sm leading-none text-slate-600 hover:bg-slate-100 hover:text-slate-700"
       >
         ×
       </button>
@@ -146,7 +146,7 @@ export function MarkdownEditor({
             title={tool.title}
             disabled={showPreview}
             onClick={() => runMdTool(tool)}
-            className="rounded border border-slate-200 px-1.5 py-0.5 font-mono text-[11px] text-slate-600 hover:bg-slate-100 disabled:opacity-40"
+            className="inline-flex min-h-6 min-w-6 items-center justify-center rounded border border-slate-200 px-1.5 py-0.5 font-mono text-[11px] text-slate-600 hover:bg-slate-100 disabled:opacity-40"
           >
             {tool.label}
           </button>

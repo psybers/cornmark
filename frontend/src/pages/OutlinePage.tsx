@@ -213,7 +213,7 @@ function QuestionRow({
           <button
             type="button"
             aria-label={`Drag to reorder ${q.title}`}
-            className="cursor-grab rounded px-1 text-slate-600 hover:text-slate-600 focus-visible:outline-2 focus-visible:outline-sky-600"
+            className="inline-flex min-h-6 min-w-6 cursor-grab items-center justify-center rounded px-1 text-slate-600 hover:text-slate-600 focus-visible:outline-2 focus-visible:outline-sky-600"
             {...attributes}
             {...listeners}
           >
@@ -348,7 +348,7 @@ function QuestionRow({
               + Child
             </Button>
             {confirmingDelete === q.id ? (
-              <span className="flex items-center gap-1 rounded border border-red-200 bg-red-50 px-2 py-0.5 text-xs text-red-800">
+              <span className="flex items-center gap-2 rounded border border-red-200 bg-red-50 px-2 py-0.5 text-xs text-red-800">
                 {q.descendant_count > 0
                   ? `Delete and its ${q.descendant_count} descendant(s)?`
                   : "Delete?"}

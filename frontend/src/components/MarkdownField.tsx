@@ -73,7 +73,7 @@ export function MarkdownField({
             title={tool.title}
             disabled={disabled || showPreview}
             onClick={() => runTool(tool)}
-            className="rounded border border-slate-200 px-1.5 py-0.5 font-mono text-[11px] text-slate-600 hover:bg-slate-100 disabled:opacity-40"
+            className="inline-flex min-h-6 min-w-6 items-center justify-center rounded border border-slate-200 px-1.5 py-0.5 font-mono text-[11px] text-slate-600 hover:bg-slate-100 disabled:opacity-40"
           >
             {tool.label}
           </button>

@@ -87,3 +87,39 @@ describe("Button", () => {
     expect(button).not.toHaveClass("px-3", "py-1", "text-slate-700");
   });
 });
+
+describe("Button target size (A11Y-17)", () => {
+  it("enforces the 24x24 CSS px floor on every size, including compact xs", () => {
+    render(
+      <>
+        <Button size="xs">xs</Button>
+        <Button size="sm">sm</Button>
+        <Button size="md">md</Button>
+        <Button size="lg">lg</Button>
+      </>,
+    );
+    for (const name of ["xs", "sm", "md", "lg"]) {
+      expect(screen.getByRole("button", { name })).toHaveClass("min-h-6", "min-w-6");
+    }
+  });
+
+  it("keeps flex centering so the minimum-size box does not misalign short labels", () => {
+    render(<Button size="xs">×</Button>);
+    expect(screen.getByRole("button", { name: "×" })).toHaveClass(
+      "inline-flex",
+      "items-center",
+      "justify-center",
+    );
+  });
+
+  it("holds the minimum even when a call site overrides the padding", () => {
+    // Pan-pad style overrides (h-7 w-7 px-0 py-0) and one-off px-1.5
+    // overrides shrink padding; the size token's min constraints still hold.
+    render(
+      <Button size="xs" className="px-1.5">
+        Edit
+      </Button>,
+    );
+    expect(screen.getByRole("button", { name: "Edit" })).toHaveClass("min-h-6", "min-w-6");
+  });
+});

@@ -549,7 +549,7 @@ export function ReviewPage() {
               </p>
               {preview.students.length > 0 && (
                 <details className="mt-2">
-                  <summary className="cursor-pointer text-sm text-sky-700 underline underline-offset-2 hover:text-sky-900 focus-visible:outline-2 focus-visible:outline-sky-600">
+                  <summary className="cursor-pointer py-1 text-sm text-sky-700 underline underline-offset-2 hover:text-sky-900 focus-visible:outline-2 focus-visible:outline-sky-600">
                     Score snapshot ({preview.students.length})
                   </summary>
                   <ScrollableList label="Score snapshot" className="mt-1 max-h-48 overflow-y-auto text-sm">

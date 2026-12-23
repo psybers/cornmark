@@ -13,8 +13,14 @@ export type ButtonVariant =
   | "textDanger";
 export type ButtonSize = "xs" | "sm" | "md" | "lg";
 
+// A11Y-17 (WCAG 2.2 SC 2.5.8): every rendered Button keeps a target of at
+// least 24×24 CSS px. The flex centering keeps short labels centered when
+// the min-width/min-height constraints grow the box beyond its content
+// size; per-size min-h/min-w enforce the floor even when a call-site
+// className override shrinks the padding (twMerge resolves padding
+// conflicts in favor of the override, but the min constraints still hold).
 const BASE_CLASS =
-  "rounded font-medium disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-sky-600";
+  "inline-flex items-center justify-center rounded font-medium disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-sky-600";
 
 const VARIANT_CLASS: Record<ButtonVariant, string> = {
   primary: "bg-sky-700 text-white hover:bg-sky-800",
@@ -39,10 +45,15 @@ const VARIANT_CLASS: Record<ButtonVariant, string> = {
 };
 
 const SIZE_CLASS: Record<ButtonSize, string> = {
-  xs: "px-2 py-0.5 text-xs",
-  sm: "px-3 py-1 text-sm",
-  md: "px-3 py-1.5 text-sm",
-  lg: "px-4 py-2 text-sm",
+  // 24×24 CSS px floor (A11Y-17): xs text/line height plus its padding is
+  // ~20px tall, and single-glyph labels are narrower than 24px, so both
+  // axes carry explicit minimums. sm/md/lg already exceed 24px in height
+  // from padding alone but keep the same explicit floor so padding
+  // overrides cannot quietly shrink a target below the minimum.
+  xs: "min-h-6 min-w-6 px-2 py-0.5 text-xs",
+  sm: "min-h-6 min-w-6 px-3 py-1 text-sm",
+  md: "min-h-6 min-w-6 px-3 py-1.5 text-sm",
+  lg: "min-h-6 min-w-6 px-4 py-2 text-sm",
 };
 
 export interface ButtonProps extends ComponentPropsWithRef<"button"> {

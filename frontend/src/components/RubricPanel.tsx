@@ -558,7 +558,7 @@ export function RubricPanel({
                 </Button>
                 {canEdit ? (
                   confirming ? (
-                  <span className="flex items-center gap-1 rounded border border-red-200 bg-red-50 px-2 py-0.5 text-xs text-red-800">
+                  <span className="flex items-center gap-2 rounded border border-red-200 bg-red-50 px-2 py-0.5 text-xs text-red-800">
                     {childCount > 0
                       ? `Delete group and its ${childCount} item(s)?`
                       : "Delete?"}

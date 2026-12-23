@@ -223,7 +223,7 @@ export function RegradeDisputeForm({
         onClick={onCancel}
         disabled={busy}
         aria-label="Cancel regrade request"
-        className="absolute right-1.5 top-1.5 rounded px-1.5 py-0.5 text-sm leading-none text-slate-600 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50"
+        className="inline-flex min-h-6 min-w-6 items-center justify-center absolute right-1.5 top-1.5 rounded px-1.5 py-1 text-sm leading-none text-slate-600 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50"
       >
         ×
       </button>

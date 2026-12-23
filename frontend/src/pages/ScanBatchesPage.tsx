@@ -401,7 +401,7 @@ function BatchDetail({
           type="button"
           onClick={onClose}
           aria-label="Close batch preview"
-          className="rounded px-2 text-lg leading-none text-slate-600 hover:bg-slate-100 hover:text-slate-800"
+          className="inline-flex min-h-6 min-w-6 items-center justify-center rounded px-2 text-lg leading-none text-slate-600 hover:bg-slate-100 hover:text-slate-800"
         >
           ×
         </button>
