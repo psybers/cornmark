@@ -29,6 +29,14 @@ describe("ModalDialog", () => {
     expect(screen.getByRole("button", { name: "First" })).toHaveFocus();
   });
 
+  it("caps the card at the overlay width so narrow viewports cannot overflow", () => {
+    renderDialog();
+
+    // A11Y-18: dialog content can be wider than a 320px viewport; without
+    // the cap the flex overlay lets the card push past the viewport edge.
+    expect(screen.getByRole("dialog", { name: "Dialog title" }).className).toContain("max-w-full");
+  });
+
   it("closes on Escape", async () => {
     const onClose = vi.fn();
     renderDialog(onClose);

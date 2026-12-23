@@ -247,6 +247,26 @@
 }
 
 
+/* A11Y-18: form controls must never force document-level horizontal
+   overflow at narrow widths (WCAG 1.4.10 reflow, 1.4.12 text spacing).
+   Native selects size to their longest option and ignore shrink constraints,
+   so long option text otherwise pushes the document past a 320 CSS px
+   viewport once text-spacing overrides inflate the glyphs; capping them at
+   their containing block keeps the surrounding layout intact. */
+@layer base {
+  select,
+  input:not([type="hidden"]),
+  textarea {
+    max-width: 100%;
+  }
+  /* Fieldsets carry a UA-default min-width of min-content, so a wide
+     control inside would otherwise pin the fieldset (and the document)
+     beyond the viewport instead of letting the control cap at 100%. */
+  fieldset {
+    min-width: 0;
+  }
+}
+
 /* Systematic keyboard focus language. Interactive elements that do not
    carry an explicit Tailwind focus-visible treatment still get the same
    sky ring; the base-layer cascade lets more specific utility colors
