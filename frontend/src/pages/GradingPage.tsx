@@ -1346,6 +1346,7 @@ export function GradingPage() {
                 courseId={courseId!}
                 fileId={fileId}
                 headingLevel="h2"
+                lazy
               />
             </ScrollRegion>
           ) : null}
