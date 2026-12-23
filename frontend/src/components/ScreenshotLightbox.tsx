@@ -163,7 +163,7 @@ function ScreenshotLightbox({
       ref={dialogRef}
       role="dialog"
       aria-modal="true"
-      aria-label={alt || "Screenshot preview"}
+      aria-label="Image preview"
       aria-describedby={alt ? captionId : undefined}
       tabIndex={-1}
       onClick={(event) => {
@@ -181,25 +181,28 @@ function ScreenshotLightbox({
       >
         <CloseIcon />
       </button>
-      <img
-        ref={imgRef}
-        src={src}
-        alt=""
-        style={imgStyle}
-        className="max-h-full max-w-full rounded-lg object-contain shadow-2xl"
-      />
-      {alt ? (
-        // The enlarged image itself carries the content, so the dialog
-        // cannot rely on its label alone (A11Y-15): repeat the image's
-        // text equivalent as a visible caption, referenced with
-        // aria-describedby for screen-reader users inside the dialog.
-        <p
-          id={captionId}
-          className="absolute bottom-4 left-1/2 max-w-3xl -translate-x-1/2 rounded bg-slate-950/80 px-4 py-2 text-center text-sm text-white"
-        >
-          {alt}
-        </p>
-      ) : null}
+      <div className="flex max-h-full min-h-0 max-w-full flex-col items-center gap-3">
+        <img
+          ref={imgRef}
+          src={src}
+          alt=""
+          style={imgStyle}
+          className="min-h-0 max-w-full flex-1 rounded-lg object-contain shadow-2xl"
+        />
+        {alt ? (
+          // The enlarged image itself carries the content (A11Y-15): the
+          // image's text equivalent is a visible caption below it — in the
+          // flex flow, never overlapping the image — and the dialog's
+          // description via aria-describedby, so it is announced once
+          // rather than duplicated in the dialog's own name.
+          <p
+            id={captionId}
+            className="max-w-3xl shrink-0 rounded bg-slate-950/80 px-4 py-2 text-center text-sm text-white"
+          >
+            {alt}
+          </p>
+        ) : null}
+      </div>
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useRef,
   useState,
   type ReactNode,
@@ -894,6 +895,7 @@ function VersionEditor({
   const [scanFile, setScanFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<CropPreviewResponse | null>(null);
   const [previewScanPage, setPreviewScanPage] = useState<number | null>(null);
+  const previewCaptionBase = useId();
   const [previewInk, setPreviewInk] = useState<InkVariant>("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -1344,19 +1346,23 @@ function VersionEditor({
             <div className="flex flex-wrap gap-3">
               {preview.crops.map((c, i) => (
                 <figure key={i} className="space-y-1">
+                  {/* No alt: the visible figcaption labels the image via
+                      aria-labelledby — one programmatic source (A11Y-15). */}
                   <img
                     src={
                       previewInk === "enhance" && c.image_enhanced
                         ? c.image_enhanced
                         : c.image
                     }
-                    alt={`${c.kind} identity crop from sample scan page ${
-                      (previewScanPage ?? page) + 1
-                    }`}
+                    aria-labelledby={`${previewCaptionBase}-crop-${i}`}
                     className="rounded border border-slate-300"
                   />
-                  <figcaption className="text-xs text-slate-600">
-                    {c.kind} — sample scan page {(previewScanPage ?? page) + 1}
+                  <figcaption
+                    id={`${previewCaptionBase}-crop-${i}`}
+                    className="text-xs text-slate-600"
+                  >
+                    {c.kind} identity crop — sample scan page{" "}
+                    {(previewScanPage ?? page) + 1}
                   </figcaption>
                 </figure>
               ))}

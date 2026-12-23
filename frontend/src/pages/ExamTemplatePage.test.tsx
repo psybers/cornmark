@@ -78,6 +78,9 @@ function stubApi(course = COURSE) {
     "fetch",
     vi.fn((input: RequestInfo | URL) => {
       const url = String(input);
+      if (url === "/api/v1/auth/csrf/") {
+        return Promise.resolve(jsonResponse({ csrf_token: "test-token" }));
+      }
       if (url === "/api/v1/auth/me/") {
         return Promise.resolve(
           jsonResponse(
@@ -100,6 +103,13 @@ function stubApi(course = COURSE) {
       }
       if (url === "/api/v1/courses/c1/assignments/7/outline/") {
         return Promise.resolve(jsonResponse({ questions: [] }));
+      }
+      if (url.includes("/preview-crops/")) {
+        return Promise.resolve(
+          jsonResponse({
+            crops: [{ kind: "name", image: "data:image/png;base64,AAAA" }],
+          }),
+        );
       }
       return Promise.resolve(
         jsonResponse(
@@ -261,6 +271,27 @@ describe("ExamTemplatePage route validation", () => {
 });
 
 describe("ExamTemplatePage staff permissions", () => {
+  it("labels preview crops with their sample-scan provenance (A11Y-15)", async () => {
+    stubApi();
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByRole("img", { name: /^Template page 1 of/ });
+
+    await user.upload(
+      screen.getByLabelText("Sample scan PDF for crop preview"),
+      new File(["pdf"], "scan.pdf", { type: "application/pdf" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Preview crops" }));
+
+    // One programmatic source: the visible caption labels the image.
+    expect(
+      await screen.findByText("name identity crop — sample scan page 1"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("img", { name: "name identity crop — sample scan page 1" }),
+    ).toBeInTheDocument();
+  });
+
   it("does not render the template editor or crop preview action to a TA", async () => {
     stubApi({ ...COURSE, role: "ta" });
     renderApp();

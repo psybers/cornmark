@@ -78,7 +78,7 @@ const VERIFICATION = {
   complete: false,
 };
 
-function stubApi(opts: { deferCrops?: boolean; courseRole?: string } = {}) {
+function stubApi(opts: { deferCrops?: boolean; courseRole?: string; crops?: unknown[] } = {}) {
   vi.stubGlobal(
     "fetch",
     vi.fn((input: RequestInfo | URL) => {
@@ -106,7 +106,7 @@ function stubApi(opts: { deferCrops?: boolean; courseRole?: string } = {}) {
         if (opts.deferCrops) {
           return new Promise<Response>(() => {});
         }
-        return Promise.resolve(jsonResponse({ crops: [] }));
+        return Promise.resolve(jsonResponse({ crops: opts.crops ?? [] }));
       }
       if (url.includes("/exam-packets/")) {
         return Promise.resolve(
@@ -145,6 +145,19 @@ describe("VerifyMatchesPage grading link", () => {
     expect(loading).not.toHaveAttribute("role");
     expect(loading).toHaveClass("text-xs");
     expect(loading).not.toHaveClass("text-sm");
+  });
+
+  it("labels identity crops from their visible captions (A11Y-15)", async () => {
+    stubApi({
+      crops: [{ kind: "name", page: 0, image: "AAAA" }],
+    });
+    renderApp();
+
+    // One programmatic source: the visible caption labels the image.
+    expect(await screen.findByText("name crop, page 1")).toBeInTheDocument();
+    expect(
+      screen.getByRole("img", { name: "name crop, page 1" }),
+    ).toBeInTheDocument();
   });
 
   it("hides the Grading link when no packets are confirmed", async () => {

@@ -202,6 +202,50 @@ describe("QuizQuestionEditor", () => {
     });
   });
 
+  it("prompts for alt text when inserting an image and inserts the description (A11Y-15)", async () => {
+    stubFetch({
+      "/api/v1/courses/1/quizzes/7/images/": () =>
+        jsonResponse({ id: 1, name: "cell.png", url: "/img/cell.png" }),
+    });
+    const { container } = renderEditor();
+    await screen.findByText("Define osmosis");
+    fireEvent.click(screen.getByRole("button", { name: "Edit Define osmosis" }));
+
+    const fileInput = container.querySelector('input[type="file"]')!;
+    const file = new File(["x"], "cell-membrane_diagram.png", { type: "image/png" });
+    fireEvent.change(fileInput, { target: { files: [file] } });
+
+    // The author is asked for a description, prefilled with the cleaned
+    // filename stem as a starting draft, with guidance alongside.
+    const altInput = await screen.findByRole("textbox", { name: /^Image description/ });
+    expect(altInput).toHaveValue("cell membrane diagram");
+    expect(screen.getByText(/not a meaningful description/)).toBeInTheDocument();
+
+    fireEvent.change(altInput, { target: { value: "Diagram of a cell membrane" } });
+    fireEvent.click(screen.getByRole("button", { name: "Insert" }));
+    await waitFor(() => {
+      const body = screen.getByRole("textbox", { name: "Question (Markdown)" }) as HTMLTextAreaElement;
+      expect(body.value).toContain("![Diagram of a cell membrane](/img/cell.png)");
+    });
+  });
+
+  it("cancelling the image description prompt inserts nothing", async () => {
+    stubFetch();
+    const { container } = renderEditor();
+    await screen.findByText("Define osmosis");
+    fireEvent.click(screen.getByRole("button", { name: "Edit Define osmosis" }));
+
+    const fileInput = container.querySelector('input[type="file"]')!;
+    fireEvent.change(fileInput, {
+      target: { files: [new File(["x"], "IMG_1234.png", { type: "image/png" })] },
+    });
+    expect(await screen.findByRole("textbox", { name: /^Image description/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel insert" }));
+    expect(screen.queryByRole("textbox", { name: /^Image description/ })).not.toBeInTheDocument();
+    const body = screen.getByRole("textbox", { name: "Question (Markdown)" }) as HTMLTextAreaElement;
+    expect(body.value).not.toContain("![");
+  });
+
   it("labels group Markdown notes with their visible context", async () => {
     stubFetch();
     renderEditor();

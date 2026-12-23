@@ -990,10 +990,12 @@ export function AnswerGroupsPage() {
 
           <section aria-label="Answer groups" className="space-y-3">
             <p className="text-xs text-slate-600">
-              Answer crop images show handwritten student work, for which no
-              text transcription is available. Open a crop to view it in the
-              full submission page; the grading workspace also offers a
-              best-effort text transcript of each scanned page.
+              Answer crop images show handwritten student work, which has no
+              faithful text transcription. The machine-recognized text beside
+              some crops is best-effort grouping evidence, not a reliable
+              transcript. Open a crop to view it in the full submission page;
+              the grading workspace also offers a best-effort text transcript
+              of each scanned page.
             </p>
             {groups.length === 0 ? (
               <EmptyState
@@ -2101,7 +2103,7 @@ function EvidenceLine({ recognition }: { recognition: AnswerRecognition | undefi
   }
   return (
     <p className="mt-1 text-xs text-slate-600">
-      {bits.length > 0 ? bits.join(" · ") : "No recognized text."}
+      {bits.length > 0 ? `Best-effort OCR: ${bits.join(" · ")}` : "No recognized text."}
       {recognition.status === "unreadable" || recognition.status === "failed"
         ? " — review the crop image directly."
         : ""}

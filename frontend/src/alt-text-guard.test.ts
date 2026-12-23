@@ -20,11 +20,12 @@ function readSource(path: string): string {
 /**
  * A11Y-15 regression guard: content-bearing document images (template
  * page renders, scan/crop images, identity crops) must not carry generic
- * placeholder alternatives. When the image itself is the content, the
- * alternative has to convey the meaningful information available — page
- * numbers, region labels, scan provenance — or an honest statement that
- * no text equivalent exists. See docs/alt-text-audit.md for the
- * per-surface classification this guard enforces.
+ * placeholder alternatives. This source scan is deliberately narrow —
+ * it catches generic static alternatives and the exact anti-patterns
+ * fixed in the audit. The positive behavior (captions, provenance,
+ * page numbers, lightbox description wiring) is covered by rendered
+ * component assertions in the affected pages' test suites, not here.
+ * See docs/alt-text-audit.md for the per-surface classification.
  */
 describe("A11Y-15 alt-text guard", () => {
   it("forbids known-generic static alt strings on content-bearing images", () => {
@@ -48,10 +49,14 @@ describe("A11Y-15 alt-text guard", () => {
     const offenders: string[] = [];
     for (const path of productionFiles()) {
       const src = readSource(path);
-      for (const match of src.matchAll(/alt="([^"]*)"/g)) {
-        const value = match[1].trim().toLowerCase();
+      // Static forms: alt="x", alt='x', alt={"x"}, alt={'x'}.
+      for (const match of src.matchAll(
+        /\balt=(?:"([^"]*)"|'([^']*)'|\{"([^"]*)"\}|\{'([^']*)'\})/g,
+      )) {
+        const raw = match[1] ?? match[2] ?? match[3] ?? match[4] ?? "";
+        const value = raw.trim().toLowerCase();
         if (value !== "" && blocked.has(value)) {
-          offenders.push(`${path}: alt="${match[1]}"`);
+          offenders.push(`${path}: alt="${raw}"`);
         }
       }
     }
@@ -77,34 +82,18 @@ describe("A11Y-15 alt-text guard", () => {
     expect(offenders).toEqual([]);
   });
 
-  it("keeps the audited document-image treatments in place", () => {
-    // Template editors: page render alt summarizes the regions marked on
-    // the page; the region list below exposes full numeric details.
+  it("keeps the shared template-page alternative helper in use", () => {
+    // Both template editors must compose their page-render alternative
+    // through the shared helper so the region-summary fallback applies
+    // uniformly. The helper's behavior itself is unit-tested; the crop
+    // provenance, caption labelling, answer-crop page numbers, lightbox
+    // caption/description, and the honest-handwriting statement have
+    // rendered assertions in the page/component test suites.
     expect(readSource("pages/ExamTemplatePage.tsx")).toContain(
       "templatePageAlt(",
     );
     expect(readSource("pages/PdfTemplatePage.tsx")).toContain(
       "templatePageAlt(",
     );
-    // Crop previews: provenance (sample scan page) in alt and caption.
-    expect(readSource("pages/ExamTemplatePage.tsx")).toContain(
-      "identity crop from sample scan page",
-    );
-    // Verify-matches crops: kind plus page in the visible caption.
-    expect(readSource("pages/VerifyMatchesPage.tsx")).toContain(
-      "{c.kind}, page {c.page + 1}",
-    );
-    // Answer crops: packet page exposed when known; handwriting honest
-    // statement near the grouping interface.
-    expect(readSource("pages/AnswerGroupsPage.tsx")).toContain(
-      "of the submission`",
-    );
-    expect(readSource("pages/AnswerGroupsPage.tsx")).toContain(
-      "no\n              text transcription is available",
-    );
-    // Enlarged-image dialog: visible caption wired with aria-describedby.
-    const lightbox = readSource("components/ScreenshotLightbox.tsx");
-    expect(lightbox).toContain("aria-describedby={alt ? captionId : undefined}");
-    expect(lightbox).toContain('id={captionId}');
   });
 });

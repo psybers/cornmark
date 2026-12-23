@@ -21,6 +21,10 @@ export interface AltRegion {
  * marked on it; full numeric region details sit in the region list below
  * the viewer, so the alt stays a concise summary rather than a transcript.
  */
+/** Beyond this length the enumeration stops being a concise accessible
+ * name and duplicates the adjacent region rows — fall back to a count. */
+const ENUMERATION_CAP = 100;
+
 export function templatePageAlt(
   page: number,
   pageCount: number,
@@ -29,8 +33,13 @@ export function templatePageAlt(
   const base = `Template page ${page + 1} of ${pageCount}`;
   const onPage = regions.filter((r) => r.page === page);
   if (onPage.length === 0) return `${base} — no regions marked`;
+  const countSummary = `${base} — ${onPage.length} region${
+    onPage.length === 1 ? "" : "s"
+  } marked; details follow in the region list`;
   const names = onPage.map((r) =>
     r.kind === "question" && r.label ? `question ${r.label}` : r.kind,
   );
-  return `${base} — regions: ${names.join(", ")}`;
+  const enumeration = `regions: ${names.join(", ")}`;
+  if (enumeration.length > ENUMERATION_CAP) return countSummary;
+  return `${base} — ${enumeration}`;
 }
