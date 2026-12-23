@@ -19,7 +19,7 @@ Eight question types are supported:
 - **True/False** — a fixed key.
 - **Essay** and **File upload** — always manually graded; file answers upload through private storage. File-upload questions can restrict accepted file types to a subset of the supported set (PDF, images, CSV, text/Markdown, Office docs) via removable chips — learners only see and can upload those types.
 
-Each leaf has a point value, Markdown body, and an expected-answer configuration where the type supports one. You can upload private images (PNG/JPEG/GIF/WebP) and insert them into question text.
+Each leaf has a point value, Markdown body, and an expected-answer configuration where the type supports one. You can upload private images (PNG/JPEG/GIF/WebP) and insert them into question text. Inserting an image asks for a **description (alt text)** — write what the image shows for students who cannot see it; a filename like "IMG_1234" is not a meaningful description, and if the image carries essential question content the description must convey it. The bracketed text can be edited in the Markdown afterwards.
 
 ![Quiz question editor](images/quiz-rubric.png)
 

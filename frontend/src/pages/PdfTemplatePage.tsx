@@ -36,6 +36,7 @@ import { HelpLink } from "../components/HelpLink";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { STAFF_HELP } from "../lib/helpTargets";
 import { usePageTitle } from "../lib/usePageTitle";
+import { templatePageAlt } from "../lib/imageAlt";
 import { Button } from "../components/Button";
 import { InlineLink, InlineRouterLink } from "../components/InlineLink";
 import { useScrollableFocus } from "../components/ScrollRegion";
@@ -511,7 +512,15 @@ function TemplateEditor({
             ref={imgRef}
             key={imageUrl}
             src={imageUrl}
-            alt={`Template page ${page + 1}`}
+            alt={templatePageAlt(
+              page,
+              rev.page_count,
+              regions.map((r) => ({
+                kind: r.kind,
+                page: r.page,
+                label: questionTitle(r.question_id),
+              })),
+            )}
             draggable={false}
             onMouseDown={onImageMouseDown}
             onLoad={measureBase}

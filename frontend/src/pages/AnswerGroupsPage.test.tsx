@@ -502,7 +502,7 @@ describe("AnswerGroupsPage", () => {
     renderApp();
 
     const firstCrop = await screen.findByRole("img", {
-      name: "Template crop for Question 1",
+      name: "Blank template region for Question 1",
     });
     expect(firstCrop).toHaveAttribute(
       "src",
@@ -512,7 +512,7 @@ describe("AnswerGroupsPage", () => {
     await user.selectOptions(screen.getByRole("combobox", { name: "Question" }), "6");
 
     const secondCrop = await screen.findByRole("img", {
-      name: "Template crop for Question 2",
+      name: "Blank template region for Question 2",
     });
     expect(secondCrop).toHaveAttribute(
       "src",
@@ -1115,6 +1115,13 @@ describe("AnswerGroupsPage", () => {
     expect(
       screen.queryByRole("button", { name: "View full submission PDF for Bo" }),
     ).not.toBeInTheDocument();
+    // The plain crop's alternative exposes the packet page (A11Y-15);
+    // handwritten content itself has no faithful transcription, stated in
+    // the grouping interface.
+    expect(
+      screen.getByRole("img", { name: "Answer crop for Bo on page 1 of the submission" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/no\s+faithful text transcription/)).toBeInTheDocument();
 
     await user.click(
       screen.getByRole("button", { name: "View full submission PDF for Ada" }),
@@ -1163,7 +1170,7 @@ describe("AnswerGroupsPage", () => {
       screen.queryByRole("button", { name: "View full submission PDF for Ada" }),
     ).not.toBeInTheDocument();
     expect(
-      screen.getByRole("img", { name: "Answer crop for Ada" }),
+      screen.getByRole("img", { name: /^Answer crop for Ada/ }),
     ).toBeInTheDocument();
   });
 

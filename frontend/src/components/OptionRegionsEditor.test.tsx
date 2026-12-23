@@ -31,7 +31,7 @@ describe("OptionRegionsEditor", () => {
     renderEditor();
     expect(screen.getByRole("button", { name: "Option region A" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Option region B" })).toBeInTheDocument();
-    expect(screen.getByAltText("Question region on the blank template")).toHaveAttribute(
+    expect(screen.getByAltText(/Blank template rendering of the question region/)).toHaveAttribute(
       "src",
       "/preview.png",
     );

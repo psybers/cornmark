@@ -15,7 +15,7 @@
  * stays valid for the close animation.
  */
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { ComponentProps } from "react";
 
 import { useDialogFocus } from "../lib/useDialogFocus";
@@ -104,6 +104,7 @@ function ScreenshotLightbox({
 }: LightboxProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const imgRef = useRef<HTMLImageElement>(null);
+  const captionId = useId();
   const [entered, setEntered] = useState(false);
   const [animate, setAnimate] = useState(false);
   const [thumbTransform, setThumbTransform] = useState<string | null>(null);
@@ -162,7 +163,8 @@ function ScreenshotLightbox({
       ref={dialogRef}
       role="dialog"
       aria-modal="true"
-      aria-label={alt || "Screenshot preview"}
+      aria-label="Image preview"
+      aria-describedby={alt ? captionId : undefined}
       tabIndex={-1}
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
@@ -179,13 +181,28 @@ function ScreenshotLightbox({
       >
         <CloseIcon />
       </button>
-      <img
-        ref={imgRef}
-        src={src}
-        alt=""
-        style={imgStyle}
-        className="max-h-full max-w-full rounded-lg object-contain shadow-2xl"
-      />
+      <div className="flex max-h-full min-h-0 max-w-full flex-col items-center gap-3">
+        <img
+          ref={imgRef}
+          src={src}
+          alt=""
+          style={imgStyle}
+          className="min-h-0 max-w-full flex-1 rounded-lg object-contain shadow-2xl"
+        />
+        {alt ? (
+          // The enlarged image itself carries the content (A11Y-15): the
+          // image's text equivalent is a visible caption below it — in the
+          // flex flow, never overlapping the image — and the dialog's
+          // description via aria-describedby, so it is announced once
+          // rather than duplicated in the dialog's own name.
+          <p
+            id={captionId}
+            className="max-w-3xl shrink-0 rounded bg-slate-950/80 px-4 py-2 text-center text-sm text-white"
+          >
+            {alt}
+          </p>
+        ) : null}
+      </div>
     </div>
   );
 }

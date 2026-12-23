@@ -809,18 +809,44 @@ function QuestionEditForm({
   );
   const fileRef = useRef<HTMLInputElement>(null);
   const [savedError, setSavedError] = useState(false);
+  const [pendingImage, setPendingImage] = useState<File | null>(null);
+  const [imageAlt, setImageAlt] = useState("");
+  const imageAltHintId = useId();
 
   const needsOptions = kind === "multiple_choice" || kind === "ordering";
   const needsMatch = kind === "matching";
 
-  async function handleImage(file: File | undefined) {
+  /** Filename stem as a starting draft for the alt text — never a good
+   * final description (names like IMG_1234 are meaningless), but a
+   * convenient starting point the author is expected to replace. */
+  function imageStem(file: File): string {
+    return file.name
+      .replace(/\.[^.]+$/, "")
+      .replace(/[-_]+/g, " ")
+      .trim();
+  }
+
+  function pickImage(file: File | undefined) {
     if (!file) return;
+    setPendingImage(file);
+    setImageAlt(imageStem(file));
+  }
+
+  async function confirmInsertImage() {
+    const file = pendingImage;
+    if (!file) return;
+    // Square brackets would break the Markdown image syntax.
+    // A deliberately cleared field falls back to a generic label rather
+    // than the meaningless filename stem the guidance warns against.
+    const alt = (imageAlt.trim() || "image").replace(/[[\]]/g, "");
     const url = await onInsertImage(file);
     if (url) {
       setBody((prev) => {
         const sep = prev.trim() === "" ? "" : prev.endsWith("\n") ? "\n" : "\n\n";
-        return `${prev}${sep}![${file.name}](${url})\n`;
+        return `${prev}${sep}![${alt}](${url})\n`;
       });
+      setPendingImage(null);
+      setImageAlt("");
     }
   }
 
@@ -1006,11 +1032,55 @@ function QuestionEditForm({
             accept="image/png,image/jpeg,image/gif,image/webp"
             className="hidden"
             onChange={(e) => {
-              void handleImage(e.target.files?.[0]);
+              pickImage(e.target.files?.[0]);
               e.target.value = "";
             }}
           />
         </div>
+        {pendingImage && !readOnly ? (
+          <div className="mb-2 space-y-2 rounded border border-sky-200 bg-sky-50 p-2">
+            <label className="block text-xs font-medium text-slate-700">
+              Image description (alt text) for {pendingImage.name}
+              <input
+                autoFocus
+                value={imageAlt}
+                onChange={(e) => setImageAlt(e.target.value)}
+                aria-describedby={imageAltHintId}
+                className="mt-1 block w-full rounded border border-slate-300 px-2 py-1 text-sm"
+              />
+            </label>
+            <p id={imageAltHintId} className="text-xs text-slate-600">
+              Describe what the image shows for students who cannot see it —
+              a filename like "IMG_1234" is not a meaningful description. If
+              the image carries essential question content, the description
+              must convey it. You can edit the bracketed text in the
+              Markdown afterwards.
+            </p>
+            <div className="flex gap-2">
+              <Button
+                variant="primary"
+                size="xs"
+                type="button"
+                disabled={busy || uploadingImage}
+                onClick={() => void confirmInsertImage()}
+              >
+                {uploadingImage ? "Uploading…" : "Insert"}
+              </Button>
+              <Button
+                variant="subtle"
+                size="xs"
+                type="button"
+                disabled={uploadingImage}
+                onClick={() => {
+                  setPendingImage(null);
+                  setImageAlt("");
+                }}
+              >
+                Cancel insert
+              </Button>
+            </div>
+          </div>
+        ) : null}
         <MarkdownField
           id="quiz-question-body"
           value={body}

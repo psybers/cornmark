@@ -233,7 +233,7 @@ export function OptionRegionsEditor({
       >
         <img
           src={previewUrl}
-          alt="Question region on the blank template"
+          alt={`Blank template rendering of the question region — ${regions.length} option mark regions overlaid, listed with reorder controls below`}
           className="block max-h-[36rem] w-auto max-w-full rounded border border-slate-300"
           draggable={false}
         />

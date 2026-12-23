@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { Link, useParams } from "react-router";
 
 import {
@@ -631,6 +631,7 @@ function PacketCard({
   const [error, setError] = useState<string | null>(null);
   const [confirmUnconfirm, setConfirmUnconfirm] = useState(false);
   const [viewerPage, setViewerPage] = useState<number | null>(null);
+  const cropCaptionBase = useId();
 
   useEffect(() => {
     let cancelled = false;
@@ -807,6 +808,11 @@ function PacketCard({
               : ""}
           </p>
           {ocrDetail ? (
+            <>
+            <p className="mt-1 text-xs text-slate-600">
+              Recognized text is best-effort OCR — approximate, never a
+              faithful transcription.
+            </p>
             <ul className="mt-1 space-y-1 text-xs">
               {ocrDetail.reads.length === 0 ? (
                 <li className="text-slate-600">No identity reads recorded.</li>
@@ -829,6 +835,7 @@ function PacketCard({
                 ))
               )}
             </ul>
+            </>
           ) : null}
         </div>
       ) : null}
@@ -844,13 +851,18 @@ function PacketCard({
           <div className="flex flex-wrap gap-2">
             {crops.map((c, i) => (
               <figure key={i} className="w-32">
+                {/* No alt: the visible figcaption labels the image via
+                    aria-labelledby — one programmatic source (A11Y-15). */}
                 <img
                   src={`data:image/png;base64,${c.image}`}
-                  alt={`${c.kind} crop, page ${c.page + 1}`}
+                  aria-labelledby={`${cropCaptionBase}-crop-${i}`}
                   className="w-full rounded border border-slate-200"
                 />
-                <figcaption className="text-xs text-slate-600">
-                  {c.kind}
+                <figcaption
+                  id={`${cropCaptionBase}-crop-${i}`}
+                  className="text-xs text-slate-600"
+                >
+                  {c.kind} crop, page {c.page + 1}
                 </figcaption>
               </figure>
             ))}

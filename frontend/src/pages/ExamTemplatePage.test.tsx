@@ -78,6 +78,9 @@ function stubApi(course = COURSE) {
     "fetch",
     vi.fn((input: RequestInfo | URL) => {
       const url = String(input);
+      if (url === "/api/v1/auth/csrf/") {
+        return Promise.resolve(jsonResponse({ csrf_token: "test-token" }));
+      }
       if (url === "/api/v1/auth/me/") {
         return Promise.resolve(
           jsonResponse(
@@ -101,6 +104,13 @@ function stubApi(course = COURSE) {
       if (url === "/api/v1/courses/c1/assignments/7/outline/") {
         return Promise.resolve(jsonResponse({ questions: [] }));
       }
+      if (url.includes("/preview-crops/")) {
+        return Promise.resolve(
+          jsonResponse({
+            crops: [{ kind: "name", image: "data:image/png;base64,AAAA" }],
+          }),
+        );
+      }
       return Promise.resolve(
         jsonResponse(
           { detail: "not found", code: "not_found", request_id: "t" },
@@ -120,7 +130,7 @@ function renderApp() {
 
 async function renderTemplatePage() {
   renderApp();
-  await screen.findByRole("img", { name: "Template page 1" });
+  await screen.findByRole("img", { name: /^Template page 1 of/ });
 }
 
 
@@ -188,7 +198,7 @@ describe("ExamTemplatePage route validation", () => {
     });
     render(<RouterProvider router={router} />);
 
-    await screen.findByRole("img", { name: "Template page 1" });
+    await screen.findByRole("img", { name: /^Template page 1 of/ });
     await waitFor(() => expect(document.title).toBe("CornMark — Exam template"));
 
     act(() => {
@@ -261,6 +271,27 @@ describe("ExamTemplatePage route validation", () => {
 });
 
 describe("ExamTemplatePage staff permissions", () => {
+  it("labels preview crops with their sample-scan provenance (A11Y-15)", async () => {
+    stubApi();
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByRole("img", { name: /^Template page 1 of/ });
+
+    await user.upload(
+      screen.getByLabelText("Sample scan PDF for crop preview"),
+      new File(["pdf"], "scan.pdf", { type: "application/pdf" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Preview crops" }));
+
+    // One programmatic source: the visible caption labels the image.
+    expect(
+      await screen.findByText("name identity crop — sample scan page 1"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("img", { name: "name identity crop — sample scan page 1" }),
+    ).toBeInTheDocument();
+  });
+
   it("does not render the template editor or crop preview action to a TA", async () => {
     stubApi({ ...COURSE, role: "ta" });
     renderApp();
@@ -271,7 +302,7 @@ describe("ExamTemplatePage staff permissions", () => {
     expect(
       screen.getByRole("link", { name: /Help: exam templates/ }),
     ).toHaveAttribute("href", "/help/exam-template-outline#exam-templates");
-    expect(screen.queryByRole("img", { name: "Template page 1" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: /^Template page 1 of/ })).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Preview crops" }),
     ).not.toBeInTheDocument();
@@ -283,7 +314,7 @@ describe("ExamTemplatePage versions", () => {
   it("shows version settings cards collapsed by default and expands on click", async () => {
     stubApi();
     renderApp();
-    await screen.findByRole("img", { name: "Template page 1" });
+    await screen.findByRole("img", { name: /^Template page 1 of/ });
 
     const toggle = screen.getByRole("button", { name: /Version A/ });
     expect(toggle).toHaveAttribute("aria-expanded", "false");
