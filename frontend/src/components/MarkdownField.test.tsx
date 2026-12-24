@@ -24,22 +24,24 @@ describe("MarkdownField", () => {
   it("gives terse toolbar controls explicit accessible names", () => {
     render(<MarkdownField id="f" value="hello" onChange={() => {}} />);
 
-    for (const name of [
-      "Bold",
-      "Italic",
-      "Inline code",
-      "Code block",
-      "Heading 1",
-      "Heading 2",
-      "Heading 3",
-      "Link",
-      "Bulleted list",
-      "Numbered list",
-      "Horizontal rule",
-    ]) {
-      expect(screen.getByRole("button", { name })).toBeInTheDocument();
+    // WCAG 2.5.3 label-in-name: names start with the visible alphanumeric
+    // label where the terse label is not already part of the descriptive
+    // title; glyph-only labels keep the descriptive title alone.
+    for (const [name, visible] of [
+      ["Bold", "B"],
+      ["Italic", "I"],
+      ["Inline code", "</>"],
+      ["Code block", "{ }"],
+      ["H1 — Heading 1", "H1"],
+      ["H2 — Heading 2", "H2"],
+      ["H3 — Heading 3", "H3"],
+      ["Link", "link"],
+      ["Bulleted list", "•"],
+      ["1. — Numbered list", "1."],
+      ["Horizontal rule", "---"],
+    ] as const) {
+      expect(screen.getByRole("button", { name })).toHaveTextContent(visible);
     }
-    expect(screen.getByRole("button", { name: "Inline code" })).toHaveTextContent("</>");
   });
 
   it("supports a persistent external visible label", () => {

@@ -62,3 +62,19 @@ export function applyMdTool(
     selEnd: start + before.length + selected.length,
   };
 }
+
+/** Accessible name for a toolbar tool button. WCAG 2.5.3 (label in name)
+ * requires the accessible name to contain the visible text so speech-input
+ * users can activate the control by speaking what they see. Glyph-only
+ * labels (`</>`, `•`, `---`) carry no alphanumeric visible text, so they keep
+ * the descriptive title; alphanumeric labels the title does not already
+ * contain (H1–H3, `1.`) are prepended. */
+export function mdToolName(tool: MdTool): string {
+  if (
+    /[a-z0-9]/i.test(tool.label) &&
+    !tool.title.toLowerCase().includes(tool.label.toLowerCase())
+  ) {
+    return `${tool.label} — ${tool.title}`;
+  }
+  return tool.title;
+}

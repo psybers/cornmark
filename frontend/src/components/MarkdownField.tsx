@@ -3,7 +3,7 @@ import { useRef, useState } from "react";
 import { AnnotationMarkdown } from "./AnnotationMarkdown";
 import { MarkdownEditingHint, type MarkdownSaveBehavior } from "./MarkdownEditingHint";
 import { MarkdownModeToggle } from "./MarkdownModeToggle";
-import { applyMdTool, MD_TOOLS } from "../lib/mdTools";
+import { applyMdTool, MD_TOOLS, mdToolName } from "../lib/mdTools";
 
 /**
  * Inline Markdown editing field: the same toolbar tools as the
@@ -69,7 +69,8 @@ export function MarkdownField({
           <button
             key={tool.title}
             type="button"
-            aria-label={tool.title}
+            data-md-tool
+            aria-label={mdToolName(tool)}
             title={tool.title}
             disabled={disabled || showPreview}
             onClick={() => runTool(tool)}

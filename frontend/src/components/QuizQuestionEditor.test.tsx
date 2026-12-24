@@ -180,7 +180,7 @@ describe("QuizQuestionEditor", () => {
       "aria-describedby",
       "quiz-question-body-markdown-hint",
     );
-    expect(screen.getByRole("button", { name: "Numbered list" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "1. — Numbered list" })).toBeInTheDocument();
     const accepted = await screen.findByLabelText("Accepted answers");
     expect(accepted).toHaveValue("diffusion of water");
     fireEvent.change(accepted, { target: { value: "diffusion of water\nosmosis" } });
