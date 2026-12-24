@@ -1,3 +1,6 @@
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, type Page, type TestInfo } from "@playwright/test";
 
@@ -63,10 +66,10 @@ const PDF_GLYPH_BUTTONS =
 /**
  * Suppressions applied to every scan. Every entry is scoped — by selector
  * AND by the glyph-only constraint — to the specific non-text glyph
- * controls the independent accessibility audit manually reviewed
- * (ADA-issues.md "Icon/glyph contrast inconclusive in axe": manual token
- * review found adequate contrast and no violation in exactly these
- * inconclusive glyph cases). They can never suppress a control carrying
+ * controls the independent accessibility audit manually reviewed — its
+ * manual token review found adequate contrast and no violation in
+ * exactly these inconclusive glyph cases. They can never suppress a
+ * control carrying
  * real visible text, and they only affect the INCOMPLETE bucket — a
  * measurable violation of the same rule on the same control would still
  * fail the scan.
@@ -121,9 +124,10 @@ const REVIEWED_GLYPH_CONTROL_SUPPRESSIONS: IncompleteSuppression[] = [
     reason:
       "Glyph-only navigation/pan/zoom buttons in the shared secondary-button treatment " +
       "(text-slate-700 #334155 on white — manually computed ~12.6:1). The audit's manual token " +
-      "review of exactly these PDF-pane controls confirmed adequate contrast; axe marks them " +
-      "incomplete because it cannot categorize symbol-only content. A measurable low-contrast " +
-      "element would still surface as a completed violation and fail.",
+      "review of exactly these PDF-pane controls confirmed adequate contrast; axe cannot " +
+      "determine the effective background for them because they sit in chrome layered over " +
+      "the canvas-rendered PDF page, so the evaluation is indeterminate. A measurable " +
+      "low-contrast element would still surface as a completed violation and fail.",
   },
   {
     rule: "color-contrast",
@@ -298,24 +302,32 @@ export async function scanAxeWcagAA(
     }
   }
 
+  const reportJson = JSON.stringify(
+    {
+      surface,
+      url: page.url(),
+      serious,
+      moderate,
+      incompleteSerious,
+      suppressedIncomplete,
+      incompleteOther: results.incomplete
+        .filter((v) => !["serious", "critical"].includes(v.impact ?? ""))
+        .map((v) => v.id),
+    },
+    null,
+    2,
+  );
   await info.attach(`axe-${surface}.json`, {
-    body: JSON.stringify(
-      {
-        surface,
-        url: page.url(),
-        serious,
-        moderate,
-        incompleteSerious,
-        suppressedIncomplete,
-        incompleteOther: results.incomplete
-          .filter((v) => !["serious", "critical"].includes(v.impact ?? ""))
-          .map((v) => v.id),
-      },
-      null,
-      2,
-    ),
+    body: reportJson,
     contentType: "application/json",
   });
+  // Durable copy outside Playwright's per-test output lifecycle: passing
+  // tests delete their output directories (attachments included), so the
+  // CI evidence artifact is collected from axe-reports/ instead. Written
+  // per scan, never wiped between specs.
+  const reportsDir = join(process.cwd(), "axe-reports");
+  mkdirSync(reportsDir, { recursive: true });
+  writeFileSync(join(reportsDir, `axe-${surface}.json`), reportJson);
   if (moderate.length > 0) {
     // Explicitly tracked, not silently tolerated: the counts land in
     // the test output and the attached report on every run.

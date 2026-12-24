@@ -198,7 +198,7 @@ function PageThumb({
         >
           {children}
         </button>
-        <span aria-hidden="true" className="pointer-events-none absolute left-1.5 top-1.5 rounded bg-slate-900/70 px-1 py-0.5 text-[10px] font-medium text-white">
+        <span aria-hidden="true" data-thumb-page-badge className="pointer-events-none absolute left-1.5 top-1.5 rounded bg-slate-900/70 px-1 py-0.5 text-[10px] font-medium text-white">
           p{page}
         </span>
         {chips.length > 0 ? (

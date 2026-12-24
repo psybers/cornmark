@@ -295,13 +295,27 @@ jobs:
           for spec in ${{ matrix.specs }}; do
             echo "=== reset_demo + $spec ==="
             (cd ../backend && uv run python manage.py reset_demo) || exit 1
-            CORNMARK_E2E_LIVE=1 pnpm exec playwright test "$spec" --workers=1 || FAILED=1
+            # Per-spec output directories: Playwright wipes the output
+            # directory at the start of every run, so a shared default
+            # test-results/ would be emptied by each subsequent spec and
+            # the artifact upload below would find nothing.
+            slug=$(basename "$spec" .spec.ts)
+            CORNMARK_E2E_LIVE=1 pnpm exec playwright test "$spec" --workers=1 --output="test-results/$slug" || FAILED=1
           done
           exit $FAILED
-      - name: Upload Playwright evidence (route-level axe JSON reports, traces)
+      - name: Upload Playwright evidence (route-level axe JSON reports)
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: playwright-evidence-${{ matrix.group }}
-          path: frontend/test-results/
+          # axe-reports/ is written directly by the scan harness and
+          # survives across the per-spec runs (passing tests delete their
+          # Playwright output dirs, so attachments alone never reach the
+          # artifact); test-results/<spec>/ retains failure context.
+          path: |
+            frontend/axe-reports/
+            frontend/test-results/
+          # Loud failure if the layout ever regresses (wiped output,
+          # moved paths) instead of the default silent warning.
+          if-no-files-found: error
           retention-days: 30

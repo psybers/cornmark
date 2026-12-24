@@ -67,15 +67,11 @@ const SMALL_MATRIX = {
   ],
 };
 
-function denseMatrix() {
-  const questions = Array.from({ length: 8 }, (_, i) => ({
-    id: 11 + i,
-    title: `Part ${String.fromCharCode(65 + i)}`,
-    points: "10.00",
-  }));
-  // Page 1 of a page_size-50 document: exactly 50 rows (count 60 total,
-  // so a page 2 exists and the pagination controls render).
-  const results = Array.from({ length: 50 }, (_, i) => {
+function denseRows(questions: { id: number; title: string; points: string }[]) {
+  // The full 60-row result set. Page 1 of the matrix document serves the
+  // first 50 (page_size 50, count 60); rows 51-60 exist logically so the
+  // whole-set summary and grading progress can be derived consistently.
+  return Array.from({ length: 60 }, (_, i) => {
     const missing = i % 17 === 4;
     const excluded = i % 23 === 6;
     const cells: Record<string, string> = {};
@@ -101,11 +97,62 @@ function denseMatrix() {
       cells,
     };
   });
-  const missingCount = results.filter((r) => r.state === "missing").length;
-  const excludedCount = results.filter((r) => r.state === "excluded").length;
-  // count 60 with page_size 50: rows 51-60 (the unrendered page 2) are plain
-  // submitted gradable rows, so the whole-set summary adds 10 eligible.
+}
+
+/** Grading-progress payload derived from a matrix row set, mirroring the
+ * backend contract (``grading_progress`` in services.py): every leaf
+ * question applies to every eligible version in this uploaded-scans
+ * fixture, so applicable == eligible row count per question and cell
+ * counts come straight from the rows' graded/ungraded cell states. */
+function progressFor(
+  rows: ReturnType<typeof denseRows>,
+  questions: { id: number; title: string; points: string }[],
+) {
+  const eligible = rows.filter((r) => r.gradable);
+  const perQuestion = questions.map((q) => {
+    const graded = eligible.filter((r) => r.cells[String(q.id)] === "graded").length;
+    return {
+      question_id: q.id,
+      title: q.title,
+      draft: 0,
+      graded,
+      applicable: eligible.length,
+      first_grader_emails: graded > 0 ? ["instructor@example.com"] : [],
+      last_grader_emails: graded > 0 ? ["instructor@example.com"] : [],
+    };
+  });
+  const totalCells = eligible.length * questions.length;
+  const gradedCount = perQuestion.reduce((n, q) => n + q.graded, 0);
   return {
+    refreshed_at: "2026-01-03T00:00:00Z",
+    leaf_question_count: questions.length,
+    eligible_version_count: eligible.length,
+    total_cells: totalCells,
+    draft_count: 0,
+    graded_count: gradedCount,
+    ungraded_count: totalCells - gradedCount,
+    percent_graded: totalCells
+      ? ((gradedCount / totalCells) * 100).toFixed(2)
+      : null,
+    per_question: perQuestion,
+    submissions: {
+      eligible: eligible.length,
+      missing: rows.filter((r) => r.state === "missing").length,
+      excluded: rows.filter((r) => r.state === "excluded").length,
+    },
+  };
+}
+
+function denseFixture() {
+  const questions = Array.from({ length: 8 }, (_, i) => ({
+    id: 11 + i,
+    title: `Part ${String.fromCharCode(65 + i)}`,
+    points: "10.00",
+  }));
+  const rows = denseRows(questions);
+  const missingCount = rows.filter((r) => r.state === "missing").length;
+  const excludedCount = rows.filter((r) => r.state === "excluded").length;
+  const matrix = {
     count: 60,
     page: 1,
     page_size: 50,
@@ -113,19 +160,31 @@ function denseMatrix() {
     questions,
     summary: {
       leaf_question_count: 8,
-      eligible: results.length - missingCount - excludedCount + 10,
+      eligible: rows.length - missingCount - excludedCount,
       missing: missingCount,
       excluded: excludedCount,
       import_failed: 0,
       pending_replacement: 0,
     },
-    results,
+    // Page 1 of a page_size-50 document: exactly 50 rows of the 60-row
+    // result set, so a page 2 exists and pagination controls render.
+    results: rows.slice(0, 50),
+  };
+  return { matrix, progress: progressFor(rows, questions) };
+}
+
+function smallFixture() {
+  const questions = SMALL_MATRIX.questions;
+  const rows = SMALL_MATRIX.results;
+  return {
+    matrix: SMALL_MATRIX,
+    progress: progressFor(rows as ReturnType<typeof denseRows>, questions),
   };
 }
 
 export async function mockMatrixApis(page: Page, opts: { dense?: boolean } = {}) {
   await mockBaseStaffApis(page);
-  const matrix = opts.dense ? denseMatrix() : SMALL_MATRIX;
+  const fixture = opts.dense ? denseFixture() : smallFixture();
   await page.route(/\/api\/v1\/courses\/c1\/assignments\/7\/$/, (route) =>
     route.fulfill({
       json: {
@@ -137,22 +196,9 @@ export async function mockMatrixApis(page: Page, opts: { dense?: boolean } = {})
     }),
   );
   await page.route(/\/api\/v1\/courses\/c1\/assignments\/7\/grading\/matrix\/(\?.*)?$/, (route) =>
-    route.fulfill({ json: matrix }),
+    route.fulfill({ json: fixture.matrix }),
   );
   await page.route(/\/api\/v1\/courses\/c1\/assignments\/7\/grading\/progress\/$/, (route) =>
-    route.fulfill({
-      json: {
-        refreshed_at: "2026-01-03T00:00:00Z",
-        leaf_question_count: 2,
-        eligible_version_count: 2,
-        total_cells: 4,
-        draft_count: 1,
-        graded_count: 1,
-        ungraded_count: 2,
-        percent_graded: "25.00",
-        per_question: [],
-        submissions: { eligible: 1, missing: 1, excluded: 0 },
-      },
-    }),
+    route.fulfill({ json: fixture.progress }),
   );
 }

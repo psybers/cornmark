@@ -56,7 +56,7 @@ test.describe("learner axe WCAG A/AA scans", () => {
       suppressions: [
         {
           rule: "color-contrast",
-          selector: 'span[class*="bg-slate-900/70"]',
+          selector: "span[data-thumb-page-badge]",
           reason:
             "Page-number badges sit on a semi-transparent slate-900 overlay directly above " +
             "arbitrary learner-scanned PDF thumbnail content, so no programmatic contrast " +
