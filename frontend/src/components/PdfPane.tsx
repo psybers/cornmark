@@ -840,7 +840,7 @@ export function PdfPane({
           viewportRef.current = el;
           if (innerViewportRef) innerViewportRef.current = el;
         }}
-        className="relative min-h-0 flex-1 touch-none overflow-hidden bg-slate-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-sky-600"
+        className="relative min-h-[24rem] flex-1 touch-none overflow-hidden bg-slate-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-sky-600 lg:min-h-0"
         tabIndex={0}
         role="group"
         aria-label={viewerLabel}
