@@ -55,9 +55,9 @@ written rationale here.
 
 | Control | Visual size | Hit area |
 | --- | --- | --- |
-| Template-region resize handles (`templateRegionEditor`, 8 edge/corner handles) | 12×12px (unchanged) | ≥24×24 via `.hit-slop` |
+| Template-region resize handles (`templateRegionEditor`, up to 8 edge/corner handles) | 12×12px for normal-sized regions; shrinks proportionally (never below 6×6) when the rendered region is very small | ≥24×24 via `.hit-slop` for normal-sized regions; shrunk only to fit within the region at tiny rendered sizes — see exception 5 |
 | Template-region overlay remove × (`templateRegionEditor`) | 24×24 (`Button` xs floor) | n/a — repositioned; see hit-area collision analysis below |
-| Option-region resize handle (`OptionRegionsEditor`) | 12×12px (unchanged) | ≥24×24 via `.hit-slop` |
+| Option-region resize handle (`OptionRegionsEditor`) | 12×12px for normal-sized regions; same adaptive shrinking | ≥24×24 via `.hit-slop`; same small-region adaptation — see exception 5 |
 | Option-region overlay remove × (`OptionRegionsEditor`) | 16×16px (unchanged) | ≥24×24 via `.hit-slop` |
 
 ### D. Destructive-control separation
@@ -112,7 +112,11 @@ written rationale here.
    Accepted because the overlapping slop is centered on each handle, the
    visual affordances remain distinct, grabbing the "wrong" handle still
    resizes the same region, and the numeric inputs provide a non-spatial
-   precise alternative (same as above).
+   precise alternative (same as above). **Updated by exception 5:** the
+   handles are now adaptive — midpoint handles drop out before they can
+   crowd corners, glyphs shrink on very small regions, and the slop
+   itself shrinks rather than overlapping neighbors — so the overlap this
+   item originally accepted no longer occurs along region edges.
 3. **Option-region overlay remove × vs resize-handle slop overlap on
    short boxes** (`OptionRegionsEditor`): the remove × sits at the
    top-right (`-right-2 -top-2`) and the resize handle at the bottom-right
@@ -147,6 +151,35 @@ and no other overlay control exists near the remaining corners.
    checkboxes have no exception — the answer-grouping ones are fixed in
    section B, and any future author-sized checkbox below 24×24 is a
    regression to fix, not an exception.
+5. **Adaptive resize handles on tiny rendered regions** (both region
+   editors, added in the 400%-zoom manual-pass follow-up): region boxes
+   render at percentage sizes of the page image, so small regions —
+   checkbox bubbles, narrow fields — and *every* region at narrow
+   viewports or high browser zoom can render smaller than the fixed 12px
+   handles themselves. Multiple overlapping 12px squares then cover the
+   region visually, and the centered 24px hit-slop areas of adjacent
+   handles intersect, so a click can hit the wrong handle. The editors now
+   measure each region box's rendered CSS-pixel size
+   (`useRenderedSize`/`planRegionHandles` in `lib/regionHandles.ts`) and
+   adapt: (a) edge-midpoint handles are hidden when they would crowd the
+   corners — n/s below 48px width, e/w below 48px height (two centered
+   24px slop boxes first intersect just under 48–50px); (b) the visual
+   glyph scales down proportionally below a 30px minimum dimension,
+   never below 6px, so opposite corners don't visually merge; (c) the
+   hit-slop shrinks per axis below 24px only when neighboring handles are
+   closer together than 24px — capped at the edge length so adjacent
+   slops abut rather than overlap, and never shrinking below the glyph
+   itself. The SC 2.5.8 spacing constraint genuinely cannot be met for
+   tiny regions at zoomed-out scales: the targets sit at user-drawn
+   content geometry, not author-controlled layout. The designated
+   equivalent alternatives are the precise numeric x/y/width/height
+   inputs (and keyboard nudge/resize in the option editor), and the
+   editors' zoom controls enlarge regions so handles separate. Nothing
+   changes for normal-sized regions: at/above the thresholds the plan is
+   pixel-identical to the original fixed rendering (same offsets, 12px
+   glyphs, 24px slop — pinned by unit tests), and no other hit-slop
+   surface may set the `--hit-slop-min-x/y` shrink variables (enforced
+   by the target-size guard).
 
 ## What axe cannot check — manual measurement notes
 

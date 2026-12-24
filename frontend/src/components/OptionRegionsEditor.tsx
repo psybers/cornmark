@@ -11,6 +11,12 @@ type DragState =
   | { kind: "create"; startX: number; startY: number };
 import { InlineError } from "./states";
 import { Button } from "./Button";
+import {
+  FULL_GLYPH_PX,
+  hitSlopVars,
+  planRegionHandles,
+  useRenderedSize,
+} from "../lib/regionHandles";
 
 const MIN_SIZE = 0.01;
 const KEY_STEP = 0.005;
@@ -25,6 +31,83 @@ function moveRegion(regions: OptionRegion[], index: number, delta: number): Opti
   const next = [...regions];
   [next[index], next[target]] = [next[target], next[index]];
   return next;
+}
+
+/** One rendered option-region box. Measures its own rendered CSS-pixel
+ * size so the resize handle adapts (lib/regionHandles.ts): the visual
+ * glyph shrinks for very small regions and the hit-slop shrinks only
+ * where the full 24px would overlap neighboring affordances — small
+ * regions at zoomed-out scales cannot meet WCAG 2.5.8 spacing, with the
+ * keyboard nudge/resize and reorder-list controls as the documented
+ * equivalent alternatives. Normal-sized regions render exactly as before. */
+function OptionRegionBox({
+  index,
+  rect,
+  label,
+  disabled,
+  onRemove,
+  startBoxDrag,
+  onBoxKeyDown,
+}: {
+  index: number;
+  rect: number[];
+  label: string;
+  disabled: boolean;
+  onRemove: () => void;
+  startBoxDrag: (index: number, kind: "move" | "resize", e: React.PointerEvent) => void;
+  onBoxKeyDown: (index: number, e: React.KeyboardEvent, resize?: boolean) => void;
+}) {
+  const [x, y, w, h] = rect;
+  const { ref: boxRef, size } = useRenderedSize<HTMLDivElement>();
+  const plan = planRegionHandles(size?.width ?? 0, size?.height ?? 0);
+  return (
+    <div
+      ref={boxRef}
+      role="button"
+      tabIndex={disabled ? -1 : 0}
+      aria-label={`Option region ${label}`}
+      className="absolute cursor-move border-2 border-sky-600 bg-sky-500/10 focus-visible:outline-2 focus-visible:outline-sky-600 focus-visible:ring-2 focus-visible:ring-sky-800"
+      style={{
+        left: `${x * 100}%`,
+        top: `${y * 100}%`,
+        width: `${w * 100}%`,
+        height: `${h * 100}%`,
+      }}
+      onPointerDown={(e) => startBoxDrag(index, "move", e)}
+      onKeyDown={(e) => onBoxKeyDown(index, e)}
+    >
+      <span className="absolute -top-5 left-0 whitespace-nowrap rounded bg-sky-700 px-1 text-[10px] font-medium text-white">
+        {label}
+      </span>
+      <button
+        type="button"
+        aria-label={`Remove option region ${label}`}
+        disabled={disabled}
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation();
+          onRemove();
+        }}
+        className="hit-slop absolute -right-2 -top-2 flex h-4 w-4 items-center justify-center rounded-full bg-red-600 text-[10px] leading-none text-white hover:bg-red-700 disabled:opacity-50"
+      >
+        ×
+      </button>
+      <span
+        role="button"
+        aria-label={`Resize option region ${label}`}
+        tabIndex={disabled ? -1 : 0}
+        className="hit-slop absolute -bottom-1 -right-1 h-3 w-3 cursor-nwse-resize rounded-sm border border-sky-700 bg-sky-500 focus-visible:outline-2 focus-visible:outline-sky-600 focus-visible:ring-1 focus-visible:ring-sky-900"
+        style={{
+          ...(plan.glyph !== FULL_GLYPH_PX
+            ? { width: `${plan.glyph}px`, height: `${plan.glyph}px` }
+            : {}),
+          ...hitSlopVars(plan),
+        }}
+        onPointerDown={(e) => startBoxDrag(index, "resize", e)}
+        onKeyDown={(e) => onBoxKeyDown(index, e, true)}
+      />
+    </div>
+  );
 }
 
 /**
@@ -237,52 +320,18 @@ export function OptionRegionsEditor({
           className="block max-h-[36rem] w-auto max-w-full rounded border border-slate-300"
           draggable={false}
         />
-        {regions.map((r, i) => {
-          const [x, y, w, h] = r.rect;
-          const label = optionLabels[i] ?? `#${i + 1}`;
-          return (
-            <div
-              key={i}
-              role="button"
-              tabIndex={disabled ? -1 : 0}
-              aria-label={`Option region ${label}`}
-              className="absolute cursor-move border-2 border-sky-600 bg-sky-500/10 focus-visible:outline-2 focus-visible:outline-sky-600 focus-visible:ring-2 focus-visible:ring-sky-800"
-              style={{
-                left: `${x * 100}%`,
-                top: `${y * 100}%`,
-                width: `${w * 100}%`,
-                height: `${h * 100}%`,
-              }}
-              onPointerDown={(e) => startBoxDrag(i, "move", e)}
-              onKeyDown={(e) => onBoxKeyDown(i, e)}
-            >
-              <span className="absolute -top-5 left-0 whitespace-nowrap rounded bg-sky-700 px-1 text-[10px] font-medium text-white">
-                {label}
-              </span>
-              <button
-                type="button"
-                aria-label={`Remove option region ${label}`}
-                disabled={disabled}
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onChange(regions.filter((_, j) => j !== i));
-                }}
-                className="hit-slop absolute -right-2 -top-2 flex h-4 w-4 items-center justify-center rounded-full bg-red-600 text-[10px] leading-none text-white hover:bg-red-700 disabled:opacity-50"
-              >
-                ×
-              </button>
-              <span
-                role="button"
-                aria-label={`Resize option region ${label}`}
-                tabIndex={disabled ? -1 : 0}
-                className="hit-slop absolute -bottom-1 -right-1 h-3 w-3 cursor-nwse-resize rounded-sm border border-sky-700 bg-sky-500 focus-visible:outline-2 focus-visible:outline-sky-600 focus-visible:ring-1 focus-visible:ring-sky-900"
-                onPointerDown={(e) => startBoxDrag(i, "resize", e)}
-                onKeyDown={(e) => onBoxKeyDown(i, e, true)}
-              />
-            </div>
-          );
-        })}
+        {regions.map((r, i) => (
+          <OptionRegionBox
+            key={i}
+            index={i}
+            rect={r.rect}
+            label={optionLabels[i] ?? `#${i + 1}`}
+            disabled={disabled}
+            onRemove={() => onChange(regions.filter((_, j) => j !== i))}
+            startBoxDrag={startBoxDrag}
+            onBoxKeyDown={onBoxKeyDown}
+          />
+        ))}
         {draft ? (
           <div
             className="pointer-events-none absolute border-2 border-dashed border-amber-600 bg-amber-400/10"

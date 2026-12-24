@@ -6,6 +6,13 @@ import {
   useState,
 } from "react";
 import { Button } from "./Button";
+import {
+  FULL_GLYPH_PX,
+  hitSlopVars,
+  planRegionHandles,
+  regionHandleStyle,
+  useRenderedSize,
+} from "../lib/regionHandles";
 
 // Shared region-marking machinery for the exam template editor and the
 // fixed-length PDF assignment template editor (ADR 0119): normalized
@@ -192,16 +199,11 @@ export function useZoomedPageImage(imageUrl: string) {
   };
 }
 
-const EDGE_HANDLES: { edge: Edge; style: React.CSSProperties }[] = [
-  { edge: "nw", style: { left: "-5px", top: "-5px", cursor: "nwse-resize" } },
-  { edge: "n", style: { left: "50%", top: "-5px", transform: "translateX(-50%)", cursor: "ns-resize" } },
-  { edge: "ne", style: { right: "-5px", top: "-5px", cursor: "nesw-resize" } },
-  { edge: "e", style: { right: "-5px", top: "50%", transform: "translateY(-50%)", cursor: "ew-resize" } },
-  { edge: "se", style: { right: "-5px", bottom: "-5px", cursor: "nwse-resize" } },
-  { edge: "s", style: { left: "50%", bottom: "-5px", transform: "translateX(-50%)", cursor: "ns-resize" } },
-  { edge: "sw", style: { left: "-5px", bottom: "-5px", cursor: "nesw-resize" } },
-  { edge: "w", style: { left: "-5px", top: "50%", transform: "translateY(-50%)", cursor: "ew-resize" } },
-];
+// Handle count, glyph size, and hit-slop adapt to the region's rendered
+// CSS-pixel size (lib/regionHandles.ts): small regions drop crowding
+// edge-midpoint handles and shrink glyphs/slop so overlapping hit areas
+// can't swallow each other. Normal-sized regions render exactly the 8
+// fixed 12px handles with 24px slop they always had.
 
 export function RegionBox<R extends { id: number; kind: string; rect: Rect }>({
   region,
@@ -215,8 +217,11 @@ export function RegionBox<R extends { id: number; kind: string; rect: Rect }>({
   onResizeStart: (region: R, edge: Edge, e: React.MouseEvent) => void;
 }) {
   const [x, y, w, h] = region.rect;
+  const { ref: boxRef, size } = useRenderedSize<HTMLDivElement>();
+  const plan = planRegionHandles(size?.width ?? 0, size?.height ?? 0);
   return (
     <div
+      ref={boxRef}
       className="pointer-events-none absolute border-2 border-dashed border-sky-500"
       style={{
         left: `${x * 100}%`,
@@ -236,12 +241,18 @@ export function RegionBox<R extends { id: number; kind: string; rect: Rect }>({
           >
             ×
           </Button>
-          {EDGE_HANDLES.map(({ edge, style }) => (
+          {plan.edges.map((edge) => (
             <div
               key={edge}
               onMouseDown={(e) => onResizeStart(region, edge, e)}
               className="hit-slop pointer-events-auto absolute h-3 w-3 border border-sky-600 bg-white"
-              style={style}
+              style={{
+                ...regionHandleStyle(edge, plan.glyph),
+                ...(plan.glyph !== FULL_GLYPH_PX
+                  ? { width: `${plan.glyph}px`, height: `${plan.glyph}px` }
+                  : {}),
+                ...hitSlopVars(plan),
+              }}
             />
           ))}
         </>

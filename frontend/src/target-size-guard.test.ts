@@ -56,8 +56,40 @@ describe("A11Y-17 target size guard", () => {
   it("keeps the hit-slop utility definition in the global stylesheet", () => {
     const css = readSource("index.css");
     expect(css).toContain(".hit-slop::after");
-    expect(css).toContain("min-width: 24px");
-    expect(css).toContain("min-height: 24px");
+    // The 24px floor is the default of the per-axis custom properties;
+    // only the region editors' adaptive resize handles may set them
+    // (small-region exception documented in docs/target-size-audit.md).
+    expect(css).toContain("min-width: var(--hit-slop-min-x, 24px)");
+    expect(css).toContain("min-height: var(--hit-slop-min-y, 24px)");
+  });
+
+  it("keeps the adaptive region-handle logic shared by both region editors", () => {
+    // The small-region adaptation (drop crowding midpoint handles, shrink
+    // glyphs, fit hit-slop) lives in one shared module so the two editors
+    // cannot drift apart.
+    const lib = readSource("lib/regionHandles.ts");
+    expect(lib).toContain("planRegionHandles");
+    expect(lib).toContain("MIDPOINT_MIN_EDGE");
+    for (const path of [
+      "components/templateRegionEditor.tsx",
+      "components/OptionRegionsEditor.tsx",
+    ]) {
+      const src = readSource(path);
+      expect(src).toContain("planRegionHandles");
+      expect(src).toContain("useRenderedSize");
+    }
+    // Nothing outside the region editors may shrink the hit-slop floor.
+    for (const path of productionTsxFiles()) {
+      if (
+        path.includes("templateRegionEditor") ||
+        path.includes("OptionRegionsEditor") ||
+        path.includes("regionHandles")
+      ) {
+        continue;
+      }
+      expect(readSource(path)).not.toContain("--hit-slop-min-x");
+      expect(readSource(path)).not.toContain("--hit-slop-min-y");
+    }
   });
 
   it("keeps hit-slop on the compact overlay/precision affordances from the audit", () => {
