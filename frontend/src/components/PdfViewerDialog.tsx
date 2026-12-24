@@ -105,6 +105,13 @@ export function PdfViewerDialog({
       if (isInsideScrollRegion(e.target)) {
         return;
       }
+      const editable =
+        e.target instanceof HTMLElement &&
+        (e.target instanceof HTMLInputElement ||
+          e.target instanceof HTMLTextAreaElement ||
+          e.target instanceof HTMLSelectElement ||
+          e.target.isContentEditable);
+      if (editable) return;
       if (e.key === "ArrowLeft") {
         e.preventDefault();
         goToPage(page - 1);
