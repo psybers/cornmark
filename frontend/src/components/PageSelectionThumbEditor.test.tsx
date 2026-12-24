@@ -41,12 +41,14 @@ function renderEditor({
   items = ITEMS,
   pageCount = 3,
   editable = true,
+  wholeDocumentClickBehavior = "select-only",
   onSaveAll,
   pageTexts,
 }: {
   items?: SelectionItem[];
   pageCount?: number;
   editable?: boolean;
+  wholeDocumentClickBehavior?: "select-only" | "exclude";
   onSaveAll?: (changes: PageSelectionChange[]) => Promise<SelectionItem[]>;
   pageTexts?: { page: number; text: string; source: string }[];
 } = {}) {
@@ -56,6 +58,7 @@ function renderEditor({
       items={items}
       pageCount={pageCount}
       editable={editable}
+      wholeDocumentClickBehavior={wholeDocumentClickBehavior}
       pdfUrl="/api/v1/learner/courses/1/assignments/7/submission/files/71/"
       onSaveAll={saveMock}
       pageTexts={pageTexts}
@@ -119,6 +122,27 @@ describe("PageSelectionThumbEditor", () => {
     await waitFor(() => expect(onSaveAll).toHaveBeenCalledTimes(1));
     expect(onSaveAll).toHaveBeenCalledWith([
       { question_id: 21, pages: [2] },
+    ]);
+  });
+
+  it("keeps staff whole-document clicks as single-page exclusions", async () => {
+    const user = userEvent.setup();
+    const onSaveAll = renderEditor({ wholeDocumentClickBehavior: "exclude" });
+    const page2 = screen.getByRole("button", { name: /^Page 2 —/ });
+
+    expect(
+      screen.getByText("Every page is shown to graders — click a page to exclude it."),
+    ).toBeInTheDocument();
+    await user.click(page2);
+
+    expect(page2).toHaveAttribute("aria-pressed", "false");
+    expect(
+      screen.getByRole("button", { name: /^Page 1 —/ }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await user.click(screen.getByRole("button", { name: "Save selections" }));
+    await waitFor(() => expect(onSaveAll).toHaveBeenCalledTimes(1));
+    expect(onSaveAll).toHaveBeenCalledWith([
+      { question_id: 21, pages: [1, 3] },
     ]);
   });
 
@@ -210,6 +234,7 @@ describe("PageSelectionThumbEditor", () => {
         items={items}
         pageCount={2}
         editable
+        wholeDocumentClickBehavior="select-only"
         pdfUrl="/api/v1/learner/courses/1/assignments/7/submission/files/71/"
         onSaveAll={vi.fn(async () => items)}
       />,
@@ -224,6 +249,7 @@ describe("PageSelectionThumbEditor", () => {
         items={nextItems}
         pageCount={2}
         editable
+        wholeDocumentClickBehavior="select-only"
         pdfUrl="/api/v1/learner/courses/1/assignments/7/submission/files/71/"
         onSaveAll={vi.fn(async () => nextItems)}
       />,

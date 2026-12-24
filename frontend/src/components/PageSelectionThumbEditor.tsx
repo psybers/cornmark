@@ -7,9 +7,10 @@
  * a chip per question with an explicit page selection containing that
  * page (whole-document questions are summarized on their tab instead
  * of chipping every page). A "Whole document" toggle per question
- * maps to the backend's empty page list; clicking a thumb while it is
- * on starts an explicit selection containing only that page, and
- * selecting every page collapses back to whole document.
+ * maps to the backend's empty page list; callers choose whether clicking
+ * a thumb while it is on starts an explicit selection containing only
+ * that page or excludes only that page. Selecting every page collapses
+ * back to whole document.
  *
  * One Save button persists every changed question through the caller's
  * ``onSaveAll`` (which may fan out to the per-question API).
@@ -58,6 +59,8 @@ interface PageSelectionThumbEditorProps {
   /** Page count of the attempt's PDF (for the thumbnail grid). */
   pageCount: number;
   editable: boolean;
+  /** Whether the first click in whole-document mode selects one page or excludes one page. */
+  wholeDocumentClickBehavior: "select-only" | "exclude";
   /** Authenticated URL of the attempt's PDF for thumbnails. */
   pdfUrl: string;
   /** Persists all changed questions at once; resolves to the updated items. */
@@ -242,6 +245,7 @@ export function PageSelectionThumbEditor({
   items,
   pageCount,
   editable,
+  wholeDocumentClickBehavior,
   pdfUrl,
   onSaveAll,
   pageTexts,
@@ -302,12 +306,22 @@ export function PageSelectionThumbEditor({
       if (!draft) return prev;
       let next: QuestionDraft;
       if (draft.whole) {
-        // The first page click starts an explicit selection with the
-        // clicked page. A one-page selection is the whole document.
-        next =
-          pageCount === 1
-            ? { whole: true, pages: [] }
-            : { whole: false, pages: [page] };
+        if (wholeDocumentClickBehavior === "select-only") {
+          // For learners, the first click starts an explicit selection
+          // containing only the clicked page.
+          next =
+            pageCount === 1
+              ? { whole: true, pages: [] }
+              : { whole: false, pages: [page] };
+        } else {
+          // Staff can exclude one page from the current whole-document
+          // selection without first rebuilding the included page set.
+          const pages = allPages(pageCount).filter((p) => p !== page);
+          next =
+            pages.length === 0
+              ? { whole: true, pages: [] }
+              : { whole: false, pages };
+        }
       } else if (draft.pages.length === 0) {
         // "Picking" state: the first click selects only that page —
         // unless it is the document's only page, which is whole
@@ -418,7 +432,9 @@ export function PageSelectionThumbEditor({
         colorClass: CHIP_COLORS[index % CHIP_COLORS.length],
       }));
     const stateLabel = activeWhole
-      ? "included via whole document; activate to select only this page"
+      ? wholeDocumentClickBehavior === "select-only"
+        ? "included via whole document; activate to select only this page"
+        : "included via whole document; activate to exclude"
       : includedForActive
         ? `selected for ${activeTitle}; activate to remove`
         : `not selected for ${activeTitle}; activate to include`;
@@ -500,7 +516,9 @@ export function PageSelectionThumbEditor({
           </label>
           <p className="text-xs text-slate-600">
             {activeWhole
-              ? "Every page is shown to graders — click a page to select only that page."
+              ? wholeDocumentClickBehavior === "select-only"
+                ? "Every page is shown to graders — click a page to select only that page."
+                : "Every page is shown to graders — click a page to exclude it."
               : activeDraft.pages.length === 0
                 ? "Select the pages that answer this question."
                 : "Click pages to add or remove them for this question."}

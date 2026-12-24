@@ -171,6 +171,7 @@ export function PdfAssignmentSubmissionPage() {
                       items={v.selections ?? EMPTY_SELECTIONS}
                       pageCount={v.page_count ?? 0}
                       editable
+                      wholeDocumentClickBehavior="exclude"
                       pdfUrl={submissionFileUrl(courseId, v.files[0].id)}
                       onSaveAll={async (changes) => {
                         // The API persists one question per PUT; fan out
