@@ -72,8 +72,19 @@ export function CourseContextChip() {
       title={`Back to ${destination}`}
       className="inline-flex max-w-56 items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-sm font-medium text-slate-700 hover:border-slate-300 hover:bg-slate-100 hover:text-slate-900"
     >
-      <span aria-hidden="true">‹</span>
-      <span className="shrink-0">Back to</span>
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="h-3 w-3 shrink-0"
+      >
+        <path d="M15 18l-6-6 6-6" />
+      </svg>
+      <span className="shrink-0">Back to&nbsp;</span>
       <span className="truncate">{destination}</span>
     </Link>
   );

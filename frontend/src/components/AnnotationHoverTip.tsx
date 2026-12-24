@@ -623,8 +623,9 @@ export function AnnotationHoverTip<A extends HoverTipAnnotation>({
 }) {
   if (!tip) {
     // Keep the description target mounted so aria-describedby on marks
-    // never points at a missing element.
-    return <div id={id} role="tooltip" className="absolute" />;
+    // never points at a missing element, but do not expose an empty
+    // tooltip landmark/role to assistive technology.
+    return <div id={id} className="absolute" />;
   }
   return (
     <div

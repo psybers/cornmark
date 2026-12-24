@@ -177,23 +177,30 @@ function PageThumb({
   const digestId = `page-thumb-digest-${page}`;
   return (
     <div className="w-[144px] shrink-0">
-      <button
-        type="button"
-        disabled={disabled}
-        aria-label={`Page ${page} — ${stateLabel}${chipLabel}`}
-        aria-describedby={digest ? digestId : undefined}
-        aria-pressed={pressed}
-        onClick={onToggle}
-        className={`relative block w-full rounded-md border bg-white p-1 text-left focus-visible:outline-2 focus-visible:outline-sky-600 ${
-          pressed ? "border-sky-500 ring-1 ring-sky-400" : "border-slate-200 hover:border-sky-300"
-        } ${disabled ? "cursor-default" : "cursor-pointer"}`}
-      >
-        {children}
-        <span className="absolute left-1.5 top-1.5 rounded bg-slate-900/70 px-1 py-0.5 text-[10px] font-medium text-white">
+      {/* Visual page/chip badges are siblings rather than button text: the
+          button's aria-label already carries the same state in sentence form,
+          and nested visible labels otherwise make the accessible name fail
+          WCAG 2.5.3 label-in-name. pointer-events-none preserves the single
+          large thumbnail activation target underneath the overlays. */}
+      <div className="relative">
+        <button
+          type="button"
+          disabled={disabled}
+          aria-label={`Page ${page} — ${stateLabel}${chipLabel}`}
+          aria-describedby={digest ? digestId : undefined}
+          aria-pressed={pressed}
+          onClick={onToggle}
+          className={`block w-full rounded-md border bg-white p-1 text-left focus-visible:outline-2 focus-visible:outline-sky-600 ${
+            pressed ? "border-sky-500 ring-1 ring-sky-400" : "border-slate-200 hover:border-sky-300"
+          } ${disabled ? "cursor-default" : "cursor-pointer"}`}
+        >
+          {children}
+        </button>
+        <span className="pointer-events-none absolute left-1.5 top-1.5 rounded bg-slate-900/70 px-1 py-0.5 text-[10px] font-medium text-white">
           p{page}
         </span>
         {chips.length > 0 ? (
-          <span className="absolute bottom-1.5 left-1.5 flex flex-wrap gap-0.5">
+          <span className="pointer-events-none absolute bottom-1.5 left-1.5 flex flex-wrap gap-0.5">
             {chips.map((chip) => (
               <span
                 key={chip.questionId}
@@ -205,7 +212,7 @@ function PageThumb({
             ))}
           </span>
         ) : null}
-      </button>
+      </div>
       {pageText !== undefined ? (
         <>
           <span id={digestId} className="sr-only">
