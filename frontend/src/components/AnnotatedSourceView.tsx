@@ -225,7 +225,7 @@ export function AnnotatedSourceView({
               key={key++}
               className={
                 inSelected
-                  ? "bg-violet-300"
+                  ? "bg-violet-100"
                   : "bg-amber-200"
               }
               data-s={containingRange?.[0] ?? start + ls}

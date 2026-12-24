@@ -46,6 +46,30 @@ describe("AnnotatedSourceView annotation keyboard exposure", () => {
     expect(screen.queryByText("second overlapping note")).not.toBeInTheDocument();
   });
 
+  it("uses the contrast-audited viewer and annotation-range colors", async () => {
+    const { container, rerender } = render(
+      <AnnotatedSourceView filePath="solution.py" text="def f(): pass" ranges={[[0, 3]]} />,
+    );
+    await waitFor(() => {
+      expect(container.querySelector(".token.keyword")).not.toBeNull();
+    });
+
+    const viewer = container.querySelector(".source-viewer")!;
+    expect(viewer).toHaveClass("bg-slate-50");
+    expect(viewer).toHaveClass("text-xs");
+    expect(container.querySelector("mark")).toHaveClass("bg-amber-200");
+
+    rerender(
+      <AnnotatedSourceView
+        filePath="solution.py"
+        text="def f(): pass"
+        ranges={[[0, 3]]}
+        selectedRange={[0, 3]}
+      />,
+    );
+    expect(container.querySelector("mark")).toHaveClass("bg-violet-100");
+  });
+
   it("keeps a keyboard stop when the annotated range starts on a newline", async () => {
     const { container } = render(
       <AnnotatedSourceView

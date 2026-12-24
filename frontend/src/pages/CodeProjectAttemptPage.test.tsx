@@ -777,7 +777,7 @@ describe("CodeProjectAttemptPage", () => {
     expect(jump).toHaveAttribute("aria-pressed", "true");
     expect(card.className).toContain("ring-violet-400");
     // The selected range's highlight recolors to the selection color.
-    expect(document.querySelector("mark.bg-violet-300")?.textContent).toBe("def");
+    expect(document.querySelector("mark.bg-violet-100")?.textContent).toBe("def");
     // Re-activating the same button deselects it.
     await userEvent.click(jump);
     await waitFor(() =>
@@ -790,7 +790,7 @@ describe("CodeProjectAttemptPage", () => {
     await waitFor(() =>
       expect(card.className).not.toContain("ring-violet-400"),
     );
-    expect(document.querySelector("mark.bg-violet-300")).toBeNull();
+    expect(document.querySelector("mark.bg-violet-100")).toBeNull();
     // Outside mousedown also clears.
     await userEvent.click(jump);
     expect(card.className).toContain("ring-violet-400");
@@ -815,7 +815,7 @@ describe("CodeProjectAttemptPage", () => {
     );
     expect(card9.className).not.toContain("ring-violet-400");
     // The violet highlight moved to the second annotation's range.
-    expect(document.querySelector("mark.bg-violet-300")?.textContent).toBe(
+    expect(document.querySelector("mark.bg-violet-100")?.textContent).toBe(
       "return",
     );
     fireEvent.keyDown(document.body, { key: "ArrowUp" });
