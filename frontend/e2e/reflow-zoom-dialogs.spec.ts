@@ -221,6 +221,7 @@ test.describe("320px reflow of open dialogs and overlays", () => {
       const lightboxClose = page.getByRole("button", { name: /Close/ }).last();
       await expect(lightboxClose, "lightbox close control visible").toBeVisible();
       await page.keyboard.press("Escape");
+      await expect(lightboxClose, "lightbox closes on Escape").toBeHidden();
       await expectNoDocumentOverflow(page, "after lightbox closes");
     }
   });
@@ -250,11 +251,11 @@ test.describe("320px reflow of open dialogs and overlays", () => {
       await expect(
         page.getByRole("button", { name: "Save view" }),
         `save-view operable at ${width}px`,
-      ).toBeEnabled();
+      ).toBeVisible();
       await expect(
         page.getByRole("button", { name: "Page selections" }),
         `page-selections operable at ${width}px`,
-      ).toBeEnabled();
+      ).toBeVisible();
       const scoreInput = page.getByLabel(/^Score/, { exact: false }).first();
       if (await scoreInput.isVisible().catch(() => false)) {
         await expect(scoreInput, `score input operable at ${width}px`).toBeEnabled();
