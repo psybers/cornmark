@@ -1352,6 +1352,223 @@ describe("LearnerQuizPage", () => {
 
       expect(await screen.findByText(/Submitted/)).toBeInTheDocument();
       expect(screen.queryByText(/can no longer be started/)).not.toBeInTheDocument();
+      // Draft initialization from the discovered attempt's saved responses.
+      expect(screen.getByText("water")).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  }, 10_000);
+
+  function closedQuizFetch(getAttempt: () => unknown) {
+    const attemptGets: number[] = [];
+    const fetchMock = vi.fn().mockImplementation((fullUrl: string, init?: RequestInit) => {
+      const method = init?.method ?? "GET";
+      const url = fullUrl.split("?")[0];
+      if (url === "/api/v1/auth/csrf/") {
+        return Promise.resolve(jsonResponse({ csrf_token: "tok" }));
+      }
+      if (url === "/api/v1/learner/courses/1/quizzes/5/" && method === "GET") {
+        return Promise.resolve(jsonResponse({
+          ...QUIZ,
+          due_at: "2020-01-01T00:00:00Z",
+          late_acceptance_deadline: "2020-01-01T00:00:00Z",
+        }));
+      }
+      if (url === "/api/v1/learner/courses/1/quizzes/5/attempt/" && method === "GET") {
+        attemptGets.push(Date.now());
+        return Promise.resolve(jsonResponse({ attempt: getAttempt() }));
+      }
+      return Promise.resolve(jsonResponse({ detail: "nf" }, 404));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    return attemptGets;
+  }
+
+  it("stops polling after a terminal null in the closed state", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const attemptGets = closedQuizFetch(() => null);
+      renderPage();
+      expect(await screen.findByText(/can no longer be started/)).toBeInTheDocument();
+      const initial = attemptGets.length;
+      expect(initial).toBe(1);
+
+      // First interval tick performs the one terminal refetch.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(31_000);
+      });
+      expect(attemptGets.length).toBe(2);
+
+      // A null in the terminal closed state latches: further ticks poll no more.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(95_000);
+      });
+      expect(attemptGets.length).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  }, 10_000);
+
+  it("does not poll while the quiz is upcoming", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const attemptGets: number[] = [];
+      const fetchMock = vi.fn().mockImplementation((fullUrl: string, init?: RequestInit) => {
+        const method = init?.method ?? "GET";
+        const url = fullUrl.split("?")[0];
+        if (url === "/api/v1/auth/csrf/") {
+          return Promise.resolve(jsonResponse({ csrf_token: "tok" }));
+        }
+        if (url === "/api/v1/learner/courses/1/quizzes/5/" && method === "GET") {
+          return Promise.resolve(jsonResponse({
+            ...QUIZ,
+            opens_at: new Date(Date.now() + 3_600_000).toISOString(),
+          }));
+        }
+        if (url === "/api/v1/learner/courses/1/quizzes/5/attempt/" && method === "GET") {
+          attemptGets.push(Date.now());
+          return Promise.resolve(jsonResponse({ attempt: null }));
+        }
+        return Promise.resolve(jsonResponse({ detail: "nf" }, 404));
+      });
+      vi.stubGlobal("fetch", fetchMock);
+      renderPage();
+      expect(await screen.findByText(/^This quiz opens /)).toBeInTheDocument();
+      expect(attemptGets.length).toBe(1);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(95_000);
+      });
+      expect(attemptGets.length).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  }, 10_000);
+
+  it("refetches on window focus even after a terminal null", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const attemptGets = closedQuizFetch(() => null);
+      renderPage();
+      expect(await screen.findByText(/can no longer be started/)).toBeInTheDocument();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(31_000);
+      });
+      expect(attemptGets.length).toBe(2);
+      // User-driven focus refetch still fires after the latch — the only
+      // way a terminal-null page picks up a late-discovered attempt.
+      await act(async () => {
+        window.dispatchEvent(new Event("focus"));
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(attemptGets.length).toBe(3);
+      // But the interval stays stopped.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(95_000);
+      });
+      expect(attemptGets.length).toBe(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  }, 10_000);
+
+  it("announces and focuses the status when a submitted attempt is discovered", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let attempt: unknown = null;
+      closedQuizFetch(() => attempt);
+      renderPage();
+      expect(await screen.findByText(/can no longer be started/)).toBeInTheDocument();
+
+      attempt = attemptDoc({
+        state: "submitted",
+        submitted_at: "2020-01-01T00:00:00Z",
+        writable: false,
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(31_000);
+      });
+
+      const status = await screen.findByText(/^Submitted/);
+      expect(document.activeElement).toBe(status);
+      const notice = screen.getByText("The quiz was submitted and answers are now locked.");
+      expect(notice.closest('[aria-live="polite"]')).not.toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  }, 10_000);
+
+  it("moves focus into the content when an in-progress attempt is discovered", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let attempt: unknown = null;
+      closedQuizFetch(() => attempt);
+      renderPage();
+      expect(await screen.findByText(/can no longer be started/)).toBeInTheDocument();
+
+      attempt = attemptDoc({ state: "in_progress", writable: false });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(31_000);
+      });
+
+      const status = await screen.findByText(/In progress/);
+      expect(document.activeElement).toBe(status);
+      const notice = screen.getByText("Your quiz attempt is open — answers save automatically.");
+      expect(notice.closest('[aria-live="polite"]')).not.toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  }, 10_000);
+
+  it("ignores out-of-order overlapping resync responses", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      // First resync response is slow; a later one resolves first with
+      // null. The stale slow response must not apply afterwards.
+      let resolveSlow: ((r: Response) => void) | null = null;
+      let attemptGets = 0;
+      const fetchMock = vi.fn().mockImplementation((fullUrl: string, init?: RequestInit) => {
+        const method = init?.method ?? "GET";
+        const url = fullUrl.split("?")[0];
+        if (url === "/api/v1/auth/csrf/") {
+          return Promise.resolve(jsonResponse({ csrf_token: "tok" }));
+        }
+        if (url === "/api/v1/learner/courses/1/quizzes/5/" && method === "GET") {
+          return Promise.resolve(jsonResponse(QUIZ));
+        }
+        if (url === "/api/v1/learner/courses/1/quizzes/5/attempt/" && method === "GET") {
+          attemptGets += 1;
+          if (attemptGets === 2) {
+            // The first resync: slow — resolves only when the test says so.
+            return new Promise((resolve) => {
+              resolveSlow = resolve;
+            });
+          }
+          return Promise.resolve(jsonResponse({ attempt: null }));
+        }
+        return Promise.resolve(jsonResponse({ detail: "nf" }, 404));
+      });
+      vi.stubGlobal("fetch", fetchMock);
+      renderPage();
+      expect(await screen.findByRole("button", { name: "Start quiz" })).toBeInTheDocument();
+
+      // Tick 1 issues the slow resync; tick 2 issues a fast one that wins.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(31_000);
+      });
+      expect(attemptGets).toBe(2);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(31_000);
+      });
+      expect(attemptGets).toBe(3);
+
+      // The slow older response finally resolves with an attempt — it must
+      // be discarded because a newer request was already issued.
+      await act(async () => {
+        resolveSlow?.(jsonResponse({ attempt: attemptDoc() }));
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(screen.queryByText(/In progress/)).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Start quiz" })).toBeInTheDocument();
     } finally {
       vi.useRealTimers();
     }

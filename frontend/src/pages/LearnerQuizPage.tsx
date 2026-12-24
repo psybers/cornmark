@@ -510,6 +510,9 @@ export function LearnerQuizPage() {
   );
 
   const startInitiatedRef = useRef(false);
+  // Set when the null-attempt resync discovers a server-side attempt —
+  // the transition effect below owns focus/announcement for it.
+  const attemptDiscoveredRef = useRef(false);
   const onStart = useCallback(async () => {
     try {
       const res = await startLearnerQuizAttempt(cid, qid);
@@ -695,25 +698,56 @@ export function LearnerQuizPage() {
 
   // While no attempt is loaded the server-side state can still change
   // without this page knowing: the learner may have started or submitted
-  // the quiz in another tab or on another device, or a correction may
-  // have produced an attempt server-side. Without a refetch the page
-  // keeps showing the closed-deadline start state — telling the learner
-  // the quiz "can no longer be started" — even though their submission
-  // exists. Poll modestly and refetch when the window regains focus so
-  // the real attempt surfaces instead.
+  // the quiz in another tab or on another device. Without a refetch the
+  // page keeps showing the closed-deadline start state — telling the
+  // learner the quiz "can no longer be started" — even though their
+  // submission exists.
+  //
+  // Polling is deliberately proportionate: attempts can only come into
+  // existence while the quiz accepts starts, so polling runs only in the
+  // open state. Upcoming quizzes cannot have attempts yet (the per-second
+  // availability tick above re-evaluates once the open instant passes);
+  // terminal states (closed/released) get exactly one last refetch — a
+  // submission made in another tab just before the deadline can land
+  // after the clock here has already flipped to closed — and once that
+  // terminal refetch comes back null, no new attempt can be created
+  // server-side (starts are rejected past the acceptance deadline and
+  // after release), so polling stops entirely. Focus/visibility refetches
+  // remain active regardless: they are user-driven and rare, so they cost
+  // no sustained traffic, and they are the only way a terminal-null page
+  // still picks up an attempt without a manual reload. Overlapping
+  // requests are serialized by issue order — only the latest response may
+  // apply, so a slow older response can never clobber newer drafts.
   useEffect(() => {
     if (!attemptLoaded || attempt !== null || detail === null) return;
+    const quiz = detail;
     let cancelled = false;
-    async function refetch() {
+    let terminalNull = false;
+    let requestSeq = 0;
+    async function refetch(force = false) {
+      if (cancelled) return;
+      const availability = quizSubmissionAvailability(quiz, Date.now());
+      if (availability.state === "upcoming" && !force) return;
+      const terminal = availability.state !== "open";
+      if (terminal && terminalNull && !force) return;
+      const seq = ++requestSeq;
       try {
         const doc = await getLearnerQuizAttempt(cid, qid);
-        if (cancelled || doc.attempt === null) return;
+        if (cancelled || seq !== requestSeq) return;
+        if (doc.attempt === null) {
+          if (terminal) terminalNull = true;
+          return;
+        }
         const a = doc.attempt;
         const nextDrafts: Record<number, Draft> = {};
         for (const node of detail?.questions ?? []) {
           if (node.kind !== "leaf") continue;
           nextDrafts[node.id] = initialAnswerDraft(node, a.responses[String(node.id)]);
         }
+        // Flag first so the transition effect can tell a discovered
+        // attempt apart from the initial load — focus and a polite
+        // announcement belong to the former only.
+        attemptDiscoveredRef.current = true;
         setDrafts(nextDrafts);
         latest.current = { attempt: a, drafts: nextDrafts };
         setAttempt(a);
@@ -725,7 +759,7 @@ export function LearnerQuizPage() {
       if (document.visibilityState === "visible") void refetch();
     }, 30_000);
     function onVisible() {
-      if (document.visibilityState === "visible") void refetch();
+      if (document.visibilityState === "visible") void refetch(true);
     }
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("focus", onVisible);
@@ -843,6 +877,28 @@ export function LearnerQuizPage() {
       (sectionHeadingRef.current ?? statusRef.current)?.focus();
     }
   }, [attempt]);
+
+  // A poll/focus-refetch discovery replaces the start panel (or the
+  // closed-deadline message) with the attempt view — without focus
+  // management the start button/unavailability panel unmounts and focus
+  // falls to the document body with no announcement (WCAG 2.4.3, 4.1.3).
+  // Mirror the start-action pattern: in-progress discoveries land on the
+  // first section heading (or the status line fallback) like a fresh
+  // start; submitted discoveries land on the submission status like the
+  // submitted-transition effect below.
+  useEffect(() => {
+    if (!attemptDiscoveredRef.current || attempt === null) return;
+    attemptDiscoveredRef.current = false;
+    if (attempt.state === "in_progress") {
+      announceTime(
+        "Your quiz attempt is open — answers save automatically.",
+      );
+      (sectionHeadingRef.current ?? statusRef.current)?.focus();
+    } else {
+      announceTime("The quiz was submitted and answers are now locked.");
+      statusRef.current?.focus();
+    }
+  }, [attempt, announceTime]);
 
   // After any transition to submitted — automatic expiry, the server
   // sweep, or a close from another tab — move focus to the submission
