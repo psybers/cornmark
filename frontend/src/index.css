@@ -1,19 +1,20 @@
 @import "tailwindcss";
 
-/* Syntax-highlight token colors for the staff and learner source viewers.
-   Class names follow Prism's token naming; kept intentionally small and
-   theme-neutral. Normal-size tokens must maintain WCAG AA contrast on the
-   viewers' slate-50 background (guarded by contrast-tokens.test.ts). */
+/* Syntax-highlight token colors for source viewers. Class names follow
+   Prism's token naming. These darker variants keep normal-size code text at
+   WCAG AA contrast on the plain viewer background and the amber/violet
+   annotation highlight backgrounds; every token/background combination is
+   guarded by contrast-tokens.test.ts. */
 .token.comment,
 .token.prolog,
 .token.doctype,
 .token.cdata {
-  color: #475569;
+  color: #374151;
   font-style: italic;
 }
 
 .token.punctuation {
-  color: #586069;
+  color: #374151;
 }
 
 .token.property,
@@ -23,7 +24,7 @@
 .token.constant,
 .token.symbol,
 .token.deleted {
-  color: #005cc5;
+  color: #003f8e;
 }
 
 .token.selector,
@@ -40,19 +41,19 @@
 
 .token.operator,
 .token.entity {
-  color: #b91c1c;
+  color: #7f1d1d;
 }
 
 .token.variable,
 .token.function,
 .token.class-name {
-  color: #6f42c1;
+  color: #5b21b6;
 }
 
 .token.keyword,
 .token.important,
 .token.regex {
-  color: #b91c1c;
+  color: #7f1d1d;
   font-weight: 600;
 }
 

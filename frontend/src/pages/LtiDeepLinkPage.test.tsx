@@ -180,3 +180,65 @@ describe("LtiDeepLinkPage", () => {
     });
   });
 });
+
+describe("LtiDeepLinkPage document title (ADA-03)", () => {
+  it("sets a generic deep-link title while mode is loading", () => {
+    stubCourses([]);
+    renderPage();
+    expect(document.title).toBe("CornMark — LTI deep link");
+  });
+
+  it("sets a course-mode title once courses load", async () => {
+    stubCourses([]);
+    renderPage();
+    expect(
+      await screen.findByText(/don't instruct any CornMark courses/),
+    ).toBeInTheDocument();
+    expect(document.title).toBe("CornMark — Link a CornMark course");
+  });
+
+  it("sets an assignment-mode title once assignments load", async () => {
+    stubApi({
+      courses: {
+        mode: "assignment",
+        course: { id: 7, name: "Bio 101" },
+        context: { id: "ctx-1", title: "Biology 101" },
+        accept_lineitem: true,
+      },
+      assignments: {
+        course: { id: 7, name: "Bio 101" },
+        accept_lineitem: true,
+        assignments: [{ id: 42, name: "Draft Quiz", points_possible: "20.00" }],
+      },
+    });
+    renderPage();
+    await screen.findByRole("button", { name: /Draft Quiz/ });
+    expect(document.title).toBe("CornMark — Link a CornMark assignment");
+  });
+
+  it("keeps the generic title when state is missing", () => {
+    stubCourses([]);
+    renderPage("");
+    expect(screen.getByRole("alert")).toHaveTextContent("Missing deep-link state");
+    expect(document.title).toBe("CornMark — LTI deep link");
+  });
+
+  it("keeps the generic title when loading fails", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.startsWith("/api/v1/auth/csrf/")) {
+          return jsonResponse({ csrf_token: "csrf" });
+        }
+        return jsonResponse(
+          { code: "error", detail: "boom", request_id: "" },
+          500,
+        );
+      }),
+    );
+    renderPage();
+    await screen.findByRole("alert");
+    expect(document.title).toBe("CornMark — LTI deep link");
+  });
+});
