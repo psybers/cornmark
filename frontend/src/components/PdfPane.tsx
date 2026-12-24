@@ -835,6 +835,13 @@ export function PdfPane({
         ) : null}
       </div>
 
+      {/* The min-height floor must live on this viewport, not the embedder
+          shell: below lg the embedders' shells are auto-height, so the
+          percentage chain down to h-full is indefinite and flex-1 min-h-0
+          collapses to zero. Intrinsic min-height sizes bottom-up regardless.
+          lg:min-h-0 preserves the dense shell's shrink behavior at lg, where
+          the shell height is definite. Coupled to the lg-gated embedder
+          shells in GradingPage/LearnerExamPage. */}
       <div
         ref={(el) => {
           viewportRef.current = el;
