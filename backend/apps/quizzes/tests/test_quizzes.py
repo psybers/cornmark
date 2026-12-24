@@ -11,7 +11,7 @@ from rest_framework import exceptions
 from apps.accounts.models import User
 from apps.assignments.models import Question
 from apps.courses.models import Course, CourseMember
-from apps.lms.models import Assignment, Enrollment, LmsConnection, Student
+from apps.lms.models import Assignment, Enrollment, LmsConnection, Student, Submission
 from apps.pdfassignments.models import PdfAssignment
 from apps.projects.models import CodeProject
 from apps.quizzes import services
@@ -125,6 +125,47 @@ def test_create_rejects_pdf_assignment(course: Course, assignment: Assignment) -
 
 def test_create_rejects_second_quiz(course: Course, assignment: Assignment) -> None:
     services.create_quiz(course=course, assignment=assignment)
+    with pytest.raises(ConflictError):
+        services.create_quiz(course=course, assignment=assignment)
+
+
+def _lms_enrollment(course: Course, suffix: str) -> Enrollment:
+    connection = LmsConnection.objects.create(
+        owner=User.objects.create_user(email=f"conn-{suffix}@example.com", password="pw"),
+        provider=LmsConnection.Provider.FAKE,
+        base_url="https://x.fake.invalid",
+    )
+    student = Student.objects.create(
+        connection=connection, provider_user_id=f"s-{suffix}", name="Alex Doe"
+    )
+    return Enrollment.objects.create(course=course, student=student)
+
+
+def test_create_allows_assignment_with_lms_submissions(
+    course: Course, assignment: Assignment
+) -> None:
+    """ADR 0139: LMS submission rows are inert for quizzes — ``QuizAttempt``
+    is the operative submission model, so they must not block linking."""
+    enrollment = _lms_enrollment(course, "sub")
+    Submission.objects.create(
+        assignment=assignment, enrollment=enrollment, state=Submission.State.SUBMITTED
+    )
+    other = _lms_enrollment(course, "missing")
+    Submission.objects.create(
+        assignment=assignment, enrollment=other, state=Submission.State.MISSING
+    )
+    quiz = services.create_quiz(course=course, assignment=assignment)
+    assert quiz.assignment_id == assignment.pk
+    # The pre-existing rows are untouched by quiz linking.
+    assert assignment.submissions.count() == 2
+
+
+@pytest.mark.parametrize("mode", ["uploaded_scans", "student_uploads"])
+def test_create_rejects_exam_ingestion_modes(
+    course: Course, assignment: Assignment, mode: str
+) -> None:
+    assignment.ingestion_mode = mode
+    assignment.save(update_fields=["ingestion_mode"])
     with pytest.raises(ConflictError):
         services.create_quiz(course=course, assignment=assignment)
 

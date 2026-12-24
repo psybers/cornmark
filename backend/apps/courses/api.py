@@ -412,6 +412,7 @@ class AssignmentSerializer(serializers.ModelSerializer[Assignment]):
             "external_assignment_id",
             "unlock_at",
             "due_at",
+            "ingestion_mode",
             "has_template",
             "has_batches",
             "has_confirmed_matches",

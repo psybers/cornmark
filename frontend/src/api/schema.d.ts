@@ -5754,6 +5754,13 @@ export interface components {
             readonly unlock_at: string | null;
             /** Format: date-time */
             readonly due_at: string | null;
+            /**
+             * @description * `lms_submissions` - LMS submissions
+             *     * `uploaded_scans` - Uploaded scans
+             *     * `student_uploads` - Student PDF uploads
+             * @enum {string}
+             */
+            readonly ingestion_mode: "lms_submissions" | "uploaded_scans" | "student_uploads";
             readonly has_template: boolean;
             readonly has_batches: boolean;
             readonly has_confirmed_matches: boolean;
