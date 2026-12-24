@@ -514,11 +514,16 @@ export function LearnerQuizPage() {
   // resync responses issued before it are discarded (see the resync
   // effect), so a slow poll can never overwrite the start's own state.
   const startCounterRef = useRef(0);
+  // True from the moment a manual start begins until its POST settles —
+  // polls issued in that window captured the already-bumped counter, so
+  // the counter alone cannot discard them.
+  const startInFlightRef = useRef(false);
   // Set when the null-attempt resync discovers a server-side attempt —
   // the transition effect below owns focus/announcement for it.
   const attemptDiscoveredRef = useRef(false);
   const onStart = useCallback(async () => {
     startCounterRef.current += 1;
+    startInFlightRef.current = true;
     try {
       const res = await startLearnerQuizAttempt(cid, qid);
       if (res.attempt) {
@@ -535,6 +540,8 @@ export function LearnerQuizPage() {
       }
     } catch (e) {
       setError(errorDetail(e, "Could not start the quiz."));
+    } finally {
+      startInFlightRef.current = false;
     }
   }, [cid, detail, qid]);
 
@@ -773,9 +780,14 @@ export function LearnerQuizPage() {
       try {
         const doc = await getLearnerQuizAttempt(cid, qid);
         if (cancelled || seq !== requestSeq) return;
-        // A manual start began (or completed) while this request was in
-        // flight — its own response owns attempt/draft/focus state.
-        if (startCounterRef.current !== startSeq || startInitiatedRef.current) return;
+        // A manual start began (or completed, or is still in flight)
+        // — its own response owns attempt/draft/focus state.
+        if (
+          startCounterRef.current !== startSeq ||
+          startInitiatedRef.current ||
+          startInFlightRef.current
+        )
+          return;
         if (doc.attempt === null) {
           return;
         }
@@ -883,6 +895,7 @@ export function LearnerQuizPage() {
     prevRemainingRef.current = null;
     attemptDiscoveredRef.current = false;
     startInitiatedRef.current = false;
+    startInFlightRef.current = false;
   }, [cid, qid]);
 
   useEffect(() => {
