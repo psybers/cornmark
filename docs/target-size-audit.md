@@ -96,14 +96,14 @@ written rationale here.
    themselves): sized by user-drawn content geometry, not by control
    design. Tiny regions are an inherent consequence of the document being
    annotated — this is the WCAG "essential" exception in spirit. The
-   operable alternative for the *template* region editors already exists:
-   every region there exposes numeric x/y/width/height inputs (shipped
-   in #590), so precise operation never depends on the small spatial
-   target. The *option*-regions editor has no numeric inputs — its
-   alternatives are keyboard nudge/resize on the region body and the
-   full-size region-order list controls (see exception 5); numeric
-   inputs for it are a recorded follow-up gap, not a shipped feature.
-   Keyboard canvas editing is tracked separately under A11Y-03.
+   operable alternative already exists on every region editor: every
+   region exposes numeric x/y/width/height inputs (template editors since
+   #590; the option-regions editor gained them with the A11Y-19 keyboard
+   slice), and every region body implements the shared spatial keyboard
+   contract — arrows move, Shift+arrows resize, Delete/Backspace
+   removes, Escape deselects (A11Y-03/A11Y-19, documented in
+   `frontend/src/lib/regionKeyboard.tsx`) — so precise operation never
+   depends on the small spatial target.
 2. **Resize-handle hit-slop overlap on small regions** (corrected
    arithmetic): each 12px handle carries a centered 24px slop, so slop
    areas reach 6px beyond the handle box on every side. Along one edge
@@ -154,9 +154,9 @@ written rationale here.
    remove buttons are full-size `min-h-6 min-w-6` targets. That is the
    exact configuration WCAG's equivalent-control exception anticipates:
    the same action, on the same page, through a compliant target. The
-   keyboard path is unaffected (the region body remains focusable with
-   arrow-key nudge/resize), and normal-sized regions keep the convenient
-   overlay remove at a full 24×24.
+   keyboard path is unaffected — since the A11Y-19 slice the region body
+   also deletes on Delete/Backspace — and normal-sized regions keep the
+   convenient overlay remove at a full 24×24.
 
 ### Hit-area collision analysis — template remove × vs `ne` handle
 
@@ -239,15 +239,16 @@ overlay control exists near the remaining corners.
    - **Template region editors** (exam/PDF): every region exposes precise
      numeric page/x/y/width/height inputs (shipped in #590), and the
      editor's zoom controls enlarge regions so handles separate.
-   - **Option-regions editor**: there are **no numeric inputs and no zoom
-     controls** on this surface. What exists: keyboard spatial editing on
-     the focused region body (arrow keys nudge, Shift+arrows resize —
+   - **Option-regions editor**: keyboard spatial editing on the focused
+     region body (arrow keys move, Shift+arrows resize, Delete removes —
      operable at any rendered size, though still spatial rather than
-     precise-form), drag-to-create at whatever size the user draws, and
-     the region-order list below the canvas with full-size remove/reorder
-     buttons. This is a weaker accommodation story than the template
-     editors — the remaining gap (numeric inputs for option regions) is
-     recorded as a follow-up rather than papered over.
+     precise-form), precise numeric x/y/width/height inputs per region
+     in the order list (added in the A11Y-19 slice — the follow-up gap
+     recorded here is now closed), creation by pointer drawing or by the
+     Add region button's keyboard-created default region, and the
+     region-order list below the canvas with full-size remove/reorder
+     buttons. There are still no zoom controls on this surface; the
+     numeric inputs are the precise-form alternative.
 
    Nothing changes for normal-sized regions: at/above the thresholds the
    plan is pixel-identical to the original fixed rendering (same offsets,

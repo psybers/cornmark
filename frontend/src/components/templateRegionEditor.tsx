@@ -13,6 +13,12 @@ import {
   regionHandleStyle,
   useRenderedSize,
 } from "../lib/regionHandles";
+import {
+  arrowKeyDelta,
+  describeRect,
+  nudgeRect,
+  resizeRectSE,
+} from "../lib/regionKeyboard";
 
 // Shared region-marking machinery for the exam template editor and the
 // fixed-length PDF assignment template editor (ADR 0119): normalized
@@ -208,21 +214,74 @@ export function useZoomedPageImage(imageUrl: string) {
 export function RegionBox<R extends { id: number; kind: string; rect: Rect }>({
   region,
   canEdit,
+  label,
+  instructionsId,
   onRemove,
   onResizeStart,
+  onGeometryChange,
+  announce,
 }: {
   region: R;
   canEdit: boolean;
+  /** Accessible name including kind/question association and page, e.g.
+   * "NAME region on page 1". Coordinates/dimensions are appended. */
+  label?: string;
+  /** id of the visible keyboard-instructions element. */
+  instructionsId?: string;
   onRemove: () => void;
   onResizeStart: (region: R, edge: Edge, e: React.MouseEvent) => void;
+  /** Commit a replacement rect from keyboard move/resize. Required for
+   * the region body to be keyboard-operable. */
+  onGeometryChange?: (rect: Rect) => void;
+  announce?: (text: string) => void;
 }) {
   const [x, y, w, h] = region.rect;
   const { ref: boxRef, size } = useRenderedSize<HTMLDivElement>();
   const plan = planRegionHandles(size?.width ?? 0, size?.height ?? 0);
+  const name = `${label ?? `${region.kind} region`}, ${describeRect(region.rect)}`;
+
+  // Shared spatial-editing keyboard contract (lib/regionKeyboard.tsx):
+  // arrows move, Shift+arrows resize the se corner, Delete/Backspace
+  // removes, Escape deselects. Edits flow through the same state the
+  // pointer gestures and numeric inputs mutate; every consequential
+  // change is announced through the editor's polite live region.
+  function onKeyDown(e: React.KeyboardEvent) {
+    if (!canEdit || !onGeometryChange) return;
+    if (e.key === "Delete" || e.key === "Backspace") {
+      e.preventDefault();
+      // The removal announcement is the caller's job: onRemove is the
+      // same path the overlay/list remove buttons take, so announcing
+      // there covers every removal entry point exactly once.
+      onRemove();
+      return;
+    }
+    if (e.key === "Escape") {
+      (e.currentTarget as HTMLElement).blur();
+      return;
+    }
+    const d = arrowKeyDelta(e.key);
+    if (!d) return;
+    e.preventDefault();
+    const next = (e.shiftKey
+      ? resizeRectSE(region.rect, d[0], d[1], MIN_REGION)
+      : nudgeRect(region.rect, d[0], d[1])) as Rect;
+    onGeometryChange(next);
+    announce?.(
+      `${label ?? `${region.kind} region`} ${e.shiftKey ? "resized" : "moved"} — ${describeRect(next)}.`,
+    );
+  }
+
   return (
     <div
       ref={boxRef}
-      className="pointer-events-none absolute border-2 border-dashed border-sky-500"
+      role={canEdit ? "group" : undefined}
+      aria-roledescription={canEdit ? "editable region" : undefined}
+      tabIndex={canEdit && onGeometryChange ? 0 : undefined}
+      aria-label={canEdit ? name : undefined}
+      aria-describedby={canEdit ? instructionsId : undefined}
+      data-region-id={region.id}
+      onKeyDown={onKeyDown}
+      className="pointer-events-none absolute border-2 border-dashed border-sky-500 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sky-700"
       style={{
         left: `${x * 100}%`,
         top: `${y * 100}%`,
@@ -309,7 +368,7 @@ function formatCoord(v: number): string {
  * Invalid input is surfaced through linked error text without losing
  * the typed draft; valid input commits and the field resyncs to the
  * canonical value. */
-function CoordinateInput({
+export function CoordinateInput({
   id,
   label,
   value,
@@ -319,6 +378,7 @@ function CoordinateInput({
   max,
   validate,
   onCommit,
+  onValidationError,
 }: {
   id: string;
   label: string;
@@ -330,6 +390,10 @@ function CoordinateInput({
   /** Extra cross-field validation: return an error string or null. */
   validate?: (v: number) => string | null;
   onCommit: (v: number) => void;
+  /** Optional hook so editors can also announce validation failures
+   * through their polite live region (the inline error text is always
+   * shown and linked regardless). */
+  onValidationError?: (message: string) => void;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -353,6 +417,7 @@ function CoordinateInput({
     }
     if (problem !== null) {
       setError(problem);
+      onValidationError?.(problem);
       // The draft stays in place: the user corrects rather than retypes.
       return;
     }
@@ -409,6 +474,7 @@ export function RegionNumericRow<R extends { id: number; page: number; rect: Rec
   canEdit,
   onChange,
   onRemove,
+  announce,
 }: {
   region: R;
   /** Type + question association summary, e.g. "Question: Q1 — Matrix". */
@@ -417,6 +483,8 @@ export function RegionNumericRow<R extends { id: number; page: number; rect: Rec
   canEdit: boolean;
   onChange: (id: number, update: RegionGeometryUpdate) => void;
   onRemove: (id: number) => void;
+  /** Optional live-region announcer for validation errors (A11Y-03). */
+  announce?: (text: string) => void;
 }) {
   const [x, y, w, h] = region.rect;
   const prefix = `region-${region.id}`;
@@ -444,6 +512,9 @@ export function RegionNumericRow<R extends { id: number; page: number; rect: Rec
       return "error" in result ? result.error : null;
     };
   }
+
+  const announceError = (msg: string) =>
+    announce?.(`${title} region on page ${region.page + 1}: ${msg}`);
 
   return (
     <li className="rounded border border-slate-200 px-3 py-2">
@@ -475,6 +546,7 @@ export function RegionNumericRow<R extends { id: number; page: number; rect: Rec
               min={1}
               max={pageCount}
               onCommit={(v) => onChange(region.id, { page: v - 1 })}
+              onValidationError={announceError}
             />
             <CoordinateInput
               id={`${prefix}-x`}
@@ -483,6 +555,7 @@ export function RegionNumericRow<R extends { id: number; page: number; rect: Rec
               disabled={!canEdit}
               validate={validateRectWith(0)}
               onCommit={commitRect(0)}
+              onValidationError={announceError}
             />
             <CoordinateInput
               id={`${prefix}-y`}
@@ -491,6 +564,7 @@ export function RegionNumericRow<R extends { id: number; page: number; rect: Rec
               disabled={!canEdit}
               validate={validateRectWith(1)}
               onCommit={commitRect(1)}
+              onValidationError={announceError}
             />
             <CoordinateInput
               id={`${prefix}-w`}
@@ -499,6 +573,7 @@ export function RegionNumericRow<R extends { id: number; page: number; rect: Rec
               disabled={!canEdit}
               validate={validateRectWith(2)}
               onCommit={commitRect(2)}
+              onValidationError={announceError}
             />
             <CoordinateInput
               id={`${prefix}-h`}
@@ -507,6 +582,7 @@ export function RegionNumericRow<R extends { id: number; page: number; rect: Rec
               disabled={!canEdit}
               validate={validateRectWith(3)}
               onCommit={commitRect(3)}
+              onValidationError={announceError}
             />
           </div>
           <p className="mt-1 text-xs text-slate-600">

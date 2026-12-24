@@ -232,4 +232,32 @@ describe("PdfTemplatePage", () => {
       await screen.findByText("Not a fixed-length assignment"),
     ).toBeInTheDocument();
   });
+
+  it("creates, moves, resizes, and deletes a region with the keyboard only (A11Y-03)", async () => {
+    const user = userEvent.setup();
+    stubApi();
+    renderPage();
+    await screen.findByAltText(/^Template page 1 of 2/);
+    // Visible instructions present.
+    expect(screen.getByText(/Keyboard: Tab to a region/)).toBeInTheDocument();
+    // The existing region is focusable with a coordinate-bearing name.
+    const box = screen.getByRole("group", { name: /^Question .+ region on page 1, x 0\.100/ });
+    expect(box).toHaveAttribute("aria-roledescription", "editable region");
+    box.focus();
+    await user.keyboard("{ArrowRight}");
+    expect(
+      screen.getByRole("group", { name: /^Question .+ region on page 1, x 0\.105/ }),
+    ).toBeInTheDocument();
+    await user.keyboard("{Shift>}{ArrowDown}{/Shift}");
+    expect(screen.getByText(/resized — /)).toBeInTheDocument();
+    // Keyboard-only creation through the Add region button.
+    await user.click(screen.getByRole("button", { name: "Add region" }));
+    const created = screen.getByRole("group", { name: /x 0\.080, y 0\.080/ });
+    expect(created).toHaveFocus();
+    expect(screen.getByText(/created — /)).toBeInTheDocument();
+    // Delete the focused region with the keyboard.
+    await user.keyboard("{Delete}");
+    expect(screen.queryByRole("group", { name: /x 0\.080, y 0\.080/ })).not.toBeInTheDocument();
+    expect(screen.getByText(/removed\./)).toBeInTheDocument();
+  });
 });

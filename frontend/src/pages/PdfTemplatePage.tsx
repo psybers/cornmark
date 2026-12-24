@@ -32,6 +32,12 @@ import {
   type Point,
   type Rect,
 } from "../components/templateRegionEditor";
+import {
+  PoliteLiveRegion,
+  REGION_KEYBOARD_INSTRUCTIONS,
+  describeRect,
+  usePoliteAnnouncer,
+} from "../lib/regionKeyboard";
 import { HelpLink } from "../components/HelpLink";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { STAFF_HELP } from "../lib/helpTargets";
@@ -252,6 +258,10 @@ function TemplateEditor({
   const [error, setError] = useState<string | null>(null);
   const gestureRef = useRef<Gesture | null>(null);
   const [draftRect, setDraftRect] = useState<Rect | null>(null);
+  // A11Y-03: polite announcements for keyboard/pointer region editing,
+  // and focus placement for keyboard-created regions.
+  const { announce, announcement } = usePoliteAnnouncer();
+  const pendingFocusIdRef = useRef<number | null>(null);
 
   const imageUrl = pdfTemplatePageImageUrl(courseId, pid, rev.id, page);
   const {
@@ -292,6 +302,55 @@ function TemplateEditor({
 
   const questionTitle = (id: number | undefined) =>
     leafQuestions.find((q) => q.id === id)?.title ?? `Q${id ?? "?"}`;
+
+  function regionLabel(r: { question_id?: number; page: number }): string {
+    return `Question ${questionTitle(r.question_id)} region on page ${r.page + 1}`;
+  }
+
+  // Focus the region body of a newly created region once it renders, so
+  // keyboard users land exactly where their new region is.
+  useEffect(() => {
+    const id = pendingFocusIdRef.current;
+    if (id === null) return;
+    const el = document.querySelector<HTMLElement>(`[data-region-id="${id}"]`);
+    if (el) {
+      el.focus();
+      pendingFocusIdRef.current = null;
+    }
+  }, [regions]);
+
+  /** Keyboard/pointer-independent creation path (A11Y-03): inserts a
+   * default-sized region for the selected question on the current
+   * page, focused and immediately keyboard-editable. The region
+   * cascades slightly per existing region so repeated adds do not
+   * stack exactly on top of each other. */
+  function addRegion() {
+    if (regionQuestionId === null) return;
+    const cascade = (regions.length % 5) * 0.03;
+    const rect: Rect = [0.05 + cascade, 0.05 + cascade, 0.3, 0.15];
+    const id = nextIdRef.current;
+    nextIdRef.current += 1;
+    const draft: RegionDraft = {
+      id,
+      kind: "question",
+      page,
+      rect,
+      question_id: regionQuestionId,
+    };
+    pendingFocusIdRef.current = id;
+    setRegions((rs) => [...rs, draft]);
+    announce(`${regionLabel(draft)} created — ${describeRect(rect)}.`);
+  }
+
+  function changeRegionGeometry(id: number, rect: Rect) {
+    setRegions((rs) => rs.map((x) => (x.id === id ? { ...x, rect } : x)));
+  }
+
+  function removeRegion(id: number) {
+    const target = regions.find((x) => x.id === id);
+    if (target) announce(`${regionLabel(target)} removed.`);
+    setRegions((rs) => rs.filter((x) => x.id !== id));
+  }
 
   function toNormPoint(clientX: number, clientY: number): Point {
     const img = imgRef.current!;
@@ -344,16 +403,15 @@ function TemplateEditor({
     if (regionQuestionId === null) return;
     const id = nextIdRef.current;
     nextIdRef.current += 1;
-    setRegions((rs) => [
-      ...rs,
-      {
-        id,
-        kind: "question",
-        page,
-        rect: [x, y, w, h],
-        question_id: regionQuestionId,
-      },
-    ]);
+    const draft: RegionDraft = {
+      id,
+      kind: "question",
+      page,
+      rect: [x, y, w, h],
+      question_id: regionQuestionId,
+    };
+    setRegions((rs) => [...rs, draft]);
+    announce(`${regionLabel(draft)} created — ${describeRect(draft.rect)}.`);
   }
 
   function beginGesture(g: Gesture, e: React.MouseEvent) {
@@ -458,6 +516,17 @@ function TemplateEditor({
           </label>
         ) : null}
         {canEdit ? (
+          <Button
+            variant="secondary"
+            size="sm"
+            type="button"
+            disabled={regionQuestionId === null}
+            onClick={addRegion}
+          >
+            Add region
+          </Button>
+        ) : null}
+        {canEdit ? (
           <label>
             Rotation (°){" "}
             <input
@@ -551,23 +620,33 @@ function TemplateEditor({
                 key={r.id}
                 region={r}
                 canEdit={canEdit}
-                onRemove={() =>
-                  setRegions((rs) => rs.filter((x) => x.id !== r.id))
-                }
+                label={regionLabel(r)}
+                instructionsId="template-keyboard-instructions"
+                onRemove={() => removeRegion(r.id)}
                 onResizeStart={onRegionResizeStart}
+                onGeometryChange={(rect) => changeRegionGeometry(r.id, rect)}
+                announce={announce}
               />
             ))}
         </div>
       </div>
       {canEdit ? (
-        <p className="text-xs text-slate-600">
-          Drag on the page to mark a region for{" "}
-          {questionTitle(regionQuestionId ?? undefined)}; drag a region's
-          edges or corners to resize it. Pinch or Ctrl/⌘-scroll to zoom
-          and two-finger scroll to pan. Regions are stored in normalized
-          coordinates and saved as a new revision.
-        </p>
+        <div className="space-y-1 text-xs text-slate-600">
+          <p>
+            Drag on the page to mark a region for{" "}
+            {questionTitle(regionQuestionId ?? undefined)}, or use the
+            Add region button to create one without dragging; drag a
+            region's edges or corners to resize it. Pinch or
+            Ctrl/⌘-scroll to zoom and two-finger scroll to pan. Regions
+            are stored in normalized coordinates and saved as a new
+            revision.
+          </p>
+          <p id="template-keyboard-instructions">
+            {REGION_KEYBOARD_INSTRUCTIONS}
+          </p>
+        </div>
       ) : null}
+      <PoliteLiveRegion announcement={announcement} />
 
       {regions.length > 0 ? (
         <ul className="space-y-2 text-sm">
@@ -591,7 +670,8 @@ function TemplateEditor({
                   ),
                 )
               }
-              onRemove={(id) => setRegions((rs) => rs.filter((x) => x.id !== id))}
+              onRemove={removeRegion}
+              announce={announce}
             />
           ))}
         </ul>

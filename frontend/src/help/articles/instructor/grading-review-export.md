@@ -33,6 +33,8 @@ For uploaded exams, run the per-question similar-answer analysis to propose grou
 
 If groups are still unfinalized, the page warns before opening the grading workspace because grading may not reflect the latest grouping.
 
+For **multiple-choice** questions, the answer configuration's option mark regions can be auto-detected or marked by dragging, but dragging is never the only method: **Add region** creates a focused default region, every region is keyboard-operable (arrow keys move, Shift + arrow keys resize, Delete or Backspace removes, Escape deselects), and each region in the order list exposes numeric x/y/width/height inputs in normalized fractions of the question-region image plus full-size reorder and remove buttons. Array order always maps to option order.
+
 ![Answer groups](images/answer-groups.png)
 
 ## Review, learner release, and export

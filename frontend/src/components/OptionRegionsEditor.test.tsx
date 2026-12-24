@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -26,11 +27,37 @@ function renderEditor(overrides: Partial<Parameters<typeof OptionRegionsEditor>[
   return { onChange, onDetect };
 }
 
+/** Stateful harness: the editor is controlled, so accumulated edits
+ * (repeat nudges, focus-after-create) need a wrapper that applies
+ * onChange back into state. */
+function StatefulEditor() {
+  const [regions, setRegions] = useState<OptionRegion[]>(REGIONS);
+  return (
+    <OptionRegionsEditor
+      previewUrl="/preview.png"
+      regions={regions}
+      optionLabels={["A", "B", "C"]}
+      disabled={false}
+      onChange={setRegions}
+      onDetect={() => Promise.resolve([])}
+    />
+  );
+}
+
+function regionBox(name: string | RegExp) {
+  return screen.getByRole("group", { name });
+}
+
 describe("OptionRegionsEditor", () => {
-  it("renders a labeled box per region in option order", () => {
+  it("renders a labeled box per region in option order with coordinates in the name", () => {
     renderEditor();
-    expect(screen.getByRole("button", { name: "Option region A" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Option region B" })).toBeInTheDocument();
+    const a = regionBox(/Option region A/);
+    expect(a).toBeInTheDocument();
+    expect(a).toHaveAccessibleName(
+      "Option region A, option 1, x 0.100, y 0.200, width 0.100, height 0.100",
+    );
+    expect(a).toHaveAttribute("aria-roledescription", "editable region");
+    expect(regionBox(/Option region B/)).toBeInTheDocument();
     expect(screen.getByAltText(/Blank template rendering of the question region/)).toHaveAttribute(
       "src",
       "/preview.png",
@@ -60,12 +87,162 @@ describe("OptionRegionsEditor", () => {
   it("nudges a region with arrow keys", async () => {
     const user = userEvent.setup();
     const { onChange } = renderEditor();
-    const box = screen.getByRole("button", { name: "Option region A" });
+    const box = regionBox(/Option region A/);
     box.focus();
     await user.keyboard("{ArrowRight}");
     const next = onChange.mock.calls[0][0] as OptionRegion[];
     expect(next[0].rect[0]).toBeCloseTo(0.105, 5);
     expect(next[1]).toEqual(REGIONS[1]);
+  });
+
+  it("resizes a region with Shift+arrow keys", async () => {
+    const user = userEvent.setup();
+    const { onChange } = renderEditor();
+    const box = regionBox(/Option region A/);
+    box.focus();
+    await user.keyboard("{Shift>}{ArrowRight}{/Shift}");
+    const next = onChange.mock.calls[0][0] as OptionRegion[];
+    expect(next[0].rect[2]).toBeCloseTo(0.105, 5);
+    expect(next[0].rect[0]).toBeCloseTo(0.1, 5);
+    await user.keyboard("{Shift>}{ArrowUp}{/Shift}");
+    const next2 = onChange.mock.calls[1][0] as OptionRegion[];
+    expect(next2[0].rect[3]).toBeCloseTo(0.095, 5);
+  });
+
+  it("clamps keyboard movement at the image bounds", async () => {
+    const user = userEvent.setup();
+    render(<StatefulEditor />);
+    const box = regionBox(/Option region A/);
+    box.focus();
+    for (let i = 0; i < 30; i += 1) {
+      await user.keyboard("{ArrowLeft}");
+    }
+    expect(regionBox(/Option region A/)).toHaveAccessibleName(
+      "Option region A, option 1, x 0.000, y 0.200, width 0.100, height 0.100",
+    );
+  });
+
+  it("focuses a keyboard-created region once it renders", async () => {
+    const user = userEvent.setup();
+    render(<StatefulEditor />);
+    await user.click(screen.getByRole("button", { name: "Add region" }));
+    expect(regionBox(/Option region C/)).toHaveFocus();
+    // …and it is immediately keyboard-editable.
+    await user.keyboard("{ArrowRight}");
+    expect(regionBox(/Option region C/)).toHaveAccessibleName(
+      "Option region C, option 3, x 0.135, y 0.130, width 0.120, height 0.080",
+    );
+  });
+
+  it("removes the focused region with the Delete key", async () => {
+    const user = userEvent.setup();
+    const { onChange } = renderEditor();
+    const box = regionBox(/Option region A/);
+    box.focus();
+    await user.keyboard("{Delete}");
+    expect(onChange).toHaveBeenCalledWith([REGIONS[1]]);
+  });
+
+  it("Escape deselects the region without changing it and Tab is not trapped", async () => {
+    const user = userEvent.setup();
+    const { onChange } = renderEditor();
+    const box = regionBox(/Option region A/);
+    box.focus();
+    expect(box).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(box).not.toHaveFocus();
+    expect(onChange).not.toHaveBeenCalled();
+    // No keyboard trap: Tab moves focus onwards through the page.
+    box.focus();
+    await user.tab();
+    expect(box).not.toHaveFocus();
+  });
+
+  it("Add region creates a focused, default-sized, keyboard-editable region and announces it", async () => {
+    const user = userEvent.setup();
+    const { onChange } = renderEditor();
+    await user.click(screen.getByRole("button", { name: "Add region" }));
+    const next = onChange.mock.calls[0][0] as OptionRegion[];
+    expect(next).toHaveLength(3);
+    const created = next[2].rect;
+    expect(created[2]).toBeGreaterThanOrEqual(0.01);
+    expect(created[3]).toBeGreaterThanOrEqual(0.01);
+    // The live region announces the creation with its geometry.
+    expect(screen.getByText(/Option region #3 created/)).toBeInTheDocument();
+  });
+
+  it("keeps the pointer draw-create workflow behind the draw-mode toggle", async () => {
+    const user = userEvent.setup();
+    renderEditor();
+    expect(screen.queryByText(/Drag on the image to draw a region/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Draw region with pointer" }));
+    expect(screen.getByText(/Drag on the image to draw a region/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Cancel drawing" }));
+    expect(screen.queryByText(/Drag on the image to draw a region/)).not.toBeInTheDocument();
+  });
+
+  it("shows visible keyboard instructions that do not present dragging as the only method", () => {
+    renderEditor();
+    const instructions = screen.getByText(/Keyboard: Tab to a region/);
+    expect(instructions).toBeInTheDocument();
+    expect(instructions).toHaveTextContent(/arrow keys to move/);
+    expect(instructions).toHaveTextContent(/Shift \+ arrow keys to resize/);
+    // The region body references the instructions programmatically.
+    expect(regionBox(/Option region A/)).toHaveAttribute(
+      "aria-describedby",
+      instructions.id,
+    );
+  });
+
+  it("announces movement through the polite live region", async () => {
+    const user = userEvent.setup();
+    renderEditor();
+    regionBox(/Option region A/).focus();
+    await user.keyboard("{ArrowRight}");
+    expect(
+      screen.getByText(/Option region A moved — x 0\.105, y 0\.200, width 0\.100, height 0\.100\./),
+    ).toBeInTheDocument();
+  });
+
+  it("announces reordering through the polite live region", async () => {
+    const user = userEvent.setup();
+    renderEditor();
+    const list = screen.getByRole("list", { name: "Option region order" });
+    await user.click(within(list).getByRole("button", { name: "Move option B earlier" }));
+    expect(screen.getByText(/moved earlier — now option 1 of 2/)).toBeInTheDocument();
+  });
+
+  it("announces removal through the polite live region", async () => {
+    const user = userEvent.setup();
+    renderEditor();
+    const list = screen.getByRole("list", { name: "Option region order" });
+    await user.click(within(list).getByRole("button", { name: "Remove option region A" }));
+    expect(screen.getByText("Option region A removed.")).toBeInTheDocument();
+  });
+
+  it("commits numeric geometry edits through the per-region inputs", async () => {
+    const user = userEvent.setup();
+    const { onChange } = renderEditor();
+    const xInput = screen.getByLabelText("X (0–1) option A");
+    await user.clear(xInput);
+    await user.type(xInput, "0.25");
+    await user.tab();
+    const next = onChange.mock.calls[0][0] as OptionRegion[];
+    expect(next[0].rect[0]).toBeCloseTo(0.25, 5);
+    expect(next[0].rect[1]).toBeCloseTo(0.2, 5);
+  });
+
+  it("rejects out-of-bounds numeric input with inline error and announcement", async () => {
+    const user = userEvent.setup();
+    const { onChange } = renderEditor();
+    const xInput = screen.getByLabelText("X (0–1) option A");
+    await user.clear(xInput);
+    await user.type(xInput, "0.95");
+    await user.tab();
+    expect(onChange).not.toHaveBeenCalled();
+    expect(xInput).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getAllByText(/X \+ width must not exceed 1/).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText(/Option region A: X \+ width must not exceed 1/)).toBeInTheDocument();
   });
 
   it("replaces regions with auto-detected suggestions", async () => {
@@ -81,13 +258,16 @@ describe("OptionRegionsEditor", () => {
     expect(screen.getByText(/counts must match/)).toBeInTheDocument();
   });
 
-
   it("keeps compact overlay affordances at a 24px hit area via hit-slop (A11Y-17)", () => {
     renderEditor();
     // The visual glyphs stay small for canvas-overlay density, but the
     // hit-slop pseudo-element expands the hit-testable area to 24×24.
-    const resize = screen.getByRole("button", { name: "Resize option region A" });
-    expect(resize).toHaveClass("hit-slop");
+    // The resize handle is a pointer-only aria-hidden affordance — its
+    // keyboard equivalent is Shift+arrows on the region body plus the
+    // numeric width/height inputs.
+    const resize = document.querySelector("span.hit-slop.cursor-nwse-resize");
+    expect(resize).not.toBeNull();
+    expect(resize).toHaveAttribute("aria-hidden", "true");
     const overlayRemove = document.querySelector(
       'button[aria-label="Remove option region A"].hit-slop',
     );
@@ -108,11 +288,11 @@ describe("OptionRegionsEditor", () => {
     // normal-sized regions get in a real browser. Small-region shrinking
     // is unit-tested against planRegionHandles directly.
     renderEditor();
-    const resize = screen.getByRole("button", { name: "Resize option region A" });
+    const resize = document.querySelector<HTMLElement>("span.hit-slop.cursor-nwse-resize")!;
     expect(resize).toHaveClass("h-3", "w-3");
-    expect((resize as HTMLElement).style.width).toBe("");
-    expect((resize as HTMLElement).style.getPropertyValue("--hit-slop-min-x")).toBe("");
-    expect((resize as HTMLElement).style.getPropertyValue("--hit-slop-min-y")).toBe("");
+    expect(resize.style.width).toBe("");
+    expect(resize.style.getPropertyValue("--hit-slop-min-x")).toBe("");
+    expect(resize.style.getPropertyValue("--hit-slop-min-y")).toBe("");
   });
 
   it("disables editing controls when disabled", () => {
@@ -123,5 +303,8 @@ describe("OptionRegionsEditor", () => {
     expect(
       within(list).getByRole("button", { name: "Remove option region A" }),
     ).toBeDisabled();
+    // The region body leaves the tab order and the numeric inputs disable.
+    expect(regionBox(/Option region A/)).toHaveAttribute("tabindex", "-1");
+    expect(screen.getByLabelText("X (0–1) option A")).toBeDisabled();
   });
 });

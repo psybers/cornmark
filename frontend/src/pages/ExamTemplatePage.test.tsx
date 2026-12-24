@@ -529,7 +529,7 @@ describe("ExamTemplatePage numeric region editing", () => {
     const input = screen.getByLabelText(/X \(0–1 of page width\)/);
     fireEvent.change(input, { target: { value: "0.9" } });
     fireEvent.blur(input);
-    expect(await screen.findByText(/X \+ width must not exceed 1/)).toBeInTheDocument();
+    expect((await screen.findAllByText(/X \+ width must not exceed 1/)).length).toBeGreaterThanOrEqual(1);
     expect((input as HTMLInputElement).value).toBe("0.9");
   });
 
@@ -538,5 +538,81 @@ describe("ExamTemplatePage numeric region editing", () => {
     await renderTemplatePage();
     expect(screen.getByLabelText(/Rotation \(°\)/)).toBeInTheDocument();
     expect(screen.getByText(/rotation 0°/)).toBeInTheDocument();
+  });
+});
+
+describe("ExamTemplatePage keyboard region editing (A11Y-03)", () => {
+  it("shows visible keyboard instructions that do not present dragging as the only method", async () => {
+    stubApi();
+    await renderTemplatePage();
+    const instructions = screen.getByText(/Keyboard: Tab to a region/);
+    expect(instructions).toBeInTheDocument();
+    expect(instructions).toHaveTextContent(/arrow keys to move/);
+    expect(instructions).toHaveTextContent(/Shift \+ arrow keys to resize/);
+    expect(screen.getByText(/or use the Add region button to create one without dragging/)).toBeInTheDocument();
+  });
+
+  it("creates a focused, keyboard-editable region with the Add region button and announces it", async () => {
+    const user = userEvent.setup();
+    stubApi();
+    await renderTemplatePage();
+    await user.click(screen.getByRole("button", { name: "Add region" }));
+    const box = screen.getByRole("group", { name: /^NAME region on page 1, x 0.080/ });
+    expect(box).toHaveFocus();
+    expect(box).toHaveAttribute("aria-roledescription", "editable region");
+    expect(screen.getByText(/NAME region on page 1 created/)).toBeInTheDocument();
+  });
+
+  it("moves and resizes a region with arrow keys and announces both", async () => {
+    const user = userEvent.setup();
+    stubApi();
+    await renderTemplatePage();
+    const box = screen.getByRole("group", { name: /^NAME region on page 1,/ });
+    box.focus();
+    await user.keyboard("{ArrowRight}");
+    expect(
+      screen.getByRole("group", { name: /^NAME region on page 1, x 0\.105/ }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/NAME region on page 1 moved — x 0\.105/)).toBeInTheDocument();
+    await user.keyboard("{Shift>}{ArrowDown}{/Shift}");
+    expect(
+      screen.getByRole("group", { name: /^NAME region on page 1, x 0\.105, y 0\.100, width 0\.500, height 0\.105/ }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/resized — /)).toBeInTheDocument();
+  });
+
+  it("removes the focused region with Delete and announces the removal", async () => {
+    const user = userEvent.setup();
+    stubApi();
+    await renderTemplatePage();
+    const box = screen.getByRole("group", { name: /^NAME region on page 1,/ });
+    box.focus();
+    await user.keyboard("{Delete}");
+    expect(screen.queryByRole("group", { name: /^NAME region on page 1,/ })).not.toBeInTheDocument();
+    expect(screen.getByText("NAME region on page 1 removed.")).toBeInTheDocument();
+  });
+
+  it("Escape deselects the region and Tab is not trapped", async () => {
+    const user = userEvent.setup();
+    stubApi();
+    await renderTemplatePage();
+    const box = screen.getByRole("group", { name: /^NAME region on page 1,/ });
+    box.focus();
+    expect(box).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(box).not.toHaveFocus();
+    box.focus();
+    await user.tab();
+    expect(box).not.toHaveFocus();
+  });
+
+  it("keyboard edits flow into the same region state the numeric inputs show", async () => {
+    const user = userEvent.setup();
+    stubApi();
+    await renderTemplatePage();
+    const box = screen.getByRole("group", { name: /^NAME region on page 1,/ });
+    box.focus();
+    await user.keyboard("{ArrowRight}");
+    expect(screen.getByLabelText(/X \(0–1 of page width\)/)).toHaveValue(0.105);
   });
 });
