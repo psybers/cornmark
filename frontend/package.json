@@ -16,6 +16,7 @@
     "api:types": "openapi-typescript ../contracts/openapi.json -o src/api/schema.d.ts"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@eslint/js": "10.0.1",
     "@playwright/test": "^1.65.1",
     "@tailwindcss/vite": "^4.3.5",

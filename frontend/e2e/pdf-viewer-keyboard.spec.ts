@@ -1,0 +1,213 @@
+import { expect, test, type Page } from "@playwright/test";
+
+import { mockGradingWorkspaceApis } from "./mocks/gradingWorkspace";
+import { mockBaseStaffApis } from "./mocks/templateEditor";
+
+/**
+ * Browser keyboard evidence for two ADA-PLAN high-risk interactions
+ * (TESTING.md "keyboard-only browser tests" layer), fully API-mocked:
+ *
+ *  1. PDF viewer page/zoom/pan — the grading workspace viewer is
+ *     focusable and pans with arrows (Shift for large steps), zooms
+ *     with +/-, resets with Home; viewer-focused PageUp/PageDown pan
+ *     vertically instead of changing the PDF page, while the same keys
+ *     at workspace level step pages. Handled keys must not leak to the
+ *     workspace shortcuts (ArrowRight must not advance the submission
+ *     while the viewer is panning).
+ *  2. Scroll-container keyboard access (A11Y-20) — an overflowing
+ *     scroll region enters the tab order and scrolls by keyboard.
+ */
+
+const GRADING_URL = "/courses/c1/assignments/7/grading/11?question=2";
+
+async function panOf(page: Page): Promise<[number, number]> {
+  return page.evaluate(() => {
+    const el = document.querySelector('[data-testid="pdf-transform"]');
+    const m = /translate\(([-+\deE.]+)px(?:,\s*([-+\deE.]+)px)?\)/.exec(
+      el?.getAttribute("style") ?? "",
+    );
+    return m ? [Number(m[1]), Number(m[2] ?? 0)] : [NaN, NaN];
+  });
+}
+
+test.describe("PDF viewer keyboard operation", () => {
+  test("workspace keys page, viewer keys pan/zoom/reset without leaking", async ({
+    page,
+  }) => {
+    await mockGradingWorkspaceApis(page);
+    await page.goto(GRADING_URL);
+    await expect(
+      page.getByRole("heading", { name: /Grading — Stu Dent/ }),
+    ).toBeVisible();
+    // pdf.js really renders the two-page fixture in the browser.
+    const pageInput = page.getByLabel("Page number");
+    await expect(pageInput).toHaveValue("1");
+    await expect(page.getByText("/ 2")).toBeVisible();
+
+    // Workspace level: PageDown/PageUp step the PDF page.
+    await page.keyboard.press("PageDown");
+    await expect(pageInput).toHaveValue("2");
+    await page.keyboard.press("PageUp");
+    await expect(pageInput).toHaveValue("1");
+
+    // Focus the viewer viewport itself: it is a labelled, focusable
+    // group — the documented keyboard interaction target.
+    const viewport = page.getByTestId("pdf-viewport");
+    await expect(viewport).toHaveAttribute("role", "group");
+    await viewport.focus();
+
+    // Zoom with +: the toolbar's live percentage readout increases.
+    const zoom = page
+      .getByRole("toolbar", { name: "PDF controls" })
+      .getByText(/^\d+%$/);
+    const zoomBefore = await zoom.textContent();
+    await page.keyboard.press("+");
+    await expect(zoom).not.toHaveText(zoomBefore ?? "");
+    // Zoom back out with -.
+    await page.keyboard.press("-");
+    await expect(zoom).toHaveText(zoomBefore ?? "");
+
+    // Arrows pan: small steps plain, large steps with Shift. The pan
+    // offset is the translate() of the page transform element. Wait for
+    // the post-navigation refit to settle into a measurable transform.
+    await expect(async () => {
+      const [xs] = await panOf(page);
+      expect(Number.isNaN(xs)).toBe(false);
+    }).toPass();
+    const [x0] = await panOf(page);
+    await page.keyboard.press("ArrowRight");
+    await expect(async () => {
+      const [x1] = await panOf(page);
+      expect(x1).toBeCloseTo(x0 - 40, 0);
+    }).toPass();
+    // Shift+ArrowRight pans a large step (200px) — and crucially does
+    // NOT leak to the workspace's ArrowRight = next-submission
+    // shortcut: the heading must stay on Stu Dent throughout.
+    const [x1] = await panOf(page);
+    await page.keyboard.press("Shift+ArrowRight");
+    await expect(async () => {
+      const [x2] = await panOf(page);
+      expect(x2).toBeCloseTo(x1 - 200, 0);
+    }).toPass();
+    await expect(
+      page.getByRole("heading", { name: /Grading — Stu Dent/ }),
+    ).toBeVisible();
+
+    // Viewer-focused PageDown pans vertically — it does not change the
+    // PDF page (that is the unfocused workspace-level behavior).
+    const [, yBefore] = await panOf(page);
+    await page.keyboard.press("PageDown");
+    await expect(async () => {
+      const [, y1] = await panOf(page);
+      expect(y1).toBeCloseTo(yBefore - 200, 0);
+    }).toPass();
+    await expect(pageInput).toHaveValue("1");
+
+    // Home resets the pan offset to the page origin.
+    await page.keyboard.press("Home");
+    await expect(async () => {
+      const [xh, yh] = await panOf(page);
+      expect(xh).toBeCloseTo(0, 0);
+      expect(yh).toBeCloseTo(0, 0);
+    }).toPass();
+  });
+});
+
+test.describe("scroll-container keyboard access", () => {
+  test.use({ viewport: { width: 640, height: 500 } });
+
+  test("an overflowing matrix scroll region is focusable and scrolls by keyboard", async ({
+    page,
+  }) => {
+    await mockBaseStaffApis(page);
+    await page.route(/\/api\/v1\/courses\/c1\/assignments\/7\/$/, (route) =>
+      route.fulfill({
+        json: {
+          id: "7",
+          name: "Exam 1",
+          points_possible: "10.00",
+          ingestion_mode: "uploaded_scans",
+        },
+      }),
+    );
+    // Twelve question columns guarantee horizontal overflow at the
+    // narrow viewport — the genuinely two-dimensional content A11Y-20
+    // targets.
+    const questions = Array.from({ length: 12 }, (_, i) => ({
+      id: 100 + i,
+      title: `Part ${String.fromCharCode(65 + i)}`,
+      points: "5.00",
+    }));
+    const cells: Record<string, string> = {};
+    for (const q of questions) cells[String(q.id)] = "ungraded";
+    await page.route(/\/api\/v1\/courses\/c1\/assignments\/7\/grading\/matrix\/(\?.*)?$/, (route) =>
+      route.fulfill({
+        json: {
+          count: 1,
+          page: 1,
+          page_size: 50,
+          supports_answer_groups: false,
+          questions,
+          summary: {
+            leaf_question_count: 12,
+            eligible: 1,
+            missing: 0,
+            excluded: 0,
+            import_failed: 0,
+            pending_replacement: 0,
+          },
+          results: [
+            {
+              submission_id: 5,
+              student_name: "Amy First",
+              state: "submitted",
+              attempt: 1,
+              version_id: 101,
+              gradable: true,
+              ungradable_reason: null,
+              import_error: null,
+              pending_replacement: false,
+              excluded_reason: "",
+              excluded_by_email: null,
+              excluded_at: null,
+              first_ungraded_question_id: 100,
+              cells,
+            },
+          ],
+        },
+      }),
+    );
+    await page.route(/\/api\/v1\/courses\/c1\/assignments\/7\/grading\/progress\/$/, (route) =>
+      route.fulfill({
+        json: {
+          refreshed_at: "2026-01-03T00:00:00Z",
+          leaf_question_count: 12,
+          eligible_version_count: 1,
+          total_cells: 12,
+          draft_count: 0,
+          graded_count: 0,
+          ungraded_count: 12,
+          percent_graded: "0.00",
+          per_question: [],
+          submissions: { eligible: 1, missing: 0, excluded: 0 },
+        },
+      }),
+    );
+
+    await page.goto("/courses/c1/assignments/7/grading-matrix");
+    const region = page.getByRole("region", { name: "Grading matrix table" });
+    await expect(region).toBeVisible();
+    // Overflowing content puts the region in the tab order.
+    await expect(region).toHaveAttribute("tabindex", "0");
+
+    // Keyboard scrolling: focus the region and arrow right — the
+    // clipped columns become reachable without a pointer.
+    await region.focus();
+    const before = await region.evaluate((el) => el.scrollLeft);
+    await page.keyboard.press("ArrowRight");
+    await expect(async () => {
+      const after = await region.evaluate((el) => el.scrollLeft);
+      expect(after).toBeGreaterThan(before);
+    }).toPass();
+  });
+});

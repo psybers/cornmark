@@ -292,7 +292,7 @@ describe("PdfPane", () => {
   it("offers a clearly labelled path to open the PDF in the native viewer", async () => {
     renderPane();
     const link = await screen.findByRole("link", {
-      name: /Open the PDF in a new tab.*more accessible/i,
+      name: /Open PDF in a new tab.*more accessible/i,
     });
     expect(link).toHaveAttribute("href", "/file.pdf");
     expect(link).toHaveAttribute("target", "_blank");
