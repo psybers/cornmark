@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 /**
  * Shared keyboard contract for the spatial region editors (A11Y-03,
@@ -18,9 +18,25 @@ import { useCallback, useState } from "react";
  *    editing contract keeps plain arrows at a single precise step and
  *    leaves large/exact adjustments to the numeric inputs, which are
  *    the precise-form equivalent required for spatial editing.
- *  - **Delete** or **Backspace** removes the focused region.
- *  - **Escape** deselects (blurs) the region. Tab/Shift+Tab always
- *    move focus normally — there is never a keyboard trap.
+ *  - **Delete** or **Backspace** removes the focused region. Focus
+ *    never drops to the document body: it moves to the next surviving
+ *    region (the one that shifts into the removed region's position,
+ *    else the previous one), targeting its on-canvas box when that
+ *    region is rendered on the visible page and its numeric x input
+ *    otherwise, or to the editor's Add region button when no regions
+ *    remain. The same focus placement applies to every removal path —
+ *    keyboard, overlay ×, and list remove buttons.
+ *  - **Escape** leaves the region and moves focus to the editor's Add
+ *    region button. Rationale: focus *is* the selection in these
+ *    editors (there is no separate selection state and edits commit
+ *    atomically per keystroke — there is no in-progress interaction to
+ *    cancel), so "deselect" can only mean moving focus somewhere, and
+ *    an unpredictable blur to the document body would strand keyboard
+ *    users at the page top. The Add region button is a stable,
+ *    always-present landmark just outside the canvas — the editor's
+ *    creation control — documented here and in the visible
+ *    instructions. Tab/Shift+Tab always move focus normally — there is
+ *    never a keyboard trap.
  *
  * Regions are focusable `role="group"` elements with
  * `aria-roledescription="editable region"` — truthful semantics for a
@@ -99,21 +115,66 @@ export function describeRect(rect: number[]): string {
 export const REGION_KEYBOARD_INSTRUCTIONS =
   "Keyboard: Tab to a region, then use arrow keys to move it, " +
   "Shift + arrow keys to resize it, Delete or Backspace to remove it, " +
-  "and Escape to deselect it. Every region can also be placed exactly " +
-  "with the numeric x/y/width/height inputs.";
+  "and Escape to leave it (focus moves to the Add region button). " +
+  "Every region can also be placed exactly with the numeric " +
+  "x/y/width/height inputs.";
+
+/** English ordinal for small positive integers ("first", "second", …),
+ * falling back to the bare number beyond ten. Used in reorder
+ * announcements, where positional wording outlives the positional
+ * label the region had before the move. */
+export function ordinal(n: number): string {
+  const words = [
+    "first", "second", "third", "fourth", "fifth",
+    "sixth", "seventh", "eighth", "ninth", "tenth",
+  ];
+  return n >= 1 && n <= words.length ? words[n - 1] : String(n);
+}
+
+/** Announcement coalescing delay for high-frequency spatial edits:
+ * holding an arrow key autorepeats 20–30 keydowns per second, so
+ * announcing each keystroke would queue minutes of stale positions.
+ * Move/resize announcements use the trailing-edge debounced variant —
+ * only the settled final geometry is spoken. */
+export const ANNOUNCE_SETTLE_MS = 450;
 
 /** Polite live-region announcer matching the repo's existing
  * screen-reader announcement pattern (GradingPage): a keyed span so
- * repeated identical messages still re-announce. One per editor. */
+ * repeated identical messages still re-announce. One per editor.
+ *
+ * ``announce`` is immediate — for discrete consequential events
+ * (creation, deletion, reordering, validation errors).
+ * ``announceSettled`` is trailing-edge debounced at ANNOUNCE_SETTLE_MS
+ * and coalesces to the latest text — for continuous keyboard
+ * move/resize streams. (The region's accessible *name* still updates
+ * per keystroke; that is inherent and acceptable because aria-label
+ * changes on a statically focused element are not live-region output —
+ * screen readers do not speak them spontaneously, so they cause no
+ * announcement flood, while a user who re-reads the element always
+ * hears the true current geometry.) */
 export function usePoliteAnnouncer() {
   const [message, setMessage] = useState<{ n: number; text: string }>({
     n: 0,
     text: "",
   });
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const announce = useCallback((text: string) => {
     setMessage((m) => ({ n: m.n + 1, text }));
   }, []);
-  return { announce, announcement: message };
+  const announceSettled = useCallback((text: string) => {
+    if (timerRef.current !== null) clearTimeout(timerRef.current);
+    timerRef.current = setTimeout(() => {
+      timerRef.current = null;
+      setMessage((m) => ({ n: m.n + 1, text }));
+    }, ANNOUNCE_SETTLE_MS);
+  }, []);
+  useEffect(
+    () => () => {
+      if (timerRef.current !== null) clearTimeout(timerRef.current);
+    },
+    [],
+  );
+  return { announce, announceSettled, announcement: message };
 }
 
 /** The live-region element for usePoliteAnnouncer. */

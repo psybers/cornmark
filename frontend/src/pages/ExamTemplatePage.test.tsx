@@ -563,22 +563,34 @@ describe("ExamTemplatePage keyboard region editing (A11Y-03)", () => {
     expect(screen.getByText(/NAME region on page 1 created/)).toBeInTheDocument();
   });
 
-  it("moves and resizes a region with arrow keys and announces both", async () => {
-    const user = userEvent.setup();
-    stubApi();
-    await renderTemplatePage();
-    const box = screen.getByRole("group", { name: /^NAME region on page 1,/ });
-    box.focus();
-    await user.keyboard("{ArrowRight}");
-    expect(
-      screen.getByRole("group", { name: /^NAME region on page 1, x 0\.105/ }),
-    ).toBeInTheDocument();
-    expect(screen.getByText(/NAME region on page 1 moved — x 0\.105/)).toBeInTheDocument();
-    await user.keyboard("{Shift>}{ArrowDown}{/Shift}");
-    expect(
-      screen.getByRole("group", { name: /^NAME region on page 1, x 0\.105, y 0\.100, width 0\.500, height 0\.105/ }),
-    ).toBeInTheDocument();
-    expect(screen.getByText(/resized — /)).toBeInTheDocument();
+  it("moves and resizes a region with arrow keys and announces the settled geometry", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      stubApi();
+      await renderTemplatePage();
+      const box = screen.getByRole("group", { name: /^NAME region on page 1,/ });
+      box.focus();
+      await user.keyboard("{ArrowRight}");
+      expect(
+        screen.getByRole("group", { name: /^NAME region on page 1, x 0\.105/ }),
+      ).toBeInTheDocument();
+      await user.keyboard("{Shift>}{ArrowDown}{/Shift}");
+      expect(
+        screen.getByRole("group", { name: /^NAME region on page 1, x 0\.105, y 0\.100, width 0\.500, height 0\.105/ }),
+      ).toBeInTheDocument();
+      // The move/resize stream coalesces into one announcement of the
+      // final settled geometry after the input settles.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(500);
+      });
+      const announcements = screen.getAllByText(/NAME region on page 1 resized — /);
+      expect(announcements).toHaveLength(1);
+      expect(announcements[0]).toHaveTextContent("x 0.105");
+      expect(announcements[0]).toHaveTextContent("height 0.105");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("removes the focused region with Delete and announces the removal", async () => {
@@ -592,7 +604,7 @@ describe("ExamTemplatePage keyboard region editing (A11Y-03)", () => {
     expect(screen.getByText("NAME region on page 1 removed.")).toBeInTheDocument();
   });
 
-  it("Escape deselects the region and Tab is not trapped", async () => {
+  it("Escape leaves the region by moving focus to the Add region button", async () => {
     const user = userEvent.setup();
     stubApi();
     await renderTemplatePage();
@@ -600,10 +612,20 @@ describe("ExamTemplatePage keyboard region editing (A11Y-03)", () => {
     box.focus();
     expect(box).toHaveFocus();
     await user.keyboard("{Escape}");
-    expect(box).not.toHaveFocus();
+    // Predictable documented target — never a silent drop to <body>.
+    expect(screen.getByRole("button", { name: "Add region" })).toHaveFocus();
+  });
+
+  it("moves focus to the surviving region input when the focused region is deleted", async () => {
+    const user = userEvent.setup();
+    stubApi();
+    await renderTemplatePage();
+    const box = screen.getByRole("group", { name: /^NAME region on page 1,/ });
     box.focus();
-    await user.tab();
-    expect(box).not.toHaveFocus();
+    await user.keyboard("{Delete}");
+    // The only region is gone, so focus lands on the Add region
+    // button — never the document body.
+    expect(screen.getByRole("button", { name: "Add region" })).toHaveFocus();
   });
 
   it("keyboard edits flow into the same region state the numeric inputs show", async () => {

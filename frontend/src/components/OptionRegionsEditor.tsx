@@ -25,6 +25,7 @@ import {
   arrowKeyDelta,
   describeRect,
   nudgeRect,
+  ordinal,
   resizeRectSE,
   usePoliteAnnouncer,
 } from "../lib/regionKeyboard";
@@ -73,7 +74,8 @@ function OptionRegionBox({
   boxRef,
   onRemove,
   onKeyboardGeometry,
-  announce,
+  announceSettled,
+  onEscapeKey,
   startBoxDrag,
 }: {
   index: number;
@@ -84,7 +86,8 @@ function OptionRegionBox({
   boxRef: (index: number, el: HTMLDivElement | null) => void;
   onRemove: () => void;
   onKeyboardGeometry: (index: number, rect: number[]) => void;
-  announce: (text: string) => void;
+  announceSettled: (text: string) => void;
+  onEscapeKey: () => void;
   startBoxDrag: (index: number, kind: "move" | "resize", e: React.PointerEvent) => void;
 }) {
   const [x, y, w, h] = rect;
@@ -103,7 +106,8 @@ function OptionRegionBox({
       return;
     }
     if (e.key === "Escape") {
-      (e.currentTarget as HTMLElement).blur();
+      e.preventDefault();
+      onEscapeKey();
       return;
     }
     const d = arrowKeyDelta(e.key);
@@ -113,7 +117,9 @@ function OptionRegionBox({
       ? resizeRectSE(rect, d[0], d[1], MIN_SIZE)
       : nudgeRect(rect, d[0], d[1]);
     onKeyboardGeometry(index, next);
-    announce(
+    // Coalesced: only the settled final geometry is announced, never a
+    // per-keystroke flood (lib/regionKeyboard.tsx).
+    announceSettled(
       `Option region ${label} ${e.shiftKey ? "resized" : "moved"} — ${describeRect(next)}.`,
     );
   }
@@ -218,11 +224,15 @@ export function OptionRegionsEditor({
   const [drawing, setDrawing] = useState(false);
   const [detecting, setDetecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const { announce, announcement } = usePoliteAnnouncer();
+  const { announce, announceSettled, announcement } = usePoliteAnnouncer();
   const instructionsId = useId();
   const inputBaseId = useId();
   const boxElsRef = useRef(new Map<number, HTMLDivElement>());
-  const pendingFocusIndexRef = useRef<number | null>(null);
+  // Focus placement after creation/removal: a survivor/created box
+  // index, or "add" for the Add region button. Removal never abandons
+  // focus to <body>.
+  const pendingFocusRef = useRef<number | "add" | null>(null);
+  const addButtonRef = useRef<HTMLButtonElement | null>(null);
 
   function regionLabel(index: number): string {
     return optionLabels[index] ?? `#${index + 1}`;
@@ -246,14 +256,15 @@ export function OptionRegionsEditor({
     onChangeRef.current = onChange;
   });
 
-  // Focus a keyboard-created region once its box renders.
+  // Focus placement for created/removed regions once they render.
   useEffect(() => {
-    const index = pendingFocusIndexRef.current;
-    if (index === null) return;
-    const el = boxElsRef.current.get(index);
+    const pending = pendingFocusRef.current;
+    if (pending === null) return;
+    const el =
+      pending === "add" ? addButtonRef.current : boxElsRef.current.get(pending);
     if (el) {
       el.focus();
-      pendingFocusIndexRef.current = null;
+      pendingFocusRef.current = null;
     }
   }, [regions]);
 
@@ -362,15 +373,21 @@ export function OptionRegionsEditor({
   function addRegion() {
     const cascade = (regions.length % 5) * 0.04;
     const rect = [clamp(0.05 + cascade, 0, 0.8), clamp(0.05 + cascade, 0, 0.8), 0.12, 0.08];
-    pendingFocusIndexRef.current = regions.length;
+    pendingFocusRef.current = regions.length;
     onChange([...regions, { rect }]);
     announce(
-      `Option region ${regionLabel(regions.length)} created — ${describeRect(rect)}. It is focused; use the arrow keys to move it or Shift plus arrow keys to resize it.`,
+      `Option region ${regionLabel(regions.length)} created — ${describeRect(rect)}.`,
     );
   }
 
   function removeRegion(index: number) {
     announce(`Option region ${regionLabel(index)} removed.`);
+    // Focus the survivor that shifts into the removed region's position
+    // (else the previous one), or the Add region button when none
+    // remain — same placement for the keyboard Delete, overlay-×, and
+    // order-list remove paths (lib/regionKeyboard.tsx contract).
+    pendingFocusRef.current =
+      regions.length > 1 ? Math.min(index, regions.length - 2) : "add";
     onChange(regions.filter((_, j) => j !== index));
   }
 
@@ -378,10 +395,25 @@ export function OptionRegionsEditor({
     const next = moveRegion(regions, index, delta);
     if (next === regions) return;
     onChange(next);
+    // Positional wording rather than the label restatement: the label
+    // the region carried at its old position ceases to exist the moment
+    // the array order changes.
     announce(
-      `Option region ${regionLabel(index)} moved ${delta < 0 ? "earlier" : "later"} — now option ${index + delta + 1} of ${regions.length}. Array order maps to option order.`,
+      `Option region ${regionLabel(index)} moved ${delta < 0 ? "earlier" : "later"} — now ${ordinal(index + delta + 1)} of ${regions.length}. Array order maps to option order.`,
     );
   }
+
+  // Escape exits pointer draw mode. The listener exists only while the
+  // mode is active, so it cannot interfere with dialogs or other
+  // editors; focus is never moved since draw mode is pointer-driven.
+  useEffect(() => {
+    if (!drawing) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") setDrawing(false);
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [drawing]);
 
   async function handleDetect() {
     setDetecting(true);
@@ -416,6 +448,7 @@ export function OptionRegionsEditor({
           size="xs"
           className="py-1 border-sky-700 text-sky-700 hover:bg-sky-50"
           disabled={disabled}
+          ref={addButtonRef}
           onClick={addRegion}
         >
           Add region
@@ -470,7 +503,8 @@ export function OptionRegionsEditor({
             boxRef={registerBox}
             onRemove={() => removeRegion(i)}
             onKeyboardGeometry={setRectFromEvent}
-            announce={announce}
+            announceSettled={announceSettled}
+            onEscapeKey={() => addButtonRef.current?.focus()}
             startBoxDrag={startBoxDrag}
           />
         ))}

@@ -249,7 +249,9 @@ describe("PdfTemplatePage", () => {
       screen.getByRole("group", { name: /^Question .+ region on page 1, x 0\.105/ }),
     ).toBeInTheDocument();
     await user.keyboard("{Shift>}{ArrowDown}{/Shift}");
-    expect(screen.getByText(/resized — /)).toBeInTheDocument();
+    // Move/resize announcements are debounced to the settled geometry,
+    // so the announcement arrives shortly after the input settles.
+    expect(await screen.findByText(/resized — /)).toBeInTheDocument();
     // Keyboard-only creation through the Add region button.
     await user.click(screen.getByRole("button", { name: "Add region" }));
     const created = screen.getByRole("group", { name: /x 0\.080, y 0\.080/ });

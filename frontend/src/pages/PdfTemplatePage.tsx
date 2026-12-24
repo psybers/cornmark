@@ -260,8 +260,11 @@ function TemplateEditor({
   const [draftRect, setDraftRect] = useState<Rect | null>(null);
   // A11Y-03: polite announcements for keyboard/pointer region editing,
   // and focus placement for keyboard-created regions.
-  const { announce, announcement } = usePoliteAnnouncer();
-  const pendingFocusIdRef = useRef<number | null>(null);
+  const { announce, announceSettled, announcement } = usePoliteAnnouncer();
+  // Focus placement after creation/removal: a region id, or "add" for
+  // the Add region button. Removal never abandons focus to <body>.
+  const pendingFocusRef = useRef<number | "add" | null>(null);
+  const addButtonRef = useRef<HTMLButtonElement | null>(null);
 
   const imageUrl = pdfTemplatePageImageUrl(courseId, pid, rev.id, page);
   const {
@@ -307,15 +310,23 @@ function TemplateEditor({
     return `Question ${questionTitle(r.question_id)} region on page ${r.page + 1}`;
   }
 
-  // Focus the region body of a newly created region once it renders, so
-  // keyboard users land exactly where their new region is.
+  // Focus placement for created/removed regions once they render.
+  // Region targets prefer the on-canvas box (present when the region is
+  // on the visible page) and fall back to the region's numeric x input,
+  // which always exists for every region in the list.
   useEffect(() => {
-    const id = pendingFocusIdRef.current;
-    if (id === null) return;
-    const el = document.querySelector<HTMLElement>(`[data-region-id="${id}"]`);
+    const pending = pendingFocusRef.current;
+    if (pending === null) return;
+    let el: HTMLElement | null;
+    if (pending === "add") {
+      el = addButtonRef.current;
+    } else {
+      el = document.querySelector<HTMLElement>(`[data-region-id="${pending}"]`);
+      if (!el) el = document.getElementById(`region-${pending}-x`);
+    }
     if (el) {
       el.focus();
-      pendingFocusIdRef.current = null;
+      pendingFocusRef.current = null;
     }
   }, [regions]);
 
@@ -337,7 +348,7 @@ function TemplateEditor({
       rect,
       question_id: regionQuestionId,
     };
-    pendingFocusIdRef.current = id;
+    pendingFocusRef.current = id;
     setRegions((rs) => [...rs, draft]);
     announce(`${regionLabel(draft)} created — ${describeRect(rect)}.`);
   }
@@ -349,7 +360,15 @@ function TemplateEditor({
   function removeRegion(id: number) {
     const target = regions.find((x) => x.id === id);
     if (target) announce(`${regionLabel(target)} removed.`);
-    setRegions((rs) => rs.filter((x) => x.id !== id));
+    // Focus the survivor that shifts into the removed region's position
+    // (else the previous one), or the Add region button when none
+    // remain — same placement for the keyboard, overlay-×, and
+    // list-remove paths (lib/regionKeyboard.tsx contract).
+    const index = regions.findIndex((x) => x.id === id);
+    const survivors = regions.filter((x) => x.id !== id);
+    const survivor = survivors[index] ?? survivors[index - 1] ?? null;
+    pendingFocusRef.current = survivor ? survivor.id : "add";
+    setRegions(survivors);
   }
 
   function toNormPoint(clientX: number, clientY: number): Point {
@@ -520,6 +539,7 @@ function TemplateEditor({
             variant="secondary"
             size="sm"
             type="button"
+            ref={addButtonRef}
             disabled={regionQuestionId === null}
             onClick={addRegion}
           >
@@ -626,6 +646,8 @@ function TemplateEditor({
                 onResizeStart={onRegionResizeStart}
                 onGeometryChange={(rect) => changeRegionGeometry(r.id, rect)}
                 announce={announce}
+                announceSettled={announceSettled}
+                onEscapeKey={() => addButtonRef.current?.focus()}
               />
             ))}
         </div>

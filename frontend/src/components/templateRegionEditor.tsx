@@ -220,6 +220,8 @@ export function RegionBox<R extends { id: number; kind: string; rect: Rect }>({
   onResizeStart,
   onGeometryChange,
   announce,
+  announceSettled,
+  onEscapeKey,
 }: {
   region: R;
   canEdit: boolean;
@@ -234,6 +236,11 @@ export function RegionBox<R extends { id: number; kind: string; rect: Rect }>({
    * the region body to be keyboard-operable. */
   onGeometryChange?: (rect: Rect) => void;
   announce?: (text: string) => void;
+  /** Debounced announcer for continuous keyboard move/resize streams. */
+  announceSettled?: (text: string) => void;
+  /** Escape target: moves focus to the editor's documented landmark
+   * (the Add region button) instead of dropping to the document body. */
+  onEscapeKey?: () => void;
 }) {
   const [x, y, w, h] = region.rect;
   const { ref: boxRef, size } = useRenderedSize<HTMLDivElement>();
@@ -256,7 +263,8 @@ export function RegionBox<R extends { id: number; kind: string; rect: Rect }>({
       return;
     }
     if (e.key === "Escape") {
-      (e.currentTarget as HTMLElement).blur();
+      e.preventDefault();
+      onEscapeKey?.();
       return;
     }
     const d = arrowKeyDelta(e.key);
@@ -266,7 +274,9 @@ export function RegionBox<R extends { id: number; kind: string; rect: Rect }>({
       ? resizeRectSE(region.rect, d[0], d[1], MIN_REGION)
       : nudgeRect(region.rect, d[0], d[1])) as Rect;
     onGeometryChange(next);
-    announce?.(
+    // Coalesced: only the settled final geometry is announced, never a
+    // per-keystroke flood (lib/regionKeyboard.tsx).
+    (announceSettled ?? announce)?.(
       `${label ?? `${region.kind} region`} ${e.shiftKey ? "resized" : "moved"} — ${describeRect(next)}.`,
     );
   }

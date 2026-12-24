@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -143,19 +143,34 @@ describe("OptionRegionsEditor", () => {
     expect(onChange).toHaveBeenCalledWith([REGIONS[1]]);
   });
 
-  it("Escape deselects the region without changing it and Tab is not trapped", async () => {
+  it("Escape leaves the region by moving focus to the Add region button", async () => {
     const user = userEvent.setup();
     const { onChange } = renderEditor();
     const box = regionBox(/Option region A/);
     box.focus();
     expect(box).toHaveFocus();
     await user.keyboard("{Escape}");
-    expect(box).not.toHaveFocus();
+    // Predictable documented target — never a silent drop to <body>.
+    expect(screen.getByRole("button", { name: "Add region" })).toHaveFocus();
     expect(onChange).not.toHaveBeenCalled();
-    // No keyboard trap: Tab moves focus onwards through the page.
+  });
+
+  it("never intercepts Tab: focus walks the natural order through the editor", async () => {
+    const user = userEvent.setup();
+    renderEditor();
+    const box = regionBox(/^Option region A/);
     box.focus();
+    // The region's keydown handler must not preventDefault Tab.
+    expect(fireEvent.keyDown(box, { key: "Tab" })).toBe(true);
+    // Focus walks the natural DOM order forward through the editor's
+    // controls: out of region A's box into its overlay remove button,
+    // then onward to region B's box — no redirection, no trap.
     await user.tab();
-    expect(box).not.toHaveFocus();
+    expect(
+      screen.getAllByRole("button", { name: "Remove option region A" })[0],
+    ).toHaveFocus();
+    await user.tab();
+    expect(regionBox(/^Option region B/)).toHaveFocus();
   });
 
   it("Add region creates a focused, default-sized, keyboard-editable region and announces it", async () => {
@@ -167,8 +182,10 @@ describe("OptionRegionsEditor", () => {
     const created = next[2].rect;
     expect(created[2]).toBeGreaterThanOrEqual(0.01);
     expect(created[3]).toBeGreaterThanOrEqual(0.01);
-    // The live region announces the creation with its geometry.
-    expect(screen.getByText(/Option region #3 created/)).toBeInTheDocument();
+    // The live region announces the creation with its geometry — no
+    // embedded tutorial text (the instructions are already visible and
+    // linked through aria-describedby).
+    expect(screen.getByText("Option region #3 created — x 0.130, y 0.130, width 0.120, height 0.080.")).toBeInTheDocument();
   });
 
   it("keeps the pointer draw-create workflow behind the draw-mode toggle", async () => {
@@ -194,14 +211,31 @@ describe("OptionRegionsEditor", () => {
     );
   });
 
-  it("announces movement through the polite live region", async () => {
-    const user = userEvent.setup();
-    renderEditor();
-    regionBox(/Option region A/).focus();
-    await user.keyboard("{ArrowRight}");
-    expect(
-      screen.getByText(/Option region A moved — x 0\.105, y 0\.200, width 0\.100, height 0\.100\./),
-    ).toBeInTheDocument();
+  it("coalesces keyboard movement announcements to the settled final position", async () => {
+    vi.useFakeTimers();
+    try {
+      render(<StatefulEditor />);
+      const box = regionBox(/Option region A/);
+      box.focus();
+      // A burst of autorepeat-speed keystrokes (fireEvent is
+      // synchronous, so no timer-dependent user-event interplay):
+      // nothing is announced per keystroke — only the settled final
+      // geometry, once.
+      fireEvent.keyDown(box, { key: "ArrowRight" });
+      fireEvent.keyDown(box, { key: "ArrowRight" });
+      fireEvent.keyDown(box, { key: "ArrowRight" });
+      expect(screen.queryByText(/Option region A moved/)).not.toBeInTheDocument();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(500);
+      });
+      const announcements = screen.getAllByText(/Option region A moved — /);
+      expect(announcements).toHaveLength(1);
+      expect(announcements[0]).toHaveTextContent(
+        "Option region A moved — x 0.115, y 0.200, width 0.100, height 0.100.",
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("announces reordering through the polite live region", async () => {
@@ -209,7 +243,7 @@ describe("OptionRegionsEditor", () => {
     renderEditor();
     const list = screen.getByRole("list", { name: "Option region order" });
     await user.click(within(list).getByRole("button", { name: "Move option B earlier" }));
-    expect(screen.getByText(/moved earlier — now option 1 of 2/)).toBeInTheDocument();
+    expect(screen.getByText(/moved earlier — now first of 2/)).toBeInTheDocument();
   });
 
   it("announces removal through the polite live region", async () => {
@@ -218,6 +252,56 @@ describe("OptionRegionsEditor", () => {
     const list = screen.getByRole("list", { name: "Option region order" });
     await user.click(within(list).getByRole("button", { name: "Remove option region A" }));
     expect(screen.getByText("Option region A removed.")).toBeInTheDocument();
+  });
+
+  it("moves focus to the surviving region when the focused region is deleted", async () => {
+    const user = userEvent.setup();
+    render(<StatefulEditor />);
+    const box = regionBox(/Option region A/);
+    box.focus();
+    await user.keyboard("{Delete}");
+    // The region that shifted into the removed one's position receives
+    // focus — never the document body. (Labels are positional: array
+    // order maps to option order, so the x 0.300 region is now option
+    // 1 and carries label A.)
+    expect(regionBox(/^Option region A, option 1, x 0\.300/)).toHaveFocus();
+  });
+
+  it("moves focus to the previous survivor when the last region is deleted", async () => {
+    const user = userEvent.setup();
+    render(<StatefulEditor />);
+    const box = regionBox(/Option region B/);
+    box.focus();
+    await user.keyboard("{Delete}");
+    expect(regionBox(/^Option region A, option 1, x 0\.100/)).toHaveFocus();
+  });
+
+  it("moves focus to the Add region button when the final region is removed", async () => {
+    const user = userEvent.setup();
+    render(<StatefulEditor />);
+    const list = screen.getByRole("list", { name: "Option region order" });
+    await user.click(within(list).getByRole("button", { name: "Remove option region A" }));
+    // After the first removal the survivor shifts into position 1 and
+    // is labelled A (positional labels) — remove it too.
+    await user.click(within(list).getByRole("button", { name: "Remove option region A" }));
+    expect(screen.getByRole("button", { name: "Add region" })).toHaveFocus();
+  });
+
+  it("moves focus to the survivor when removal starts from the order list", async () => {
+    const user = userEvent.setup();
+    render(<StatefulEditor />);
+    const list = screen.getByRole("list", { name: "Option region order" });
+    await user.click(within(list).getByRole("button", { name: "Remove option region A" }));
+    expect(regionBox(/^Option region A, option 1, x 0\.300/)).toHaveFocus();
+  });
+
+  it("Escape exits pointer draw mode", async () => {
+    const user = userEvent.setup();
+    renderEditor();
+    await user.click(screen.getByRole("button", { name: "Draw region with pointer" }));
+    expect(screen.getByText(/Drag on the image to draw a region/)).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByText(/Drag on the image to draw a region/)).not.toBeInTheDocument();
   });
 
   it("commits numeric geometry edits through the per-region inputs", async () => {
