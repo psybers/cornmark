@@ -21,6 +21,13 @@ class User(AbstractUser):
         help_text=_("Optional; email is the login identifier."),
     )
     email = models.EmailField(_("email address"), unique=True)
+    keyboard_shortcuts_enabled = models.BooleanField(
+        default=True,
+        help_text=_(
+            "Whether single-character keyboard shortcuts (z, comma, period, "
+            "rubric digits) are active for this user (WCAG 2.1.4 turn-off mechanism)."
+        ),
+    )
 
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS: ClassVar[list[str]] = []

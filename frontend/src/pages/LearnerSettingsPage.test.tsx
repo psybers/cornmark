@@ -118,8 +118,17 @@ describe("LearnerSettingsPage", () => {
     expect(
       await screen.findByRole("heading", { name: "Email notifications" }),
     ).toBeInTheDocument();
-    // Learner-only audience: the three learner toggles, no staff group.
-    expect(await screen.findAllByRole("checkbox")).toHaveLength(3);
+    // Learner-only audience: the three learner notification toggles plus
+    // the keyboard-shortcut toggle, no staff group.
+    expect(await screen.findAllByRole("checkbox")).toHaveLength(4);
+    expect(
+      screen.getByRole("heading", { name: "Keyboard shortcuts" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("checkbox", {
+        name: /Enable single-character keyboard shortcuts/,
+      }),
+    ).toBeChecked();
     expect(screen.queryByText("Student access requests")).not.toBeInTheDocument();
     expect(screen.getByLabelText(/Current password/)).toBeInTheDocument();
     expect(screen.getByLabelText(/New password/)).toBeInTheDocument();

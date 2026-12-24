@@ -15,7 +15,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { isEditableTarget, isModifiedKeyEvent } from "../lib/keyboard";
+import { isModifiedKeyEvent, isShortcutOwnedByTarget } from "../lib/keyboard";
+import { useCharacterShortcutsEnabled } from "../lib/shortcutPreferences";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { InlineLoading } from "./states";
 import { StatusText } from "./StatusText";
@@ -499,12 +500,16 @@ export function GradingControls({
     text: "",
   });
 
+  // WCAG 2.1.4 turn-off: the digit shortcuts are bare printable
+  // characters, so the user's keyboard-shortcut preference governs them.
+  const characterShortcutsEnabled = useCharacterShortcutsEnabled();
+
   useEffect(() => {
-    if (suppressShortcuts || itemShortcuts.size === 0) return;
+    if (suppressShortcuts || !characterShortcutsEnabled || itemShortcuts.size === 0) return;
     const byNumber = new Map<number, number>();
     for (const [id, num] of itemShortcuts) byNumber.set(num, id);
     const onKey = (e: KeyboardEvent) => {
-      if (isEditableTarget(e.target) || isModifiedKeyEvent(e)) return;
+      if (isShortcutOwnedByTarget(e.target) || isModifiedKeyEvent(e)) return;
       if (e.key.length !== 1 || e.key < "1" || e.key > "9") return;
       const id = byNumber.get(Number(e.key));
       if (id === undefined) return;
@@ -518,7 +523,7 @@ export function GradingControls({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [suppressShortcuts, itemShortcuts, rubric, selected, toggleItem]);
+  }, [suppressShortcuts, characterShortcutsEnabled, itemShortcuts, rubric, selected, toggleItem]);
 
   /** Fetch the current authorized server result for conflict comparison. */
   const loadServerResult = useCallback(() => {

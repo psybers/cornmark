@@ -52,3 +52,5 @@ Wide tables (such as the grading matrix, roster, and review summaries) and bound
 ## Keyboard shortcuts
 
 Every interactive control in CornMark is keyboard-operable, and most views document their shortcuts in a help dialog. Press **?** or open the shortcuts help in the grading workspace for the full list.
+
+Single-character shortcuts — such as `z`, `,`, `.`, `?`, the rubric digits `1`–`9`, and `j`/`k` annotation navigation — can be turned off entirely in **Settings → Keyboard shortcuts**. Turning them off prevents accidental activation while navigating ordinary controls or using voice input; every action remains available through visible on-page controls. Arrow keys, Page Up/Page Down, Escape, and modifier shortcuts such as Ctrl/⌘+S are unaffected because they are not single-character keys, and the PDF viewer's `+`/`−` zoom keys are unaffected because they only act while the viewer itself is focused. The shortcuts help dialog always reflects your current setting: turned-off keys are marked as inactive there. Shortcuts never fire while you are typing in a field, while a dialog is open, or while focus is on a control that uses the same key itself.

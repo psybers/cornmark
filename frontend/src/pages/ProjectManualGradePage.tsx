@@ -377,10 +377,10 @@ export function ProjectManualGradePage() {
         saveShortcutsAvailable
         entries={[
           { keys: "← / →", description: "Previous / next student" },
-          { keys: "z", description: "Next ungraded student" },
+          { keys: "z", description: "Next ungraded student", characterKey: true },
           { keys: "Ctrl/⌘+S", description: "Save" },
           { keys: "Ctrl/⌘+Enter", description: "Save and go to next ungraded student" },
-          { keys: "?", description: "This help" },
+          { keys: "?", description: "This help", characterKey: true },
         ]}
       />
     </div>

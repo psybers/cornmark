@@ -62,6 +62,7 @@ import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
 import { formatPoints } from "../lib/points";
 import { isInsideScrollRegion, ScrollablePre, ScrollRegion, useScrollableFocus } from "../components/ScrollRegion";
+import { useCharacterShortcutsEnabled } from "../lib/shortcutPreferences";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -1042,6 +1043,9 @@ function SourceFileView({
     });
   }, [filePath, selection, editing, rangeFieldDraft, rangeError, rangeInvalidFields]);
 
+  // WCAG 2.1.4 turn-off preference for the bare j/k character keys.
+  const characterShortcutsEnabled = useCharacterShortcutsEnabled();
+
   // Deselect the list-selected annotation on outside mousedown or Escape;
   // j/k and arrow keys move the selection through the annotation list.
   useEffect(() => {
@@ -1055,6 +1059,10 @@ function SourceFileView({
       // Keys inside a modal dialog belong to the dialog — never move the
       // annotation selection or deselect behind it.
       if ((e.target as HTMLElement).closest?.('[role="dialog"]')) {
+        return;
+      }
+      // Never hijack browser/system shortcuts (Ctrl+J downloads etc.).
+      if (e.ctrlKey || e.metaKey || e.altKey) {
         return;
       }
       if (e.key === "Escape") {
@@ -1075,10 +1083,14 @@ function SourceFileView({
       if (isInsideScrollRegion(e.target)) {
         return;
       }
+      // WCAG 2.1.4: j/k are bare printable characters governed by the
+      // user's keyboard-shortcut preference; the arrow-key equivalents
+      // are non-printable and always active.
+      const characterKeys = characterShortcutsEnabled;
       const dir =
-        e.key === "j" || e.key === "ArrowDown"
+        (characterKeys && e.key === "j") || e.key === "ArrowDown"
           ? 1
-          : e.key === "k" || e.key === "ArrowUp"
+          : (characterKeys && e.key === "k") || e.key === "ArrowUp"
             ? -1
             : 0;
       if (dir === 0 || navAnnotations.length === 0) return;
@@ -1099,7 +1111,7 @@ function SourceFileView({
       document.removeEventListener("mousedown", onDown);
       document.removeEventListener("keydown", onKey);
     };
-  }, [selectedId, navAnnotations, onJumpAnnotation]);
+  }, [selectedId, navAnnotations, onJumpAnnotation, characterShortcutsEnabled]);
 
   // Dismiss the floating box on any mousedown outside it.
   useEffect(() => {

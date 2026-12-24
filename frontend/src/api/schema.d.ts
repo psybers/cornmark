@@ -6211,6 +6211,8 @@ export interface components {
             readonly is_observer: boolean;
             /** @description Whether the account holds instructor/TA membership in any course. */
             readonly is_course_staff: boolean;
+            /** @description Whether single-character keyboard shortcuts (z, comma, period, rubric digits) are active for this user (WCAG 2.1.4 turn-off mechanism). */
+            readonly keyboard_shortcuts_enabled: boolean;
         };
         ErrorEnvelope: {
             code: string;
@@ -7932,12 +7934,13 @@ export interface components {
         /**
          * @description Self-service profile fields (settings page).
          *
-         *     Only the display name is editable here; email and privilege flags are
-         *     never writable through this endpoint.
+         *     Only the display name and the keyboard-shortcut preference are editable
+         *     here; email and privilege flags are never writable through this endpoint.
          */
         PatchedUpdateMe: {
             first_name?: string;
             last_name?: string;
+            keyboard_shortcuts_enabled?: boolean;
         };
         PatchedUpdateMember: {
             /**
