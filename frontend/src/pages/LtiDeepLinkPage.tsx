@@ -5,6 +5,7 @@ import { apiFetch, ApiError } from "../api/client";
 import { InlineError, InlineLoading } from "../components/states";
 import { Button } from "../components/Button";
 import { formatPoints } from "../lib/points";
+import { usePageTitle } from "../lib/usePageTitle";
 
 type CourseOption = { id: number; name: string };
 type AssignmentOption = { id: number; name: string; points_possible: string };
@@ -48,6 +49,14 @@ export function LtiDeepLinkPage() {
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState("");
   const [newPoints, setNewPoints] = useState("100");
+
+  usePageTitle(
+    mode === "assignment"
+      ? "Link a CornMark assignment"
+      : mode === "course"
+        ? "Link a CornMark course"
+        : "LTI deep link",
+  );
 
   useEffect(() => {
     if (!state) return;

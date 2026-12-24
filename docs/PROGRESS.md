@@ -2,6 +2,14 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## ADA-03: purpose-specific document title on the LTI deep-link page (branch `devin/ada03-lti-title`, 2026-12-24)
+
+- **Task** — fix audit issue ADA-03 (WCAG 2.1 AA 2.4.2 Page Titled): `/lti/deep-link` kept the generic document title "CornMark" because `LtiDeepLinkPage` never called `usePageTitle`.
+- **Change** — `frontend/src/pages/LtiDeepLinkPage.tsx` now calls `usePageTitle` unconditionally: "LTI deep link" while the mode is loading and in the missing-state / load-error states, then "Link a CornMark course" or "Link a CornMark assignment" once the courses API response determines the mode. Because the hook re-runs when the title argument changes, the title stays synchronized when the mode resolves after the initial render. No other behavior changed.
+- **Regression coverage** — five new tests in `frontend/src/pages/LtiDeepLinkPage.test.tsx` assert `document.title` for: loading state, course mode, assignment mode (proving synchronization after the async mode resolution), missing-state error, and load-failure error. The tests were written first and failed with the empty jsdom title before the fix.
+- **Verification** — `cd frontend && pnpm vitest run src/pages/LtiDeepLinkPage.test.tsx`: 10/10 passed. `pnpm typecheck` clean; `pnpm lint` clean; `pnpm build` succeeded with only the pre-existing large-chunk warning; full `pnpm test` passed (136 files / 1392 tests).
+- **Limitations** — jsdom-only coverage (no browser/e2e title assertion); the generic loading-state title is the documented fallback per the issue acceptance criteria.
+- **Next task** — remaining ADA audit issues per the orchestrator.
 ## ADA-01 grading-matrix not-applicable cells (branch `devin/ada01-grading-matrix`, 2026-12-24)
 
 - **Change** — grading-matrix cells with no applicable question now render visible `N/A` text in `text-slate-600` instead of a near-invisible em dash with prohibited `aria-label` on a roleless span. Explicit backend `"n/a"` version-applicability cells use the same visible treatment and no longer fall through to the misleading “historical — not gradable” read-only branch.
