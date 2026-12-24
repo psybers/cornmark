@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   AnnotationHoverTip,
+  computeTipPlacement,
   useMarkHoverTip,
   type HoverTipAnnotation,
 } from "./AnnotationHoverTip";
@@ -215,5 +216,204 @@ describe("useMarkHoverTip + AnnotationHoverTip", () => {
     expect(screen.getByText("first note")).toBeInTheDocument();
     fireEvent.click(getByText("dismiss"));
     expect(screen.queryByText("first note")).not.toBeInTheDocument();
+  });
+});
+
+describe("computeTipPlacement", () => {
+  const base = {
+    regionLeft: 40,
+    wrapWidth: 600,
+    wrapHeight: 400,
+    tipHeight: 100,
+  };
+
+  it("opens below the region when there is room", () => {
+    const p = computeTipPlacement({ ...base, regionTop: 100, regionBottom: 120 });
+    expect(p.below).toBe(true);
+    expect(p.top).toBe(128); // region bottom + 8px gap
+    expect(p.left).toBe(40);
+  });
+
+  it("flips above the region when there is no room below", () => {
+    const p = computeTipPlacement({ ...base, regionTop: 300, regionBottom: 380 });
+    expect(p.below).toBe(false);
+    // In above mode `top` is the tooltip's bottom edge: region top - 8px.
+    expect(p.top).toBe(292);
+  });
+
+  it("picks the side with more space when neither fits fully", () => {
+    // In a 200px wrap neither side fits a tall tip; more space is above.
+    const p = computeTipPlacement({
+      ...base,
+      wrapHeight: 200,
+      tipHeight: 300,
+      regionTop: 100,
+      regionBottom: 116,
+    });
+    expect(p.below).toBe(false);
+    // Mirror image: more space below.
+    const q = computeTipPlacement({
+      ...base,
+      wrapHeight: 200,
+      tipHeight: 300,
+      regionTop: 84,
+      regionBottom: 100,
+    });
+    expect(q.below).toBe(true);
+  });
+
+  it("never overlaps the region vertically when a side fits", () => {
+    const p = computeTipPlacement({ ...base, regionTop: 100, regionBottom: 120 });
+    expect(p.top).toBeGreaterThanOrEqual(120);
+    const q = computeTipPlacement({ ...base, regionTop: 300, regionBottom: 380 });
+    // Above mode: bottom edge at region top - 8.
+    expect(q.top).toBeLessThanOrEqual(300);
+  });
+
+  it("clamps horizontally inside the wrapper", () => {
+    const nearRight = computeTipPlacement({
+      ...base,
+      regionTop: 100,
+      regionBottom: 120,
+      regionLeft: 590,
+    });
+    expect(nearRight.left).toBe(600 - 296);
+    const offLeft = computeTipPlacement({
+      ...base,
+      regionTop: 100,
+      regionBottom: 120,
+      regionLeft: -30,
+    });
+    expect(offLeft.left).toBe(4);
+  });
+});
+
+/** Viewer whose annotated range is split into two fragments, as syntax
+ * highlighting does — both fragments carry the merged range data attrs. */
+function SplitFragmentHarness({
+  annotations,
+}: {
+  annotations: TestAnnotation[];
+}) {
+  const preRef = useRef<HTMLPreElement>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const { tip, onMouseOver, onMouseOut, tipHandlers } = useMarkHoverTip(
+    preRef,
+    wrapRef,
+    annotations,
+  );
+  return (
+    <div ref={wrapRef} className="relative">
+      <pre ref={preRef} onMouseOver={onMouseOver} onMouseOut={onMouseOut}>
+        <mark data-s="0" data-e="6" tabIndex={0}>def</mark>
+        <mark data-s="0" data-e="6">main</mark>()
+      </pre>
+      <AnnotationHoverTip tip={tip} {...tipHandlers} />
+    </div>
+  );
+}
+
+function mockRects(rects: Map<Element, Partial<DOMRect>>) {
+  return vi
+    .spyOn(Element.prototype, "getBoundingClientRect")
+    .mockImplementation(function (this: Element) {
+      const r = rects.get(this) ?? {};
+      return {
+        top: 0,
+        left: 0,
+        bottom: 0,
+        right: 0,
+        width: 0,
+        height: 0,
+        x: 0,
+        y: 0,
+        ...r,
+        toJSON: () => ({}),
+      } as DOMRect;
+    });
+}
+
+describe("fixed region anchoring", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("does not move when the pointer crosses fragments of the same range", () => {
+    const { container } = render(
+      <SplitFragmentHarness annotations={ANNOTATIONS} />,
+    );
+    const wrap = container.querySelector(".relative")!;
+    const pre = container.querySelector("pre")!;
+    const [first, second] = Array.from(container.querySelectorAll("mark"));
+    const rects = new Map<Element, Partial<DOMRect>>([
+      [wrap, { top: 0, left: 0, width: 600, height: 400, bottom: 400, right: 600 }],
+      [pre, { top: 0, left: 0, width: 600, height: 400, bottom: 400, right: 600 }],
+      [first, { top: 100, left: 20, bottom: 116, width: 30, right: 50 }],
+      [second, { top: 100, left: 50, bottom: 116, width: 40, right: 90 }],
+    ]);
+    mockRects(rects);
+
+    fireEvent.mouseOver(first);
+    const tipEl = screen
+      .getByText("first note")
+      .closest("[data-annotation-hover-tip]") as HTMLElement;
+    const left = tipEl.style.left;
+    const top = tipEl.style.top;
+    expect(left).not.toBe("");
+
+    // Moving across the second fragment of the same merged range must not
+    // reposition the popover, even though that fragment sits elsewhere.
+    fireEvent.mouseOut(first, { relatedTarget: second });
+    fireEvent.mouseOver(second);
+    expect(tipEl.style.left).toBe(left);
+    expect(tipEl.style.top).toBe(top);
+  });
+
+  it("anchors at the region start even when entering on a later fragment", () => {
+    const { container } = render(
+      <SplitFragmentHarness annotations={ANNOTATIONS} />,
+    );
+    const wrap = container.querySelector(".relative")!;
+    const pre = container.querySelector("pre")!;
+    const [first, second] = Array.from(container.querySelectorAll("mark"));
+    const rects = new Map<Element, Partial<DOMRect>>([
+      [wrap, { top: 0, left: 0, width: 600, height: 400, bottom: 400, right: 600 }],
+      [pre, { top: 0, left: 0, width: 600, height: 400, bottom: 400, right: 600 }],
+      [first, { top: 100, left: 20, bottom: 116, width: 30, right: 50 }],
+      [second, { top: 100, left: 50, bottom: 116, width: 40, right: 90 }],
+    ]);
+    mockRects(rects);
+
+    fireEvent.mouseOver(second);
+    const tipEl = screen
+      .getByText("first note")
+      .closest("[data-annotation-hover-tip]") as HTMLElement;
+    // First fragment starts at x=20 inside a wrap at x=0.
+    expect(tipEl.style.left).toBe("20px");
+  });
+
+  it("spans the whole multi-line region so the tip clears continuation lines", () => {
+    const { container } = render(
+      <SplitFragmentHarness annotations={ANNOTATIONS} />,
+    );
+    const wrap = container.querySelector(".relative")!;
+    const pre = container.querySelector("pre")!;
+    const [first, second] = Array.from(container.querySelectorAll("mark"));
+    // Two-line range: first fragment line 1, second fragment line 2.
+    const rects = new Map<Element, Partial<DOMRect>>([
+      [wrap, { top: 0, left: 0, width: 600, height: 400, bottom: 400, right: 600 }],
+      [pre, { top: 0, left: 0, width: 600, height: 400, bottom: 400, right: 600 }],
+      [first, { top: 100, left: 20, bottom: 116, width: 30, right: 50 }],
+      [second, { top: 116, left: 8, bottom: 132, width: 40, right: 48 }],
+    ]);
+    mockRects(rects);
+
+    fireEvent.mouseOver(first);
+    const tipEl = screen
+      .getByText("first note")
+      .closest("[data-annotation-hover-tip]") as HTMLElement;
+    // Below mode: positioned under the LAST line of the region (132 + 8),
+    // not under the first fragment's line (116 + 8).
+    expect(tipEl.style.top).toBe("140px");
   });
 });

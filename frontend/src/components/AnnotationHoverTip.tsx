@@ -35,6 +35,54 @@ interface ActiveHoverTipState<A extends HoverTipAnnotation> extends HoverTipStat
 
 const HOVER_HIDE_DELAY_MS = 160;
 const TOOLTIP_SELECTOR = "[data-annotation-hover-tip]";
+/** Approximate tooltip width (w-72 = 18rem = 288px) plus edge margin. */
+const TIP_WIDTH = 296;
+
+/**
+ * Pure placement math for the annotation tooltip, exported for tests.
+ * All inputs are relative to the viewer's positioning wrapper. The tip is
+ * fixed to the annotated region (never the live cursor): it opens 8px below
+ * the region when that fits, otherwise above it, and when neither side fits
+ * it picks the side with more space, clamped to stay inside the wrapper.
+ * In above mode `top` is the tooltip's bottom edge because CSS applies
+ * translateY(-100%).
+ */
+export function computeTipPlacement({
+  regionTop,
+  regionBottom,
+  regionLeft,
+  wrapWidth,
+  wrapHeight,
+  tipHeight,
+}: {
+  regionTop: number;
+  regionBottom: number;
+  regionLeft: number;
+  wrapWidth: number;
+  wrapHeight: number;
+  tipHeight: number;
+}): { left: number; top: number; below: boolean } {
+  const spaceBelow = wrapHeight - regionBottom - 8;
+  const spaceAbove = regionTop - 8;
+  const below =
+    spaceBelow >= Math.min(tipHeight, 128) || spaceBelow >= spaceAbove;
+  const maxBelowTop = Math.max(4, wrapHeight - tipHeight - 4);
+  const belowTop = Math.min(Math.max(regionBottom + 8, 4), maxBelowTop);
+  const minAboveBottom = Math.min(Math.max(4, wrapHeight - 4), tipHeight + 4);
+  const maxAboveBottom = Math.max(minAboveBottom, wrapHeight - 4);
+  const aboveBottom = Math.min(
+    Math.max(regionTop - 8, minAboveBottom),
+    maxAboveBottom,
+  );
+  return {
+    left: Math.min(
+      Math.max(regionLeft, 4),
+      Math.max(4, wrapWidth - TIP_WIDTH),
+    ),
+    top: below ? belowTop : aboveBottom,
+    below,
+  };
+}
 
 function inTooltip(target: unknown): boolean {
   return target instanceof Element && target.closest(TOOLTIP_SELECTOR) !== null;
@@ -129,16 +177,30 @@ export function useMarkHoverTip<A extends HoverTipAnnotation>(
     if (items.length === 0) return null;
     const wrapRect = wrap.getBoundingClientRect();
     const preRect = pre.getBoundingClientRect();
-    const markRect = mark.getBoundingClientRect();
+    // Anchor to the whole merged annotation region, not the single fragment
+    // under the pointer: syntax highlighting splits one range into many
+    // <mark> fragments, and positioning off the hovered fragment makes the
+    // tooltip follow the mouse across the region. The vertical anchor spans
+    // every fragment of the range so the tip never overlaps annotated text
+    // on continuation lines; horizontally it aligns to the region start.
+    const fragments = Array.from(
+      pre.querySelectorAll(`mark[data-s="${s}"][data-e="${en}"]`),
+    );
+    const rects = (fragments.length > 0 ? fragments : [mark]).map((f) =>
+      f.getBoundingClientRect(),
+    );
+    const regionTop = Math.min(...rects.map((r) => r.top));
+    const regionBottom = Math.max(...rects.map((r) => r.bottom));
+    const regionStartLeft = rects[0].left;
     // Clamp the anchor to the visible part of the scrollport. Focus remains
     // on a mark even after the user scrolls that mark out of view, so using
     // its raw rectangle could move the persistent tooltip off screen.
     const visibleMarkTop = Math.min(
-      Math.max(markRect.top, preRect.top),
+      Math.max(regionTop, preRect.top),
       preRect.bottom,
     );
     const visibleMarkBottom = Math.min(
-      Math.max(markRect.bottom, preRect.top),
+      Math.max(regionBottom, preRect.top),
       preRect.bottom,
     );
     const relativeMarkTop = visibleMarkTop - wrapRect.top;
@@ -146,33 +208,16 @@ export function useMarkHoverTip<A extends HoverTipAnnotation>(
     // The first pass uses a conservative estimate; once mounted, the real
     // tooltip height keeps subsequent scroll re-anchoring inside the viewer.
     const tipHeight = tooltipElementRef.current?.offsetHeight || 160;
-    const spaceBelow = wrapRect.height - relativeMarkBottom - 8;
-    const spaceAbove = relativeMarkTop - 8;
-    const below =
-      spaceBelow >= Math.min(tipHeight, 128) || spaceBelow >= spaceAbove;
-    const maxBelowTop = Math.max(4, wrapRect.height - tipHeight - 4);
-    const belowTop = Math.min(
-      Math.max(relativeMarkBottom + 8, 4),
-      maxBelowTop,
-    );
-    // In above mode `top` is the tooltip's bottom edge because CSS applies
-    // translateY(-100%).
-    const minAboveBottom = Math.min(
-      Math.max(4, wrapRect.height - 4),
-      tipHeight + 4,
-    );
-    const maxAboveBottom = Math.max(minAboveBottom, wrapRect.height - 4);
-    const aboveBottom = Math.min(
-      Math.max(relativeMarkTop - 8, minAboveBottom),
-      maxAboveBottom,
-    );
+    const placement = computeTipPlacement({
+      regionTop: relativeMarkTop,
+      regionBottom: relativeMarkBottom,
+      regionLeft: regionStartLeft - wrapRect.left,
+      wrapWidth: wrapRect.width,
+      wrapHeight: wrapRect.height,
+      tipHeight,
+    });
     return {
-      left: Math.min(
-        Math.max(markRect.left - wrapRect.left, 4),
-        Math.max(4, wrapRect.width - 296),
-      ),
-      top: below ? belowTop : aboveBottom,
-      below,
+      ...placement,
       items,
       trigger,
       anchorStart: s,
@@ -182,9 +227,23 @@ export function useMarkHoverTip<A extends HoverTipAnnotation>(
 
   function showForMark(mark: Element, trigger: TipTrigger) {
     clearHideTimer();
-    const next = makeTip(mark, trigger);
-    anchorMarkRef.current = next ? mark : null;
+    // Anchor to the first fragment of the merged range rather than the
+    // fragment the pointer happened to cross: the position is then stable
+    // no matter where the user enters the region, and Escape focus return
+    // lands on the fragment that is actually keyboard-focusable.
+    const firstFragment = firstFragmentOfRange(mark) ?? mark;
+    const next = makeTip(firstFragment, trigger);
+    anchorMarkRef.current = next ? firstFragment : null;
     commitTip(next);
+  }
+
+  function firstFragmentOfRange(mark: Element): Element | null {
+    const pre = preRef.current;
+    if (!pre) return null;
+    const s = (mark as HTMLElement).dataset.s;
+    const en = (mark as HTMLElement).dataset.e;
+    if (s === undefined || en === undefined) return null;
+    return pre.querySelector(`mark[data-s="${s}"][data-e="${en}"]`);
   }
 
   function resolveAnchorMark(): Element | null {
@@ -227,6 +286,18 @@ export function useMarkHoverTip<A extends HoverTipAnnotation>(
     if (triggerRef.current === "focus") return;
     const mark = (e.target as HTMLElement).closest?.("mark");
     if (!mark) return;
+    // Keep the open tooltip fixed while the pointer moves across fragments
+    // of the same merged annotation range: re-anchoring per fragment makes
+    // the popover follow the mouse and jump around the highlighted region.
+    const current = tipRef.current;
+    if (
+      current &&
+      current.anchorStart === Number((mark as HTMLElement).dataset.s) &&
+      current.anchorEnd === Number((mark as HTMLElement).dataset.e)
+    ) {
+      clearHideTimer();
+      return;
+    }
     showForMark(mark, "hover");
   }
 
