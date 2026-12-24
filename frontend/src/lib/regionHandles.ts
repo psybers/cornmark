@@ -25,15 +25,29 @@ import type * as React from "react";
  * is met — but never regresses anything for normal-sized regions, where
  * the plan is pixel-identical to the original fixed rendering. See
  * docs/target-size-audit.md for the documented exception.
+ *
+ * COORDINATE SYSTEM (the round-3 review correction): both region boxes
+ * render with `border-2` and no padding. Absolutely positioned
+ * descendants resolve against the box's PADDING box — inset 2px from the
+ * border box on every side — while `useRenderedSize` measures the outer
+ * BORDER box (getBoundingClientRect). All geometry below is therefore
+ * derived in outer border-box coordinates: a corner glyph positioned by
+ * `regionHandleStyle` has its center 1px inside the padding box edge,
+ * i.e. 3px inside the border box edge. Consequently, along an edge of
+ * measured length ``dim``: opposite-corner center separation is
+ * ``dim - 6``; corner-to-midpoint separation is ``dim/2 - 3``; the
+ * midpoint threshold is 54px (separation exactly 24px there); and
+ * non-overlap becomes impossible below ``glyph + 6``.
  */
 
 /** Edge length below which the edge-midpoint handle is hidden. Handle
- * glyph centers sit 1px inside each border edge (see regionHandleStyle),
- * so the corner-to-midpoint center separation along an edge is
- * ``edge/2 - 1``; two centered 24px slop boxes abut exactly when that
- * separation reaches 24px, i.e. at an edge length of 50px. Below that the
+ * glyph centers sit 3px inside each border-box edge (1px inside the
+ * padding box, which is itself inset 2px by the border — see the module
+ * docstring), so the corner-to-midpoint center separation along an edge
+ * is ``edge/2 - 3``; two centered 24px slop boxes abut exactly when that
+ * separation reaches 24px, i.e. at an edge length of 54px. Below that the
  * midpoint is dropped before it can crowd the corners. */
-export const MIDPOINT_MIN_EDGE = 50;
+export const MIDPOINT_MIN_EDGE = 54;
 /** Full-size handle glyph (h-3 w-3) and hit-slop floor. */
 export const FULL_GLYPH_PX = 12;
 export const MIN_GLYPH_PX = 6;
@@ -79,13 +93,14 @@ export function planRegionHandles(width: number, height: number): RegionHandlePl
     FULL_GLYPH_PX,
     Math.max(MIN_GLYPH_PX, Math.round(minDim * 0.4)),
   );
-  // Corner glyph centers sit 1px inside each border edge, so opposite
-  // corners are separated by ``width - 2`` × ``height - 2``, not the full
-  // edge lengths. Two centered slop boxes overlap once their center
-  // separation drops below the slop size, and the slop can never shrink
-  // below the glyph itself — so when a dimension is smaller than
-  // ``glyph + 2``, non-overlap along that axis is geometrically
-  // impossible (below ~8px at the 6px glyph floor). Policy for that
+  // Corner glyph centers sit 3px inside each border-box edge (see the
+  // module docstring), so opposite corners are separated by
+  // ``width - 6`` × ``height - 6``, not the full edge lengths. Two
+  // centered slop boxes overlap once their center separation drops below
+  // the slop size, and the slop can never shrink below the glyph itself —
+  // so when a dimension is smaller than ``glyph + 6``, non-overlap along
+  // that axis is geometrically impossible (below ~12px at the 6px glyph
+  // floor). Policy for that
   // impossible zone: reduce the corners to the nw+se diagonal pair —
   // which still covers all four resize directions — or to se alone when
   // both dimensions are impossible, so exactly the rendered handles are
@@ -93,8 +108,8 @@ export function planRegionHandles(width: number, height: number): RegionHandlePl
   // shadowing all but the last-DOM handle. Precise operation at these
   // scales is the documented job of the numeric inputs / keyboard nudge
   // plus the editor zoom controls (docs/target-size-audit.md).
-  const slim = width < glyph + 2;
-  const shorty = height < glyph + 2;
+  const slim = width < glyph + 6;
+  const shorty = height < glyph + 6;
   const corners: RegionHandleEdge[] =
     slim && shorty ? ["se"] : slim || shorty ? ["nw", "se"] : ["nw", "ne", "se", "sw"];
   // Midpoints drop out entirely in a reduced plan: they would share the
@@ -113,10 +128,10 @@ export function planRegionHandles(width: number, height: number): RegionHandlePl
     (edge) => corners.includes(edge) || midpoints.includes(edge),
   );
   // Cap the slop per axis at the actual opposite-corner center
-  // separation (``dim - 2``) so neighboring slops abut rather than
+  // separation (``dim - 6``) so neighboring slops abut rather than
   // overlap wherever separation is possible at all. Midpoint handles
-  // only render at/above 50px edges, where the corner-to-midpoint
-  // separation ``edge/2 - 1`` is at least 24px, so the corner-to-corner
+  // only render at/above 54px edges, where the corner-to-midpoint
+  // separation ``edge/2 - 3`` is at least 24px, so the corner-to-corner
   // constraint is always the binding one. In the impossible zone the
   // diagonal-pair reduction above removes every pair that could overlap:
   // nw and se are far apart on the axis that is not impossible, and the
@@ -125,14 +140,18 @@ export function planRegionHandles(width: number, height: number): RegionHandlePl
   // unknowable — a neighboring region's own affordances may sit just
   // outside the box — so keeping the slop inside the box where possible
   // is the safe default rather than a same-region necessity.)
-  const slopX = Math.max(glyph, Math.min(FULL_SLOP_PX, width - 2));
-  const slopY = Math.max(glyph, Math.min(FULL_SLOP_PX, height - 2));
+  const slopX = Math.max(glyph, Math.min(FULL_SLOP_PX, width - 6));
+  const slopY = Math.max(glyph, Math.min(FULL_SLOP_PX, height - 6));
   return { edges, glyph, slopX, slopY };
 }
 
 /** Absolute-positioning style for one handle at the given glyph size.
- * At the full 12px glyph the corner offset is exactly the original -5px,
- * so normal-sized regions render pixel-identically to before. */
+ * The offsets resolve against the region's padding box (inset 2px per
+ * side by the border — see the module docstring), so the glyph center
+ * lands 1px inside the padding-box edge, i.e. 3px inside the measured
+ * border-box edge. At the full 12px glyph the corner offset is exactly
+ * the original -5px, so normal-sized regions render pixel-identically
+ * to before. */
 export function regionHandleStyle(
   edge: RegionHandleEdge,
   glyph: number,
@@ -174,21 +193,25 @@ export function hitSlopVars(
 /** Min rendered dimensions for the option-editor overlay remove button
  * (see planOverlayRemove). */
 export const OVERLAY_REMOVE_FIT_MIN = 24;
-export const OVERLAY_REMOVE_SEPARATION_MIN = 39;
+export const OVERLAY_REMOVE_SEPARATION_MIN = 41;
 
 /** Whether the option-regions editor may render its overlay remove × for
- * a region box of ``width``×``height`` CSS px. The button sits *inside*
- * the region's top-left corner (16px glyph at left/top 4px, center
- * (12, 12)), so its centered 24px hit-slop spans exactly [0, 24] ×
- * [0, 24] relative to the region's own top-left — the hit area never
- * extends beyond the region box, which by construction cannot collide
- * with adjacent regions, the toolbar chrome above the canvas, or
- * anything else outside the region. That placement requires:
+ * a region box of ``width``×``height`` CSS px (border box, as measured).
+ * The button sits *inside* the region's top-left corner at
+ * `left-0.5 top-0.5` — 2px in padding-box coordinates, i.e. the 16px
+ * glyph spans outer border-box [4, 20] × [4, 20] with center (12, 12) —
+ * so its centered 24px hit-slop spans exactly outer [0, 24] × [0, 24].
+ * The hit area never extends beyond the region box, which by construction
+ * cannot collide with adjacent regions, the toolbar chrome above the
+ * canvas, or anything else outside the region. That placement requires:
  *
  *  - both dimensions ≥ 24px, or the slop would cross the far edges; and
- *  - separation from the same-region resize handle (bottom-right, slop
- *    starting at worst `dim − 14` on each axis) on at least one axis:
- *    width or height ≥ 39px gives a positive gap (`dim − 14 > 24`).
+ *  - separation from the same-region resize handle on at least one axis.
+ *    That handle (`-bottom-1 -right-1`, padding coords) centers its
+ *    glyph at outer ``dim + 2 − glyph/2`` — worst case ``dim − 4`` at
+ *    the full 12px glyph — so its slop starts at worst at ``dim − 16``;
+ *    a positive gap needs ``dim − 16 > 24``, i.e. width or height ≥ 41
+ *    (at exactly 40 the slops merely abut; 41 keeps a real 1px gap).
  *
  * Smaller regions get NO overlay remove button at all: deletion is then
  * available only through the region-order list below the canvas, whose
@@ -205,7 +228,7 @@ export function planOverlayRemove(width: number, height: number): boolean {
   return width >= OVERLAY_REMOVE_SEPARATION_MIN || height >= OVERLAY_REMOVE_SEPARATION_MIN;
 }
 
-/** Measure an element's rendered CSS-pixel size with a ResizeObserver,
+/** Measure an element/** Measure an element's rendered CSS-pixel size with a ResizeObserver,
  * falling back to a one-time measurement where ResizeObserver is missing.
  * Returns ``null`` until measured; jsdom performs no layout, so tests
  * always see the unmeasured (full) handle plan unless they inject sizes
@@ -220,7 +243,7 @@ export function useRenderedSize<T extends HTMLElement>() {
       const r = el.getBoundingClientRect();
       // Exact comparison, no subpixel suppression: rounding the
       // comparison could miss a threshold crossing (e.g. 47.7 → 48.1px
-      // skipping past the 50px midpoint cutoff in the handle planner).
+      // skipping past the 54px midpoint cutoff in the handle planner).
       // ResizeObserver only fires on real changes, and handle rendering
       // never feeds back into the box size, so this cannot loop.
       setSize((prev) =>

@@ -96,15 +96,16 @@ function OptionRegionBox({
             e.stopPropagation();
             onRemove();
           }}
-          // Inside the region's own top-left corner: the 16px glyph at
-          // left/top 4px centers at (12, 12), so the centered 24px
-          // hit-slop spans exactly [0, 24] × [0, 24] — entirely within
-          // the region box. The hit area can never reach adjacent
+          // Inside the region's own top-left corner: left/top 2px in
+          // padding-box coordinates places the 16px glyph at outer
+          // border-box [4, 20] — center (12, 12) — so the centered 24px
+          // hit-slop spans exactly outer [0, 24] × [0, 24]: entirely
+          // within the region box. The hit area can never reach adjacent
           // regions or the toolbar chrome above the canvas (the failure
-          // of the earlier diagonal-outside placement), and planOverlayRemove
-          // only allows rendering when the same-region resize handle's
-          // slop is separated on at least one axis.
-          className="hit-slop absolute left-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-red-600 text-[10px] leading-none text-white hover:bg-red-700 disabled:opacity-50"
+          // of the earlier diagonal-outside placement), and
+          // planOverlayRemove only allows rendering when the same-region
+          // resize handle's slop is separated on at least one axis.
+          className="hit-slop absolute left-0.5 top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-red-600 text-[10px] leading-none text-white hover:bg-red-700 disabled:opacity-50"
         >
           ×
         </button>

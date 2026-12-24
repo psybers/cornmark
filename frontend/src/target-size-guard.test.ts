@@ -98,7 +98,7 @@ describe("A11Y-17 target size guard", () => {
     // corner, so its hit area can never leave the region box and collide
     // with neighbors/chrome) and 12px resize handle.
     expect(optionRegions).toContain(
-      "hit-slop absolute left-1 top-1 flex h-4 w-4",
+      "hit-slop absolute left-0.5 top-0.5 flex h-4 w-4",
     );
     expect(optionRegions).toContain(
       "hit-slop absolute -bottom-1 -right-1 h-3 w-3",
