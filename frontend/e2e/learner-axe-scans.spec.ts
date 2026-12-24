@@ -52,7 +52,21 @@ test.describe("learner axe WCAG A/AA scans", () => {
     await expect(page.locator(".react-pdf__Page canvas").first()).toBeVisible();
     await expect(page.getByRole("heading", { name: "Your grades" })).toBeVisible();
     await expect(page.getByText("Pending").first()).toBeVisible();
-    await scanAxeWcagAA(page, "learner-assignment-selection-review", info);
+    await scanAxeWcagAA(page, "learner-assignment-selection-review", info, {
+      suppressions: [
+        {
+          rule: "color-contrast",
+          selector: 'span[class*="bg-slate-900/70"]',
+          reason:
+            "Page-number badges sit on a semi-transparent slate-900 overlay directly above " +
+            "arbitrary learner-scanned PDF thumbnail content, so no programmatic contrast " +
+            "ratio is determinable — this is the audit's documented inherently indeterminate " +
+            "document-content case, not a product colour token. The badge text is white on a " +
+            "70%-opaque near-black scrim, which the audit visually verified as the correct " +
+            "treatment for legibility over unknown document scans.",
+        },
+      ],
+    });
   });
 
   test("quiz start screen", async ({ page }, info) => {
@@ -72,6 +86,22 @@ test.describe("learner axe WCAG A/AA scans", () => {
     await expect(page.getByText("Page 1 of 3")).toBeVisible();
     await expect(page.getByRole("textbox", { name: "Define osmosis" })).toBeVisible();
     await scanAxeWcagAA(page, "learner-quiz-in-progress", info);
+  });
+
+  test("timed quiz in progress", async ({ page }, info) => {
+    await mockLearnerQuizApis(page, {
+      timed: true,
+      attempt: quizAttempt({
+        started_at: new Date(Date.now() - 5 * 60_000).toISOString(),
+        auto_submit_at: new Date(Date.now() + 25 * 60_000).toISOString(),
+      }),
+    });
+    await page.goto("/learner/courses/c1/quizzes/5");
+    // The genuinely timed state: the countdown is running and answer
+    // controls are editable.
+    await expect(page.getByText(/time remaining/i).first()).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "Define osmosis" })).toBeVisible();
+    await scanAxeWcagAA(page, "learner-quiz-timed", info);
   });
 
   test("quiz submitted review", async ({ page }, info) => {
@@ -108,11 +138,26 @@ test.describe("learner axe WCAG A/AA scans", () => {
     await expect(page.locator(".react-pdf__Page canvas").first()).toBeVisible();
     await page.locator("summary", { hasText: "Text transcript of the PDF" }).click();
     await expect(page.getByText(/Question one handwritten answer/)).toBeVisible();
-    await scanAxeWcagAA(page, "learner-exam-review", info, (builder) =>
-      // Same verified pdf.js transparent-selection-layer false positive as
-      // the staff grading workspace; scoped only to that layer.
-      builder.exclude(".react-pdf__Page__textContent"),
-    );
+    await scanAxeWcagAA(page, "learner-exam-review", info, {
+      configure: (builder) =>
+        // Same verified pdf.js transparent-selection-layer false positive as
+        // the staff grading workspace; scoped only to that layer.
+        builder.exclude(".react-pdf__Page__textContent"),
+      suppressions: [
+        {
+          rule: "color-contrast",
+          selector: 'section[aria-label="Exam PDF"] *',
+          reason:
+            "Chrome of the exam PDF viewer section (toolbar, ink toggle, transcript " +
+            "disclosure) is layered over or immediately adjacent to the zoomed canvas-rendered " +
+            "PDF page, so axe cannot programmatically determine the effective background — the " +
+            "audit documented exactly these canvas-layered cases as inconclusive in axe and " +
+            "manually verified the token contrast (slate-600/700 and sky-700 on white, all " +
+            "well above 4.5:1). Scoped to the viewer section only; any measurable contrast " +
+            "violation there still fails the scan.",
+        },
+      ],
+    });
   });
 
   test("code project attempt review", async ({ page }, info) => {

@@ -298,3 +298,10 @@ jobs:
             CORNMARK_E2E_LIVE=1 pnpm exec playwright test "$spec" --workers=1 || FAILED=1
           done
           exit $FAILED
+      - name: Upload Playwright evidence (route-level axe JSON reports, traces)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-evidence-${{ matrix.group }}
+          path: frontend/test-results/
+          retention-days: 30
