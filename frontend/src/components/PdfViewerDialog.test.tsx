@@ -163,6 +163,61 @@ describe("PdfViewerDialog", () => {
     expect(await screen.findByText("page 1")).toBeInTheDocument();
   });
 
+  it("zooms with +/- keyboard shortcuts, including from inside the document scroll region", async () => {
+    renderViewer();
+    await screen.findByTestId("pdf-document");
+    expect(screen.getByText("100%")).toBeInTheDocument();
+
+    // '+' and '=' both zoom in; '-' and '_' both zoom out.
+    fireEvent.keyDown(document.body, { key: "+" });
+    expect(screen.getByText("125%")).toBeInTheDocument();
+    fireEvent.keyDown(document.body, { key: "=" });
+    expect(screen.getByText("150%")).toBeInTheDocument();
+    fireEvent.keyDown(document.body, { key: "-" });
+    expect(screen.getByText("125%")).toBeInTheDocument();
+    fireEvent.keyDown(document.body, { key: "_" });
+    expect(screen.getByText("100%")).toBeInTheDocument();
+
+    // Focus inside the scrollable PDF document region must not disable
+    // the zoom shortcuts — unlike arrows, +/- never scroll the region.
+    const region = screen.getByRole("region", { name: "PDF document pages" });
+    fireEvent.keyDown(region, { key: "+" });
+    expect(screen.getByText("125%")).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByTestId("pdf-document"), { key: "-" });
+    expect(screen.getByText("100%")).toBeInTheDocument();
+  });
+
+  it("never hijacks browser zoom or plain key presses with modifiers", async () => {
+    renderViewer();
+    await screen.findByTestId("pdf-document");
+    for (const mods of [
+      { ctrlKey: true },
+      { metaKey: true },
+      { altKey: true },
+    ]) {
+      fireEvent.keyDown(document.body, { key: "+", ...mods });
+      fireEvent.keyDown(document.body, { key: "-", ...mods });
+    }
+    expect(screen.getByText("100%")).toBeInTheDocument();
+  });
+
+  it("suppresses zoom and page stepping when the target is editable", async () => {
+    renderViewer();
+    await screen.findByTestId("pdf-document");
+    const input = document.createElement("input");
+    document.body.appendChild(input);
+    try {
+      for (const key of ["+", "-", "=", "_"]) {
+        fireEvent.keyDown(input, { key });
+      }
+      expect(screen.getByText("100%")).toBeInTheDocument();
+      fireEvent.keyDown(input, { key: "ArrowRight" });
+      expect(screen.getByText("page 1")).toBeInTheDocument();
+    } finally {
+      input.remove();
+    }
+  });
+
   it("closes on Escape, the close button, and backdrop click — but not on viewer clicks", async () => {
     const user = userEvent.setup();
     const { onClose, unmount } = renderViewer();

@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   MIN_REGION,
+  RegionBox,
   RegionNumericRow,
   validateRegionRect,
   type Rect,
@@ -166,5 +167,53 @@ describe("RegionNumericRow", () => {
     );
     expect(screen.getByText(/x=0.100 y=0.100 w=0.500 h=0.400/)).toBeInTheDocument();
     expect(screen.queryByLabelText(/Width/)).not.toBeInTheDocument();
+  });
+});
+
+describe("RegionBox adaptive resize handles", () => {
+  function renderBox() {
+    const { container } = render(
+      <RegionBox
+        region={{ id: 1, kind: "name", rect: [0.1, 0.1, 0.4, 0.3] }}
+        canEdit
+        onRemove={() => {}}
+        onResizeStart={() => {}}
+      />,
+    );
+    return container;
+  }
+
+  it("renders all 8 hit-slop handles when the rendered size is unmeasured", () => {
+    // jsdom performs no layout, so the measured size is 0 and the editor
+    // must fall back to the full default handle plan — the same rendering
+    // normal-sized regions get in a real browser.
+    const container = renderBox();
+    expect(container.querySelectorAll(".hit-slop")).toHaveLength(8);
+  });
+
+  it("keeps the original fixed glyph styling and no shrunk slop vars by default", () => {
+    const container = renderBox();
+    const handles = container.querySelectorAll<HTMLElement>(".hit-slop");
+    for (const handle of handles) {
+      expect(handle).toHaveClass("h-3", "w-3");
+      expect(handle.style.width).toBe("");
+      expect(handle.style.getPropertyValue("--hit-slop-min-x")).toBe("");
+      expect(handle.style.getPropertyValue("--hit-slop-min-y")).toBe("");
+    }
+    // Corner handles keep the exact original offsets.
+    const nw = Array.from(handles).find((el) => el.style.left === "-5px" && el.style.top === "-5px");
+    expect(nw).toBeDefined();
+  });
+
+  it("renders no handles at all when editing is not allowed", () => {
+    const { container } = render(
+      <RegionBox
+        region={{ id: 1, kind: "name", rect: [0.1, 0.1, 0.4, 0.3] }}
+        canEdit={false}
+        onRemove={() => {}}
+        onResizeStart={() => {}}
+      />,
+    );
+    expect(container.querySelectorAll(".hit-slop")).toHaveLength(0);
   });
 });
