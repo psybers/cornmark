@@ -286,7 +286,33 @@ describe("GradingMatrixPage", () => {
     expect(graded.length).toBeGreaterThan(0);
     expect(ungraded.length).toBeGreaterThan(0);
     // Missing row has no gradeable cells.
-    expect(screen.getAllByLabelText("Not applicable").length).toBe(2);
+    const missingRow = screen.getByText("Missing Mike").closest("tr")!;
+    const missingCells = within(missingRow).getAllByText("N/A");
+    expect(missingCells).toHaveLength(2);
+    for (const cell of missingCells) {
+      expect(cell).not.toHaveAttribute("aria-label");
+      expect(cell).toHaveClass("text-slate-600");
+    }
+  });
+
+  it("renders version-inapplicable questions as visible text without prohibited ARIA", async () => {
+    stubApi({
+      matrix: {
+        ...MATRIX,
+        results: [
+          {
+            ...MATRIX.results[0],
+            cells: { "11": "graded", "12": "n/a" },
+          },
+        ],
+      },
+    });
+    renderApp();
+    const amyRow = (await screen.findByText("Amy First")).closest("tr")!;
+    const naCell = within(amyRow).getByText("N/A");
+    expect(naCell).toHaveClass("text-slate-600");
+    expect(naCell).not.toHaveAttribute("aria-label");
+    expect(within(amyRow).queryByText("historical — not gradable")).not.toBeInTheDocument();
   });
 
   it("exposes student rows as row headers with contextual cell link names", async () => {

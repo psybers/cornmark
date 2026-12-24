@@ -488,40 +488,41 @@ function MatrixRowView({
         const isNA = cell === "n/a";
         // Preserved history (e.g. excluded rows) renders read-only;
         // only gradable rows link into the workspace.
-        const hasHistory = cell !== undefined;
+        const notApplicable = cell === undefined || isNA;
         const linked =
-          hasHistory && !isNA && row.gradable && row.version_id !== null;
+          !notApplicable && row.gradable && row.version_id !== null;
         const tint = isNA ? "text-slate-600" : (CELL_TINTS[cell ?? ""] ?? "");
         return (
           <td key={q.id} className="px-3 py-2 align-middle">
-            {hasHistory ? (
-              linked ? (
-                <Link
-                  to={gradingHref(courseId, aid, row, q.id)}
-                  aria-label={`Grade ${row.student_name}, ${q.title} — currently ${CELL_LABELS[cell ?? "ungraded"] ?? cell}`}
-                  className={`inline-block rounded px-2 py-0.5 text-xs font-medium underline underline-offset-2 ${tint || "text-sky-800"}`}
+            {notApplicable ? (
+              <span
+                className="inline-block rounded px-2 py-0.5 text-xs font-medium text-slate-600"
+                data-cell-status={cell}
+              >
+                N/A
+              </span>
+            ) : linked ? (
+              <Link
+                to={gradingHref(courseId, aid, row, q.id)}
+                aria-label={`Grade ${row.student_name}, ${q.title} — currently ${CELL_LABELS[cell ?? "ungraded"] ?? cell}`}
+                className={`inline-block rounded px-2 py-0.5 text-xs font-medium underline underline-offset-2 ${tint || "text-sky-800"}`}
+                data-cell-status={cell}
+              >
+                {CELL_LABELS[cell ?? "ungraded"] ?? cell}
+              </Link>
+            ) : (
+              <>
+                <span
+                  className={`inline-block rounded px-2 py-0.5 text-xs font-medium ${tint || "text-slate-600"}`}
                   data-cell-status={cell}
+                  title="Historical result — this submission is not gradable"
                 >
                   {CELL_LABELS[cell ?? "ungraded"] ?? cell}
-                </Link>
-              ) : (
-                <>
-                  <span
-                    className={`inline-block rounded px-2 py-0.5 text-xs font-medium ${tint || "text-slate-600"}`}
-                    data-cell-status={cell}
-                    title="Historical result — this submission is not gradable"
-                  >
-                    {CELL_LABELS[cell ?? "ungraded"] ?? cell}
-                  </span>
-                  <div className="mt-0.5 text-[10px] text-slate-600">
-                    historical — not gradable
-                  </div>
-                </>
-              )
-            ) : (
-              <span className="text-xs text-slate-300" aria-label="Not applicable">
-                —
-              </span>
+                </span>
+                <div className="mt-0.5 text-[10px] text-slate-600">
+                  historical — not gradable
+                </div>
+              </>
             )}
           </td>
         );
