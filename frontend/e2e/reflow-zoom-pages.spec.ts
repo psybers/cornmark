@@ -119,11 +119,27 @@ test.describe("320px reflow across major surfaces", () => {
         const quizzes = Array.isArray(quizBody) ? quizBody : quizBody.results;
         if (quizzes && quizzes.length > 0) {
           const quizId = quizzes[0].id;
+          const questionDetailRoutes: string[] = [];
+          const questionsRes = await page.request.get(
+            `/api/v1/courses/${cid}/quizzes/${quizId}/questions/`,
+          );
+          if (questionsRes.status() === 200) {
+            const questionsDoc = (await questionsRes.json()) as {
+              questions: { id: number; kind: string }[];
+            };
+            const firstLeaf = questionsDoc.questions.find((q) => q.kind === "leaf");
+            if (firstLeaf) {
+              questionDetailRoutes.push(
+                `/courses/${cid}/quizzes/${quizId}/grading/${firstLeaf.id}`,
+              );
+            }
+          }
           for (const route of [
             `/courses/${cid}/quizzes/${quizId}`,
             `/courses/${cid}/quizzes/${quizId}/outline`,
             `/courses/${cid}/quizzes/${quizId}/submissions`,
             `/courses/${cid}/quizzes/${quizId}/grading`,
+            ...questionDetailRoutes,
             `/courses/${cid}/quizzes/${quizId}/review`,
             `/courses/${cid}/quizzes/${quizId}/preview`,
           ]) {

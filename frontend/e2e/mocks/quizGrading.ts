@@ -63,24 +63,121 @@ export async function mockQuizGradingApis(
     route.fulfill({
       json: {
         revision: 4,
-        questions: [
-          {
-            id: 11,
-            parent_id: null,
-            position: 0,
-            depth: 0,
-            title: "Define osmosis",
-            body: "",
-            kind: "leaf",
-            question_type: "short_answer",
-            selection_mode: null,
-            points: "5.00",
-            expected: null,
-            options: [],
-            match_items: [],
-          },
-        ],
+        questions: [QUIZ_QUESTION_11],
       },
     }),
+  );
+}
+
+const QUIZ_QUESTION_11 = {
+  id: 11,
+  parent_id: null,
+  position: 0,
+  depth: 0,
+  title: "Define osmosis",
+  body: "",
+  kind: "leaf",
+  question_type: "short_answer",
+  selection_mode: null,
+  points: "5.00",
+  expected: null,
+  options: [],
+  match_items: [],
+};
+
+const QUIZ_QUESTION_12 = {
+  ...QUIZ_QUESTION_11,
+  id: 12,
+  position: 1,
+  title: "Compare osmosis and diffusion in a selectively permeable membrane",
+};
+
+const QUIZ_QUESTION_13 = {
+  ...QUIZ_QUESTION_11,
+  id: 13,
+  position: 2,
+  title: "Explain water potential using precise biological terminology",
+};
+
+function quizMember(
+  attemptId: number,
+  grade: Record<string, unknown> | null,
+) {
+  return {
+    attempt_id: attemptId,
+    enrollment_id: 40 + attemptId,
+    student_name: `Learner ${attemptId}`,
+    anon_id: `ANON${String(attemptId).padStart(4, "0")}`,
+    attempt_state: "submitted",
+    submitted_at: "2026-01-02T12:00:00Z",
+    response: {
+      question_id: QUIZ_QUESTION_12.id,
+      revision: 1,
+      payload: { text: "water" },
+      file: null,
+    },
+    grade,
+  };
+}
+
+/**
+ * Dense API-mocked fixture for the question-level grading detail route
+ * (/courses/c1/quizzes/7/grading/12). The middle leaf question renders
+ * both question-neighbor links, while one ungraded member keeps the
+ * "Next ungraded" action visible beside the shortcut-help button.
+ */
+export async function mockQuizQuestionGradingApis(page: Page) {
+  await mockQuizGradingApis(page);
+  await page.route(/\/api\/v1\/courses\/c1\/quizzes\/7\/questions\/(\?.*)?$/, (route) =>
+    route.fulfill({
+      json: {
+        revision: 4,
+        questions: [QUIZ_QUESTION_11, QUIZ_QUESTION_12, QUIZ_QUESTION_13],
+      },
+    }),
+  );
+  await page.route(
+    /\/api\/v1\/courses\/c1\/quizzes\/7\/questions\/12\/grading-groups\/$/,
+    (route) =>
+      route.fulfill({
+        json: {
+          question: QUIZ_QUESTION_12,
+          correct_answer: {
+            question_type: "short_answer",
+            accepted: ["water"],
+            strip_spaces: false,
+            lowercase: false,
+            regex_enabled: false,
+          },
+          groups: [
+            {
+              key: '{"text":"water"}',
+              label: '{"text":"water"}',
+              answer_feedback: {
+                question_type: "short_answer",
+                status: "correct",
+                answered: true,
+                details: {
+                  accepted: ["water"],
+                  regex_enabled: false,
+                  strip_spaces: false,
+                  lowercase: false,
+                },
+              },
+              members: [
+                quizMember(7, {
+                  state: "graded",
+                  points: "5.00",
+                  max_points: "5.00",
+                  source: "auto",
+                  comment: "",
+                  revision: 1,
+                }),
+                quizMember(8, null),
+              ],
+            },
+          ],
+        },
+      }),
   );
 }

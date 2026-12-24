@@ -356,7 +356,7 @@ export function QuizQuestionGradePage() {
       {questionIndex >= 0 ? (
         <nav
           aria-label="Question navigation"
-          className="flex items-center justify-between gap-3 text-sm"
+          className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 text-sm"
         >
           {prevQuestion ? (
             <InlineRouterLink
@@ -364,7 +364,7 @@ export function QuizQuestionGradePage() {
               onClick={(e) => {
                 if (!confirmDiscardIfDirty()) e.preventDefault();
               }}
-              className="max-w-56 break-words"
+              className="min-w-0 max-w-full break-words sm:max-w-56"
             >
               ← {prevQuestion.title}
             </InlineRouterLink>
@@ -374,7 +374,7 @@ export function QuizQuestionGradePage() {
           <span className="text-slate-600">
             Question {questionIndex + 1} of {leafQuestions.length}
           </span>
-          <span className="flex items-center gap-2">
+          <span className="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2">
             {nextUngradedMember ? (
               <Button variant="text" size="sm"
                 type="button"
@@ -390,7 +390,7 @@ export function QuizQuestionGradePage() {
                 onClick={(e) => {
                   if (!confirmDiscardIfDirty()) e.preventDefault();
                 }}
-                className="max-w-56 break-words"
+                className="min-w-0 max-w-full break-words sm:max-w-56"
               >
                 {nextQuestion.title} →
               </InlineRouterLink>
@@ -610,7 +610,7 @@ function AnswerGroupCard({
             {isShared ? " gave this answer" : ` — ${group.label}`}
           </h2>
           {isShared && first ? (
-            <div className="min-w-0 max-w-xl flex-1 text-sm text-slate-700">
+            <div className="min-w-0 w-full max-w-xl text-sm text-slate-700 sm:w-auto sm:flex-1">
               <QuizAutoGradedResponse
                 node={question}
                 response={first.response}
