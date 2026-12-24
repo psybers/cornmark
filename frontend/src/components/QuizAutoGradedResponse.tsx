@@ -95,7 +95,7 @@ function ScalarAnswer({
   } else if (questionType === "true_false") {
     body = payload.answer === true ? "True" : payload.answer === false ? "False" : "—";
   }
-  return <div className={`text-sm ${tone}`}>{body}</div>;
+  return <div className={`[overflow-wrap:anywhere] text-sm ${tone}`}>{body}</div>;
 }
 
 function MultipleChoiceAnswer({

@@ -99,9 +99,12 @@ const QUIZ_QUESTION_13 = {
   title: "Explain water potential using precise biological terminology",
 };
 
+export const LONG_UNBROKEN_ANSWER = `longunbrokenresponsetoken${"0123456789".repeat(20)}`;
+
 function quizMember(
   attemptId: number,
   grade: Record<string, unknown> | null,
+  responseText = "water",
 ) {
   return {
     attempt_id: attemptId,
@@ -113,7 +116,7 @@ function quizMember(
     response: {
       question_id: QUIZ_QUESTION_12.id,
       revision: 1,
-      payload: { text: "water" },
+      payload: { text: responseText },
       file: null,
     },
     grade,
@@ -151,11 +154,11 @@ export async function mockQuizQuestionGradingApis(page: Page) {
           },
           groups: [
             {
-              key: '{"text":"water"}',
-              label: '{"text":"water"}',
+              key: JSON.stringify({ text: LONG_UNBROKEN_ANSWER }),
+              label: JSON.stringify({ text: LONG_UNBROKEN_ANSWER }),
               answer_feedback: {
                 question_type: "short_answer",
-                status: "correct",
+                status: "incorrect",
                 answered: true,
                 details: {
                   accepted: ["water"],
@@ -172,8 +175,8 @@ export async function mockQuizQuestionGradingApis(page: Page) {
                   source: "auto",
                   comment: "",
                   revision: 1,
-                }),
-                quizMember(8, null),
+                }, LONG_UNBROKEN_ANSWER),
+                quizMember(8, null, LONG_UNBROKEN_ANSWER),
               ],
             },
           ],

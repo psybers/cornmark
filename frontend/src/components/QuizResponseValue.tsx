@@ -40,7 +40,7 @@ export function QuizResponseValue({
         node.question_type === "essay" ? (
           <AnnotationMarkdown text={payload.text} />
         ) : (
-          <p className="whitespace-pre-wrap">{payload.text}</p>
+          <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{payload.text}</p>
         )
       ) : (
         <p className="text-sm text-slate-600">Empty answer</p>

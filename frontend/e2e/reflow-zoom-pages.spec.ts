@@ -34,14 +34,21 @@ const VIEWPORT = { width: 320, height: 800 };
  * which is how content-sized controls and unwrapped rows otherwise
  * force the document sideways).
  */
-async function expectReflowed(page: Page, route: string) {
+async function expectReflowed(page: Page, route: string, label = route) {
+  // Labels are assertion metadata only. A raw space in the first argument
+  // almost always means a caller accidentally concatenated metadata into
+  // the URL (the pre-ADA-02 harness defect), which made the browser visit
+  // an invalid course/error route while the assertion labels looked real.
+  if (/\s/.test(route)) {
+    throw new Error(`reflow route must be a URL path without whitespace: ${route}`);
+  }
   await page.goto(route);
   await page.waitForLoadState("networkidle").catch(() => {});
   const main = page.getByRole("main");
-  await expect(main, `${route} missing <main>`).toBeVisible();
-  await expectNoDocumentOverflow(page, route);
+  await expect(main, `${label} missing <main>`).toBeVisible();
+  await expectNoDocumentOverflow(page, label);
   await applyTextSpacingOverride(page);
-  await expectNoDocumentOverflow(page, `${route} with text-spacing override`);
+  await expectNoDocumentOverflow(page, `${label} with text-spacing override`);
 }
 
 test.describe("320px reflow across major surfaces", () => {
@@ -73,7 +80,7 @@ test.describe("320px reflow across major surfaces", () => {
         `/courses/${cid}/code-projects`,
         `/courses/${cid}/extensions`,
       ]) {
-        await expectReflowed(page, `${route} ${label}`);
+        await expectReflowed(page, route, label);
       }
 
       // Exam surfaces for every written-exam assignment in the course.
@@ -94,7 +101,7 @@ test.describe("320px reflow across major surfaces", () => {
           `/courses/${cid}/assignments/${exam.id}/grading-matrix`,
           `/courses/${cid}/assignments/${exam.id}/review`,
         ]) {
-          await expectReflowed(page, `${route} ${label}`);
+          await expectReflowed(page, route, label);
         }
       }
 
@@ -106,7 +113,7 @@ test.describe("320px reflow across major surfaces", () => {
           `/courses/${cid}/assignments/${pdfAssignment.id}/outline`,
           `/courses/${cid}/assignments/${pdfAssignment.id}/submissions`,
         ]) {
-          await expectReflowed(page, `${route} ${label}`);
+          await expectReflowed(page, route, label);
         }
       }
 
@@ -143,7 +150,7 @@ test.describe("320px reflow across major surfaces", () => {
             `/courses/${cid}/quizzes/${quizId}/review`,
             `/courses/${cid}/quizzes/${quizId}/preview`,
           ]) {
-            await expectReflowed(page, `${route} ${label}`);
+            await expectReflowed(page, route, label);
           }
         }
       }
@@ -161,7 +168,7 @@ test.describe("320px reflow across major surfaces", () => {
             `/courses/${cid}/code-projects/${projectId}/review`,
             `/courses/${cid}/code-projects/${projectId}/submissions`,
           ]) {
-            await expectReflowed(page, `${route} ${label}`);
+            await expectReflowed(page, route, label);
           }
           const attemptsRes = await page.request.get(
             `/api/v1/courses/${cid}/code-projects/${projectId}/attempts/`,
@@ -171,7 +178,8 @@ test.describe("320px reflow across major surfaces", () => {
             if (attempts.length > 0) {
               await expectReflowed(
                 page,
-                `/courses/${cid}/code-projects/${projectId}/submissions/${attempts[0].id} ${label}`,
+                `/courses/${cid}/code-projects/${projectId}/submissions/${attempts[0].id}`,
+                label,
               );
             }
           }

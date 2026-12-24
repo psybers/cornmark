@@ -1,6 +1,9 @@
 import { expect, test } from "@playwright/test";
 
-import { mockQuizQuestionGradingApis } from "./mocks/quizGrading";
+import {
+  LONG_UNBROKEN_ANSWER,
+  mockQuizQuestionGradingApis,
+} from "./mocks/quizGrading";
 import {
   applyTextSpacingOverride,
   expectNoDocumentOverflow,
@@ -30,6 +33,7 @@ test.describe("quiz question grading reflow", () => {
         name: "Compare osmosis and diffusion in a selectively permeable membrane",
       }),
     ).toBeVisible();
+    await expect(page.getByText(LONG_UNBROKEN_ANSWER)).toBeVisible();
 
     const previous = page.getByRole("link", { name: /← Define osmosis/ });
     const nextUngraded = page.getByRole("button", { name: "Next ungraded" });
@@ -70,9 +74,20 @@ test.describe("quiz question grading reflow", () => {
       );
     }
 
+    // Reverse then forward sequential tabbing after the text-spacing
+    // override proves the controls remain keyboard-reachable in the
+    // inflated layout without relying on direct programmatic focus.
+    await page.keyboard.press("Shift+Tab");
+    await expect(nextQuestion).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(nextUngraded).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(previous).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(nextUngraded).toBeFocused();
+
     // Keyboard activation still reaches the student-navigation action in
     // the narrow layout.
-    await nextUngraded.focus();
     await page.keyboard.press("Enter");
     await expect(
       page.getByRole("button", { name: "Hide grade editor" }),

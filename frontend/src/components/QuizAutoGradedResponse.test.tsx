@@ -80,6 +80,31 @@ describe("QuizAutoGradedResponse", () => {
     expect(screen.getByText("Accepted answers: water")).toBeInTheDocument();
   });
 
+  it("marks long unbroken scalar answers as wrappable for narrow reflow", () => {
+    const longAnswer = `longunbrokenresponsetoken${"0123456789".repeat(20)}`;
+    const feedback: QuizStaffAnswerFeedback = {
+      question_type: "short_answer",
+      status: "incorrect",
+      answered: true,
+      details: {
+        accepted: ["water"],
+        regex_enabled: false,
+        strip_spaces: false,
+        lowercase: false,
+      },
+    };
+    render(
+      <QuizAutoGradedResponse
+        node={node({ question_type: "short_answer" })}
+        response={response({ text: longAnswer })}
+        feedback={feedback}
+      />,
+    );
+
+    const answer = screen.getByText(longAnswer);
+    expect(answer.parentElement?.className).toContain("[overflow-wrap:anywhere]");
+  });
+
   it("shows regex answer patterns for a short-answer key", () => {
     const feedback: QuizStaffAnswerFeedback = {
       question_type: "short_answer",
