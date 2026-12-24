@@ -7,6 +7,7 @@ import {
   MIDPOINT_MIN_EDGE,
   MIN_GLYPH_PX,
   hitSlopVars,
+  planOverlayRemove,
   planRegionHandles,
   regionHandleStyle,
 } from "./regionHandles";
@@ -189,5 +190,39 @@ describe("regionHandleStyle", () => {
     // glyph shrinks.
     expect(regionHandleStyle("nw", 6).left).toBe("-2px");
     expect(regionHandleStyle("se", 8).right).toBe("-3px");
+  });
+});
+
+describe("planOverlayRemove", () => {
+  it("defaults to visible when unmeasured (jsdom/hidden)", () => {
+    expect(planOverlayRemove(0, 0)).toBe(true);
+    expect(planOverlayRemove(NaN, 40)).toBe(true);
+  });
+
+  it("is visible when both dimensions fit the slop and at least one axis separates", () => {
+    expect(planOverlayRemove(39, 24)).toBe(true); // wide-short MC bubble row
+    expect(planOverlayRemove(24, 39)).toBe(true); // tall-narrow field
+    expect(planOverlayRemove(100, 100)).toBe(true);
+  });
+
+  it("is hidden when the slop cannot fit inside the region", () => {
+    expect(planOverlayRemove(23, 100)).toBe(false);
+    expect(planOverlayRemove(100, 23)).toBe(false);
+  });
+
+  it("is hidden when neither axis separates from the resize handle", () => {
+    expect(planOverlayRemove(38, 38)).toBe(false);
+    expect(planOverlayRemove(30, 24)).toBe(false);
+    expect(planOverlayRemove(24, 24)).toBe(false);
+  });
+
+  it("boundary arithmetic: separation needs dim - 14 > 24", () => {
+    // Resize slop worst-case start is dim-14 on each axis; the remove
+    // slop ends at 24 inside the opposite corner. 39 leaves a 1px gap,
+    // 38 overlaps — pinned so the constants can't drift apart.
+    expect(planOverlayRemove(39, 24)).toBe(true);
+    expect(planOverlayRemove(38, 24)).toBe(false);
+    expect(planOverlayRemove(24, 38)).toBe(false);
+    expect(planOverlayRemove(24, 39)).toBe(true);
   });
 });

@@ -13,10 +13,14 @@ import type * as React from "react";
  *
  * WCAG 2.2 SC 2.5.8 target-size spacing cannot be satisfied for tiny
  * regions at zoomed-out scales: the targets are positioned by user-drawn
- * content geometry, not by layout. The designated equivalent alternative
- * is the precise numeric/form editing path (and keyboard nudge in the
- * option editor); both editors also provide zoom controls that enlarge
- * regions so the handles separate. This module therefore *adapts* the
+ * content geometry, not by layout. The designated equivalent alternatives
+ * differ per editor and must not be conflated: the template region
+ * editors pair precise numeric x/y/width/height inputs with editor zoom
+ * controls that enlarge regions so handles separate; the option-regions
+ * editor has neither — its alternatives are keyboard nudge/resize on the
+ * focused region body and the full-size controls of the region-order
+ * list (docs/target-size-audit.md exception 5). This module therefore
+ * *adapts* the
  * handles at small rendered sizes instead of pretending the spacing floor
  * is met — but never regresses anything for normal-sized regions, where
  * the plan is pixel-identical to the original fixed rendering. See
@@ -44,7 +48,8 @@ export const ALL_HANDLE_EDGES: RegionHandleEdge[] = [
 ];
 
 export interface RegionHandlePlan {
-  /** Which of the 8 handles render. Corners always render. */
+  /** Which of the 8 handles render. In reduced impossible-zone plans
+   * only a diagonal pair — or a single se handle — renders. */
   edges: RegionHandleEdge[];
   /** Visual glyph size in px (6–12). */
   glyph: number;
@@ -115,7 +120,11 @@ export function planRegionHandles(width: number, height: number): RegionHandlePl
   // constraint is always the binding one. In the impossible zone the
   // diagonal-pair reduction above removes every pair that could overlap:
   // nw and se are far apart on the axis that is not impossible, and the
-  // lone se handle has no neighbors at all.
+  // lone se handle has no neighbors at all. (Even in the single-se plan
+  // the slop still shrinks with the region: cross-region spacing is
+  // unknowable — a neighboring region's own affordances may sit just
+  // outside the box — so keeping the slop inside the box where possible
+  // is the safe default rather than a same-region necessity.)
   const slopX = Math.max(glyph, Math.min(FULL_SLOP_PX, width - 2));
   const slopY = Math.max(glyph, Math.min(FULL_SLOP_PX, height - 2));
   return { edges, glyph, slopX, slopY };
@@ -160,6 +169,40 @@ export function hitSlopVars(
     "--hit-slop-min-x": `${plan.slopX}px`,
     "--hit-slop-min-y": `${plan.slopY}px`,
   } as React.CSSProperties;
+}
+
+/** Min rendered dimensions for the option-editor overlay remove button
+ * (see planOverlayRemove). */
+export const OVERLAY_REMOVE_FIT_MIN = 24;
+export const OVERLAY_REMOVE_SEPARATION_MIN = 39;
+
+/** Whether the option-regions editor may render its overlay remove × for
+ * a region box of ``width``×``height`` CSS px. The button sits *inside*
+ * the region's top-left corner (16px glyph at left/top 4px, center
+ * (12, 12)), so its centered 24px hit-slop spans exactly [0, 24] ×
+ * [0, 24] relative to the region's own top-left — the hit area never
+ * extends beyond the region box, which by construction cannot collide
+ * with adjacent regions, the toolbar chrome above the canvas, or
+ * anything else outside the region. That placement requires:
+ *
+ *  - both dimensions ≥ 24px, or the slop would cross the far edges; and
+ *  - separation from the same-region resize handle (bottom-right, slop
+ *    starting at worst `dim − 14` on each axis) on at least one axis:
+ *    width or height ≥ 39px gives a positive gap (`dim − 14 > 24`).
+ *
+ * Smaller regions get NO overlay remove button at all: deletion is then
+ * available only through the region-order list below the canvas, whose
+ * remove buttons are full-size — a documented WCAG equivalent-control
+ * path (docs/target-size-audit.md exception 3). Unmeasured sizes
+ * (jsdom, hidden) default to visible, matching the handle planner. */
+export function planOverlayRemove(width: number, height: number): boolean {
+  if (!(width > 0) || !(height > 0) || !Number.isFinite(width) || !Number.isFinite(height)) {
+    return true;
+  }
+  if (width < OVERLAY_REMOVE_FIT_MIN || height < OVERLAY_REMOVE_FIT_MIN) {
+    return false;
+  }
+  return width >= OVERLAY_REMOVE_SEPARATION_MIN || height >= OVERLAY_REMOVE_SEPARATION_MIN;
 }
 
 /** Measure an element's rendered CSS-pixel size with a ResizeObserver,

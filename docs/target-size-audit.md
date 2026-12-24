@@ -58,7 +58,7 @@ written rationale here.
 | Template-region resize handles (`templateRegionEditor`, up to 8 edge/corner handles) | 12×12px for normal-sized regions; shrinks proportionally (never below 6×6) when the rendered region is very small | ≥24×24 via `.hit-slop` for normal-sized regions; shrunk only to fit within the region at tiny rendered sizes — see exception 5 |
 | Template-region overlay remove × (`templateRegionEditor`) | 24×24 (`Button` xs floor) | n/a — repositioned; see hit-area collision analysis below |
 | Option-region resize handle (`OptionRegionsEditor`) | 12×12px for normal-sized regions; same adaptive shrinking | ≥24×24 via `.hit-slop`; same small-region adaptation — see exception 5 |
-| Option-region overlay remove × (`OptionRegionsEditor`) | 16×16px (unchanged), repositioned diagonal-outside so its slop can never collide with the resize handle | ≥24×24 via `.hit-slop` |
+| Option-region overlay remove × (`OptionRegionsEditor`) | 16×16px, inside the region's own top-left corner so the hit area never leaves the region box; hidden entirely on small regions — deletion then via the full-size region-order list buttons (exception 3) | ≥24×24 via `.hit-slop` whenever rendered |
 
 ### D. Destructive-control separation
 
@@ -95,11 +95,15 @@ written rationale here.
 1. **Template/option region bodies** (the draggable region rectangles
    themselves): sized by user-drawn content geometry, not by control
    design. Tiny regions are an inherent consequence of the document being
-   annotated — this is the WCAG "essential" exception in spirit, and the
-   operable alternative already exists: every region exposes numeric
-   x/y/width/height inputs (shipped in #590), so precise operation never
-   depends on the small spatial target. Keyboard canvas editing is
-   tracked separately under A11Y-03.
+   annotated — this is the WCAG "essential" exception in spirit. The
+   operable alternative for the *template* region editors already exists:
+   every region there exposes numeric x/y/width/height inputs (shipped
+   in #590), so precise operation never depends on the small spatial
+   target. The *option*-regions editor has no numeric inputs — its
+   alternatives are keyboard nudge/resize on the region body and the
+   full-size region-order list controls (see exception 5); numeric
+   inputs for it are a recorded follow-up gap, not a shipped feature.
+   Keyboard canvas editing is tracked separately under A11Y-03.
 2. **Resize-handle hit-slop overlap on small regions** (corrected
    arithmetic): each 12px handle carries a centered 24px slop, so slop
    areas reach 11px beyond the handle box on every side. Along one edge
@@ -120,18 +124,32 @@ written rationale here.
    except inside the sub-8px impossible zone, where overlapping hit
    areas are avoided by *reducing the handle set* rather than by
    accepting overlap (see exception 5(d)).
-3. **Option-region overlay remove × vs resize-handle slop overlap on
-   short boxes** (`OptionRegionsEditor`) — **fixed, no longer accepted**:
-   the remove × originally sat at `-right-2 -top-2` with the resize
-   handle at `-bottom-1 -right-1`, so on boxes shorter than ~36px their
-   centered 24px hit areas intersected vertically and the later-DOM
-   resize handle swallowed remove clicks. The button now uses the same
-   diagonal-outside placement as the template editor (`-right-9 -top-9`):
-   its slop occupies x ∈ [W+16, W+40], y ∈ [−40, −16] while the resize
-   handle's slop ends at x = W+13 even with a shrunk glyph at full-width
-   slop and starts at y = H−14 ≥ −14 — no intersection on either axis for
-   any region size. The equivalent remove control in the region-order
-   list below the canvas remains as a second, full-size path.
+3. **Option-region overlay remove ×** (`OptionRegionsEditor`) —
+   collision-free inside placement with a list-only small-region
+   exception: the button now sits *inside* the region's own top-left
+   corner (16px glyph at left/top 4px, center (12, 12)), so its centered
+   24px hit-slop spans exactly [0, 24] × [0, 24] relative to the region —
+   entirely within the region box. By construction the hit area can never
+   reach adjacent regions (MC bubbles are commonly spaced closer than
+   40px, which broke the earlier `-right-9 -top-9` diagonal-outside
+   placement whose slop covered x ∈ [W+16, W+40], y ∈ [−40, −16]) or the
+   toolbar chrome above the canvas (which that placement also hit for
+   regions near the canvas top). Separation from the same-region resize
+   handle (bottom-right; worst-case slop start `dim − 14` per axis) is
+   guaranteed by rendering the overlay button only when at least one
+   axis separates: `dim − 14 > 24` means width or height ≥ 39px, and both
+   dimensions must be ≥ 24px for the slop to fit inside at all
+   (`planOverlayRemove` in `lib/regionHandles.ts`; unit-tested boundary
+   arithmetic). **Documented exception:** regions smaller than that —
+   which includes many individually small MC bubbles at zoomed-out
+   scales — get NO overlay remove button; deletion is then available
+   only through the region-order list below the canvas, whose per-region
+   remove buttons are full-size `min-h-6 min-w-6` targets. That is the
+   exact configuration WCAG's equivalent-control exception anticipates:
+   the same action, on the same page, through a compliant target. The
+   keyboard path is unaffected (the region body remains focusable with
+   arrow-key nudge/resize), and normal-sized regions keep the convenient
+   overlay remove at a full 24×24.
 
 ### Hit-area collision analysis — template remove × vs `ne` handle
 

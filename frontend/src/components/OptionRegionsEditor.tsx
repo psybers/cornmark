@@ -14,6 +14,7 @@ import { Button } from "./Button";
 import {
   FULL_GLYPH_PX,
   hitSlopVars,
+  planOverlayRemove,
   planRegionHandles,
   useRenderedSize,
 } from "../lib/regionHandles";
@@ -39,7 +40,12 @@ function moveRegion(regions: OptionRegion[], index: number, delta: number): Opti
  * where the full 24px would overlap neighboring affordances — small
  * regions at zoomed-out scales cannot meet WCAG 2.5.8 spacing, with the
  * keyboard nudge/resize and reorder-list controls as the documented
- * equivalent alternatives. Normal-sized regions render exactly as before. */
+ * equivalent alternatives. Normal-sized regions render exactly as before.
+ * The overlay remove × renders only when the region is large enough for
+ * it to sit *inside* the region's own top-left corner without its hit
+ * area crossing the region edges or meeting the resize handle's slop
+ * (planOverlayRemove); smaller regions are deletable through the
+ * full-size remove buttons in the region-order list below the canvas. */
 function OptionRegionBox({
   index,
   rect,
@@ -60,6 +66,7 @@ function OptionRegionBox({
   const [x, y, w, h] = rect;
   const { ref: boxRef, size } = useRenderedSize<HTMLDivElement>();
   const plan = planRegionHandles(size?.width ?? 0, size?.height ?? 0);
+  const showOverlayRemove = planOverlayRemove(size?.width ?? 0, size?.height ?? 0);
   return (
     <div
       ref={boxRef}
@@ -79,26 +86,29 @@ function OptionRegionBox({
       <span className="absolute -top-5 left-0 whitespace-nowrap rounded bg-sky-700 px-1 text-[10px] font-medium text-white">
         {label}
       </span>
-      <button
-        type="button"
-        aria-label={`Remove option region ${label}`}
-        disabled={disabled}
-        onPointerDown={(e) => e.stopPropagation()}
-        onClick={(e) => {
-          e.stopPropagation();
-          onRemove();
-        }}
-        // Diagonal-outside placement mirrors the template editor's remove
-        // button: at right/top -36px the button's centered 24px hit-slop
-        // (x ∈ [W+16, W+40], y ∈ [-40, -16]) can never intersect the
-        // resize handle's slop (x ends at W+13 even with a shrunk glyph
-        // and full-width slop; y starts at H-14 ≥ -14) — on short boxes
-        // the two controls previously overlapped vertically, and the
-        // later-DOM resize handle swallowed remove clicks.
-        className="hit-slop absolute -right-9 -top-9 flex h-4 w-4 items-center justify-center rounded-full bg-red-600 text-[10px] leading-none text-white hover:bg-red-700 disabled:opacity-50"
-      >
-        ×
-      </button>
+      {showOverlayRemove ? (
+        <button
+          type="button"
+          aria-label={`Remove option region ${label}`}
+          disabled={disabled}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            onRemove();
+          }}
+          // Inside the region's own top-left corner: the 16px glyph at
+          // left/top 4px centers at (12, 12), so the centered 24px
+          // hit-slop spans exactly [0, 24] × [0, 24] — entirely within
+          // the region box. The hit area can never reach adjacent
+          // regions or the toolbar chrome above the canvas (the failure
+          // of the earlier diagonal-outside placement), and planOverlayRemove
+          // only allows rendering when the same-region resize handle's
+          // slop is separated on at least one axis.
+          className="hit-slop absolute left-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-red-600 text-[10px] leading-none text-white hover:bg-red-700 disabled:opacity-50"
+        >
+          ×
+        </button>
+      ) : null}
       <span
         role="button"
         aria-label={`Resize option region ${label}`}

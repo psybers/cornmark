@@ -359,9 +359,11 @@ label:has(> input:required, > select:required, > textarea:required) > span:first
    There, a centered 24px slop would overlap the adjacent handle's slop and
    clicks could hit the wrong handle, which is worse than a smaller target.
    This is a documented WCAG 2.5.8 exception: the targets sit at user-drawn
-   content geometry whose spacing cannot be controlled, and the precise
-   numeric/form editing path plus the editor zoom controls are the
-   designated equivalent alternatives (docs/target-size-audit.md). The
+   content geometry whose spacing cannot be controlled. The designated
+   equivalent alternatives are per-editor — the template region editors
+   have precise numeric inputs plus zoom controls; the option-regions
+   editor has keyboard nudge/resize and the region-order list instead
+   (docs/target-size-audit.md). The
    properties are never set on normal-sized regions, so the 24px floor is
    unchanged everywhere else; do not use them to shrink any other target. */
 .hit-slop::after {

@@ -92,6 +92,9 @@ describe("OptionRegionsEditor", () => {
       'button[aria-label="Remove option region A"].hit-slop',
     );
     expect(overlayRemove).not.toBeNull();
+    // Inside the region's own top-left corner: the hit area can never
+    // leave the region box and collide with neighbors or canvas chrome.
+    expect(overlayRemove).toHaveClass("left-1", "top-1");
     // The list-row reorder/remove text buttons carry explicit min sizing.
     const list = screen.getByRole("list", { name: "Option region order" });
     expect(
