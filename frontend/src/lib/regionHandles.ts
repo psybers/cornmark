@@ -228,7 +228,7 @@ export function planOverlayRemove(width: number, height: number): boolean {
   return width >= OVERLAY_REMOVE_SEPARATION_MIN || height >= OVERLAY_REMOVE_SEPARATION_MIN;
 }
 
-/** Measure an element/** Measure an element's rendered CSS-pixel size with a ResizeObserver,
+/** Measure an element's rendered CSS-pixel size with a ResizeObserver,
  * falling back to a one-time measurement where ResizeObserver is missing.
  * Returns ``null`` until measured; jsdom performs no layout, so tests
  * always see the unmeasured (full) handle plan unless they inject sizes

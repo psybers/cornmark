@@ -106,7 +106,7 @@ written rationale here.
    Keyboard canvas editing is tracked separately under A11Y-03.
 2. **Resize-handle hit-slop overlap on small regions** (corrected
    arithmetic): each 12px handle carries a centered 24px slop, so slop
-   areas reach 11px beyond the handle box on every side. Along one edge
+   areas reach 6px beyond the handle box on every side. Along one edge
    of a region, a corner handle's slop and the edge-center handle's slop
    first intersect when the edge length drops below **54px** (handle
    glyph centers sit 3px inside the border-box edges — padding-box
@@ -123,7 +123,7 @@ written rationale here.
    crowd corners, glyphs shrink on very small regions, and the slop
    itself shrinks rather than overlapping neighbors — so the overlap this
    item originally accepted no longer occurs along region edges —
-   except inside the sub-8px impossible zone, where overlapping hit
+   except inside the sub-12px impossible zone, where overlapping hit
    areas are avoided by *reducing the handle set* rather than by
    accepting overlap (see exception 5(d)).
 3. **Option-region overlay remove ×** (`OptionRegionsEditor`) —
@@ -136,7 +136,7 @@ written rationale here.
    construction the hit area can never reach adjacent regions (MC bubbles
    are commonly spaced closer than 40px, which broke the earlier
    `-right-9 -top-9` diagonal-outside placement whose slop covered
-   x ∈ [W+16, W+40], y ∈ [−40, −16]) or the toolbar chrome above the
+   x ∈ [W+14, W+38], y ∈ [−38, −14]) or the toolbar chrome above the
    canvas (which that placement also hit for regions near the canvas
    top). Separation from the same-region resize handle is guaranteed by
    rendering the overlay button only when at least one axis separates:
@@ -280,10 +280,11 @@ bounding-box measurement:
   tokens, not rendered geometry.
 - **Not yet done (manual follow-up)**: a rendered-browser spot check
   with devtools measuring the computed hit area of (a) an xs table-row
-  button, (b) a template resize handle, (c) a Markdown toolbar button,
-  and verification that hit-slop overlap on minimum-size regions behaves
-  as documented. This should be recorded against a running stack when
-  the next accessibility manual-evidence pass happens (see TESTING.md).
+  button, (b) a template resize handle, (c) a Markdown toolbar button.
+  This should be recorded against a running stack when the next
+  accessibility manual-evidence pass happens (see TESTING.md). (The
+  hit-slop-overlap verification on small regions is done — see the
+  browser hit-test probe evidence recorded in exception 5.)
 - Touch-heavy 44×44 upscaling is **not** applied anywhere: the staff UI
   is a desktop-first grading/console workflow and no touch-first surface
   was identified in the audit; the 24px floor with the pan-pad/dialog
