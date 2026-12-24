@@ -17,9 +17,12 @@ import type * as React from "react";
  * differ per editor and must not be conflated: the template region
  * editors pair precise numeric x/y/width/height inputs with editor zoom
  * controls that enlarge regions so handles separate; the option-regions
- * editor has neither — its alternatives are keyboard nudge/resize on the
- * focused region body and the full-size controls of the region-order
- * list (docs/target-size-audit.md exception 5). This module therefore
+ * editor has no zoom controls — its alternatives are the shared spatial
+ * keyboard contract on the focused region body (lib/regionKeyboard.tsx:
+ * arrows move, Shift+arrows resize, Delete removes), the numeric
+ * x/y/width/height inputs added with A11Y-19, and the full-size
+ * controls of the region-order list (docs/target-size-audit.md
+ * exception 5). This module therefore
  * *adapts* the
  * handles at small rendered sizes instead of pretending the spacing floor
  * is met — but never regresses anything for normal-sized regions, where
