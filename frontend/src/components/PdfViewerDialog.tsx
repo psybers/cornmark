@@ -111,11 +111,19 @@ export function PdfViewerDialog({
       } else if (e.key === "ArrowRight") {
         e.preventDefault();
         goToPage(page + 1);
+      } else if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === "+" || e.key === "=")) {
+        // Match the main PdfPane zoom keyboard model; never hijack
+        // browser zoom (Ctrl/⌘+±).
+        e.preventDefault();
+        zoomBy(ZOOM_STEP);
+      } else if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === "-" || e.key === "_")) {
+        e.preventDefault();
+        zoomBy(-ZOOM_STEP);
       }
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [goToPage, page]);
+  }, [goToPage, page, zoomBy]);
 
   // Lock page scroll so wheel events over the backdrop (or past the
   // end of the PDF pane) can't move the page underneath the dialog.
