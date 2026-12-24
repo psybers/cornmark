@@ -13,6 +13,15 @@ work. This module builds a per-page plain-text alternative:
    ``MAX_OCR_PAGES`` pages per file so a large scan cannot monopolize
    the heavy worker.
 
+Embedded text that extracts without error but is not text at all —
+glyph-name echo from Type3 fonts lacking a ToUnicode mapping
+(``/0/1 /2 /1/3``), or control-character soup — is detected by
+``apps.lms.text_quality.is_garbage_text`` and DISCARDED rather than
+served: the page is treated as having no usable text layer and falls
+into the same OCR path as a scan, so the user either gets honest OCR
+text (labelled as approximate) or an honest "no text could be
+recovered" state — never confident garbage.
+
 Extraction runs in the ``lms.extract_page_texts`` Celery task on the
 heavy queue — never in a request — and persists onto the shared
 ``SubmissionFile`` so every learner surface (exam review, PDF-assignment
@@ -37,6 +46,7 @@ from apps.core.proc import (
     run_sandboxed,
 )
 from apps.lms.models import SubmissionFile
+from apps.lms.text_quality import is_garbage_text
 
 logger = logging.getLogger(__name__)
 
@@ -150,12 +160,31 @@ def extract_page_texts(data: bytes) -> list[dict[str, Any]]:
     Returns ``[{page, text, source}]`` with 1-based ``page`` and
     ``source`` of ``"embedded"`` (born-digital text layer),
     ``"ocr"`` (recognized from the raster), or ``"none"`` (no text
-    could be recovered — e.g. blank pages, or OCR-capped overflow).
+    could be recovered — e.g. blank pages, undecodable text layers that
+    OCR could not rescue, or OCR-capped overflow).
     """
     embedded = extract_embedded_texts(data)
-    thin = [
-        index for index, text in enumerate(embedded) if len(text.strip()) < EMBEDDED_TEXT_MIN_CHARS
-    ]
+    # Extraction-quality gate: text that is overwhelmingly glyph-name
+    # echo or control-character soup is not a usable text layer. It is
+    # discarded outright — never stored or served — and the page joins
+    # the thin-text OCR path below, exactly as if it were a scan. The
+    # judge is deliberately conservative (see apps.lms.text_quality), so
+    # legitimate text is never rerouted this way.
+    usable: list[str] = []
+    garbage_pages: list[int] = []
+    for index, text in enumerate(embedded):
+        cleaned = text.strip()
+        if len(cleaned) >= EMBEDDED_TEXT_MIN_CHARS and is_garbage_text(cleaned):
+            cleaned = ""
+            garbage_pages.append(index + 1)
+        usable.append(cleaned)
+    if garbage_pages:
+        logger.info(
+            "page-text extraction discarded undecodable embedded text "
+            "(glyph-name echo or control-character soup) on pages %s",
+            garbage_pages,
+        )
+    thin = [index for index, text in enumerate(usable) if len(text) < EMBEDDED_TEXT_MIN_CHARS]
     ocr_indexes = thin[:MAX_OCR_PAGES]
     ocr_texts: dict[int, str] = {}
     if ocr_indexes:
@@ -166,8 +195,7 @@ def extract_page_texts(data: bytes) -> list[dict[str, Any]]:
             # must not lose the embedded text already extracted.
             logger.warning("page-text OCR pass failed", exc_info=True)
     pages: list[dict[str, Any]] = []
-    for index, text in enumerate(embedded):
-        cleaned = text.strip()
+    for index, cleaned in enumerate(usable):
         if len(cleaned) >= EMBEDDED_TEXT_MIN_CHARS:
             pages.append({"page": index + 1, "text": cleaned, "source": "embedded"})
         elif index in ocr_texts:

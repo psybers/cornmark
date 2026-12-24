@@ -13,7 +13,11 @@
  * via ``usePageTextDocument``), failures say the text could not be
  * recovered, and OCR-sourced text is labelled as imperfect — OCR of
  * handwriting in particular is a best-effort reading-order
- * approximation, never a faithful transcript.
+ * approximation, never a faithful transcript. Pages whose embedded
+ * text layer is undecodable (fonts without a Unicode mapping) are
+ * never shown as extracted noise: the pipeline discards that garbage
+ * and the page reports the same honest no-text-recovered state as a
+ * blank or handwritten one, with the cause acknowledged in the copy.
  */
 
 import { useEffect, useId, useRef, useState } from "react";
@@ -63,7 +67,7 @@ export function usePageTextDocument(
 
 function pageNote(source: string): string | null {
   if (source === "ocr") {
-    return "Recognized by OCR from the scanned page — reading order and wording are approximate, especially for handwriting.";
+    return "Recognized by OCR from the page image — reading order and wording are approximate, especially for handwriting.";
   }
   return null;
 }
@@ -190,7 +194,8 @@ export function PageTextTranscript({
                 ) : (
                   <p className="mt-1 text-sm text-slate-600">
                     No text could be recovered from this page — it may be blank
-                    or entirely handwritten.
+                    or entirely handwritten, or the document&apos;s text may be
+                    encoded in a way that does not support extraction.
                   </p>
                 )}
               </section>

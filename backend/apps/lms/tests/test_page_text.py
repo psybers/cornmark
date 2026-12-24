@@ -31,7 +31,7 @@ from apps.lms.page_text import (
     extract_page_texts,
     maybe_dispatch_lazy,
 )
-from apps.lms.pdf_fixtures import PdfPage, build_pdf
+from apps.lms.pdf_fixtures import PdfPage, build_pdf, build_type3_pdf
 
 
 @pytest.fixture
@@ -159,6 +159,79 @@ class TestExtractPageTexts:
             pages = extract_page_texts(_blank_pdf())
         assert pages[0]["source"] == "none"
 
+    def test_type3_glyph_echo_is_never_served(self) -> None:
+        # End-to-end through the real sandbox: a synthetic Type3 font
+        # whose glyph names are digit strings with no ToUnicode mapping
+        # extracts as ``/0/1/2`` echo, which must be DISCARDED — the
+        # page falls into the OCR path exactly like a scan.
+        data = build_type3_pdf(["the quick brown fox jumps over the lazy dog and keeps going"])
+        with (
+            mock.patch("apps.exams.render.render_page_png", return_value=b"png") as render,
+            mock.patch(
+                "apps.exams.ocr.recognize_crops",
+                return_value=[
+                    {"text": "Recognized actual letters", "confidence": 0.9, "lines": []}
+                ],
+            ),
+        ):
+            pages = extract_page_texts(data)
+        assert render.call_count == 1
+        assert pages[0]["source"] == "ocr"
+        assert pages[0]["text"] == "Recognized actual letters"
+        assert "/0" not in pages[0]["text"]
+
+    def test_glyph_echo_with_failed_ocr_is_honest_none(self) -> None:
+        data = build_type3_pdf(["the quick brown fox jumps over the lazy dog and keeps going"])
+        with (
+            mock.patch("apps.exams.render.render_page_png", return_value=b"png"),
+            mock.patch("apps.exams.ocr.recognize_crops", side_effect=RuntimeError("down")),
+        ):
+            pages = extract_page_texts(data)
+        assert pages[0]["source"] == "none"
+        # Crucially the garbage is gone: nothing is served for the page.
+        assert pages[0]["text"] == ""
+
+    def test_glyph_echo_page_alone_does_not_fail_file(self) -> None:
+        # Per-page semantics: garbage on one page must not poison the
+        # whole document — legitimate pages keep their embedded text.
+        echo = " ".join(f"/{i}/{(i + 1) % 30}/{i}" for i in range(40))
+        real = LONG_LINE
+        with (
+            mock.patch(
+                "apps.lms.page_text.extract_embedded_texts",
+                return_value=[real, echo],
+            ),
+            mock.patch("apps.exams.render.render_page_png", return_value=b"png"),
+            mock.patch(
+                "apps.exams.ocr.recognize_crops",
+                return_value=[{"text": "", "confidence": None, "lines": []}],
+            ),
+        ):
+            pages = extract_page_texts(b"irrelevant-bytes-mocked")
+        assert pages[0]["source"] == "embedded"
+        assert pages[0]["text"] == real
+        assert pages[1]["source"] == "none"
+        assert pages[1]["text"] == ""
+
+    def test_legitimate_fraction_dense_text_is_not_discarded(self) -> None:
+        # Guard against the regression that matters most: math-heavy
+        # legitimate text must survive the garbage gate untouched and
+        # must NOT be routed into the OCR path.
+        math = "Compute 1/2 + 3/4 = 5/4 and 7/8 - 1/3 = 13/24 for ratios. "
+        with (
+            mock.patch(
+                "apps.lms.page_text.extract_embedded_texts",
+                return_value=[math],
+            ),
+            mock.patch(
+                "apps.exams.render.render_page_png",
+                side_effect=AssertionError("OCR must not run for legitimate text"),
+            ),
+        ):
+            pages = extract_page_texts(b"irrelevant-bytes-mocked")
+        assert pages[0]["source"] == "embedded"
+        assert pages[0]["text"] == math.strip()
+
 
 def _file_for(version: SubmissionVersion, data: bytes, key: str, storage: Any) -> SubmissionFile:
     storage.put(key, data)
@@ -247,6 +320,30 @@ class TestExtractAndStore:
             version, b"not a pdf at all", "page-text/bad.pdf", default_store
         )
         assert extract_and_store(submission_file.pk) == "failed"
+
+    def test_glyph_echo_file_completes_without_storing_garbage(
+        self, enrollment: Any, assignment: Any, private_root: Any
+    ) -> None:
+        from apps.storage import default_store
+
+        version = self._version(enrollment, assignment)
+        data = build_type3_pdf(["the quick brown fox jumps over the lazy dog and keeps going"])
+        submission_file = _file_for(version, data, "page-text/type3.pdf", default_store)
+        with (
+            mock.patch("apps.exams.render.render_page_png", return_value=b"png"),
+            mock.patch(
+                "apps.exams.ocr.recognize_crops",
+                return_value=[{"text": "", "confidence": None, "lines": []}],
+            ),
+        ):
+            assert extract_and_store(submission_file.pk) == "complete"
+        submission_file.refresh_from_db()
+        # The file COMPLETES (extraction itself worked); the page
+        # honestly reports that no text could be recovered, and the
+        # glyph-name echo is nowhere in the persisted document.
+        assert submission_file.page_text_status == SubmissionFile.PageTextStatus.COMPLETE
+        assert submission_file.page_texts[0]["source"] == "none"
+        assert "/0" not in str(submission_file.page_texts)
 
 
 @pytest.mark.django_db
