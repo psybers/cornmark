@@ -29,6 +29,7 @@ import {
   type FieldErrorTargets,
 } from "../components/formErrors";
 import { HelpLink } from "../components/HelpLink";
+import { KeyboardShortcutsSection } from "../components/KeyboardShortcutsSection";
 import { NotificationPreferencesSection } from "../components/NotificationPreferencesSection";
 import { PasswordChangeForm } from "../components/PasswordChangeForm";
 import { StatusText } from "../components/StatusText";
@@ -474,6 +475,7 @@ export function SettingsPage() {
       <PasswordChangeForm />
 
       <NotificationPreferencesSection />
+      <KeyboardShortcutsSection />
 
       <section aria-labelledby="connections-heading" className="space-y-4">
         <h2 id="connections-heading" className="text-2xl font-bold">

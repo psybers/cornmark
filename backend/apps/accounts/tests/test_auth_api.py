@@ -230,6 +230,54 @@ def test_patch_me_partial_update_keeps_other_name(csrf_client: Client, user: Use
 
 
 @pytest.mark.django_db
+def test_me_response_includes_keyboard_shortcut_preference(csrf_client: Client, user: User) -> None:
+    csrf_client.force_login(user)
+    response = csrf_client.get(ME_URL)
+    assert response.status_code == 200
+    assert _json(response)["keyboard_shortcuts_enabled"] is True
+
+
+@pytest.mark.django_db
+def test_patch_me_updates_keyboard_shortcut_preference(csrf_client: Client, user: User) -> None:
+    csrf_client.force_login(user)
+    response = _patch_json(
+        csrf_client,
+        ME_URL,
+        {"keyboard_shortcuts_enabled": False},
+        csrf_token=_csrf_token(csrf_client),
+    )
+    assert response.status_code == 200
+    assert _json(response)["keyboard_shortcuts_enabled"] is False
+    user.refresh_from_db()
+    assert user.keyboard_shortcuts_enabled is False
+
+    # A name-only patch must not reset the preference.
+    response = _patch_json(
+        csrf_client,
+        ME_URL,
+        {"first_name": "Ada"},
+        csrf_token=_csrf_token(csrf_client),
+    )
+    assert response.status_code == 200
+    user.refresh_from_db()
+    assert user.keyboard_shortcuts_enabled is False
+
+
+@pytest.mark.django_db
+def test_patch_me_rejects_non_boolean_keyboard_shortcut_preference(
+    csrf_client: Client, user: User
+) -> None:
+    csrf_client.force_login(user)
+    response = _patch_json(
+        csrf_client,
+        ME_URL,
+        {"keyboard_shortcuts_enabled": "sometimes"},
+        csrf_token=_csrf_token(csrf_client),
+    )
+    assert response.status_code == 400
+
+
+@pytest.mark.django_db
 def test_patch_me_rejects_overlong_name(csrf_client: Client, user: User) -> None:
     csrf_client.force_login(user)
     response = _patch_json(

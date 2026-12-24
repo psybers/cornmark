@@ -502,11 +502,11 @@ export function QuizQuestionGradePage() {
         saveShortcutsAvailable
         entries={[
           { keys: "← / →", description: "Previous / next student" },
-          { keys: ", / .", description: "Previous / next question" },
-          { keys: "z", description: "Next ungraded student" },
+          { keys: ", / .", description: "Previous / next question", characterKey: true },
+          { keys: "z", description: "Next ungraded student", characterKey: true },
           { keys: "Ctrl/⌘+S", description: "Save the open grade editor" },
           { keys: "Ctrl/⌘+Enter", description: "Save and edit the next ungraded student" },
-          { keys: "?", description: "This help" },
+          { keys: "?", description: "This help", characterKey: true },
         ]}
       />
     </div>

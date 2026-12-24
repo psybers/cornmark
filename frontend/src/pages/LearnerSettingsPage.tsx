@@ -3,6 +3,7 @@ import { Navigate } from "react-router";
 
 import { ApiError, getMe } from "../api/client";
 import type { CurrentUser } from "../api/client";
+import { KeyboardShortcutsSection } from "../components/KeyboardShortcutsSection";
 import { NotificationPreferencesSection } from "../components/NotificationPreferencesSection";
 import { PasswordChangeForm } from "../components/PasswordChangeForm";
 import { LoadingState } from "../components/states";
@@ -52,6 +53,7 @@ export function LearnerSettingsPage() {
     <div className="space-y-8">
       <h1 className="text-2xl font-bold">Settings</h1>
       <NotificationPreferencesSection />
+      <KeyboardShortcutsSection />
       <PasswordChangeForm />
     </div>
   );

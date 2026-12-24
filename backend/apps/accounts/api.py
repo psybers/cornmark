@@ -89,6 +89,7 @@ class CurrentUserSerializer(serializers.ModelSerializer[User]):
             "is_learner",
             "is_observer",
             "is_course_staff",
+            "keyboard_shortcuts_enabled",
         ]
         read_only_fields: ClassVar[list[str]] = fields
 
@@ -245,12 +246,13 @@ class LogoutView(APIView):
 class UpdateMeSerializer(serializers.Serializer[Any]):
     """Self-service profile fields (settings page).
 
-    Only the display name is editable here; email and privilege flags are
-    never writable through this endpoint.
+    Only the display name and the keyboard-shortcut preference are editable
+    here; email and privilege flags are never writable through this endpoint.
     """
 
     first_name = serializers.CharField(max_length=150, required=False)
     last_name = serializers.CharField(max_length=150, required=False)
+    keyboard_shortcuts_enabled = serializers.BooleanField(required=False)
 
 
 class MeView(APIView):
@@ -268,7 +270,9 @@ class MeView(APIView):
         serializer.is_valid(raise_exception=True)
         user = cast(User, request.user)
         update_fields = [
-            field for field in ("first_name", "last_name") if field in serializer.validated_data
+            field
+            for field in ("first_name", "last_name", "keyboard_shortcuts_enabled")
+            if field in serializer.validated_data
         ]
         for field in update_fields:
             setattr(user, field, serializer.validated_data[field])

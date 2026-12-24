@@ -44680,6 +44680,11 @@
                         "type": "boolean",
                         "description": "Whether the account holds instructor/TA membership in any course.",
                         "readOnly": true
+                    },
+                    "keyboard_shortcuts_enabled": {
+                        "type": "boolean",
+                        "readOnly": true,
+                        "description": "Whether single-character keyboard shortcuts (z, comma, period, rubric digits) are active for this user (WCAG 2.1.4 turn-off mechanism)."
                     }
                 },
                 "required": [
@@ -44690,6 +44695,7 @@
                     "is_learner",
                     "is_observer",
                     "is_superuser",
+                    "keyboard_shortcuts_enabled",
                     "last_name"
                 ]
             },
@@ -50605,7 +50611,7 @@
             },
             "PatchedUpdateMe": {
                 "type": "object",
-                "description": "Self-service profile fields (settings page).\n\nOnly the display name is editable here; email and privilege flags are\nnever writable through this endpoint.",
+                "description": "Self-service profile fields (settings page).\n\nOnly the display name and the keyboard-shortcut preference are editable\nhere; email and privilege flags are never writable through this endpoint.",
                 "properties": {
                     "first_name": {
                         "type": "string",
@@ -50614,6 +50620,9 @@
                     "last_name": {
                         "type": "string",
                         "maxLength": 150
+                    },
+                    "keyboard_shortcuts_enabled": {
+                        "type": "boolean"
                     }
                 }
             },

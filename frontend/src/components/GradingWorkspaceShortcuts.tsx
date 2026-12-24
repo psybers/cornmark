@@ -1,12 +1,20 @@
 import { useEffect } from "react";
 
-import { isDialogTarget, isEditableTarget, isModifiedKeyEvent } from "../lib/keyboard";
+import { isModifiedKeyEvent, isShortcutOwnedByTarget } from "../lib/keyboard";
+import { useCharacterShortcutsEnabled } from "../lib/shortcutPreferences";
 import { Button } from "./Button";
 import { ModalDialog } from "./ModalDialog";
 
 export interface GradingShortcutEntry {
   keys: string;
   description: string;
+  /**
+   * True for bare printable-character keys (z, comma, period, ?, digits)
+   * in WCAG 2.1.4 scope — these are governed by the user's
+   * keyboard-shortcut preference. Arrow/PageUp/PageDown and
+   * modifier-required shortcuts are out of scope and always active.
+   */
+  characterKey?: boolean;
 }
 
 interface GradingWorkspaceShortcutHandlers {
@@ -35,6 +43,10 @@ export function useGradingWorkspaceShortcuts({
   onSaveAndNext,
   onOpenHelp,
 }: GradingWorkspaceShortcutHandlers) {
+  // WCAG 2.1.4 turn-off: when the user disables single-character
+  // shortcuts in Settings, z/,/./? go inert. Modifier save shortcuts and
+  // arrow-key navigation are outside 2.1.4 scope and keep working.
+  const characterShortcutsEnabled = useCharacterShortcutsEnabled();
   useEffect(() => {
     if (!enabled) return;
     const onKey = (e: KeyboardEvent) => {
@@ -47,11 +59,11 @@ export function useGradingWorkspaceShortcuts({
         if (onSaveAndNext() !== false) e.preventDefault();
         return;
       }
-      if (isEditableTarget(e.target) || isDialogTarget(e.target)) return;
+      if (isShortcutOwnedByTarget(e.target)) return;
       // "?" inherently requires Shift on US layouts, so handle it before
       // the modified-key guard; Ctrl/Meta/Alt still suppress it.
       if (e.key === "?") {
-        if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (characterShortcutsEnabled && !e.ctrlKey && !e.metaKey && !e.altKey) {
           e.preventDefault();
           onOpenHelp();
         }
@@ -64,20 +76,20 @@ export function useGradingWorkspaceShortcuts({
       } else if (e.key === "ArrowRight" && onNext) {
         e.preventDefault();
         onNext();
-      } else if (e.key === "z" && onNextUngraded) {
+      } else if (characterShortcutsEnabled && e.key === "z" && onNextUngraded) {
         e.preventDefault();
         onNextUngraded();
-      } else if (e.key === "," && onPreviousContext) {
+      } else if (characterShortcutsEnabled && e.key === "," && onPreviousContext) {
         e.preventDefault();
         onPreviousContext();
-      } else if (e.key === "." && onNextContext) {
+      } else if (characterShortcutsEnabled && e.key === "." && onNextContext) {
         e.preventDefault();
         onNextContext();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [enabled, onPrevious, onNext, onNextUngraded, onPreviousContext, onNextContext, onSave, onSaveAndNext, onOpenHelp]);
+  }, [enabled, characterShortcutsEnabled, onPrevious, onNext, onNextUngraded, onPreviousContext, onNextContext, onSave, onSaveAndNext, onOpenHelp]);
 }
 
 export function GradingShortcutHelpButton({ onOpen }: { onOpen: () => void }) {
@@ -105,6 +117,7 @@ export function GradingShortcutHelpDialog({
   onClose: () => void;
   saveShortcutsAvailable?: boolean;
 }) {
+  const characterShortcutsEnabled = useCharacterShortcutsEnabled();
   if (!open) return null;
 
   return (
@@ -131,13 +144,29 @@ export function GradingShortcutHelpDialog({
           ? " Save shortcuts remain available while editing."
           : ""}
       </p>
+      {!characterShortcutsEnabled ? (
+        <p className="mt-2 rounded border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-700">
+          Single-character shortcuts are turned off in your Settings, so the
+          marked keys below are inactive. Arrow keys, PageUp/PageDown, and
+          modifier shortcuts still work, and every action remains available
+          through the visible controls on this page.
+        </p>
+      ) : null}
       <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
-        {entries.map((entry) => (
-          <div key={`${entry.keys}:${entry.description}`} className="contents">
-            <dt className="font-mono text-slate-700">{entry.keys}</dt>
-            <dd className="text-slate-600">{entry.description}</dd>
-          </div>
-        ))}
+        {entries.map((entry) => {
+          const inactive = entry.characterKey === true && !characterShortcutsEnabled;
+          return (
+            <div key={`${entry.keys}:${entry.description}`} className="contents">
+              <dt className="font-mono text-slate-700">{entry.keys}</dt>
+              <dd className="text-slate-600">
+                {entry.description}
+                {inactive ? (
+                  <span className="font-medium text-slate-700"> (turned off in Settings)</span>
+                ) : null}
+              </dd>
+            </div>
+          );
+        })}
       </dl>
     </ModalDialog>
   );

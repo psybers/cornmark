@@ -6,6 +6,44 @@ import {
   GradingShortcutHelpDialog,
   useGradingWorkspaceShortcuts,
 } from "./GradingWorkspaceShortcuts";
+import { resetCharacterShortcutPreferenceCache } from "../lib/shortcutPreferences";
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+/** Stub /auth/me/ with the given shortcut preference and reset the cache. */
+function stubMeWithShortcutPref(enabled: boolean) {
+  resetCharacterShortcutPreferenceCache();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "/api/v1/auth/csrf/") {
+        return Promise.resolve(jsonResponse({ csrf_token: "tok" }));
+      }
+      if (url === "/api/v1/auth/me/") {
+        return Promise.resolve(
+          jsonResponse({
+            id: "1",
+            email: "ada@example.com",
+            first_name: "",
+            last_name: "",
+            is_superuser: false,
+            is_learner: false,
+            is_observer: false,
+            is_course_staff: true,
+            keyboard_shortcuts_enabled: enabled,
+          }),
+        );
+      }
+      return Promise.resolve(jsonResponse({ detail: "nf", code: "nf", request_id: "t" }, 404));
+    }),
+  );
+}
 
 function ShortcutHarness({
   onNext = vi.fn(),
@@ -127,5 +165,79 @@ describe("GradingShortcutHelpDialog", () => {
     fireEvent.mouseDown(dialog.parentElement as HTMLElement);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(document.activeElement).toBe(opener);
+  });
+});
+
+describe("useGradingWorkspaceShortcuts with the character-shortcut preference off", () => {
+  it("keeps z/comma/period/? inert but leaves arrows and modifier saves active", async () => {
+    stubMeWithShortcutPref(false);
+    const onNext = vi.fn();
+    const onSave = vi.fn();
+    const onOpenHelp = vi.fn();
+    const onNextUngraded = vi.fn();
+    function Harness() {
+      useGradingWorkspaceShortcuts({ onNext, onSave, onOpenHelp, onNextUngraded });
+      return null;
+    }
+    render(<Harness />);
+    // Wait for the preference probe to resolve.
+    await vi.waitFor(() => {
+      expect(vi.mocked(fetch)).toHaveBeenCalled();
+    });
+    // Allow the state update to flush.
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    fireEvent.keyDown(window, { key: "z" });
+    fireEvent.keyDown(window, { key: "?" });
+    expect(onNextUngraded).not.toHaveBeenCalled();
+    expect(onOpenHelp).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(onNext).toHaveBeenCalledOnce();
+    fireEvent.keyDown(window, { key: "s", ctrlKey: true });
+    expect(onSave).toHaveBeenCalledOnce();
+    vi.unstubAllGlobals();
+    resetCharacterShortcutPreferenceCache();
+  });
+});
+
+describe("GradingShortcutHelpDialog preference sync", () => {
+  it("marks character-key entries as turned off when the preference is off", async () => {
+    stubMeWithShortcutPref(false);
+    render(
+      <GradingShortcutHelpDialog
+        open
+        entries={[
+          { keys: "z", description: "Next ungraded", characterKey: true },
+          { keys: "← / →", description: "Previous / next" },
+        ]}
+        onClose={() => {}}
+      />,
+    );
+    expect(
+      await screen.findByText(/Single-character shortcuts are turned off in your Settings/),
+    ).toBeInTheDocument();
+    expect(screen.getByText("(turned off in Settings)")).toBeInTheDocument();
+    // Arrow-key entries are not marked — they stay active.
+    const nextRow = screen.getByText("Previous / next");
+    expect(nextRow.textContent).not.toContain("turned off");
+    vi.unstubAllGlobals();
+    resetCharacterShortcutPreferenceCache();
+  });
+
+  it("presents shortcuts as active when the preference is on", async () => {
+    stubMeWithShortcutPref(true);
+    render(
+      <GradingShortcutHelpDialog
+        open
+        entries={[{ keys: "z", description: "Next ungraded", characterKey: true }]}
+        onClose={() => {}}
+      />,
+    );
+    await screen.findByRole("dialog");
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(screen.queryByText(/turned off/)).not.toBeInTheDocument();
+    vi.unstubAllGlobals();
+    resetCharacterShortcutPreferenceCache();
   });
 });

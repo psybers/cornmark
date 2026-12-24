@@ -46,7 +46,8 @@ import {
   type ViewerStateResponse,
 } from "../api/client";
 import { InlineRouterLink } from "../components/InlineLink";
-import { isDialogTarget, isEditableTarget, isModifiedKeyEvent } from "../lib/keyboard";
+import { isModifiedKeyEvent, isShortcutOwnedByTarget } from "../lib/keyboard";
+import { useCharacterShortcutsEnabled } from "../lib/shortcutPreferences";
 import { ExamRegradeResolveControls } from "../components/ExamRegradeResolve";
 import { GradingControls } from "../components/GradingControls";
 import { GradingShortcutHelpDialog } from "../components/GradingWorkspaceShortcuts";
@@ -731,6 +732,10 @@ export function GradingPage() {
     [page, numPages, goToPage, announce],
   );
 
+  // WCAG 2.1.4 turn-off: the user's keyboard-shortcut preference (Settings)
+  // governs the bare character keys below (z, comma, period, ?); arrows and
+  // PageUp/PageDown are non-printable and outside 2.1.4 scope.
+  const characterShortcutsEnabled = useCharacterShortcutsEnabled();
   const shortcutsActive =
     blocker.state !== "blocked" &&
     !helpOpen &&
@@ -740,7 +745,7 @@ export function GradingPage() {
   useEffect(() => {
     if (!shortcutsActive) return;
     const onKey = (e: KeyboardEvent) => {
-      if (isEditableTarget(e.target) || isDialogTarget(e.target)) return;
+      if (isShortcutOwnedByTarget(e.target)) return;
       // Inside the transcript scroll region (or any other A11Y-20
       // region) arrow/page keys scroll the region — they must not
       // trigger the workspace's page/submission stepping.
@@ -748,7 +753,7 @@ export function GradingPage() {
       // "?" inherently requires Shift on US layouts, so it is handled
       // before the modified-key guard; Ctrl/Meta/Alt still suppress it.
       if (e.key === "?") {
-        if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (characterShortcutsEnabled && !e.ctrlKey && !e.metaKey && !e.altKey) {
           e.preventDefault();
           setHelpOpen(true);
         }
@@ -777,13 +782,13 @@ export function GradingPage() {
           stepPage(1);
           return;
         case "z":
-          goToNextUngraded();
+          if (characterShortcutsEnabled) goToNextUngraded();
           return;
         case ",":
-          stepQuestion(-1);
+          if (characterShortcutsEnabled) stepQuestion(-1);
           return;
         case ".":
-          stepQuestion(1);
+          if (characterShortcutsEnabled) stepQuestion(1);
           return;
         default:
           return;
@@ -793,6 +798,7 @@ export function GradingPage() {
     return () => window.removeEventListener("keydown", onKey);
   }, [
     shortcutsActive,
+    characterShortcutsEnabled,
     prevQueueVersion,
     nextQueueVersion,
     goToVersion,
@@ -1538,9 +1544,9 @@ export function GradingPage() {
         entries={[
           { keys: "← / →", description: "Previous / next submission" },
           { keys: "PageUp / PageDown", description: "Previous / next PDF page" },
-          { keys: "z", description: "Next ungraded submission" },
-          { keys: ", / .", description: "Previous / next question" },
-          { keys: "1–9", description: "Toggle rubric item" },
+          { keys: "z", description: "Next ungraded submission", characterKey: true },
+          { keys: ", / .", description: "Previous / next question", characterKey: true },
+          { keys: "1–9", description: "Toggle rubric item", characterKey: true },
           {
             keys: "Viewer: ← ↑ → ↓",
             description:
@@ -1556,7 +1562,7 @@ export function GradingPage() {
             description:
               "Zoom in / out / reset the view position while the viewer is focused",
           },
-          { keys: "?", description: "This help" },
+          { keys: "?", description: "This help", characterKey: true },
         ]}
       />
 
