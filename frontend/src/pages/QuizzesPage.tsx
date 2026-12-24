@@ -308,6 +308,11 @@ function assignmentUnavailableReason(a: Assignment, linked: boolean): string | n
   ) {
     return "already an exam";
   }
+  // The backend also blocks assignments in a scan/upload ingestion mode
+  // even when no content rows are visible yet (ADR 0139 narrowed only
+  // the LMS-submissions condition, which never blocked quizzes here).
+  if (a.ingestion_mode === "uploaded_scans") return "already an exam";
+  if (a.ingestion_mode === "student_uploads") return "already an assignment";
   return null;
 }
 
