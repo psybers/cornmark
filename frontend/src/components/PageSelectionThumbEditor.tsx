@@ -8,7 +8,7 @@
  * page (whole-document questions are summarized on their tab instead
  * of chipping every page). A "Whole document" toggle per question
  * maps to the backend's empty page list; clicking a thumb while it is
- * on selects every other page (i.e. excludes the clicked one), and
+ * on starts an explicit selection containing only that page, and
  * selecting every page collapses back to whole document.
  *
  * One Save button persists every changed question through the caller's
@@ -302,12 +302,12 @@ export function PageSelectionThumbEditor({
       if (!draft) return prev;
       let next: QuestionDraft;
       if (draft.whole) {
-        // Whole document covers every page, so the first click excludes
-        // just that page and switches to an explicit subset. A one-page
-        // document cannot exclude its only page — it stays whole.
-        const pages = allPages(pageCount).filter((p) => p !== page);
+        // The first page click starts an explicit selection with the
+        // clicked page. A one-page selection is the whole document.
         next =
-          pages.length === 0 ? { whole: true, pages: [] } : { whole: false, pages };
+          pageCount === 1
+            ? { whole: true, pages: [] }
+            : { whole: false, pages: [page] };
       } else if (draft.pages.length === 0) {
         // "Picking" state: the first click selects only that page —
         // unless it is the document's only page, which is whole
@@ -418,7 +418,7 @@ export function PageSelectionThumbEditor({
         colorClass: CHIP_COLORS[index % CHIP_COLORS.length],
       }));
     const stateLabel = activeWhole
-      ? "included via whole document; activate to exclude"
+      ? "included via whole document; activate to select only this page"
       : includedForActive
         ? `selected for ${activeTitle}; activate to remove`
         : `not selected for ${activeTitle}; activate to include`;
@@ -500,7 +500,7 @@ export function PageSelectionThumbEditor({
           </label>
           <p className="text-xs text-slate-600">
             {activeWhole
-              ? "Every page is shown to graders — click a page to exclude it."
+              ? "Every page is shown to graders — click a page to select only that page."
               : activeDraft.pages.length === 0
                 ? "Select the pages that answer this question."
                 : "Click pages to add or remove them for this question."}
