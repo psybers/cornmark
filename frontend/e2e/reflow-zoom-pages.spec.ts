@@ -1,5 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import {
+  applyTextSpacingOverride,
+  expectNoDocumentOverflow,
+  reflowLogin,
+} from "./reflow-helpers";
+
 /**
  * WCAG reflow verification for the wider staff and learner surfaces
  * (A11Y-18 residual): every major workflow must render at a 320 CSS px
@@ -20,46 +26,6 @@ import { expect, test, type Page } from "@playwright/test";
 
 const LIVE = Boolean(process.env.CORNMARK_E2E_LIVE);
 const VIEWPORT = { width: 320, height: 800 };
-
-async function login(page: Page, email: string) {
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    await page.goto("/login");
-    await page.getByLabel("Email address").fill(email);
-    await page.getByLabel("Password").fill("cornmark-demo");
-    await page.getByRole("button", { name: "Log in" }).click();
-    try {
-      await page.waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 5_000 });
-      return;
-    } catch {
-      if (attempt === 1) throw new Error("login failed (throttled?)");
-      await page.waitForTimeout(65_000);
-    }
-  }
-}
-
-async function expectNoDocumentOverflow(page: Page, label: string) {
-  const overflow = await page.evaluate(() => ({
-    scrollWidth: document.documentElement.scrollWidth,
-    clientWidth: document.documentElement.clientWidth,
-  }));
-  expect(
-    overflow.scrollWidth,
-    `${label}: document scrollWidth ${overflow.scrollWidth} exceeds viewport ${overflow.clientWidth}`,
-  ).toBeLessThanOrEqual(overflow.clientWidth + 1);
-}
-
-async function applyTextSpacingOverride(page: Page) {
-  await page.addStyleTag({
-    content: `
-      *, *::before, *::after {
-        line-height: 1.5 !important;
-        letter-spacing: 0.12em !important;
-        word-spacing: 0.16em !important;
-      }
-      p { margin-block-end: 2em !important; }
-    `,
-  });
-}
 
 /**
  * Visit a route at 320px and assert the document does not scroll
@@ -84,7 +50,7 @@ test.describe("320px reflow across major surfaces", () => {
   test("staff workflows stay reflowed at 320px under text-spacing overrides", async ({ page }) => {
     test.setTimeout(600_000);
     await page.setViewportSize(VIEWPORT);
-    await login(page, "instructor@demo.cornmark.com");
+    await reflowLogin(page, "instructor@demo.cornmark.com");
 
     const coursesRes = await page.request.get("/api/v1/courses/");
     expect(coursesRes.status()).toBe(200);
@@ -240,7 +206,7 @@ test.describe("320px reflow across major surfaces", () => {
   test("learner workflows stay reflowed at 320px under text-spacing overrides", async ({ page }) => {
     test.setTimeout(300_000);
     await page.setViewportSize(VIEWPORT);
-    await login(page, "blake.student@demo.cornmark.com");
+    await reflowLogin(page, "blake.student@demo.cornmark.com");
 
     await expectReflowed(page, "/");
     await expectReflowed(page, "/learner/settings");

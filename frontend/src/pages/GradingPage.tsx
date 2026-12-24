@@ -973,7 +973,7 @@ export function GradingPage() {
   }
 
   return (
-    <div className="flex h-[calc(100vh-4rem)] min-h-0 flex-col gap-3 p-4">
+    <div className="flex min-h-0 flex-col gap-3 p-4 lg:h-[calc(100vh-4rem)]">
       <header className="flex flex-wrap items-center gap-3">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <h1 className="break-words text-lg font-semibold text-slate-900">
