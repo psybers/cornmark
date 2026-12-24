@@ -2,9 +2,10 @@
 
 Owns the ``Quiz`` lifecycle: creation validates the linked LMS
 assignment is free of any other CornMark grading feature (exam
-template/outline/submissions, code project, PDF assignment, or another
-quiz), and resolves the effective open/due window (override else
-LMS-cached ``unlock_at``/``due_at``).
+template/outline, code project, PDF assignment, or another quiz; LMS
+submission rows do not block quizzes per ADR 0139), and resolves the
+effective open/due window (override else LMS-cached
+``unlock_at``/``due_at``).
 
 Every mutation serializes on the ``Quiz`` row lock and bumps
 ``revision``; callers may pass ``expected_revision`` for
@@ -107,10 +108,18 @@ def _validate_time_limit(value: Any) -> int | None:
 def _assignment_in_use(assignment: Assignment) -> bool:
     """Whether the LMS assignment already carries another CornMark feature.
 
-    Mirrors the guards in ``apps.pdfassignments.services``,
+    Nearly mirrors the guards in ``apps.pdfassignments.services``,
     ``apps.projects.services``, and ``apps.exams.services``: an exam
-    template, any outline question, any submission, a code project, a
-    PDF assignment, or a quiz profile all mean the assignment is taken.
+    template, any outline question, a code project, a PDF assignment,
+    or a quiz profile all mean the assignment is taken.
+
+    Deliberate asymmetry (ADR 0139): unlike the other three features,
+    pre-existing LMS ``Submission`` rows do **not** block quiz linking.
+    Quizzes use ``QuizAttempt`` as their submission model end-to-end,
+    so synced submission rows are inert for quiz operation and are left
+    untouched. Exams, PDF assignments, and code projects genuinely
+    operate on the ``Submission`` model, so their guards keep the
+    submissions condition unchanged.
     """
     from apps.exams.models import ExamTemplate
     from apps.projects.models import CodeProject
@@ -119,7 +128,6 @@ def _assignment_in_use(assignment: Assignment) -> bool:
         assignment.ingestion_mode in ("uploaded_scans", "student_uploads")
         or ExamTemplate.objects.filter(assignment=assignment).exists()
         or assignment.outline_questions.exists()
-        or assignment.submissions.exists()
         or CodeProject.objects.filter(assignment=assignment).exists()
         or hasattr(assignment, "pdf_assignment")
         or hasattr(assignment, "quiz")

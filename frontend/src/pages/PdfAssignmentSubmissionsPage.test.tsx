@@ -546,7 +546,7 @@ describe("PdfAssignmentSubmissionPage page-text transcript", () => {
     // The detail page mounts one transcript per file of every attempt —
     // none of them may fetch (let alone lazy-dispatch heavy-queue OCR)
     // before a user actually opens the disclosure.
-    const summaries = await screen.findAllByText("Text transcript of the scanned PDF");
+    const summaries = await screen.findAllByText("Text transcript of the PDF");
     expect(summaries.length).toBeGreaterThan(0);
     expect(screen.queryByText("Lab report introduction text.")).not.toBeInTheDocument();
     expect(

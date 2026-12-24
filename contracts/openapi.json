@@ -43336,6 +43336,17 @@
                         "readOnly": true,
                         "nullable": true
                     },
+                    "ingestion_mode": {
+                        "enum": [
+                            "lms_submissions",
+                            "uploaded_scans",
+                            "student_uploads"
+                        ],
+                        "type": "string",
+                        "description": "* `lms_submissions` - LMS submissions\n* `uploaded_scans` - Uploaded scans\n* `student_uploads` - Student PDF uploads",
+                        "x-spec-enum-id": "27a59f047b061765",
+                        "readOnly": true
+                    },
                     "has_template": {
                         "type": "boolean",
                         "readOnly": true
@@ -43381,6 +43392,7 @@
                     "has_quiz",
                     "has_template",
                     "id",
+                    "ingestion_mode",
                     "lms_linked",
                     "name",
                     "points_possible",

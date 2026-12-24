@@ -47,6 +47,7 @@ const ASSIGNMENTS = {
       points_possible: "20.00",
       published: true,
       external_assignment_id: "ext-5",
+      ingestion_mode: "lms_submissions",
       has_template: false,
       has_code_project: false,
       has_pdf_assignment: false,
@@ -63,6 +64,7 @@ const ASSIGNMENTS = {
       points_possible: "20.00",
       published: true,
       external_assignment_id: "ext-6",
+      ingestion_mode: "lms_submissions",
       has_template: false,
       has_code_project: false,
       has_pdf_assignment: false,
@@ -79,7 +81,42 @@ const ASSIGNMENTS = {
       points_possible: "50.00",
       published: true,
       external_assignment_id: "ext-7",
+      ingestion_mode: "uploaded_scans",
       has_template: true,
+      has_code_project: false,
+      has_pdf_assignment: false,
+      has_quiz: false,
+      has_batches: false,
+      has_confirmed_matches: false,
+      has_grades: false,
+      unlock_at: null,
+      due_at: null,
+    },
+    {
+      id: "8",
+      name: "Scan intake shell",
+      points_possible: "10.00",
+      published: true,
+      external_assignment_id: "ext-8",
+      ingestion_mode: "uploaded_scans",
+      has_template: false,
+      has_code_project: false,
+      has_pdf_assignment: false,
+      has_quiz: false,
+      has_batches: false,
+      has_confirmed_matches: false,
+      has_grades: false,
+      unlock_at: null,
+      due_at: null,
+    },
+    {
+      id: "9",
+      name: "Student upload shell",
+      points_possible: "10.00",
+      published: true,
+      external_assignment_id: "ext-9",
+      ingestion_mode: "student_uploads",
+      has_template: false,
       has_code_project: false,
       has_pdf_assignment: false,
       has_quiz: false,
@@ -270,6 +307,12 @@ describe("QuizzesPage", () => {
     // Mapped assignments are disabled with a reason.
     expect(screen.getByRole("option", { name: /Chapter 3 quiz/ })).toBeDisabled();
     expect(screen.getByRole("option", { name: /Midterm Exam/ })).toBeDisabled();
+    // Scan/upload ingestion modes block even with no visible content rows.
+    expect(screen.getByRole("option", { name: /Scan intake shell/ })).toBeDisabled();
+    expect(screen.getByRole("option", { name: /Student upload shell/ })).toBeDisabled();
+    // A plain lms_submissions assignment stays enabled: LMS submission
+    // rows no longer block quiz linking (ADR 0139).
+    expect(screen.getByRole("option", { name: /Problem set/ })).toBeEnabled();
     fireEvent.click(screen.getByRole("button", { name: "Create quiz" }));
     await waitFor(() => {
       const post = requests.find(
