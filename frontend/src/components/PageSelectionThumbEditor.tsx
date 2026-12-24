@@ -181,7 +181,9 @@ function PageThumb({
           button's aria-label already carries the same state in sentence form,
           and nested visible labels otherwise make the accessible name fail
           WCAG 2.5.3 label-in-name. pointer-events-none preserves the single
-          large thumbnail activation target underneath the overlays. */}
+          large thumbnail activation target underneath the overlays, and the
+          overlays are aria-hidden since the aria-label already states the
+          same information. */}
       <div className="relative">
         <button
           type="button"
@@ -196,15 +198,14 @@ function PageThumb({
         >
           {children}
         </button>
-        <span className="pointer-events-none absolute left-1.5 top-1.5 rounded bg-slate-900/70 px-1 py-0.5 text-[10px] font-medium text-white">
+        <span aria-hidden="true" className="pointer-events-none absolute left-1.5 top-1.5 rounded bg-slate-900/70 px-1 py-0.5 text-[10px] font-medium text-white">
           p{page}
         </span>
         {chips.length > 0 ? (
-          <span className="pointer-events-none absolute bottom-1.5 left-1.5 flex flex-wrap gap-0.5">
+          <span aria-hidden="true" className="pointer-events-none absolute bottom-1.5 left-1.5 flex flex-wrap gap-0.5">
             {chips.map((chip) => (
               <span
                 key={chip.questionId}
-                title={chip.title}
                 className={`rounded px-1 py-0.5 text-[10px] font-semibold leading-none text-white ${chip.colorClass}`}
               >
                 Q{chip.number}

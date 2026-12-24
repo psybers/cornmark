@@ -84,6 +84,10 @@ export function CourseContextChip() {
       >
         <path d="M15 18l-6-6 6-6" />
       </svg>
+      {/* The trailing nbsp is load-bearing, not cosmetic: JSX strips
+          trailing whitespace, and without a real space character the
+          visible text concatenates as "Back toX", failing WCAG 2.5.3
+          label-in-name against the aria-label. */}
       <span className="shrink-0">Back to&nbsp;</span>
       <span className="truncate">{destination}</span>
     </Link>

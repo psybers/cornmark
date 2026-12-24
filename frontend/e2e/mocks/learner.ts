@@ -345,8 +345,8 @@ export async function mockLearnerPdfApis(
         id: 41,
         state: "submitted",
         subject: { kind: "student", enrollment_id: 3 },
-        attempt_count: 2,
-        versions: [{ ...PDF_VERSION, id: 62, attempt: 2 }],
+        attempt_count: 1,
+        versions: [{ ...PDF_VERSION, id: 62, attempt: 1 }],
       };
       // The page refetches assignment detail after upload; keep the
       // otherwise-static detail fixture in step with the accepted attempt.
