@@ -510,10 +510,15 @@ export function LearnerQuizPage() {
   );
 
   const startInitiatedRef = useRef(false);
+  // Monotonic counter bumped when a manual start begins — in-flight
+  // resync responses issued before it are discarded (see the resync
+  // effect), so a slow poll can never overwrite the start's own state.
+  const startCounterRef = useRef(0);
   // Set when the null-attempt resync discovers a server-side attempt —
   // the transition effect below owns focus/announcement for it.
   const attemptDiscoveredRef = useRef(false);
   const onStart = useCallback(async () => {
+    startCounterRef.current += 1;
     try {
       const res = await startLearnerQuizAttempt(cid, qid);
       if (res.attempt) {
@@ -698,46 +703,83 @@ export function LearnerQuizPage() {
 
   // While no attempt is loaded the server-side state can still change
   // without this page knowing: the learner may have started or submitted
-  // the quiz in another tab or on another device. Without a refetch the
-  // page keeps showing the closed-deadline start state — telling the
-  // learner the quiz "can no longer be started" — even though their
-  // submission exists.
+  // the quiz in another tab or on another device — and staff can extend
+  // the deadline or grant a per-learner extension at any time, reopening
+  // a window this page's (possibly clock-skewed) copy of the quiz detail
+  // considers closed. Without a refetch the page keeps showing the
+  // closed-deadline start state — telling the learner the quiz "can no
+  // longer be started" — even though their submission exists.
   //
-  // Polling is deliberately proportionate: attempts can only come into
-  // existence while the quiz accepts starts, so polling runs only in the
-  // open state. Upcoming quizzes cannot have attempts yet (the per-second
-  // availability tick above re-evaluates once the open instant passes);
-  // terminal states (closed/released) get exactly one last refetch — a
-  // submission made in another tab just before the deadline can land
-  // after the clock here has already flipped to closed — and once that
-  // terminal refetch comes back null, no new attempt can be created
-  // server-side (starts are rejected past the acceptance deadline and
-  // after release), so polling stops entirely. Focus/visibility refetches
-  // remain active regardless: they are user-driven and rare, so they cost
-  // no sustained traffic, and they are the only way a terminal-null page
-  // still picks up an attempt without a manual reload. Overlapping
+  // Polling is proportionate but never permanently latched: while the
+  // quiz is open it polls every 30 s; in non-open states the interval
+  // doubles after each consecutive null response up to a ten-minute cap,
+  // so an idle page costs at most a handful of requests per hour while a
+  // staff-granted extension or clock skew can never strand discovery
+  // forever. An upcoming quiz additionally wakes at the open instant so
+  // the fast cadence resumes exactly when attempts can first exist.
+  // Focus/visibility refetches fire immediately regardless: they are
+  // user-driven and rare, so they cost no sustained traffic. Overlapping
   // requests are serialized by issue order — only the latest response may
-  // apply, so a slow older response can never clobber newer drafts.
+  // apply — and any response is discarded once a manual start has begun,
+  // so a slow poll can never clobber the start action's own state or
+  // trigger a second focus/announcement pass for it.
   useEffect(() => {
     if (!attemptLoaded || attempt !== null || detail === null) return;
     const quiz = detail;
     let cancelled = false;
-    let terminalNull = false;
     let requestSeq = 0;
-    async function refetch(force = false) {
+    let terminalNulls = 0;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+
+    function pollDelay(): number {
+      const availability = quizSubmissionAvailability(quiz, Date.now());
+      if (availability.state === "open") return 30_000;
+      const backoff = Math.min(600_000, 30_000 * 2 ** terminalNulls);
+      if (availability.state === "upcoming" && quiz.opens_at) {
+        const openAtMs = Date.parse(quiz.opens_at);
+        if (Number.isFinite(openAtMs)) {
+          return Math.max(1_000, Math.min(backoff, openAtMs - Date.now() + 1_000));
+        }
+      }
+      return backoff;
+    }
+
+    function schedule() {
+      if (cancelled) return;
+      // The chain is rescheduled independently of the in-flight request:
+      // a slow or hung response must never stop polling. Overlaps this
+      // can create are serialized by the issue-order guard in refetch.
+      timer = setTimeout(() => {
+        if (document.visibilityState === "visible") void refetch();
+        schedule();
+      }, pollDelay());
+    }
+
+    async function refetch() {
       if (cancelled) return;
       const availability = quizSubmissionAvailability(quiz, Date.now());
-      if (availability.state === "upcoming" && !force) return;
-      const terminal = availability.state !== "open";
-      if (terminal && terminalNull && !force) return;
+      const open = availability.state === "open";
+      // Back off per poll issued in a non-open state, not per null
+      // response — counting at issue time keeps the cadence deterministic
+      // even when responses are slow, and errors back off too. The count
+      // resets whenever the quiz is open again.
+      if (open) {
+        terminalNulls = 0;
+      } else {
+        terminalNulls += 1;
+      }
       const seq = ++requestSeq;
+      const startSeq = startCounterRef.current;
       try {
         const doc = await getLearnerQuizAttempt(cid, qid);
         if (cancelled || seq !== requestSeq) return;
+        // A manual start began (or completed) while this request was in
+        // flight — its own response owns attempt/draft/focus state.
+        if (startCounterRef.current !== startSeq || startInitiatedRef.current) return;
         if (doc.attempt === null) {
-          if (terminal) terminalNull = true;
           return;
         }
+        terminalNulls = 0;
         const a = doc.attempt;
         const nextDrafts: Record<number, Draft> = {};
         for (const node of detail?.questions ?? []) {
@@ -755,17 +797,15 @@ export function LearnerQuizPage() {
         // Best-effort resync; the next tick retries.
       }
     }
-    const id = setInterval(() => {
-      if (document.visibilityState === "visible") void refetch();
-    }, 30_000);
     function onVisible() {
-      if (document.visibilityState === "visible") void refetch(true);
+      if (document.visibilityState === "visible") void refetch();
     }
+    schedule();
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("focus", onVisible);
     return () => {
       cancelled = true;
-      clearInterval(id);
+      if (timer !== null) clearTimeout(timer);
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("focus", onVisible);
     };
@@ -841,6 +881,8 @@ export function LearnerQuizPage() {
     autoSubmitRetryAt.current = 0;
     announcedMilestonesRef.current = new Set();
     prevRemainingRef.current = null;
+    attemptDiscoveredRef.current = false;
+    startInitiatedRef.current = false;
   }, [cid, qid]);
 
   useEffect(() => {
@@ -882,23 +924,48 @@ export function LearnerQuizPage() {
   // closed-deadline message) with the attempt view — without focus
   // management the start button/unavailability panel unmounts and focus
   // falls to the document body with no announcement (WCAG 2.4.3, 4.1.3).
-  // Mirror the start-action pattern: in-progress discoveries land on the
-  // first section heading (or the status line fallback) like a fresh
-  // start; submitted discoveries land on the submission status like the
-  // submitted-transition effect below.
+  // The announcement mirrors the visible status line's conditional
+  // meaning: effective writability decides whether answers save
+  // automatically or are locked (and why), and observer sessions get
+  // neutral wording because the attempt is not theirs. Focus moves only
+  // when it was lost with the replaced panel — when the active element
+  // unmounted with it, the browser drops focus to the document body; if
+  // focus sits anywhere else (a navigation link, a control outside the
+  // panel) moving it would yank the user away from what they are doing,
+  // so the live-region announcement alone carries the change.
   useEffect(() => {
     if (!attemptDiscoveredRef.current || attempt === null) return;
     attemptDiscoveredRef.current = false;
+    const focusLost =
+      document.activeElement === null ||
+      document.activeElement === document.body ||
+      !document.contains(document.activeElement);
     if (attempt.state === "in_progress") {
-      announceTime(
-        "Your quiz attempt is open — answers save automatically.",
-      );
-      (sectionHeadingRef.current ?? statusRef.current)?.focus();
+      const effectivelyWritable = observer
+        ? attempt.student_writable === true
+        : attempt.writable === true;
+      const whose = observer ? "The quiz attempt" : "Your quiz attempt";
+      if (effectivelyWritable) {
+        announceTime(`${whose} is open — answers save automatically.`);
+      } else if (detail?.grade_released) {
+        announceTime(
+          `${whose} is open — grades have been released; answers are locked.`,
+        );
+      } else {
+        announceTime(
+          `${whose} is open — the deadline has passed; answers are locked.`,
+        );
+      }
+      if (focusLost) {
+        (sectionHeadingRef.current ?? statusRef.current)?.focus();
+      }
     } else {
       announceTime("The quiz was submitted and answers are now locked.");
-      statusRef.current?.focus();
+      if (focusLost) {
+        statusRef.current?.focus();
+      }
     }
-  }, [attempt, announceTime]);
+  }, [attempt, announceTime, observer, detail]);
 
   // After any transition to submitted — automatic expiry, the server
   // sweep, or a close from another tab — move focus to the submission
