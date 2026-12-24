@@ -1,7 +1,8 @@
 /**
  * Accessible per-page text alternative for a submission PDF (LA-01).
  *
- * Scanned and handwritten pages have no text layer, so the visual PDF
+ * Scanned and handwritten pages have no text layer, and some
+ * born-digital pages have an undecodable one, so the visual PDF
  * is the only representation — screen-reader users get nothing. This
  * disclosure renders the extraction pipeline's per-page plain text
  * (embedded text layer for born-digital pages, OCR for scanned ones)
@@ -125,11 +126,11 @@ export function PageTextTranscript({
       }}
     >
       <summary className="cursor-pointer py-1 text-sm font-medium text-slate-800">
-        Text transcript of the scanned PDF
+        Text transcript of the PDF
       </summary>
       <div className="mt-3 space-y-4">
         <p className="text-sm text-slate-600">
-          A plain-text alternative to the page images, for screen readers and
+          A plain-text alternative to the PDF pages, for screen readers and
           text-only reading.
         </p>
         <p role="status" className="sr-only">

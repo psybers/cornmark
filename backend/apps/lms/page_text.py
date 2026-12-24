@@ -54,7 +54,10 @@ _BACKEND_ROOT = Path(__file__).resolve().parents[2]
 
 # Pages whose embedded text layer is thinner than this are treated as
 # scanned/raster and fall back to OCR. A born-digital page with real
-# content virtually always exceeds it; a scan yields nothing.
+# content virtually always exceeds it; a scan yields nothing. Thickness
+# is measured in NON-WHITESPACE characters: extraction layout inserts
+# copious whitespace that carries no content, and a whitespace-padded
+# page is thin in substance.
 EMBEDDED_TEXT_MIN_CHARS = 40
 
 # OCR is the expensive path (~seconds per page of CPU). The cap bounds
@@ -154,6 +157,11 @@ def _ocr_pages(data: bytes, page_indexes: list[int]) -> dict[int, str]:
     return out
 
 
+def _nonspace_len(text: str) -> int:
+    """Content-bearing length: whitespace is extraction layout, not content."""
+    return sum(1 for c in text if not c.isspace())
+
+
 def extract_page_texts(data: bytes) -> list[dict[str, Any]]:
     """Build the per-page text list for a validated PDF.
 
@@ -174,7 +182,11 @@ def extract_page_texts(data: bytes) -> list[dict[str, Any]]:
     garbage_pages: list[int] = []
     for index, text in enumerate(embedded):
         cleaned = text.strip()
-        if len(cleaned) >= EMBEDDED_TEXT_MIN_CHARS and is_garbage_text(cleaned):
+        # The quality gate applies at ANY length — a short echo (the
+        # detector's own evidence floor is 20 non-whitespace characters,
+        # below the embedded-text thickness threshold) is still garbage
+        # and must never be persisted, even in a thin/"none" entry.
+        if cleaned and is_garbage_text(cleaned):
             cleaned = ""
             garbage_pages.append(index + 1)
         usable.append(cleaned)
@@ -184,7 +196,9 @@ def extract_page_texts(data: bytes) -> list[dict[str, Any]]:
             "(glyph-name echo or control-character soup) on pages %s",
             garbage_pages,
         )
-    thin = [index for index, text in enumerate(usable) if len(text) < EMBEDDED_TEXT_MIN_CHARS]
+    thin = [
+        index for index, text in enumerate(usable) if _nonspace_len(text) < EMBEDDED_TEXT_MIN_CHARS
+    ]
     ocr_indexes = thin[:MAX_OCR_PAGES]
     ocr_texts: dict[int, str] = {}
     if ocr_indexes:
@@ -196,7 +210,7 @@ def extract_page_texts(data: bytes) -> list[dict[str, Any]]:
             logger.warning("page-text OCR pass failed", exc_info=True)
     pages: list[dict[str, Any]] = []
     for index, cleaned in enumerate(usable):
-        if len(cleaned) >= EMBEDDED_TEXT_MIN_CHARS:
+        if _nonspace_len(cleaned) >= EMBEDDED_TEXT_MIN_CHARS:
             pages.append({"page": index + 1, "text": cleaned, "source": "embedded"})
         elif index in ocr_texts:
             pages.append({"page": index + 1, "text": ocr_texts[index], "source": "ocr"})

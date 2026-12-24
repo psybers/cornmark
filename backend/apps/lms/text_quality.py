@@ -19,27 +19,44 @@ text when the evidence is overwhelming, because a false positive
 discards real content and routes the page into the expensive OCR path:
 
 * **Glyph-name echo** — the dominant signal is sequences of ``/`` +
-  digits tokens (``/0/1 /2``). Legitimate looks-alikes do not match:
-  fractions and dates are digit-first (``1/2``, ``12/31/2024`` — the
-  slash is preceded by a digit, which the pattern's lookbehind rejects),
-  Unix paths contain letters, and no ordinary prose, math, or code is
-  majority slash-digit tokens. The observed real file scores 99.5%
-  coverage; the 60% threshold sits far below that and far above any
-  plausible legitimate density.
+  digits tokens (``/0/1 /2``). The most common legitimate looks-alikes
+  do not match: fractions and dates are digit-first (``1/2``,
+  ``12/31/2024`` — the slash is preceded by a digit, which the
+  pattern's lookbehind rejects) and Unix paths contain letters. But
+  slash-LEADING numeric notation is not impossible in legitimate text
+  (a document writing dates as ``/2024/01 /2024/02`` would match), so
+  the coverage threshold is set high: the observed real-world garbage
+  file scores 99.5% coverage, and 70% keeps a wide margin below that
+  while staying far above the density any plausible legitimate document
+  reaches. A false positive is not catastrophic — the page is OCR'd and
+  the result honestly labelled approximate — but it does replace real
+  embedded text with a reading-order approximation, so conservatism
+  wins.
 * **Control-character soup** — Unicode category Cc characters other
   than ordinary ASCII whitespace (including the form-feed/vertical-tab
   page separators extractors legitimately emit), lone surrogates (Cs),
-  and U+FFFD replacement chars. Real text — English prose, CJK, math,
-  code, imperfect OCR — contains essentially none of these (soft
-  hyphens and zero-width joiners are Cf and deliberately NOT counted:
-  they occur legitimately). Even a few percent is abnormal; the 20%
-  density threshold is extreme by construction.
+  and U+FFFD replacement chars, as a fraction of the non-whitespace
+  content (whitespace per Python's str.isspace(), which additionally
+  excludes U+001C-U+001F/U+0085 from both sides of the ratio — a
+  false-negative direction only, accepted and documented). Real text —
+  English prose, CJK, math, code, imperfect OCR — contains essentially
+  none of these (soft hyphens and zero-width joiners are Cf and
+  deliberately NOT counted: they occur legitimately). Even a few
+  percent is abnormal; the 20% density threshold is extreme by
+  construction.
 
-Deliberately not detected: pronounceable-but-meaningless letter salad
-(encodings that map to real but wrong characters) — distinguishing that
-from real text needs language modeling, and guessing wrong discards
-legitimate content. Undetected garbage of that kind remains a known,
-documented limitation.
+Deliberately not detected — known, documented recall limitations:
+
+* Pronounceable-but-meaningless letter salad (encodings that map to
+  real but wrong characters): distinguishing that from real text needs
+  language modeling, and guessing wrong discards legitimate content.
+* Glyph echo glued to a preceding word character: the lookbehind that
+  protects fractions also means ``text/0/1/2`` (an echo run starting
+  immediately after a letter or digit, with no whitespace boundary)
+  does not start a match. Real extractors emit layout whitespace
+  between text spans, so the observed echo overwhelmingly starts at
+  token boundaries — but an extraction that concatenates spans without
+  whitespace can evade the echo signal.
 """
 
 import re
@@ -49,20 +66,34 @@ import unicodedata
 # (``/0/1``) whose first slash is NOT preceded by a word character or
 # another slash. The lookbehind is what keeps fractions (``1/2``),
 # dates (``12/31/2024``), and division-dense math from matching: there
-# the slash is always preceded by a digit.
-_GLYPH_RUN_RE = re.compile(r"(?<![\w/])/\d+(?:/\d+)*")
+# the slash is always preceded by a digit. The digit class is ASCII
+# ``[0-9]`` rather than ``\d``: PDF glyph names are byte strings, so a
+# non-ASCII-digit echo cannot occur, and precision here keeps
+# legitimate non-Latin numeric text (which ``\d`` would otherwise
+# count toward the echo) safely out of the signal.
+_GLYPH_RUN_RE = re.compile(r"(?<![\w/])/[0-9]+(?:/[0-9]+)*")
 
-_GLYPH_TOKEN_RE = re.compile(r"/\d+")
+_GLYPH_TOKEN_RE = re.compile(r"/[0-9]+")
 
 # Whitespace extractors legitimately emit: ordinary ASCII whitespace
 # plus the form-feed/vertical-tab page separators. Everything else in
-# Cc (NUL, SOH, control codes, DEL) never appears in real text.
+# Cc (NUL, SOH, control codes, DEL) never appears in real text. Note
+# the density measurement in is_garbage_text() uses Python's
+# str.isspace() for its denominator/numerator exclusion, which is
+# broader than this set — it also treats U+001C-U+001F and U+0085 as
+# whitespace, so those control characters are excluded from BOTH sides
+# of the ratio rather than counted as garbage. That direction is a
+# false-negative (slightly reduced recall), never a false positive, so
+# it is accepted rather than corrected.
 _LEGITIMATE_CC = frozenset(" \t\n\r\x0b\x0c")
 
 # Glyph-echo condemnation: runs must cover at least this fraction of
 # the non-whitespace characters. The real Type3 case measures 0.99+;
-# 0.6 is far below that and far above anything legitimate text reaches.
-GLYPH_ECHO_MIN_RATIO = 0.6
+# 0.7 keeps a wide margin below the real signal while staying far above
+# anything legitimate text plausibly reaches — including slash-leading
+# numeric notation, which is unusual but not impossible in real
+# documents (see module docstring).
+GLYPH_ECHO_MIN_RATIO = 0.7
 
 # ...and there must be at least this many ``/N`` tokens, so a short
 # string with an incidental slash-number sequence is never condemned.

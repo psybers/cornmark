@@ -213,6 +213,64 @@ class TestExtractPageTexts:
         assert pages[1]["source"] == "none"
         assert pages[1]["text"] == ""
 
+    def test_short_echo_below_thickness_threshold_is_still_discarded(self) -> None:
+        # Regression: a 20-39 character echo clears the detector's own
+        # evidence floor (20 non-whitespace chars) but not the embedded
+        # thickness threshold — the quality gate must apply at any
+        # length, or thin garbage persists inside "none" entries.
+        echo = "/0/1/2 /3/4/5 /6/7/8 /9/10/11"
+        assert len(echo.strip()) < EMBEDDED_TEXT_MIN_CHARS
+        with (
+            mock.patch(
+                "apps.lms.page_text.extract_embedded_texts",
+                return_value=[echo],
+            ),
+            mock.patch("apps.exams.render.render_page_png", return_value=b"png"),
+            mock.patch("apps.exams.ocr.recognize_crops", side_effect=RuntimeError("down")),
+        ):
+            pages = extract_page_texts(b"irrelevant-bytes-mocked")
+        assert pages[0]["source"] == "none"
+        assert pages[0]["text"] == ""
+
+    def test_short_echo_discarded_even_when_ocr_capped(self) -> None:
+        # Same regression through the OCR-cap path: beyond MAX_OCR_PAGES
+        # the page keeps whatever thin text it had — which must be ""
+        # for garbage, never the echo.
+        echo = "/0/1/2 /3/4/5 /6/7/8 /9/10/11"
+        with (
+            mock.patch(
+                "apps.lms.page_text.extract_embedded_texts",
+                return_value=[echo],
+            ),
+            mock.patch("apps.lms.page_text.MAX_OCR_PAGES", 0),
+        ):
+            pages = extract_page_texts(b"irrelevant-bytes-mocked")
+        assert pages[0]["source"] == "none"
+        assert pages[0]["text"] == ""
+
+    def test_whitespace_padding_does_not_count_as_content(self) -> None:
+        # Thickness is measured in non-whitespace characters: a page
+        # whose extraction is mostly layout whitespace is thin in
+        # substance and falls back to OCR rather than passing as
+        # born-digital text.
+        padded = "ab" + " " * 44  # 46 chars raw, 2 non-whitespace
+        with (
+            mock.patch(
+                "apps.lms.page_text.extract_embedded_texts",
+                return_value=[padded],
+            ),
+            mock.patch("apps.exams.render.render_page_png", return_value=b"png") as render,
+            mock.patch(
+                "apps.exams.ocr.recognize_crops",
+                return_value=[{"text": "", "confidence": None, "lines": []}],
+            ),
+        ):
+            pages = extract_page_texts(b"irrelevant-bytes-mocked")
+        assert render.call_count == 1
+        assert pages[0]["source"] == "none"
+        # Thin legitimate text is still kept (unchanged semantics).
+        assert pages[0]["text"] == padded.strip()
+
     def test_legitimate_fraction_dense_text_is_not_discarded(self) -> None:
         # Guard against the regression that matters most: math-heavy
         # legitimate text must survive the garbage gate untouched and

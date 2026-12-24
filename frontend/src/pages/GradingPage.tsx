@@ -1338,7 +1338,7 @@ export function GradingPage() {
           </div>
           {fileId !== null && currentFile ? (
             <ScrollRegion
-              label="Text transcript of the scanned PDF"
+              label="Text transcript of the PDF"
               className="max-h-56 overflow-y-auto border-t border-slate-200 px-3 py-2"
             >
               <StaffFileTranscript
