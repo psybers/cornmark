@@ -1,0 +1,158 @@
+import { expect, test } from "@playwright/test";
+
+import { scanAxeWcagAA } from "./axe-helper";
+import {
+  mockBaseLearnerApis,
+  mockLearnerCourseworkApis,
+  mockLearnerExamApis,
+  mockLearnerPdfApis,
+  mockLearnerProjectApis,
+  mockLearnerQuizApis,
+  quizAttempt,
+  RELEASED_QUIZ_ATTEMPT,
+} from "./mocks/learner";
+
+/**
+ * axe-core WCAG A/AA scans of representative learner surfaces — the learner
+ * half of the ADA-PLAN regression strategy. They intentionally reuse the
+ * exact enforcement helper and policy of axe-scans.spec.ts: serious/critical
+ * fail, moderate/minor are attached/tracked, and pdf.js text-layer contrast
+ * remains the only documented false-positive exclusion.
+ *
+ * These are scans of distinct real component trees and states, not workflow
+ * re-tests; keyboard behavioral evidence lives in learner-keyboard.spec.ts.
+ */
+
+test.describe("learner axe WCAG A/AA scans", () => {
+  test("coursework list", async ({ page }, info) => {
+    await mockLearnerCourseworkApis(page);
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "Your courses" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Currently open" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "View" }).first()).toBeVisible();
+    await scanAxeWcagAA(page, "learner-coursework", info);
+  });
+
+  test("assignment initial upload", async ({ page }, info) => {
+    await mockLearnerPdfApis(page, { emptyUpload: true, gradeReleased: false });
+    await page.goto("/learner/courses/c1/assignments/7");
+    await expect(page.getByRole("heading", { name: "Lab report" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Choose PDF" })).toBeVisible();
+    await expect(page.getByText("No submissions yet")).toBeVisible();
+    await scanAxeWcagAA(page, "learner-assignment-upload", info);
+  });
+
+  test("assignment page selection and released review", async ({ page }, info) => {
+    await mockLearnerPdfApis(page);
+    await page.goto("/learner/courses/c1/assignments/7");
+    await expect(page.getByRole("heading", { name: "Page selections" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Page 1 —/ })).toBeVisible();
+    // Strong render signal: the real pdf.js thumbnail canvas exists before
+    // scanning, so this is not just the pre-pdf skeleton state.
+    await expect(page.locator(".react-pdf__Page canvas").first()).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Your grades" })).toBeVisible();
+    await expect(page.getByText("Pending").first()).toBeVisible();
+    await scanAxeWcagAA(page, "learner-assignment-selection-review", info);
+  });
+
+  test("quiz start screen", async ({ page }, info) => {
+    await mockLearnerQuizApis(page, { attempt: null });
+    await page.goto("/learner/courses/c1/quizzes/5");
+    await expect(page.getByRole("heading", { name: "Quiz 1" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Start quiz" })).toBeVisible();
+    await scanAxeWcagAA(page, "learner-quiz-start", info);
+  });
+
+  test("quiz in progress with paginated navigation", async ({ page }, info) => {
+    await mockLearnerQuizApis(page, {
+      attempt: quizAttempt(),
+      paginated: true,
+    });
+    await page.goto("/learner/courses/c1/quizzes/5");
+    await expect(page.getByText("Page 1 of 3")).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "Define osmosis" })).toBeVisible();
+    await scanAxeWcagAA(page, "learner-quiz-in-progress", info);
+  });
+
+  test("quiz submitted review", async ({ page }, info) => {
+    await mockLearnerQuizApis(page, { attempt: RELEASED_QUIZ_ATTEMPT });
+    await page.goto("/learner/courses/c1/quizzes/5");
+    await expect(page.getByText(/Score 9\.00 \/ 10\.00 pts/)).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Request a regrade" }).first(),
+    ).toBeVisible();
+    await scanAxeWcagAA(page, "learner-quiz-submitted-review", info);
+  });
+
+  test("quiz regrade dispute form", async ({ page }, info) => {
+    await mockLearnerQuizApis(page, { attempt: RELEASED_QUIZ_ATTEMPT });
+    await page.goto("/learner/courses/c1/quizzes/5");
+    await page
+      .getByRole("button", { name: "Request a regrade" })
+      .first()
+      .click();
+    await expect(
+      page.getByLabel(/Why should this grade be reviewed/),
+    ).toBeFocused();
+    await scanAxeWcagAA(page, "learner-regrade-dispute-form", info);
+  });
+
+  test("exam released review", async ({ page }, info) => {
+    await mockLearnerExamApis(page);
+    await page.goto("/learner/courses/c1/exams/11");
+    await expect(page.getByRole("heading", { name: "Midterm" })).toBeVisible();
+    await expect(page.getByLabel("Question", { exact: true })).toBeVisible();
+    // The real PDF canvas is mounted before scanning. The text transcript is
+    // inside a native details disclosure; open it so both representations are
+    // part of the scanned exposed state.
+    await expect(page.locator(".react-pdf__Page canvas").first()).toBeVisible();
+    await page.locator("summary", { hasText: "Text transcript of the PDF" }).click();
+    await expect(page.getByText(/Question one handwritten answer/)).toBeVisible();
+    await scanAxeWcagAA(page, "learner-exam-review", info, (builder) =>
+      // Same verified pdf.js transparent-selection-layer false positive as
+      // the staff grading workspace; scoped only to that layer.
+      builder.exclude(".react-pdf__Page__textContent"),
+    );
+  });
+
+  test("code project attempt review", async ({ page }, info) => {
+    await mockLearnerProjectApis(page);
+    await page.goto("/learner/courses/c1/code-projects/7");
+    await expect(page.getByRole("heading", { name: "Build a parser" })).toBeVisible();
+    await page.getByRole("button", { name: /Attempt 1/ }).click();
+    await expect(page.getByRole("heading", { name: "Source & annotations" })).toBeVisible();
+    await expect(page.getByText("Nice start.")).toBeVisible();
+    await scanAxeWcagAA(page, "learner-project-attempt", info);
+  });
+
+  test("learner settings", async ({ page }, info) => {
+    await mockBaseLearnerApis(page);
+    await page.goto("/learner/settings");
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Settings" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("checkbox", { name: /Enable single-character keyboard shortcuts/i }),
+    ).toBeVisible();
+    await scanAxeWcagAA(page, "learner-settings", info);
+  });
+
+  test("learner help index and student article", async ({ page }, info) => {
+    await mockBaseLearnerApis(page);
+    await page.goto("/help");
+    await expect(page.getByRole("heading", { level: 1, name: "Help" })).toBeVisible();
+    // The signed-in learner default is the student article set, which is
+    // meaningfully different from the staff set covered in axe-scans.spec.
+    await expect(page.getByRole("button", { name: "Student" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await scanAxeWcagAA(page, "learner-help-index", info);
+
+    await page.goto("/help/quizzes-learner?role=student");
+    await expect(
+      page.getByRole("heading", { level: 1, name: /Quizzes for students/ }),
+    ).toBeVisible();
+    await scanAxeWcagAA(page, "learner-help-article", info);
+  });
+});

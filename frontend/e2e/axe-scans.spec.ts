@@ -1,6 +1,6 @@
-import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
+import { scanAxeWcagAA } from "./axe-helper";
 import { mockGradingWorkspaceApis } from "./mocks/gradingWorkspace";
 import { mockQuizGradingApis } from "./mocks/quizGrading";
 import { mockBaseStaffApis, mockTemplateApis } from "./mocks/templateEditor";
@@ -24,65 +24,6 @@ import { mockBaseStaffApis, mockTemplateApis } from "./mocks/templateEditor";
  *    axe false positive (the ADA-PLAN strategy names it) — the visible
  *    text is the rendered canvas image underneath.
  */
-
-const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
-
-async function scan(
-  page: Page,
-  surface: string,
-  info: import("@playwright/test").TestInfo,
-  configure?: (builder: AxeBuilder) => AxeBuilder,
-): Promise<void> {
-  let builder = new AxeBuilder({ page }).withTags(WCAG_TAGS);
-  if (configure) builder = configure(builder);
-  const results = await builder.analyze();
-
-  const summarize = (impact: string[]) =>
-    results.violations
-      .filter((v) => impact.includes(v.impact ?? ""))
-      .map((v) => ({
-        id: v.id,
-        impact: v.impact ?? "",
-        nodes: v.nodes.length,
-        help: v.help,
-        selectors: v.nodes.slice(0, 5).map((n) => n.target.join(" ")),
-      }));
-
-  const serious = summarize(["serious", "critical"]);
-  const moderate = summarize(["moderate", "minor"]);
-  await info.attach(`axe-${surface}.json`, {
-    body: JSON.stringify(
-      {
-        surface,
-        serious,
-        moderate,
-        incomplete: results.incomplete.map((v) => v.id),
-      },
-      null,
-      2,
-    ),
-    contentType: "application/json",
-  });
-  if (moderate.length > 0) {
-    // Explicitly tracked, not silently tolerated: the counts land in
-    // the test output and the attached report on every run.
-    console.warn(
-      `[axe ${surface}] moderate/minor findings (tracked, non-failing): ` +
-        moderate.map((m) => `${m.id}×${m.nodes}`).join(", "),
-    );
-    info.annotations.push({
-      type: "axe-moderate",
-      description: moderate.map((m) => `${m.id} (${m.nodes} nodes)`).join("; "),
-    });
-  }
-  expect(
-    serious,
-    `axe serious/critical WCAG A/AA violations on ${surface}:\n` +
-      serious
-        .map((v) => `- ${v.id} (${v.impact}, ${v.nodes} nodes): ${v.help}\n  ${(v as { selectors?: string[] }).selectors?.join("\n  ")}`)
-        .join("\n"),
-  ).toEqual([]);
-}
 
 async function mockLoginApis(page: Page) {
   await page.route(/\/api\/v1\//, (route) =>
@@ -187,7 +128,7 @@ test.describe("axe WCAG A/AA scans", () => {
     await mockLoginApis(page);
     await page.goto("/login");
     await expect(page.getByRole("button", { name: "Log in" })).toBeVisible();
-    await scan(page, "login", info);
+    await scanAxeWcagAA(page, "login", info);
   });
 
   test("settings page", async ({ page }, info) => {
@@ -196,21 +137,21 @@ test.describe("axe WCAG A/AA scans", () => {
     await expect(
       page.getByRole("checkbox", { name: /Enable single-character keyboard shortcuts/i }),
     ).toBeVisible();
-    await scan(page, "settings", info);
+    await scanAxeWcagAA(page, "settings", info);
   });
 
   test("help index and article", async ({ page }, info) => {
     await mockBaseStaffApis(page);
     await page.goto("/help");
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-    await scan(page, "help-index", info);
+    await scanAxeWcagAA(page, "help-index", info);
     // Article links are the list entries linking to /help/<slug>; the
     // h2/h3 headings are section/category titles outside the links.
     const firstArticle = page.locator('ul a[href^="/help/"]').first();
     await expect(firstArticle).toHaveCount(1);
     await firstArticle.click();
     await expect(page).not.toHaveURL(/\/help$/);
-    await scan(page, "help-article", info);
+    await scanAxeWcagAA(page, "help-article", info);
   });
 
   test("exam template editor", async ({ page }, info) => {
@@ -222,7 +163,7 @@ test.describe("axe WCAG A/AA scans", () => {
         .filter({ hasText: "NAME region" })
         .getByLabel("X (0–1 of page width)"),
     ).toBeVisible();
-    await scan(page, "template-editor", info);
+    await scanAxeWcagAA(page, "template-editor", info);
   });
 
   test("grading matrix", async ({ page }, info) => {
@@ -231,14 +172,14 @@ test.describe("axe WCAG A/AA scans", () => {
     await expect(
       page.getByRole("table").first(),
     ).toBeVisible();
-    await scan(page, "grading-matrix", info);
+    await scanAxeWcagAA(page, "grading-matrix", info);
   });
 
   test("quiz grading workspace", async ({ page }, info) => {
     await mockQuizGradingApis(page);
     await page.goto("/courses/c1/quizzes/7/grading");
     await expect(page.getByText("Learner 1").first()).toBeVisible();
-    await scan(page, "quiz-grading", info);
+    await scanAxeWcagAA(page, "quiz-grading", info);
   });
 
   test("grading workspace", async ({ page }, info) => {
@@ -248,7 +189,7 @@ test.describe("axe WCAG A/AA scans", () => {
       page.getByRole("heading", { name: /Grading — Stu Dent/ }),
     ).toBeVisible();
     await expect(page.getByRole("checkbox").first()).toBeVisible();
-    await scan(page, "grading-workspace", info, (builder) =>
+    await scanAxeWcagAA(page, "grading-workspace", info, (builder) =>
       // Documented false positive: the pdf.js text layer is transparent
       // absolutely-positioned spans existing only for text selection —
       // the visible glyphs are the rendered canvas bitmap underneath,
