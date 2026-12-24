@@ -159,6 +159,13 @@ export function usePoliteAnnouncer() {
   });
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const announce = useCallback((text: string) => {
+    // An immediate event is newer truth than any pending settled
+    // position — drop the pending timer so a stale move/resize text
+    // cannot overwrite (or follow) it.
+    if (timerRef.current !== null) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
     setMessage((m) => ({ n: m.n + 1, text }));
   }, []);
   const announceSettled = useCallback((text: string) => {
