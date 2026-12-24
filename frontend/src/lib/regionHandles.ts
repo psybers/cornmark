@@ -23,10 +23,13 @@ import type * as React from "react";
  * docs/target-size-audit.md for the documented exception.
  */
 
-/** Edge length below which the edge-midpoint handle is hidden: two
- * centered 24px slop boxes (corner + midpoint) first intersect just under
- * 48–50px, so the midpoint is dropped before it can crowd the corners. */
-export const MIDPOINT_MIN_EDGE = 48;
+/** Edge length below which the edge-midpoint handle is hidden. Handle
+ * glyph centers sit 1px inside each border edge (see regionHandleStyle),
+ * so the corner-to-midpoint center separation along an edge is
+ * ``edge/2 - 1``; two centered 24px slop boxes abut exactly when that
+ * separation reaches 24px, i.e. at an edge length of 50px. Below that the
+ * midpoint is dropped before it can crowd the corners. */
+export const MIDPOINT_MIN_EDGE = 50;
 /** Full-size handle glyph (h-3 w-3) and hit-slop floor. */
 export const FULL_GLYPH_PX = 12;
 export const MIN_GLYPH_PX = 6;
@@ -71,19 +74,50 @@ export function planRegionHandles(width: number, height: number): RegionHandlePl
     FULL_GLYPH_PX,
     Math.max(MIN_GLYPH_PX, Math.round(minDim * 0.4)),
   );
-  const edges = ALL_HANDLE_EDGES.filter((edge) => {
+  // Corner glyph centers sit 1px inside each border edge, so opposite
+  // corners are separated by ``width - 2`` × ``height - 2``, not the full
+  // edge lengths. Two centered slop boxes overlap once their center
+  // separation drops below the slop size, and the slop can never shrink
+  // below the glyph itself — so when a dimension is smaller than
+  // ``glyph + 2``, non-overlap along that axis is geometrically
+  // impossible (below ~8px at the 6px glyph floor). Policy for that
+  // impossible zone: reduce the corners to the nw+se diagonal pair —
+  // which still covers all four resize directions — or to se alone when
+  // both dimensions are impossible, so exactly the rendered handles are
+  // the reachable ones instead of overlapping hit areas silently
+  // shadowing all but the last-DOM handle. Precise operation at these
+  // scales is the documented job of the numeric inputs / keyboard nudge
+  // plus the editor zoom controls (docs/target-size-audit.md).
+  const slim = width < glyph + 2;
+  const shorty = height < glyph + 2;
+  const corners: RegionHandleEdge[] =
+    slim && shorty ? ["se"] : slim || shorty ? ["nw", "se"] : ["nw", "ne", "se", "sw"];
+  // Midpoints drop out entirely in a reduced plan: they would share the
+  // corner columns/rows of a region narrower than the glyphs themselves,
+  // visually merging even where vertical/horizontal separation technically
+  // avoids hit overlap — the honest story at that scale is "use zoom or
+  // the numeric inputs", not a cluster of half-coincident squares.
+  const reduced = slim || shorty;
+  const midpoints = ALL_HANDLE_EDGES.filter((edge) => {
+    if (reduced) return false;
     if (edge === "n" || edge === "s") return width >= MIDPOINT_MIN_EDGE;
     if (edge === "e" || edge === "w") return height >= MIDPOINT_MIN_EDGE;
-    return true;
+    return false;
   });
-  // The slop is centered on the handle, so two handles along an axis
-  // overlap once their separation drops below the slop size. Midpoint
-  // handles are hidden below 48px, leaving corners separated by the full
-  // edge length — capping the slop at that length keeps hit areas out of
-  // each other. At/above 48px the midpoint-to-corner separation is at
-  // least 24px, so the full 24px slop always fits.
-  const slopX = Math.max(glyph, Math.min(FULL_SLOP_PX, width));
-  const slopY = Math.max(glyph, Math.min(FULL_SLOP_PX, height));
+  const edges = ALL_HANDLE_EDGES.filter(
+    (edge) => corners.includes(edge) || midpoints.includes(edge),
+  );
+  // Cap the slop per axis at the actual opposite-corner center
+  // separation (``dim - 2``) so neighboring slops abut rather than
+  // overlap wherever separation is possible at all. Midpoint handles
+  // only render at/above 50px edges, where the corner-to-midpoint
+  // separation ``edge/2 - 1`` is at least 24px, so the corner-to-corner
+  // constraint is always the binding one. In the impossible zone the
+  // diagonal-pair reduction above removes every pair that could overlap:
+  // nw and se are far apart on the axis that is not impossible, and the
+  // lone se handle has no neighbors at all.
+  const slopX = Math.max(glyph, Math.min(FULL_SLOP_PX, width - 2));
+  const slopY = Math.max(glyph, Math.min(FULL_SLOP_PX, height - 2));
   return { edges, glyph, slopX, slopY };
 }
 
@@ -141,8 +175,13 @@ export function useRenderedSize<T extends HTMLElement>() {
     if (!el) return;
     const measure = () => {
       const r = el.getBoundingClientRect();
+      // Exact comparison, no subpixel suppression: rounding the
+      // comparison could miss a threshold crossing (e.g. 47.7 → 48.1px
+      // skipping past the 50px midpoint cutoff in the handle planner).
+      // ResizeObserver only fires on real changes, and handle rendering
+      // never feeds back into the box size, so this cannot loop.
       setSize((prev) =>
-        prev && Math.abs(prev.width - r.width) < 0.5 && Math.abs(prev.height - r.height) < 0.5
+        prev && prev.width === r.width && prev.height === r.height
           ? prev
           : { width: r.width, height: r.height },
       );

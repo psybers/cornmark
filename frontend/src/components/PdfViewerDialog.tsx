@@ -95,16 +95,11 @@ export function PdfViewerDialog({
   // with `open` always true.
   useDialogFocus(true, dialogRef, { onEscape: onClose });
 
-  // Keyboard: Left/Right arrow keys step pages. (Escape is handled by
-  // the shared dialog-focus hook above.)
+  // Keyboard: Left/Right arrow keys step pages; +/- zoom, matching the
+  // main PdfPane keyboard model. (Escape is handled by the shared
+  // dialog-focus hook above.)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      // A11Y-20: arrow keys inside the focused PDF document scroll region
-      // must scroll the document — stepping pages here (with preventDefault)
-      // would defeat horizontal keyboard scrolling.
-      if (isInsideScrollRegion(e.target)) {
-        return;
-      }
       const editable =
         e.target instanceof HTMLElement &&
         (e.target instanceof HTMLInputElement ||
@@ -112,10 +107,19 @@ export function PdfViewerDialog({
           e.target instanceof HTMLSelectElement ||
           e.target.isContentEditable);
       if (editable) return;
+      // A11Y-20: arrow keys inside the focused PDF document scroll region
+      // must scroll the document — stepping pages here (with preventDefault)
+      // would defeat horizontal keyboard scrolling. The bailout is scoped
+      // to the arrow keys only: +/- don't scroll anything, so they must
+      // still zoom when focus is inside the scrollable PDF region — the
+      // exact analogue of PdfPane's focused-viewport zoom shortcuts.
+      const inScrollRegion = isInsideScrollRegion(e.target);
       if (e.key === "ArrowLeft") {
+        if (inScrollRegion) return;
         e.preventDefault();
         goToPage(page - 1);
       } else if (e.key === "ArrowRight") {
+        if (inScrollRegion) return;
         e.preventDefault();
         goToPage(page + 1);
       } else if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === "+" || e.key === "=")) {

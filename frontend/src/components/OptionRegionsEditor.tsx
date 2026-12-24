@@ -88,7 +88,14 @@ function OptionRegionBox({
           e.stopPropagation();
           onRemove();
         }}
-        className="hit-slop absolute -right-2 -top-2 flex h-4 w-4 items-center justify-center rounded-full bg-red-600 text-[10px] leading-none text-white hover:bg-red-700 disabled:opacity-50"
+        // Diagonal-outside placement mirrors the template editor's remove
+        // button: at right/top -36px the button's centered 24px hit-slop
+        // (x ∈ [W+16, W+40], y ∈ [-40, -16]) can never intersect the
+        // resize handle's slop (x ends at W+13 even with a shrunk glyph
+        // and full-width slop; y starts at H-14 ≥ -14) — on short boxes
+        // the two controls previously overlapped vertically, and the
+        // later-DOM resize handle swallowed remove clicks.
+        className="hit-slop absolute -right-9 -top-9 flex h-4 w-4 items-center justify-center rounded-full bg-red-600 text-[10px] leading-none text-white hover:bg-red-700 disabled:opacity-50"
       >
         ×
       </button>

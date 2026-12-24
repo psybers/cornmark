@@ -58,7 +58,7 @@ written rationale here.
 | Template-region resize handles (`templateRegionEditor`, up to 8 edge/corner handles) | 12×12px for normal-sized regions; shrinks proportionally (never below 6×6) when the rendered region is very small | ≥24×24 via `.hit-slop` for normal-sized regions; shrunk only to fit within the region at tiny rendered sizes — see exception 5 |
 | Template-region overlay remove × (`templateRegionEditor`) | 24×24 (`Button` xs floor) | n/a — repositioned; see hit-area collision analysis below |
 | Option-region resize handle (`OptionRegionsEditor`) | 12×12px for normal-sized regions; same adaptive shrinking | ≥24×24 via `.hit-slop`; same small-region adaptation — see exception 5 |
-| Option-region overlay remove × (`OptionRegionsEditor`) | 16×16px (unchanged) | ≥24×24 via `.hit-slop` |
+| Option-region overlay remove × (`OptionRegionsEditor`) | 16×16px (unchanged), repositioned diagonal-outside so its slop can never collide with the resize handle | ≥24×24 via `.hit-slop` |
 
 ### D. Destructive-control separation
 
@@ -116,16 +116,22 @@ written rationale here.
    handles are now adaptive — midpoint handles drop out before they can
    crowd corners, glyphs shrink on very small regions, and the slop
    itself shrinks rather than overlapping neighbors — so the overlap this
-   item originally accepted no longer occurs along region edges.
+   item originally accepted no longer occurs along region edges —
+   except inside the sub-8px impossible zone, where overlapping hit
+   areas are avoided by *reducing the handle set* rather than by
+   accepting overlap (see exception 5(d)).
 3. **Option-region overlay remove × vs resize-handle slop overlap on
-   short boxes** (`OptionRegionsEditor`): the remove × sits at the
-   top-right (`-right-2 -top-2`) and the resize handle at the bottom-right
-   (`-bottom-1 -right-1`); both have centered 24px hit areas, so on boxes
-   shorter than ~36px their slop areas intersect vertically. Accepted:
-   an equivalent remove control exists per region in the region-order
-   list below the canvas (the real target WCAG's equivalent-control
-   exception anticipates), and resize remains fully operable through the
-   keyboard nudge/resize support on the region body.
+   short boxes** (`OptionRegionsEditor`) — **fixed, no longer accepted**:
+   the remove × originally sat at `-right-2 -top-2` with the resize
+   handle at `-bottom-1 -right-1`, so on boxes shorter than ~36px their
+   centered 24px hit areas intersected vertically and the later-DOM
+   resize handle swallowed remove clicks. The button now uses the same
+   diagonal-outside placement as the template editor (`-right-9 -top-9`):
+   its slop occupies x ∈ [W+16, W+40], y ∈ [−40, −16] while the resize
+   handle's slop ends at x = W+13 even with a shrunk glyph at full-width
+   slop and starts at y = H−14 ≥ −14 — no intersection on either axis for
+   any region size. The equivalent remove control in the region-order
+   list below the canvas remains as a second, full-size path.
 
 ### Hit-area collision analysis — template remove × vs `ne` handle
 
@@ -161,23 +167,51 @@ and no other overlay control exists near the remaining corners.
    handles intersect, so a click can hit the wrong handle. The editors now
    measure each region box's rendered CSS-pixel size
    (`useRenderedSize`/`planRegionHandles` in `lib/regionHandles.ts`) and
-   adapt: (a) edge-midpoint handles are hidden when they would crowd the
-   corners — n/s below 48px width, e/w below 48px height (two centered
-   24px slop boxes first intersect just under 48–50px); (b) the visual
-   glyph scales down proportionally below a 30px minimum dimension,
-   never below 6px, so opposite corners don't visually merge; (c) the
-   hit-slop shrinks per axis below 24px only when neighboring handles are
-   closer together than 24px — capped at the edge length so adjacent
-   slops abut rather than overlap, and never shrinking below the glyph
-   itself. The SC 2.5.8 spacing constraint genuinely cannot be met for
-   tiny regions at zoomed-out scales: the targets sit at user-drawn
-   content geometry, not author-controlled layout. The designated
-   equivalent alternatives are the precise numeric x/y/width/height
-   inputs (and keyboard nudge/resize in the option editor), and the
-   editors' zoom controls enlarge regions so handles separate. Nothing
-   changes for normal-sized regions: at/above the thresholds the plan is
-   pixel-identical to the original fixed rendering (same offsets, 12px
-   glyphs, 24px slop — pinned by unit tests), and no other hit-slop
+   adapt, using geometry derived from the actual handle positioning
+   (corner glyph centers sit 1px inside each border edge, so
+   opposite-corner center separation is `dim − 2` and corner-to-midpoint
+   separation is `edge/2 − 1` — not the full edge length):
+
+   (a) edge-midpoint handles are hidden when they would crowd the corners
+   — n/s below **50px** width, e/w below 50px height: at exactly 50px the
+   corner-to-midpoint separation is `50/2 − 1 = 24px`, so the centered
+   24px slops abut without overlapping; any shorter edge would overlap.
+   (b) the visual glyph scales down proportionally below a 30px minimum
+   dimension, never below 6px. (c) the hit-slop shrinks per axis below
+   24px only when neighboring handles are closer together than 24px —
+   capped at the real center separation (`dim − 2`) so adjacent slops
+   abut rather than overlap, and never shrinking below the glyph itself.
+   (d) below `glyph + 2` in a dimension (≤7px at the 6px floor) non-overlap
+   is geometrically impossible — the centers are closer together than any
+   legal slop. There the plan *reduces* handles instead of accepting
+   overlapping hit areas that would silently shadow every handle but the
+   last in DOM order: the nw+se diagonal pair when one dimension is
+   impossible (still covering all four resize directions), a single se
+   handle when both are; midpoints drop out entirely in reduced plans
+   because they would visually merge with the corner columns/rows at that
+   scale even where their hit areas technically separate.
+
+   The SC 2.5.8 spacing constraint genuinely cannot be met for tiny
+   regions at zoomed-out scales: the targets sit at user-drawn content
+   geometry, not author-controlled layout. The honest alternatives differ
+   per editor — do not cite controls that do not exist:
+
+   - **Template region editors** (exam/PDF): every region exposes precise
+     numeric page/x/y/width/height inputs (shipped in #590), and the
+     editor's zoom controls enlarge regions so handles separate.
+   - **Option-regions editor**: there are **no numeric inputs and no zoom
+     controls** on this surface. What exists: keyboard spatial editing on
+     the focused region body (arrow keys nudge, Shift+arrows resize —
+     operable at any rendered size, though still spatial rather than
+     precise-form), drag-to-create at whatever size the user draws, and
+     the region-order list below the canvas with full-size remove/reorder
+     buttons. This is a weaker accommodation story than the template
+     editors — the remaining gap (numeric inputs for option regions) is
+     recorded as a follow-up rather than papered over.
+
+   Nothing changes for normal-sized regions: at/above the thresholds the
+   plan is pixel-identical to the original fixed rendering (same offsets,
+   12px glyphs, 24px slop — pinned by unit tests), and no other hit-slop
    surface may set the `--hit-slop-min-x/y` shrink variables (enforced
    by the target-size guard).
 

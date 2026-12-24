@@ -94,9 +94,10 @@ describe("A11Y-17 target size guard", () => {
 
   it("keeps hit-slop on the compact overlay/precision affordances from the audit", () => {
     const optionRegions = readSource("components/OptionRegionsEditor.tsx");
-    // 16px overlay remove button and 12px resize handle.
+    // 16px overlay remove button (diagonal-outside placement so its slop
+    // can never intersect the resize handle's) and 12px resize handle.
     expect(optionRegions).toContain(
-      "hit-slop absolute -right-2 -top-2 flex h-4 w-4",
+      "hit-slop absolute -right-9 -top-9 flex h-4 w-4",
     );
     expect(optionRegions).toContain(
       "hit-slop absolute -bottom-1 -right-1 h-3 w-3",
