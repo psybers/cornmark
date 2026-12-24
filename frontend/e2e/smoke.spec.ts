@@ -27,7 +27,8 @@ test("deep link renders the SPA shell", async ({ page }) => {
 
 test("skip link is keyboard reachable", async ({ page }) => {
   await page.goto("/");
-  await page.keyboard.press("Tab");
   const skipLink = page.getByRole("link", { name: "Skip to main content" });
+  await expect(skipLink).toBeAttached();
+  await page.keyboard.press("Tab");
   await expect(skipLink).toBeFocused();
 });

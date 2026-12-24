@@ -13,7 +13,14 @@
  * question/route navigation.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import { isModifiedKeyEvent, isShortcutOwnedByTarget } from "../lib/keyboard";
 import { useCharacterShortcutsEnabled } from "../lib/shortcutPreferences";
@@ -504,7 +511,7 @@ export function GradingControls({
   // characters, so the user's keyboard-shortcut preference governs them.
   const characterShortcutsEnabled = useCharacterShortcutsEnabled();
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (suppressShortcuts || !characterShortcutsEnabled || itemShortcuts.size === 0) return;
     const byNumber = new Map<number, number>();
     for (const [id, num] of itemShortcuts) byNumber.set(num, id);

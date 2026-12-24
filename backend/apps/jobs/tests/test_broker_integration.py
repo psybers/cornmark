@@ -742,9 +742,12 @@ class TestFakeProviderThroughWorker:
         imported = SubmissionFile.objects.filter(status=SubmissionFile.Status.IMPORTED)
         assert imported.exists()
         assert all(f.sha256 and f.object_key for f in imported)
-        # The auto-created file-import job also ran to completion.
+        # The auto-created file-import job also runs to completion. The
+        # submission rows can reach their terminal state while that fan-out
+        # job is still finishing its bookkeeping, so wait on the job itself.
         fanout = Job.objects.filter(kind="lms.file_import", course=course).first()
-        assert fanout is not None and fanout.status == Job.Status.SUCCEEDED
+        assert fanout is not None
+        assert _wait_job(fanout.pk, timeout=120).status == Job.Status.SUCCEEDED
         assert "list_submissions" in broker.calls()
 
     def test_partial_success_mixed_file_outcomes(self, broker: _Broker) -> None:
