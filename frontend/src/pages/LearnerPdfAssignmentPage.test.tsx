@@ -705,7 +705,7 @@ describe("LearnerPdfAssignmentPage — LA-01 transcript", () => {
     stubFetch();
     renderPage();
     expect(
-      await screen.findByText("Text transcript of the scanned PDF"),
+      await screen.findByText("Text transcript of the PDF"),
     ).toBeInTheDocument();
     // The text appears both in the transcript disclosure and in the
     // LA-09 page-selection thumbnail digest — both surfaces share the
