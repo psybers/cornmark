@@ -89,3 +89,10 @@ Use PLAN.md §3 for complete rules; these are high-risk reminders:
 Update `docs/PROGRESS.md` once created with task/phase status, exact commands and outcomes, blockers, decisions, demo steps, and the next task. Maintain relevant architecture/development/testing guidance when behavior or tooling changes. For architecture changes, include the applicable ADR link and record implementation/verification status separately from the ADR’s decision status. Keep requirements in PLAN.md rather than duplicating them throughout the repository.
 
 End a work report with implemented behavior, changed files, verification results, limitations/open decisions, and the next actionable task. Distinguish code complete, verified, and blocked. Do not publish, deploy, or perform live LMS actions merely because the corresponding implementation exists; follow the user's authorization and explicit export controls.
+
+## Operational notes learned from sessions
+
+- CI frontend vitest occasionally fails with a single random keyboard/timing-sensitive test (observed in `QuizQuestionGradePage`, `ExamTemplatePage`, `CodeProjectAttemptPage` — different file each time, passes locally and on rerun). Treat a scattered single-test frontend failure as likely flake: verify locally, then `gh run rerun <id> --failed`.
+- GitHub does NOT run `pull_request` workflows when the PR has merge conflicts (the merge ref can't be created) — events are silently dropped and `gh pr checks` shows nothing. Resolve the conflict first (usually `docs/PROGRESS.md`, since every PR appends entries there).
+- Docker stack hardcodes `DJANGO_DEBUG=0`, so `seed_demo` refuses inside containers — run it from the host with env exported, then copy `backend/private-files/` into the Docker volume (`/data/private-files`) or PDFs/crops 404.
+- Browser preview proxies need their per-session origin in `DJANGO_CSRF_TRUSTED_ORIGINS`.
