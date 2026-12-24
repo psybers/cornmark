@@ -239,10 +239,15 @@ export function useMarkHoverTip<A extends HoverTipAnnotation>(
       }
       if (pointInCorridor({ x: e.clientX, y: e.clientY }, corridor)) {
         // Traveling toward/around the tooltip: cancel any pending hide.
+        // This also covers wobble re-entry: the corridor is retained until
+        // actual dismissal or mark/tooltip entry, so a pointer that strays
+        // out and back in before the leaving delay fires still cancels it —
+        // important for motor-impaired users on long diagonal paths.
         clearHideTimer();
       } else if (hideTimerRef.current === null) {
-        // Left the corridor without reaching the tooltip: hide normally.
-        corridorRef.current = null;
+        // Outside the corridor without a pending hide: start the leaving
+        // delay. Re-entering the corridor cancels it again; staying outside
+        // (or stopping there) lets it fire and close the tip.
         hideHoverTipSoon();
       }
     }

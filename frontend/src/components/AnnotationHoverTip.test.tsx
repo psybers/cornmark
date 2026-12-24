@@ -704,3 +704,88 @@ describe("range transitions", () => {
     expect(movedTip.style.left).toBe("150px");
   });
 });
+
+describe("corridor geometry edge cases", () => {
+  it("covers vertical-only travel toward the tooltip", () => {
+    // Exit point directly below the tooltip, same x-center: the straight
+    // vertical path upward must stay inside the corridor.
+    const tipRect = { top: 140, bottom: 260, left: 500, right: 788 };
+    const corridor = buildHoverCorridor({ x: 600, y: 300 }, tipRect);
+    expect(pointInCorridor({ x: 600, y: 290 }, corridor)).toBe(true);
+    expect(pointInCorridor({ x: 600, y: 270 }, corridor)).toBe(true);
+    expect(pointInCorridor({ x: 600, y: 200 }, corridor)).toBe(true);
+    // Stray far sideways is outside.
+    expect(pointInCorridor({ x: 100, y: 280 }, corridor)).toBe(false);
+  });
+
+  it("covers upward travel toward an above-placement tooltip", () => {
+    // Above placement: the tooltip sits over the trigger, so the pointer
+    // travels UP from the marked region to reach it.
+    const aboveTipRect = { top: 40, bottom: 160, left: 300, right: 588 };
+    const exit = { x: 350, y: 220 }; // mark below the tooltip
+    const corridor = buildHoverCorridor(exit, aboveTipRect);
+    expect(pointInCorridor({ x: 360, y: 200 }, corridor)).toBe(true);
+    expect(pointInCorridor({ x: 380, y: 180 }, corridor)).toBe(true);
+    expect(pointInCorridor({ x: 400, y: 100 }, corridor)).toBe(true);
+    // Continuing downward away from the tooltip is outside.
+    expect(pointInCorridor({ x: 350, y: 350 }, corridor)).toBe(false);
+  });
+});
+
+describe("corridor re-entry resilience", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("cancels a pending hide when the pointer wobbles back into the corridor", async () => {
+    vi.useFakeTimers();
+    const { container } = render(
+      <SplitFragmentHarness annotations={ANNOTATIONS} />,
+    );
+    const wrap = container.querySelector(".relative")!;
+    const pre = container.querySelector("pre")!;
+    const [first, second] = Array.from(container.querySelectorAll("mark"));
+    const rects = new Map<Element, Partial<DOMRect>>([
+      [wrap, { top: 0, left: 0, width: 800, height: 400, bottom: 400, right: 800 }],
+      [pre, { top: 0, left: 0, width: 800, height: 400, bottom: 400, right: 800 }],
+      [first, { top: 100, left: 480, bottom: 116, width: 30, right: 510 }],
+      [second, { top: 116, left: 20, bottom: 132, width: 40, right: 60 }],
+    ]);
+    mockRects(rects);
+    fireEvent.mouseOver(second);
+    const tipEl = screen
+      .getByText("first note")
+      .closest("[data-annotation-hover-tip]") as HTMLElement;
+    rects.set(tipEl, { top: 140, left: 480, bottom: 260, right: 768, width: 288, height: 120 });
+
+    fireEvent.mouseOut(second, {
+      relatedTarget: document.body,
+      clientX: 60,
+      clientY: 124,
+    });
+    // Stray outside the corridor: the leaving delay starts.
+    fireEvent.mouseMove(document, { clientX: 40, clientY: 300 });
+    // Wobble back into the corridor before the delay fires: hide cancelled.
+    fireEvent.mouseMove(document, { clientX: 200, clientY: 150 });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300);
+    });
+    expect(screen.getByText("first note")).toBeInTheDocument();
+
+    // Eventually leaving the corridor for good still hides reliably.
+    fireEvent.mouseMove(document, { clientX: 40, clientY: 300 });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(250);
+    });
+    expect(screen.queryByText("first note")).not.toBeInTheDocument();
+  });
+
+  it("removes the document mousemove listener on unmount", () => {
+    const removeSpy = vi.spyOn(document, "removeEventListener");
+    const { unmount } = render(
+      <SplitFragmentHarness annotations={ANNOTATIONS} />,
+    );
+    unmount();
+    expect(removeSpy).toHaveBeenCalledWith("mousemove", expect.any(Function));
+  });
+});
