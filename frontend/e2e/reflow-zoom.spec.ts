@@ -46,6 +46,17 @@ test.describe("320px reflow regressions", () => {
     await expect(page.getByRole("button", { name: "Save view" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Page selections" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Answer groups" })).toBeVisible();
+    // A11Y-18 regression: in the narrow stacked layout the PDF viewport
+    // must have real height — the percentage-height chain is indefinite
+    // without the lg shell, and the viewer collapsed to zero height
+    // (canvas clipped invisible) before the viewport floor was added.
+    const vpHeight = await page
+      .getByTestId("pdf-viewport")
+      .evaluate((el) => el.clientHeight);
+    expect(
+      vpHeight,
+      `PDF viewport height ${vpHeight}px collapses in the narrow layout`,
+    ).toBeGreaterThanOrEqual(300);
     await expectNoDocumentOverflow(page, "dense exam grading workspace");
     await expectWithinViewport(
       page,
