@@ -1061,6 +1061,10 @@ function SourceFileView({
       if ((e.target as HTMLElement).closest?.('[role="dialog"]')) {
         return;
       }
+      // Never hijack browser/system shortcuts (Ctrl+J downloads etc.).
+      if (e.ctrlKey || e.metaKey || e.altKey) {
+        return;
+      }
       if (e.key === "Escape") {
         setSelectedId(null);
         return;

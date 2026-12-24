@@ -50,7 +50,10 @@ import { isModifiedKeyEvent, isShortcutOwnedByTarget } from "../lib/keyboard";
 import { useCharacterShortcutsEnabled } from "../lib/shortcutPreferences";
 import { ExamRegradeResolveControls } from "../components/ExamRegradeResolve";
 import { GradingControls } from "../components/GradingControls";
-import { GradingShortcutHelpDialog } from "../components/GradingWorkspaceShortcuts";
+import {
+  GradingShortcutHelpButton,
+  GradingShortcutHelpDialog,
+} from "../components/GradingWorkspaceShortcuts";
 import { HelpLink } from "../components/HelpLink";
 import { InkToggle } from "../components/InkToggle";
 import { ModalDialog } from "../components/ModalDialog";
@@ -1069,12 +1072,7 @@ export function GradingPage() {
             </Button>
           </nav>
         )}
-        <Button variant="secondary" size="sm" className="px-2"
-          onClick={() => setHelpOpen(true)}
-          title="Keyboard shortcuts (?)"
-        >
-          Shortcuts (?)
-        </Button>
+        <GradingShortcutHelpButton onOpen={() => setHelpOpen(true)} />
         {questionId !== null && supportsAnswerGroups ? (
           <span className="ml-auto flex min-w-0 flex-wrap gap-4">
             <InlineRouterLink

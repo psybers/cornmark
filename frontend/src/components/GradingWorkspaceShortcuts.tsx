@@ -93,14 +93,18 @@ export function useGradingWorkspaceShortcuts({
 }
 
 export function GradingShortcutHelpButton({ onOpen }: { onOpen: () => void }) {
+  // The "?" hint only applies while character shortcuts are active —
+  // don't advertise a dead key when the user turned them off.
+  const characterShortcutsEnabled = useCharacterShortcutsEnabled();
+  const hint = characterShortcutsEnabled ? " (?)" : "";
   return (
     <Button
       variant="secondary"
       size="sm"
       onClick={onOpen}
-      title="Keyboard shortcuts (?)"
+      title={`Keyboard shortcuts${hint}`}
     >
-      Shortcuts (?)
+      Shortcuts{hint}
     </Button>
   );
 }
