@@ -239,7 +239,7 @@ export function PdfViewerDialog({
           </button>
           <NewTabLink
             href={url}
-            aria-label="Open the PDF in a new tab — your browser's built-in viewer may be more accessible for reading document text"
+            aria-label="Open PDF in a new tab — your browser's built-in viewer may be more accessible for reading document text"
             className="text-xs"
           >
             Open PDF

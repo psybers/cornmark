@@ -252,7 +252,7 @@ describe("PdfViewerDialog", () => {
 
     // Tab from the last focusable control (the Open-PDF link) wraps back
     // to the first.
-    const openLink = screen.getByRole("link", { name: /Open the PDF in a new tab/ });
+    const openLink = screen.getByRole("link", { name: /Open PDF in a new tab/ });
     openLink.focus();
     fireEvent.keyDown(document, { key: "Tab" });
     expect(document.activeElement).toBe(
