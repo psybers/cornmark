@@ -115,6 +115,32 @@ describe("PageTextTranscript", () => {
     ).toBeInTheDocument();
   });
 
+  it("acknowledges undecodable-font pages in the no-text copy", () => {
+    // The none state must not imply the page is necessarily blank or
+    // handwritten: born-digital pages whose font lacks a Unicode
+    // mapping honestly report the same state with the cause named.
+    render(
+      <PageTextTranscript
+        doc={doc("complete", [{ page: 1, text: "", source: "none" }])}
+        error={null}
+      />,
+    );
+    expect(
+      screen.getByText(/does not support extraction/),
+    ).toBeInTheDocument();
+  });
+
+  it("is labelled as a transcript of the PDF, not only of scans", () => {
+    render(
+      <PageTextTranscript
+        doc={doc("complete", [{ page: 1, text: "Digital text", source: "embedded" }])}
+        error={null}
+      />,
+    );
+    expect(screen.getByText("Text transcript of the PDF")).toBeInTheDocument();
+    expect(screen.queryByText(/scanned PDF/)).not.toBeInTheDocument();
+  });
+
   it("points at the instructor path when extraction failed", () => {
     render(<PageTextTranscript doc={doc("failed")} error={null} />);
     expect(

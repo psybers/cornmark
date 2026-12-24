@@ -13,6 +13,15 @@ work. This module builds a per-page plain-text alternative:
    ``MAX_OCR_PAGES`` pages per file so a large scan cannot monopolize
    the heavy worker.
 
+Embedded text that extracts without error but is not text at all —
+glyph-name echo from Type3 fonts lacking a ToUnicode mapping
+(``/0/1 /2 /1/3``), or control-character soup — is detected by
+``apps.lms.text_quality.is_garbage_text`` and DISCARDED rather than
+served: the page is treated as having no usable text layer and falls
+into the same OCR path as a scan, so the user either gets honest OCR
+text (labelled as approximate) or an honest "no text could be
+recovered" state — never confident garbage.
+
 Extraction runs in the ``lms.extract_page_texts`` Celery task on the
 heavy queue — never in a request — and persists onto the shared
 ``SubmissionFile`` so every learner surface (exam review, PDF-assignment
@@ -37,6 +46,7 @@ from apps.core.proc import (
     run_sandboxed,
 )
 from apps.lms.models import SubmissionFile
+from apps.lms.text_quality import is_garbage_text
 
 logger = logging.getLogger(__name__)
 
@@ -44,7 +54,10 @@ _BACKEND_ROOT = Path(__file__).resolve().parents[2]
 
 # Pages whose embedded text layer is thinner than this are treated as
 # scanned/raster and fall back to OCR. A born-digital page with real
-# content virtually always exceeds it; a scan yields nothing.
+# content virtually always exceeds it; a scan yields nothing. Thickness
+# is measured in NON-WHITESPACE characters: extraction layout inserts
+# copious whitespace that carries no content, and a whitespace-padded
+# page is thin in substance.
 EMBEDDED_TEXT_MIN_CHARS = 40
 
 # OCR is the expensive path (~seconds per page of CPU). The cap bounds
@@ -144,17 +157,47 @@ def _ocr_pages(data: bytes, page_indexes: list[int]) -> dict[int, str]:
     return out
 
 
+def _nonspace_len(text: str) -> int:
+    """Content-bearing length: whitespace is extraction layout, not content."""
+    return sum(1 for c in text if not c.isspace())
+
+
 def extract_page_texts(data: bytes) -> list[dict[str, Any]]:
     """Build the per-page text list for a validated PDF.
 
     Returns ``[{page, text, source}]`` with 1-based ``page`` and
     ``source`` of ``"embedded"`` (born-digital text layer),
     ``"ocr"`` (recognized from the raster), or ``"none"`` (no text
-    could be recovered — e.g. blank pages, or OCR-capped overflow).
+    could be recovered — e.g. blank pages, undecodable text layers that
+    OCR could not rescue, or OCR-capped overflow).
     """
     embedded = extract_embedded_texts(data)
+    # Extraction-quality gate: text that is overwhelmingly glyph-name
+    # echo or control-character soup is not a usable text layer. It is
+    # discarded outright — never stored or served — and the page joins
+    # the thin-text OCR path below, exactly as if it were a scan. The
+    # judge is deliberately conservative (see apps.lms.text_quality), so
+    # legitimate text is never rerouted this way.
+    usable: list[str] = []
+    garbage_pages: list[int] = []
+    for index, text in enumerate(embedded):
+        cleaned = text.strip()
+        # The quality gate applies at ANY length — a short echo (the
+        # detector's own evidence floor is 20 non-whitespace characters,
+        # below the embedded-text thickness threshold) is still garbage
+        # and must never be persisted, even in a thin/"none" entry.
+        if cleaned and is_garbage_text(cleaned):
+            cleaned = ""
+            garbage_pages.append(index + 1)
+        usable.append(cleaned)
+    if garbage_pages:
+        logger.info(
+            "page-text extraction discarded undecodable embedded text "
+            "(glyph-name echo or control-character soup) on pages %s",
+            garbage_pages,
+        )
     thin = [
-        index for index, text in enumerate(embedded) if len(text.strip()) < EMBEDDED_TEXT_MIN_CHARS
+        index for index, text in enumerate(usable) if _nonspace_len(text) < EMBEDDED_TEXT_MIN_CHARS
     ]
     ocr_indexes = thin[:MAX_OCR_PAGES]
     ocr_texts: dict[int, str] = {}
@@ -166,9 +209,8 @@ def extract_page_texts(data: bytes) -> list[dict[str, Any]]:
             # must not lose the embedded text already extracted.
             logger.warning("page-text OCR pass failed", exc_info=True)
     pages: list[dict[str, Any]] = []
-    for index, text in enumerate(embedded):
-        cleaned = text.strip()
-        if len(cleaned) >= EMBEDDED_TEXT_MIN_CHARS:
+    for index, cleaned in enumerate(usable):
+        if _nonspace_len(cleaned) >= EMBEDDED_TEXT_MIN_CHARS:
             pages.append({"page": index + 1, "text": cleaned, "source": "embedded"})
         elif index in ocr_texts:
             pages.append({"page": index + 1, "text": ocr_texts[index], "source": "ocr"})

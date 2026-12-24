@@ -367,7 +367,7 @@ describe("LearnerExamPage — LA-01 transcript", () => {
       await screen.findByRole("heading", { name: "Midterm" }),
     ).toBeInTheDocument();
     expect(
-      await screen.findByText("Text transcript of the scanned PDF"),
+      await screen.findByText("Text transcript of the PDF"),
     ).toBeInTheDocument();
     expect(
       await screen.findByText("Midterm answers in plain text"),

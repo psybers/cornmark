@@ -2841,13 +2841,16 @@ export function getLearnerExam(
   );
 }
 
-/** Per-page text alternative for a submission file (LA-01/LA-09).
- * ``status`` is the extraction lifecycle: ``pending``/``none`` mean the
- * alternative is being built, ``complete`` means ``pages`` is
- * authoritative, ``failed`` means extraction could not complete. Each
- * page carries ``source``: ``embedded`` (born-digital text layer),
- * ``ocr`` (recognized from a scan — imperfect, especially handwriting),
- * or ``none`` (no text recoverable). */
+/** Per-page text alternative for a submission file (LA-01/LA-09) —
+ * serves scanned and born-digital PDFs alike. ``status`` is the
+ * extraction lifecycle: ``pending``/``none`` mean the alternative is
+ * being built, ``complete`` means ``pages`` is authoritative,
+ * ``failed`` means extraction could not complete. Each page carries
+ * ``source``: ``embedded`` (born-digital text layer), ``ocr``
+ * (recognized from the page image — imperfect, especially
+ * handwriting), or ``none`` (no text recoverable — blank or
+ * handwritten pages, or undecodable embedded text the pipeline
+ * discarded rather than serve as garbage). */
 export interface PageTextDocument {
   status: string;
   pages: { page: number; text: string; source: string }[];

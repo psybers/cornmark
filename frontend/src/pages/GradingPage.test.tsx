@@ -1749,7 +1749,7 @@ describe("GradingPage page-text transcript", () => {
     expect(await screen.findByText(/Stu Dent/)).toBeInTheDocument();
     // Extraction is lazy: nothing fetches until the disclosure is opened.
     await userEvent.click(
-      await screen.findByText("Text transcript of the scanned PDF"),
+      await screen.findByText("Text transcript of the PDF"),
     );
     expect(
       await screen.findByText(/withheld because it contains the student/),
@@ -1772,7 +1772,7 @@ describe("GradingPage page-text transcript", () => {
     renderApp();
     expect(await screen.findByText(/Stu Dent/)).toBeInTheDocument();
     await userEvent.click(
-      await screen.findByText("Text transcript of the scanned PDF"),
+      await screen.findByText("Text transcript of the PDF"),
     );
     await waitFor(() =>
       expect(screen.getAllByRole("status").some((el) =>
@@ -1785,7 +1785,7 @@ describe("GradingPage page-text transcript", () => {
     stubApi({ pageText: { status: "failed", pages: [] } });
     renderApp();
     await userEvent.click(
-      await screen.findByText("Text transcript of the scanned PDF"),
+      await screen.findByText("Text transcript of the PDF"),
     );
     expect(
       await screen.findByText(/Text could not be extracted automatically/),
