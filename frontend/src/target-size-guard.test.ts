@@ -56,15 +56,49 @@ describe("A11Y-17 target size guard", () => {
   it("keeps the hit-slop utility definition in the global stylesheet", () => {
     const css = readSource("index.css");
     expect(css).toContain(".hit-slop::after");
-    expect(css).toContain("min-width: 24px");
-    expect(css).toContain("min-height: 24px");
+    // The 24px floor is the default of the per-axis custom properties;
+    // only the region editors' adaptive resize handles may set them
+    // (small-region exception documented in docs/target-size-audit.md).
+    expect(css).toContain("min-width: var(--hit-slop-min-x, 24px)");
+    expect(css).toContain("min-height: var(--hit-slop-min-y, 24px)");
+  });
+
+  it("keeps the adaptive region-handle logic shared by both region editors", () => {
+    // The small-region adaptation (drop crowding midpoint handles, shrink
+    // glyphs, fit hit-slop) lives in one shared module so the two editors
+    // cannot drift apart.
+    const lib = readSource("lib/regionHandles.ts");
+    expect(lib).toContain("planRegionHandles");
+    expect(lib).toContain("MIDPOINT_MIN_EDGE");
+    for (const path of [
+      "components/templateRegionEditor.tsx",
+      "components/OptionRegionsEditor.tsx",
+    ]) {
+      const src = readSource(path);
+      expect(src).toContain("planRegionHandles");
+      expect(src).toContain("useRenderedSize");
+    }
+    // Nothing outside the region editors may shrink the hit-slop floor.
+    for (const path of productionTsxFiles()) {
+      if (
+        path.includes("templateRegionEditor") ||
+        path.includes("OptionRegionsEditor") ||
+        path.includes("regionHandles")
+      ) {
+        continue;
+      }
+      expect(readSource(path)).not.toContain("--hit-slop-min-x");
+      expect(readSource(path)).not.toContain("--hit-slop-min-y");
+    }
   });
 
   it("keeps hit-slop on the compact overlay/precision affordances from the audit", () => {
     const optionRegions = readSource("components/OptionRegionsEditor.tsx");
-    // 16px overlay remove button and 12px resize handle.
+    // 16px overlay remove button (inside the region's own top-left
+    // corner, so its hit area can never leave the region box and collide
+    // with neighbors/chrome) and 12px resize handle.
     expect(optionRegions).toContain(
-      "hit-slop absolute -right-2 -top-2 flex h-4 w-4",
+      "hit-slop absolute left-0.5 top-0.5 flex h-4 w-4",
     );
     expect(optionRegions).toContain(
       "hit-slop absolute -bottom-1 -right-1 h-3 w-3",

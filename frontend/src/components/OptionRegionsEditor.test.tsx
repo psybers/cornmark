@@ -92,11 +92,27 @@ describe("OptionRegionsEditor", () => {
       'button[aria-label="Remove option region A"].hit-slop',
     );
     expect(overlayRemove).not.toBeNull();
+    // Inside the region's own top-left corner: the hit area can never
+    // leave the region box and collide with neighbors or canvas chrome.
+    expect(overlayRemove).toHaveClass("left-0.5", "top-0.5");
     // The list-row reorder/remove text buttons carry explicit min sizing.
     const list = screen.getByRole("list", { name: "Option region order" });
     expect(
       within(list).getByRole("button", { name: "Move option A later" }),
     ).toHaveClass("min-h-6", "min-w-6");
+  });
+
+  it("keeps the full-size handle glyph and slop when the rendered size is unmeasured", () => {
+    // jsdom performs no layout, so the measured size is 0 and the editor
+    // falls back to the full default plan — the same rendering
+    // normal-sized regions get in a real browser. Small-region shrinking
+    // is unit-tested against planRegionHandles directly.
+    renderEditor();
+    const resize = screen.getByRole("button", { name: "Resize option region A" });
+    expect(resize).toHaveClass("h-3", "w-3");
+    expect((resize as HTMLElement).style.width).toBe("");
+    expect((resize as HTMLElement).style.getPropertyValue("--hit-slop-min-x")).toBe("");
+    expect((resize as HTMLElement).style.getPropertyValue("--hit-slop-min-y")).toBe("");
   });
 
   it("disables editing controls when disabled", () => {
