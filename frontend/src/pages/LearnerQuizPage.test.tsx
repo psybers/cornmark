@@ -1298,6 +1298,65 @@ describe("LearnerQuizPage", () => {
       vi.useRealTimers();
     }
   }, 10_000);
+  it("picks up a submission that appears after the page loads closed", async () => {
+    // Regression: a learner whose attempt is created/submitted outside this
+    // page session (another tab or device) must not be stranded behind the
+    // closed-deadline start message — the page re-fetches while no attempt
+    // is loaded, so the submitted view replaces the message on its own.
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let attempt: unknown = null;
+      const fetchMock = vi.fn().mockImplementation((fullUrl: string, init?: RequestInit) => {
+        const method = init?.method ?? "GET";
+        const url = fullUrl.split("?")[0];
+        if (url === "/api/v1/auth/csrf/") {
+          return Promise.resolve(jsonResponse({ csrf_token: "tok" }));
+        }
+        if (url === "/api/v1/learner/courses/1/quizzes/5/" && method === "GET") {
+          return Promise.resolve(jsonResponse({
+            ...QUIZ,
+            due_at: "2020-01-01T00:00:00Z",
+            late_acceptance_deadline: "2020-01-01T00:00:00Z",
+          }));
+        }
+        if (url === "/api/v1/learner/courses/1/quizzes/5/attempt/" && method === "GET") {
+          return Promise.resolve(jsonResponse({ attempt }));
+        }
+        return Promise.resolve(jsonResponse({ detail: "nf" }, 404));
+      });
+      vi.stubGlobal("fetch", fetchMock);
+      renderPage();
+
+      expect(
+        await screen.findByText(/can no longer be started/),
+      ).toBeInTheDocument();
+
+      // The student submits in another tab/device; this tab has not reloaded.
+      attempt = attemptDoc({
+        state: "submitted",
+        submitted_at: "2020-01-01T00:00:00Z",
+        writable: false,
+        responses: {
+          "11": {
+            question_id: 11,
+            revision: 0,
+            payload: { text: "water" },
+            has_file: false,
+            file_filename: null,
+          },
+        },
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(31_000);
+      });
+
+      expect(await screen.findByText(/Submitted/)).toBeInTheDocument();
+      expect(screen.queryByText(/can no longer be started/)).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  }, 10_000);
+
   it("mirrors the backing student's in-progress status in observer mode", async () => {
     stubFetch({
       attempt: attemptDoc({

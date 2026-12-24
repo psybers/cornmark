@@ -693,6 +693,50 @@ export function LearnerQuizPage() {
     return () => clearInterval(id);
   }, [attempt]);
 
+  // While no attempt is loaded the server-side state can still change
+  // without this page knowing: the learner may have started or submitted
+  // the quiz in another tab or on another device, or a correction may
+  // have produced an attempt server-side. Without a refetch the page
+  // keeps showing the closed-deadline start state — telling the learner
+  // the quiz "can no longer be started" — even though their submission
+  // exists. Poll modestly and refetch when the window regains focus so
+  // the real attempt surfaces instead.
+  useEffect(() => {
+    if (!attemptLoaded || attempt !== null || detail === null) return;
+    let cancelled = false;
+    async function refetch() {
+      try {
+        const doc = await getLearnerQuizAttempt(cid, qid);
+        if (cancelled || doc.attempt === null) return;
+        const a = doc.attempt;
+        const nextDrafts: Record<number, Draft> = {};
+        for (const node of detail?.questions ?? []) {
+          if (node.kind !== "leaf") continue;
+          nextDrafts[node.id] = initialAnswerDraft(node, a.responses[String(node.id)]);
+        }
+        setDrafts(nextDrafts);
+        latest.current = { attempt: a, drafts: nextDrafts };
+        setAttempt(a);
+      } catch {
+        // Best-effort resync; the next tick retries.
+      }
+    }
+    const id = setInterval(() => {
+      if (document.visibilityState === "visible") void refetch();
+    }, 30_000);
+    function onVisible() {
+      if (document.visibilityState === "visible") void refetch();
+    }
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", onVisible);
+    return () => {
+      cancelled = true;
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", onVisible);
+    };
+  }, [attempt, attemptLoaded, detail, cid, qid]);
+
   // The countdown ticks once a second and also drives the auto-submit
   // check — no giant setTimeout, which overflows for very long limits.
   // Every 30 s the attempt document is refetched so a staff-granted

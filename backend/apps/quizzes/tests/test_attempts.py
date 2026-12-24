@@ -1365,6 +1365,27 @@ def test_existing_attempt_still_returned_after_due(course: Course, members: None
     assert resp.json()["attempt"]["state"] == "submitted"
 
 
+def test_submitted_attempt_returned_after_deadline_without_release(
+    course: Course, members: None, quiz: Quiz
+) -> None:
+    """Regression: a submitted attempt stays visible to the learner after
+    the deadline passes and before grades are released — the closed
+    deadline only blocks *starting*, never the existing submission."""
+    _publish(quiz)
+    user, _e = _learner(course)
+    client = _client(user)
+    client.post(_quiz_url(course, quiz, "attempt/"))
+    submitted = client.post(_quiz_url(course, quiz, "attempt/submit/"))
+    assert submitted.json()["attempt"]["state"] == "submitted"
+    quiz.due_at = timezone.now() - timedelta(minutes=1)
+    quiz.save()
+    resp = client.get(_quiz_url(course, quiz, "attempt/"))
+    assert resp.status_code == 200
+    assert resp.json()["attempt"] is not None
+    assert resp.json()["attempt"]["state"] == "submitted"
+    assert resp.json()["attempt"]["writable"] is False
+
+
 def test_time_limit_falls_back_to_created_at(course: Course, members: None) -> None:
     """Attempts predating ``started_at`` still get a deadline."""
     quiz = _timed_quiz(course, minutes=30)
