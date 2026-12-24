@@ -4,7 +4,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   AnnotationHoverTip,
+  buildHoverCorridor,
   computeTipPlacement,
+  pointInCorridor,
   useMarkHoverTip,
   type HoverTipAnnotation,
 } from "./AnnotationHoverTip";
@@ -39,6 +41,7 @@ function Harness({
     onFocusOut,
     handleScroll,
     tipHandlers,
+    tooltipElementRef,
     dismiss,
   } = useMarkHoverTip(preRef, wrapRef, annotations);
   return (
@@ -55,7 +58,7 @@ function Harness({
       >
         <mark data-s="0" data-e="3" tabIndex={0}>def</mark>main():
       </pre>
-      <AnnotationHoverTip tip={tip} authorOf={authorOf} {...tipHandlers} />
+      <AnnotationHoverTip tip={tip} authorOf={authorOf} tooltipElementRef={tooltipElementRef} {...tipHandlers} />
       <button type="button" onClick={dismiss}>
         dismiss
       </button>
@@ -286,6 +289,90 @@ describe("computeTipPlacement", () => {
     });
     expect(offLeft.left).toBe(4);
   });
+
+  it("chooses a complete fit above over a partial fit below", () => {
+    // 142px free below vs a 160px tip: below only partially fits, while the
+    // 222px above fits the tip completely. Picking below here would clamp
+    // the tip up over the annotated region.
+    const p = computeTipPlacement({
+      ...base,
+      tipHeight: 160,
+      regionTop: 230,
+      regionBottom: 250,
+    });
+    expect(p.below).toBe(false);
+    // Bottom edge of the above-mode tip at region top - 8: no overlap.
+    expect(p.top).toBeLessThanOrEqual(230 - 8);
+    expect(p.top - 160).toBeGreaterThanOrEqual(0);
+  });
+
+  it("prefers below only when the full height fits there", () => {
+    const barelyFits = computeTipPlacement({
+      ...base,
+      tipHeight: 160,
+      regionTop: 100,
+      regionBottom: 224, // spaceBelow = 400 - 224 - 8 = 168 >= 160
+    });
+    expect(barelyFits.below).toBe(true);
+    const doesNotFit = computeTipPlacement({
+      ...base,
+      tipHeight: 160,
+      regionTop: 100,
+      regionBottom: 230, // spaceBelow = 162 >= 160 still true; use tighter:
+    });
+    expect(doesNotFit.below).toBe(true);
+    const partial = computeTipPlacement({
+      ...base,
+      tipHeight: 160,
+      regionTop: 300,
+      regionBottom: 236, // spaceBelow = 156 < 160; spaceAbove = 292 fits
+    });
+    expect(partial.below).toBe(false);
+  });
+});
+
+describe("hover corridor geometry", () => {
+  const tipRect = { top: 140, bottom: 260, left: 500, right: 788 };
+
+  it("builds a triangle when the exit point is above the tooltip", () => {
+    const corridor = buildHoverCorridor({ x: 520, y: 110 }, tipRect);
+    expect(corridor.length).toBeGreaterThanOrEqual(3);
+    // The exit point is a vertex of the hull.
+    expect(corridor).toContainEqual({ x: 520, y: 110 });
+  });
+
+  it("covers the straight travel path from exit point to tooltip", () => {
+    const exit = { x: 20, y: 120 }; // far left of a right-anchored tooltip
+    const corridor = buildHoverCorridor(exit, tipRect);
+    // Points along the direct path toward the tooltip centre.
+    expect(pointInCorridor({ x: 200, y: 150 }, corridor)).toBe(true);
+    expect(pointInCorridor({ x: 400, y: 180 }, corridor)).toBe(true);
+    expect(pointInCorridor({ x: 520, y: 200 }, corridor)).toBe(true);
+    // Inside the tooltip itself.
+    expect(pointInCorridor({ x: 600, y: 200 }, corridor)).toBe(true);
+  });
+
+  it("excludes points moving away from the tooltip", () => {
+    const exit = { x: 20, y: 120 };
+    const corridor = buildHoverCorridor(exit, tipRect);
+    // Behind/away from the tooltip relative to the exit point.
+    expect(pointInCorridor({ x: 10, y: 400 }, corridor)).toBe(false);
+    expect(pointInCorridor({ x: 5, y: 5 }, corridor)).toBe(false);
+    // Far past the tooltip on the other side.
+    expect(pointInCorridor({ x: 900, y: 200 }, corridor)).toBe(false);
+  });
+
+  it("handles exit points beside the tooltip (disjoint horizontal lines)", () => {
+    // Multi-line region: user hovers the continuation line at the left
+    // edge while the tip is anchored far right at the region start.
+    const exit = { x: 30, y: 124 };
+    const corridor = buildHoverCorridor(exit, tipRect);
+    // Diagonal path up-right toward the tooltip.
+    expect(pointInCorridor({ x: 250, y: 140 }, corridor)).toBe(true);
+    expect(pointInCorridor({ x: 480, y: 170 }, corridor)).toBe(true);
+    // Opposite direction is outside.
+    expect(pointInCorridor({ x: 20, y: 300 }, corridor)).toBe(false);
+  });
 });
 
 /** Viewer whose annotated range is split into two fragments, as syntax
@@ -297,18 +384,15 @@ function SplitFragmentHarness({
 }) {
   const preRef = useRef<HTMLPreElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
-  const { tip, onMouseOver, onMouseOut, tipHandlers } = useMarkHoverTip(
-    preRef,
-    wrapRef,
-    annotations,
-  );
+  const { tip, onMouseOver, onMouseOut, tipHandlers, tooltipElementRef } =
+    useMarkHoverTip(preRef, wrapRef, annotations);
   return (
     <div ref={wrapRef} className="relative">
       <pre ref={preRef} onMouseOver={onMouseOver} onMouseOut={onMouseOut}>
         <mark data-s="0" data-e="6" tabIndex={0}>def</mark>
         <mark data-s="0" data-e="6">main</mark>()
       </pre>
-      <AnnotationHoverTip tip={tip} {...tipHandlers} />
+      <AnnotationHoverTip tip={tip} tooltipElementRef={tooltipElementRef} {...tipHandlers} />
     </div>
   );
 }
@@ -415,5 +499,208 @@ describe("fixed region anchoring", () => {
     // Below mode: positioned under the LAST line of the region (132 + 8),
     // not under the first fragment's line (116 + 8).
     expect(tipEl.style.top).toBe("140px");
+  });
+});
+
+/** Viewer with two separated annotated ranges for transition coverage. */
+function MultiRangeHarness({
+  annotations,
+}: {
+  annotations: TestAnnotation[];
+}) {
+  const preRef = useRef<HTMLPreElement>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const { tip, onMouseOver, onMouseOut, tipHandlers, tooltipElementRef } =
+    useMarkHoverTip(preRef, wrapRef, annotations);
+  return (
+    <div ref={wrapRef} className="relative">
+      <pre ref={preRef} onMouseOver={onMouseOver} onMouseOut={onMouseOut}>
+        <mark data-s="0" data-e="6" tabIndex={0}>def</mark>
+        <mark data-s="0" data-e="6">main</mark>()
+        some plain code
+        <mark data-s="20" data-e="25" tabIndex={0}>other</mark>
+      </pre>
+      <AnnotationHoverTip tip={tip} tooltipElementRef={tooltipElementRef} {...tipHandlers} />
+    </div>
+  );
+}
+
+describe("hover-safe corridor behavior", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  function renderDistantTip() {
+    const { container } = render(
+      <SplitFragmentHarness annotations={ANNOTATIONS} />,
+    );
+    const wrap = container.querySelector(".relative")!;
+    const pre = container.querySelector("pre")!;
+    const [first, second] = Array.from(container.querySelectorAll("mark"));
+    // Region starts at the right end of line 1 and continues at the left
+    // edge of line 2: the tip anchors far right at the region start while
+    // the user hovers the continuation fragment far left.
+    const rects = new Map<Element, Partial<DOMRect>>([
+      [wrap, { top: 0, left: 0, width: 800, height: 400, bottom: 400, right: 800 }],
+      [pre, { top: 0, left: 0, width: 800, height: 400, bottom: 400, right: 800 }],
+      [first, { top: 100, left: 480, bottom: 116, width: 30, right: 510 }],
+      [second, { top: 116, left: 20, bottom: 132, width: 40, right: 60 }],
+    ]);
+    mockRects(rects);
+    fireEvent.mouseOver(second);
+    const tipEl = screen
+      .getByText("first note")
+      .closest("[data-annotation-hover-tip]") as HTMLElement;
+    // Tip renders at the region start (x≈480) below the region bottom.
+    rects.set(tipEl, { top: 140, left: 480, bottom: 260, right: 768, width: 288, height: 120 });
+    return { tipEl };
+  }
+
+  it("stays open while the pointer travels the corridor to a distant tip", async () => {
+    vi.useFakeTimers();
+    const { tipEl } = renderDistantTip();
+    // Pointer leaves the continuation fragment at its right edge (x=60),
+    // hundreds of horizontal pixels away from the tooltip.
+    fireEvent.mouseOut(document.querySelector("mark")!, {
+      relatedTarget: document.body,
+      clientX: 60,
+      clientY: 124,
+    });
+    // Traveling diagonally toward the tooltip inside the corridor cancels
+    // the hide repeatedly — well beyond the fixed leaving delay.
+    fireEvent.mouseMove(document, { clientX: 200, clientY: 150 });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300);
+    });
+    expect(screen.getByText("first note")).toBeInTheDocument();
+    fireEvent.mouseMove(document, { clientX: 400, clientY: 180 });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300);
+    });
+    expect(screen.getByText("first note")).toBeInTheDocument();
+
+    // Reaching the tooltip keeps it open without any timer dependence.
+    fireEvent.mouseEnter(tipEl);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300);
+    });
+    expect(screen.getByText("first note")).toBeInTheDocument();
+  });
+
+  it("hides promptly when the pointer leaves the corridor away from the tip", async () => {
+    vi.useFakeTimers();
+    renderDistantTip();
+    fireEvent.mouseOut(document.querySelector("mark")!, {
+      relatedTarget: document.body,
+      clientX: 60,
+      clientY: 124,
+    });
+    // Moving down-left, away from the right-anchored tooltip, leaves the
+    // corridor: the normal leaving delay applies.
+    fireEvent.mouseMove(document, { clientX: 40, clientY: 300 });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(250);
+    });
+    expect(screen.queryByText("first note")).not.toBeInTheDocument();
+  });
+});
+
+describe("measured-height correction", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("recomputes placement once the real tooltip height is measurable", () => {
+    // Real rendered height 240px vs the 160px first-pass estimate. With the
+    // estimate the tip fits below (172px free); measured, neither side fits
+    // and the more-space side (above) must be chosen instead.
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(240);
+    const { container } = render(
+      <SplitFragmentHarness annotations={ANNOTATIONS} />,
+    );
+    const wrap = container.querySelector(".relative")!;
+    const pre = container.querySelector("pre")!;
+    const [first, second] = Array.from(container.querySelectorAll("mark"));
+    const rects = new Map<Element, Partial<DOMRect>>([
+      [wrap, { top: 0, left: 0, width: 600, height: 400, bottom: 400, right: 600 }],
+      [pre, { top: 0, left: 0, width: 600, height: 400, bottom: 400, right: 600 }],
+      // regionTop=200, regionBottom=220 relative to the wrap at y=0
+      [first, { top: 200, left: 20, bottom: 220, width: 30, right: 50 }],
+      [second, { top: 200, left: 50, bottom: 220, width: 40, right: 90 }],
+    ]);
+    mockRects(rects);
+    fireEvent.mouseOver(first);
+    const tipEl = screen
+      .getByText("first note")
+      .closest("[data-annotation-hover-tip]") as HTMLElement;
+    // Estimate placement would have been below at top=228px; the corrected
+    // measured-height placement flips above with clamped bottom edge 244px.
+    expect(tipEl.style.transform).toBe("translateY(-100%)");
+    expect(tipEl.style.top).toBe("244px");
+  });
+
+  it("does not loop or reposition when the estimate already matches", () => {
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(160);
+    const { container } = render(
+      <SplitFragmentHarness annotations={ANNOTATIONS} />,
+    );
+    const wrap = container.querySelector(".relative")!;
+    const pre = container.querySelector("pre")!;
+    const [first, second] = Array.from(container.querySelectorAll("mark"));
+    const rects = new Map<Element, Partial<DOMRect>>([
+      [wrap, { top: 0, left: 0, width: 600, height: 400, bottom: 400, right: 600 }],
+      [pre, { top: 0, left: 0, width: 600, height: 400, bottom: 400, right: 600 }],
+      [first, { top: 100, left: 20, bottom: 116, width: 30, right: 50 }],
+      [second, { top: 100, left: 50, bottom: 116, width: 40, right: 90 }],
+    ]);
+    mockRects(rects);
+    fireEvent.mouseOver(first);
+    const tipEl = screen
+      .getByText("first note")
+      .closest("[data-annotation-hover-tip]") as HTMLElement;
+    // Height 160 equals the estimate: below placement at region bottom + 8,
+    // exactly where the first pass put it.
+    expect(tipEl.style.top).toBe("124px");
+  });
+});
+
+describe("range transitions", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("repositions and rewrites content when moving to a distinct range", () => {
+    const { container } = render(
+      <MultiRangeHarness annotations={ANNOTATIONS} />,
+    );
+    const wrap = container.querySelector(".relative")!;
+    const pre = container.querySelector("pre")!;
+    const marks = Array.from(container.querySelectorAll("mark"));
+    const [first, second, other] = marks;
+    const rects = new Map<Element, Partial<DOMRect>>([
+      [wrap, { top: 0, left: 0, width: 600, height: 400, bottom: 400, right: 600 }],
+      [pre, { top: 0, left: 0, width: 600, height: 400, bottom: 400, right: 600 }],
+      [first, { top: 100, left: 20, bottom: 116, width: 30, right: 50 }],
+      [second, { top: 100, left: 50, bottom: 116, width: 40, right: 90 }],
+      [other, { top: 200, left: 150, bottom: 216, width: 40, right: 190 }],
+    ]);
+    mockRects(rects);
+
+    fireEvent.mouseOver(first);
+    expect(screen.getByText("first note")).toBeInTheDocument();
+    const tipEl = screen
+      .getByText("first note")
+      .closest("[data-annotation-hover-tip]") as HTMLElement;
+    expect(tipEl.style.left).toBe("20px");
+
+    // Moving to the separated range replaces both position and content.
+    fireEvent.mouseOut(first, { relatedTarget: other });
+    fireEvent.mouseOver(other);
+    expect(screen.queryByText("first note")).not.toBeInTheDocument();
+    expect(screen.getByText("far away")).toBeInTheDocument();
+    const movedTip = screen
+      .getByText("far away")
+      .closest("[data-annotation-hover-tip]") as HTMLElement;
+    expect(movedTip.style.left).toBe("150px");
   });
 });

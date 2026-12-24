@@ -42,8 +42,9 @@ const TIP_WIDTH = 296;
  * Pure placement math for the annotation tooltip, exported for tests.
  * All inputs are relative to the viewer's positioning wrapper. The tip is
  * fixed to the annotated region (never the live cursor): it opens 8px below
- * the region when that fits, otherwise above it, and when neither side fits
- * it picks the side with more space, clamped to stay inside the wrapper.
+ * the region when the full measured height fits there, otherwise above it
+ * when that side fully fits, and when neither side fits it picks the side
+ * with more space, clamped to stay inside the wrapper.
  * In above mode `top` is the tooltip's bottom edge because CSS applies
  * translateY(-100%).
  */
@@ -64,8 +65,12 @@ export function computeTipPlacement({
 }): { left: number; top: number; below: boolean } {
   const spaceBelow = wrapHeight - regionBottom - 8;
   const spaceAbove = regionTop - 8;
-  const below =
-    spaceBelow >= Math.min(tipHeight, 128) || spaceBelow >= spaceAbove;
+  // Prefer below only when the FULL height fits there; a partial fit below
+  // must not win over a complete fit above, because the clamped tip would
+  // overlap the annotated region it is supposed to stay clear of.
+  const fitsBelow = spaceBelow >= tipHeight;
+  const fitsAbove = spaceAbove >= tipHeight;
+  const below = fitsBelow || (!fitsAbove && spaceBelow >= spaceAbove);
   const maxBelowTop = Math.max(4, wrapHeight - tipHeight - 4);
   const belowTop = Math.min(Math.max(regionBottom + 8, 4), maxBelowTop);
   const minAboveBottom = Math.min(Math.max(4, wrapHeight - 4), tipHeight + 4);
@@ -84,6 +89,84 @@ export function computeTipPlacement({
   };
 }
 
+export interface CorridorPoint {
+  x: number;
+  y: number;
+}
+
+/**
+ * Hover-safe corridor (safe triangle/polygon) between the point where the
+ * pointer left the annotated region and the tooltip box: the convex hull of
+ * the exit point and the tooltip's (slightly padded) corners. While the
+ * pointer travels inside this corridor it is by construction moving through
+ * the area between trigger and tooltip, so a hover tip must not close even
+ * when the two are horizontally or vertically far apart — the fixed 160ms
+ * leaving delay alone cannot bridge hundreds of pixels for users with
+ * motor impairments or magnification (WCAG 1.4.13 hoverable content).
+ * Pure geometry, exported for tests.
+ */
+export function buildHoverCorridor(
+  exit: CorridorPoint,
+  tipRect: { top: number; bottom: number; left: number; right: number },
+  padding = 4,
+): CorridorPoint[] {
+  const points: CorridorPoint[] = [
+    exit,
+    { x: tipRect.left - padding, y: tipRect.top - padding },
+    { x: tipRect.right + padding, y: tipRect.top - padding },
+    { x: tipRect.left - padding, y: tipRect.bottom + padding },
+    { x: tipRect.right + padding, y: tipRect.bottom + padding },
+  ];
+  // Andrew's monotone chain convex hull. Interior/collinear points drop
+  // out, yielding the triangle/quad spanning exit point and tooltip.
+  const sorted = [...points].sort((a, b) => a.x - b.x || a.y - b.y);
+  const cross = (o: CorridorPoint, a: CorridorPoint, b: CorridorPoint) =>
+    (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+  const lower: CorridorPoint[] = [];
+  for (const p of sorted) {
+    while (
+      lower.length >= 2 &&
+      cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0
+    ) {
+      lower.pop();
+    }
+    lower.push(p);
+  }
+  const upper: CorridorPoint[] = [];
+  for (const p of [...sorted].reverse()) {
+    while (
+      upper.length >= 2 &&
+      cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0
+    ) {
+      upper.pop();
+    }
+    upper.push(p);
+  }
+  lower.pop();
+  upper.pop();
+  return lower.concat(upper);
+}
+
+/** Even-odd ray-casting point-in-polygon test, exported for tests. */
+export function pointInCorridor(
+  point: CorridorPoint,
+  polygon: readonly CorridorPoint[],
+): boolean {
+  if (polygon.length < 3) return false;
+  let inside = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const a = polygon[i];
+    const b = polygon[j];
+    if (
+      a.y > point.y !== b.y > point.y &&
+      point.x < ((b.x - a.x) * (point.y - a.y)) / (b.y - a.y) + a.x
+    ) {
+      inside = !inside;
+    }
+  }
+  return inside;
+}
+
 function inTooltip(target: unknown): boolean {
   return target instanceof Element && target.closest(TOOLTIP_SELECTOR) !== null;
 }
@@ -94,8 +177,11 @@ function inTooltip(target: unknown): boolean {
  * displayed file (the caller filters by path/deleted).
  *
  * The implementation follows the WCAG 1.4.13 additional-content rules:
- * hover users can move into the tooltip (a short leaving delay bridges the
- * positioning gap), scrolling re-anchors rather than hiding it, focus-based
+ * hover users can move into the tooltip (a leaving delay bridges small
+ * gaps, and a safe corridor between the exit point and the tooltip keeps
+ * the tip open while the pointer travels toward it across arbitrary
+ * horizontal/vertical displacement), scrolling re-anchors rather than
+ * hiding it, focus-based
  * tips remain while focus is on the mark or interactive tooltip content, and
  * Escape explicitly dismisses the tip. Pointer drags suppress hover/focus
  * popups while the user is selecting source text, so the now-hoverable box
@@ -116,6 +202,8 @@ export function useMarkHoverTip<A extends HoverTipAnnotation>(
   const suppressNextFocusRef = useRef(false);
   const pointerDownPositionRef = useRef<{ x: number; y: number } | null>(null);
   const tooltipElementRef = useRef<HTMLDivElement | null>(null);
+  const corridorRef = useRef<CorridorPoint[] | null>(null);
+  const lastPlacementHeightRef = useRef<number | null>(null);
 
   // A drag may end outside the scrollable source element. Clearing the
   // pointer-drag marker on document mouseup keeps that suppression scoped to
@@ -137,11 +225,68 @@ export function useMarkHoverTip<A extends HoverTipAnnotation>(
     [],
   );
 
+  // Hover-safe corridor tracking: after the pointer leaves a marked region,
+  // moving through the corridor between the exit point and the tooltip must
+  // not close the tip — the annotated region and the fixed tooltip can be
+  // hundreds of pixels apart, which no leaving delay bridges reliably.
+  useEffect(() => {
+    function trackCorridor(e: MouseEvent) {
+      const corridor = corridorRef.current;
+      if (!corridor) return;
+      if (triggerRef.current !== "hover" || !tipRef.current) {
+        corridorRef.current = null;
+        return;
+      }
+      if (pointInCorridor({ x: e.clientX, y: e.clientY }, corridor)) {
+        // Traveling toward/around the tooltip: cancel any pending hide.
+        clearHideTimer();
+      } else if (hideTimerRef.current === null) {
+        // Left the corridor without reaching the tooltip: hide normally.
+        corridorRef.current = null;
+        hideHoverTipSoon();
+      }
+    }
+    document.addEventListener("mousemove", trackCorridor);
+    return () => document.removeEventListener("mousemove", trackCorridor);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Height correction pass: the first placement uses a conservative height
+  // estimate because the tooltip is not mounted yet. Once the real height
+  // is measurable, recompute the placement if the estimate was materially
+  // wrong so tall multi-annotation tips flip/clamp correctly without
+  // requiring the user to scroll. Converges in one pass because the tip's
+  // content — and therefore its height — does not change on repositioning.
+  useEffect(() => {
+    const current = tipRef.current;
+    if (!current) {
+      lastPlacementHeightRef.current = null;
+      return;
+    }
+    const el = tooltipElementRef.current;
+    if (!el) return;
+    const actual = el.offsetHeight;
+    // jsdom and hidden renderings report 0; there is nothing to correct.
+    if (!actual) return;
+    const used = lastPlacementHeightRef.current;
+    if (used !== null && Math.abs(actual - used) < 4) return;
+    const mark = resolveAnchorMark();
+    if (!mark) return;
+    const next = makeTip(mark, current.trigger);
+    if (next) {
+      anchorMarkRef.current = mark;
+      commitTip(next);
+    }
+  });
+
   function commitTip(next: ActiveHoverTipState<A> | null) {
     tipRef.current = next;
     triggerRef.current = next?.trigger ?? null;
     setTip(next);
-    if (!next) anchorMarkRef.current = null;
+    if (!next) {
+      anchorMarkRef.current = null;
+      corridorRef.current = null;
+    }
   }
 
   function clearHideTimer() {
@@ -206,8 +351,10 @@ export function useMarkHoverTip<A extends HoverTipAnnotation>(
     const relativeMarkTop = visibleMarkTop - wrapRect.top;
     const relativeMarkBottom = visibleMarkBottom - wrapRect.top;
     // The first pass uses a conservative estimate; once mounted, the real
-    // tooltip height keeps subsequent scroll re-anchoring inside the viewer.
+    // tooltip height keeps subsequent scroll re-anchoring inside the viewer
+    // and feeds the post-mount correction pass.
     const tipHeight = tooltipElementRef.current?.offsetHeight || 160;
+    lastPlacementHeightRef.current = tipHeight;
     const placement = computeTipPlacement({
       regionTop: relativeMarkTop,
       regionBottom: relativeMarkBottom,
@@ -286,6 +433,8 @@ export function useMarkHoverTip<A extends HoverTipAnnotation>(
     if (triggerRef.current === "focus") return;
     const mark = (e.target as HTMLElement).closest?.("mark");
     if (!mark) return;
+    // Back over a trigger: the exit corridor no longer applies.
+    corridorRef.current = null;
     // Keep the open tooltip fixed while the pointer moves across fragments
     // of the same merged annotation range: re-anchoring per fragment makes
     // the popover follow the mouse and jump around the highlighted region.
@@ -343,13 +492,25 @@ export function useMarkHoverTip<A extends HoverTipAnnotation>(
       return; // moving into another mark; onMouseOver updates the tip
     }
     if (triggerRef.current === "hover") {
-      // There is intentionally a visual gap between mark and tooltip. The
-      // delay lets pointer users cross it; entering the tooltip cancels this.
+      // Open a hover-safe corridor between the exit point and the tooltip:
+      // the tip is anchored at the region start, possibly hundreds of
+      // horizontal pixels away from where the pointer leaves the region, so
+      // the leaving delay alone cannot bridge the gap. While the pointer
+      // travels inside this corridor the document mousemove tracker keeps
+      // cancelling the hide; entering the tooltip cancels it as before.
+      const el = tooltipElementRef.current;
+      if (el) {
+        corridorRef.current = buildHoverCorridor(
+          { x: e.clientX, y: e.clientY },
+          el.getBoundingClientRect(),
+        );
+      }
       hideHoverTipSoon();
     }
   }
 
   function onTooltipMouseEnter() {
+    corridorRef.current = null;
     clearHideTimer();
   }
 
