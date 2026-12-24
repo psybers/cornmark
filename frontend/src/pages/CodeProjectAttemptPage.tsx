@@ -767,11 +767,29 @@ function SourceFileView({
     };
   }, []);
 
-  const focusAfterRender = useCallback((target: () => HTMLElement | null) => {
-    window.requestAnimationFrame(() => {
-      target()?.focus();
-    });
-  }, []);
+  const focusAfterRender = useCallback(
+    (
+      target: () => HTMLElement | null,
+      fallback?: () => HTMLElement | null,
+    ) => {
+      let attempts = 0;
+      const tryFocus = () => {
+        attempts += 1;
+        const element = target();
+        if (element) {
+          element.focus();
+          return;
+        }
+        if (attempts < 6) {
+          window.requestAnimationFrame(tryFocus);
+        } else {
+          fallback?.()?.focus();
+        }
+      };
+      window.requestAnimationFrame(tryFocus);
+    },
+    [],
+  );
 
   function rememberEditorInvoker() {
     const active = document.activeElement;
@@ -791,8 +809,8 @@ function SourceFileView({
       const invoker = editorInvokerRef.current;
       focusAfterRender(
         () =>
-          document.querySelector<HTMLElement>(`[data-annotation-${action}="${id}"]`) ??
-          (invoker?.isConnected ? invoker : preRef.current),
+          document.querySelector<HTMLElement>(`[data-annotation-${action}="${id}"]`),
+        () => (invoker?.isConnected ? invoker : preRef.current),
       );
     },
     [focusAfterRender],

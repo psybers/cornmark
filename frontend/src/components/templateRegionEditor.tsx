@@ -157,7 +157,7 @@ export function useZoomedPageImage(imageUrl: string) {
   // otherwise treat as page zoom; React's synthetic onWheel is passive
   // so listen natively. Plain wheel / two-finger trackpad scroll is
   // left to the container's native overflow scrolling.
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
     const onWheel = (e: WheelEvent) => {

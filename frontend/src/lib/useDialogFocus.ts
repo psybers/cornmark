@@ -1,4 +1,4 @@
-import { useEffect, useRef, type RefObject } from "react";
+import { useLayoutEffect, useRef, type RefObject } from "react";
 
 const FOCUSABLE =
   'button, [href], input, select, textarea, summary, [tabindex]:not([tabindex="-1"])';
@@ -44,11 +44,11 @@ export function useDialogFocus(
   // Latest options without re-running the effect (which would steal and
   // restore focus again) when inline callbacks change identity.
   const optionsRef = useRef(options);
-  useEffect(() => {
+  useLayoutEffect(() => {
     optionsRef.current = options;
   });
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) return;
     const opener =
       document.activeElement instanceof HTMLElement
