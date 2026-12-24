@@ -57,11 +57,27 @@
   font-weight: 600;
 }
 
-/* Selection highlight inside the source viewer. Keep this opaque: alpha
-   compositing over annotation-range backgrounds can lower text contrast. */
+/* Selection highlight inside the source viewer. The authored color is
+   opaque, although some browsers composite native selection over the
+   underlying range; contrast-tokens.test.ts audits both endpoints. The
+   underlines reinforce transient draft selection and persistent selected
+   annotation state without relying on subtle fill-color differences. */
 .source-viewer ::selection,
 .source-viewer mark.draft-selection {
-  background-color: #e0f2fe;
+  background-color: #74d4ff;
+}
+.source-viewer mark.draft-selection,
+.source-viewer mark.selected-annotation {
+  text-decoration-line: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+  text-decoration-skip-ink: auto;
+}
+.source-viewer mark.draft-selection {
+  text-decoration-color: #075985;
+}
+.source-viewer mark.selected-annotation {
+  text-decoration-color: #6d28d9;
 }
 
 .source-viewer:focus,

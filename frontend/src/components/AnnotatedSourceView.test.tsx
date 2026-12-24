@@ -67,7 +67,8 @@ describe("AnnotatedSourceView annotation keyboard exposure", () => {
         selectedRange={[0, 3]}
       />,
     );
-    expect(container.querySelector("mark")).toHaveClass("bg-violet-100");
+    expect(container.querySelector("mark")).toHaveClass("selected-annotation");
+    expect(container.querySelector("mark")).toHaveClass("bg-violet-300");
   });
 
   it("keeps a keyboard stop when the annotated range starts on a newline", async () => {

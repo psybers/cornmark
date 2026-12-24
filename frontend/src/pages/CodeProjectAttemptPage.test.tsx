@@ -776,8 +776,8 @@ describe("CodeProjectAttemptPage", () => {
     await userEvent.keyboard("{Enter}");
     expect(jump).toHaveAttribute("aria-pressed", "true");
     expect(card.className).toContain("ring-violet-400");
-    // The selected range's highlight recolors to the selection color.
-    expect(document.querySelector("mark.bg-violet-100")?.textContent).toBe("def");
+    // The selected range receives its persistent selected-state treatment.
+    expect(document.querySelector("mark.selected-annotation")?.textContent).toBe("def");
     // Re-activating the same button deselects it.
     await userEvent.click(jump);
     await waitFor(() =>
@@ -790,7 +790,7 @@ describe("CodeProjectAttemptPage", () => {
     await waitFor(() =>
       expect(card.className).not.toContain("ring-violet-400"),
     );
-    expect(document.querySelector("mark.bg-violet-100")).toBeNull();
+    expect(document.querySelector("mark.selected-annotation")).toBeNull();
     // Outside mousedown also clears.
     await userEvent.click(jump);
     expect(card.className).toContain("ring-violet-400");
@@ -814,8 +814,8 @@ describe("CodeProjectAttemptPage", () => {
       expect(card10.className).toContain("ring-violet-400"),
     );
     expect(card9.className).not.toContain("ring-violet-400");
-    // The violet highlight moved to the second annotation's range.
-    expect(document.querySelector("mark.bg-violet-100")?.textContent).toBe(
+    // The selected-range indicator moved to the second annotation's range.
+    expect(document.querySelector("mark.selected-annotation")?.textContent).toBe(
       "return",
     );
     fireEvent.keyDown(document.body, { key: "ArrowUp" });
