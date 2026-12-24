@@ -2,6 +2,13 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## ADA-01 grading-matrix not-applicable cells (branch `devin/ada01-grading-matrix`, 2026-12-24)
+
+- **Change** — grading-matrix cells with no applicable question now render visible `N/A` text in `text-slate-600` instead of a near-invisible em dash with prohibited `aria-label` on a roleless span. Explicit backend `"n/a"` version-applicability cells use the same visible treatment and no longer fall through to the misleading “historical — not gradable” read-only branch.
+- **Tests** — `frontend/src/pages/GradingMatrixPage.test.tsx` now covers both missing rows with no cells and a gradable exam-version row containing an explicit `"n/a"` cell, asserting visible text, conforming color class, absence of prohibited labeling, and absence of the misleading historical annotation.
+- **Verification** — focused `cd frontend && pnpm exec vitest run src/pages/GradingMatrixPage.test.tsx` passed (**1 file / 17 tests**). `cd frontend && pnpm typecheck` clean; `pnpm lint` clean; full `pnpm test` passed (**136 files / 1388 tests**); `pnpm build` succeeded with only the existing large-chunk warning. API-mocked browser axe scan `pnpm test:e2e e2e/axe-scans.spec.ts` passed (**7 tests**), including the grading-matrix surface. `git diff --check` clean.
+- **Not applicable / not run** — backend checks and API drift: frontend-only presentation/test change with no backend, serializer, URL, API, or contract artifact change. Live browser workflow specs were not run because the focused API-mocked axe/reflow coverage exercises this surface without touching shared demo state.
+
 ## Accessibility browser-test coverage: axe scans, region-editing keyboard contract, shortcut preference, viewer/scroll/pagination/confirm keyboard evidence (branch `devin/a11y-test-coverage`, 2026-12-24)
 
 - **Task** — implement the missing automated ADA compliance test coverage for already-shipped accessibility work: axe-core scans (TESTING.md/ADA-PLAN regression strategy), browser evidence for the #603 region-editing keyboard contract (previously jsdom-only — no layout, no real focus), browser evidence for the #604 character-key-shortcut turn-off, and an audit+filling pass over the TESTING.md high-risk keyboard list. Test-infrastructure work; the only product change is one real compliance bug the scans exposed (below).
