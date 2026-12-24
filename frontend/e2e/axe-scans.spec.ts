@@ -204,12 +204,13 @@ test.describe("axe WCAG A/AA scans", () => {
     await page.goto("/help");
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await scan(page, "help-index", info);
-    const firstArticle = page.getByRole("link").filter({ has: page.locator("h2, h3") }).first();
-    if ((await firstArticle.count()) > 0) {
-      await firstArticle.click();
-      await expect(page).not.toHaveURL(/\/help$/);
-      await scan(page, "help-article", info);
-    }
+    // Article links are the list entries linking to /help/<slug>; the
+    // h2/h3 headings are section/category titles outside the links.
+    const firstArticle = page.locator('ul a[href^="/help/"]').first();
+    await expect(firstArticle).toHaveCount(1);
+    await firstArticle.click();
+    await expect(page).not.toHaveURL(/\/help$/);
+    await scan(page, "help-article", info);
   });
 
   test("exam template editor", async ({ page }, info) => {

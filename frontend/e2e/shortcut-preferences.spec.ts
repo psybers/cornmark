@@ -82,9 +82,10 @@ test.describe("keyboard shortcut turn-off preference", () => {
       page.getByRole("heading", { name: /Grading — Stu Dent/ }),
     ).toBeVisible();
 
-    // Rubric digit "1" is inert: the first item does not toggle. Blur
-    // any focused control first so the keydown reaches the workspace
-    // handler path exactly as a keyboard user scanning the page would.
+    // Rubric digit "1" is inert: the first item does not toggle. Focus
+    // rests on the document body here, so the keydown reaches the
+    // workspace handler path exactly as it would for a keyboard user
+    // scanning the page.
     const firstItem = page.getByRole("checkbox").first();
     const before = await firstItem.isChecked();
     await page.keyboard.press("1");

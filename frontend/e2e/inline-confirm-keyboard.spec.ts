@@ -99,7 +99,7 @@ test.describe("inline confirmation keyboard contract", () => {
     // Cancel does the same through its visible control.
     await page.keyboard.press("Enter");
     await expect(confirm).toBeFocused();
-    await page.getByRole("button", { name: "Cancel" }).click();
+    await page.getByRole("button", { name: "Cancel" }).press("Enter");
     await expect(confirm).toHaveCount(0);
     await expect(trigger).toBeFocused();
 
