@@ -21,6 +21,7 @@ from rest_framework.views import APIView
 
 from apps.lms.providers import CredentialKind
 from config.api_schema import ErrorEnvelopeSerializer
+from cornmark_runner import archive as runner_archive
 
 
 class HealthSerializer(serializers.Serializer[Any]):
@@ -47,12 +48,22 @@ class LmsProviderSerializer(serializers.Serializer[Any]):
     default_base_url = serializers.CharField(allow_null=True)
 
 
+class CodeProjectSubmissionLimitsSerializer(serializers.Serializer[Any]):
+    """Current server-side learner archive limits, in bytes/counts."""
+
+    max_upload_bytes = serializers.IntegerField()
+    max_archive_members = serializers.IntegerField()
+    max_file_bytes = serializers.IntegerField()
+    max_total_uncompressed_bytes = serializers.IntegerField()
+
+
 class AppConfigSerializer(serializers.Serializer[Any]):
     """Public deployment flags the SPA needs before authentication."""
 
     demo_mode = serializers.BooleanField()
     version = serializers.CharField()
     lms_providers = LmsProviderSerializer(many=True)
+    code_project_submission_limits = CodeProjectSubmissionLimitsSerializer()
 
 
 class AppConfigView(APIView):
@@ -69,6 +80,12 @@ class AppConfigView(APIView):
                 "demo_mode": settings.DEMO_MODE,
                 "version": settings.VERSION,
                 "lms_providers": provider_choices(),
+                "code_project_submission_limits": {
+                    "max_upload_bytes": settings.CODE_PROJECT_MAX_SUBMISSION_BYTES,
+                    "max_archive_members": runner_archive.MAX_ARCHIVE_MEMBERS,
+                    "max_file_bytes": runner_archive.MAX_FILE_BYTES,
+                    "max_total_uncompressed_bytes": runner_archive.MAX_TOTAL_BYTES,
+                },
             }
         )
 
