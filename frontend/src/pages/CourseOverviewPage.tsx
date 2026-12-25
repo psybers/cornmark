@@ -424,6 +424,24 @@ export function CourseOverviewPage() {
         <InlineError panel>{actionError}</InlineError>
       ) : null}
 
+      {(course.description || termYearLabel) && (
+        <section aria-labelledby="course-details-heading" className="space-y-3">
+          <h2 id="course-details-heading" className="text-lg font-semibold">
+            Course details
+          </h2>
+          <div className="rounded-lg border border-slate-200 bg-white p-4 text-sm">
+            {termYearLabel ? (
+              <p className="font-medium">{termYearLabel}</p>
+            ) : null}
+            {course.description ? (
+              <p className="mt-1 whitespace-pre-wrap text-slate-700">
+                {course.description}
+              </p>
+            ) : null}
+          </div>
+        </section>
+      )}
+
       <section aria-labelledby="course-sync-heading" className="space-y-3">
         <div className="flex items-center justify-between gap-3">
           <h2 id="course-sync-heading" className="text-lg font-semibold">
@@ -470,47 +488,6 @@ export function CourseOverviewPage() {
           void load();
         }}
       />
-
-      {(course.description || termYearLabel) && (
-        <section aria-labelledby="course-details-heading" className="space-y-3">
-          <h2 id="course-details-heading" className="text-lg font-semibold">
-            Course details
-          </h2>
-          <div className="rounded-lg border border-slate-200 bg-white p-4 text-sm">
-            {termYearLabel ? (
-              <p className="font-medium">{termYearLabel}</p>
-            ) : null}
-            {course.description ? (
-              <p className="mt-1 whitespace-pre-wrap text-slate-700">
-                {course.description}
-              </p>
-            ) : null}
-          </div>
-        </section>
-      )}
-
-      <section aria-labelledby="course-stats-heading" className="space-y-3">
-        <h2 id="course-stats-heading" className="text-lg font-semibold">
-          Course statistics
-        </h2>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <StatCard label="Synced students" value={String(roster.length)} />
-          <StatCard label="Active" value={String(active.length)} />
-          <StatCard label="Inactive" value={String(inactive.length)} />
-          <StatCard
-            label="Pending joins"
-            value={canViewJoinStats ? String(pendingJoins?.length ?? 0) : "—"}
-            hint={canViewJoinStats ? undefined : "Course staff only"}
-          />
-          <StatCard
-            label="Joined"
-            value={canViewJoinStats ? String(joined?.length ?? 0) : "—"}
-            hint={canViewJoinStats ? undefined : "Course staff only"}
-          />
-          <StatCard label="Needs review" value={String(needsReview.length)} />
-          <StatCard label="Missing IDs" value={String(missingCount)} />
-        </div>
-      </section>
 
       <section aria-labelledby="course-assignments-heading" className="space-y-3">
         <div className="flex items-center justify-between">
@@ -735,6 +712,29 @@ export function CourseOverviewPage() {
           onComplete={load}
         />
       ) : null}
+
+      <section aria-labelledby="course-stats-heading" className="space-y-3">
+        <h2 id="course-stats-heading" className="text-lg font-semibold">
+          Course statistics
+        </h2>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <StatCard label="Synced students" value={String(roster.length)} />
+          <StatCard label="Active" value={String(active.length)} />
+          <StatCard label="Inactive" value={String(inactive.length)} />
+          <StatCard
+            label="Pending joins"
+            value={canViewJoinStats ? String(pendingJoins?.length ?? 0) : "—"}
+            hint={canViewJoinStats ? undefined : "Course staff only"}
+          />
+          <StatCard
+            label="Joined"
+            value={canViewJoinStats ? String(joined?.length ?? 0) : "—"}
+            hint={canViewJoinStats ? undefined : "Course staff only"}
+          />
+          <StatCard label="Needs review" value={String(needsReview.length)} />
+          <StatCard label="Missing IDs" value={String(missingCount)} />
+        </div>
+      </section>
 
       {invite?.token ? (
         <section aria-labelledby="course-invite-heading" className="space-y-3">

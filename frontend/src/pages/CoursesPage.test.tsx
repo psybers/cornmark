@@ -849,6 +849,10 @@ describe("CourseExamsPage", () => {
 describe("CourseOverviewPage", () => {
   it("shows roster/join stats and assignment mapping status with grade links", async () => {
     stubApi({
+      "/api/v1/courses/c1/": {
+        ...COURSE,
+        description: "Course overview description",
+      },
       "/api/v1/courses/c1/assignments/": {
         count: 6,
         next: null,
@@ -1086,6 +1090,15 @@ describe("CourseOverviewPage", () => {
       "aria-current",
       "page",
     );
+    expect(
+      screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent),
+    ).toEqual([
+      "Course details",
+      "LMS sync",
+      "LMS assignments",
+      "Course statistics",
+      "Student join invite",
+    ]);
     expect(screen.getByText("Synced students").parentElement).toHaveTextContent("2");
     expect(screen.getByText("Pending joins").parentElement).toHaveTextContent("1");
     expect(screen.getByText("Joined").parentElement).toHaveTextContent("1");
