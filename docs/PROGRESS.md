@@ -2,6 +2,14 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## Unsaved-selections note placed left of Save button (branch `rd/save-note-below-buttons`, user UI request)
+
+- **Task** — on the learner assignment submission page (`PageSelectionThumbEditor`), the "Not saved — use Save selections." dirty-state note rendered between the **Save selections** and **Discard changes** buttons; the user first asked for it below the buttons, then settled on placing it to the **left** of Save selections.
+- **Change** — moved the note `<span>` ahead of the primary button in the action row; the action-row layout is otherwise unchanged. Frontend-only; no backend, API, or contract changes.
+- **Verification** — `cd frontend && pnpm vitest run src/components/PageSelectionThumbEditor.test.tsx src/pages/LearnerPdfAssignmentPage.test.tsx` passed (**2 files / 41 tests**); `npx tsc --noEmit` clean; `npx eslint src/components/PageSelectionThumbEditor.tsx` clean.
+- **Not run / limitations** — no browser pass; the change only reorders existing inline elements in the same flex row, preserving reading order (note announced before the action it refers to).
+- **Next task** — none; pushed directly to main per small-change workflow.
+
 ## Unlinked badge: drop redundant hover-only `title` tooltip (branch `fix/unlinked-badge-title`, user accessibility request)
 
 - **Task** — user asked whether the "Created in CornMark; link through LTI before grade export or submission import." explanation on the course overview was screen-reader-only text that could be hidden visually. Investigation showed the opposite: the `<div>` is visible persistent text for all users (correct per PLAN.md §4 and the repo rule against hover/`title`-only essential information), while the `Unlinked` badge's `title` attribute was a redundant hover-only tooltip keyboard and touch users cannot reach.

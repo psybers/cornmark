@@ -525,6 +525,11 @@ export function PageSelectionThumbEditor({
           </p>
           {editable ? (
             <div className="ml-auto flex items-center gap-2">
+              {dirty ? (
+                <span className="text-sm text-amber-700">
+                  Not saved — use Save selections.
+                </span>
+              ) : null}
               <Button
                 variant="primary"
                 size="md"
@@ -534,11 +539,6 @@ export function PageSelectionThumbEditor({
               >
                 {saving ? "Saving…" : "Save selections"}
               </Button>
-              {dirty ? (
-                <span className="text-sm text-amber-700">
-                  Not saved — use Save selections.
-                </span>
-              ) : null}
               {dirty ? (
                 <Button
                   variant="secondary"
