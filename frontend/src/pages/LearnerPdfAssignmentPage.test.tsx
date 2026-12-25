@@ -56,6 +56,9 @@ const DETAIL = {
     subject: { kind: "group", group_id: 11 },
   },
   can_upload: true,
+  max_file_bytes: 50 * 1024 * 1024,
+  max_file_pages: 200,
+  template_page_count: null,
   submission_detail: {
     id: 41,
     state: "submitted",
@@ -173,6 +176,7 @@ function stubFetch({
   grades = null as unknown,
   uploadStatus = 201,
   groupStatus = 200,
+  addResponse,
 }: {
   detail?: unknown;
   group?: unknown;
@@ -180,6 +184,7 @@ function stubFetch({
   grades?: unknown;
   uploadStatus?: number;
   groupStatus?: number;
+  addResponse?: () => Promise<Response>;
 } = {}) {
   const requests: { url: string; method: string; body: unknown }[] = [];
   const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
@@ -279,8 +284,24 @@ function stubFetch({
           : jsonResponse(group),
       );
     }
-    if (url === "/api/v1/learner/courses/1/assignments/7/group/members/") {
-      return Promise.resolve(jsonResponse(group));
+    if (
+      url === "/api/v1/learner/courses/1/assignments/7/group/members/" &&
+      method === "POST"
+    ) {
+      return addResponse?.() ?? Promise.resolve(jsonResponse({
+        enabled: true,
+        group_max_size: 3,
+        enrollment_id: 51,
+        group: {
+          id: 11,
+          members: [
+            { enrollment_id: 51, name: "Alex Doe" },
+            { enrollment_id: 52, name: "Sam Roe" },
+            { enrollment_id: 53, name: "Pat Lee" },
+          ],
+        },
+        candidates: [],
+      }));
     }
     if (
       url ===
@@ -392,6 +413,66 @@ describe("LearnerPdfAssignmentPage", () => {
     expect(notice.closest("[role='status']")).not.toBeNull();
   });
 
+  it("puts submission before secondary configuration and shows server limits before file selection", async () => {
+    const user = userEvent.setup();
+    stubFetch();
+    renderPage();
+    await screen.findByRole("heading", { name: "Lab report" });
+    const submitHeading = screen.getByRole("heading", { name: "Submit your work" });
+    const groupHeading = await screen.findByRole("heading", { name: "Your group" });
+    const selectionsHeading = await screen.findByRole("heading", { name: "Page selections" });
+    const transcriptHeading = await screen.findByText("Text transcript of the PDF");
+
+    for (const laterSection of [groupHeading, selectionsHeading, transcriptHeading]) {
+      expect(
+        Boolean(
+          submitHeading.compareDocumentPosition(laterSection) &
+            Node.DOCUMENT_POSITION_FOLLOWING,
+        ),
+      ).toBe(true);
+    }
+
+    const limitCopy = screen.getByText(/PDF limits: up to 50 MiB and 200 pages/);
+    const filePicker = screen.getByLabelText("Choose PDF file");
+    expect(
+      Boolean(
+        limitCopy.compareDocumentPosition(filePicker) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ),
+    ).toBe(true);
+
+    await user.upload(
+      filePicker,
+      new File(["%PDF-1.4 test"], "small.pdf", { type: "application/pdf" }),
+    );
+    filePicker.focus();
+    await user.tab();
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Upload PDF" }),
+    );
+    await user.tab();
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Remove Sam Roe" }),
+    );
+  });
+
+  it("preflights files above the server-configured byte limit without uploading", async () => {
+    const requests = stubFetch();
+    renderPage();
+    await screen.findByRole("heading", { name: "Lab report" });
+    const file = new File(
+      [new Uint8Array(50 * 1024 * 1024 + 1)],
+      "too-large.pdf",
+      { type: "application/pdf" },
+    );
+    await userEvent.upload(screen.getByLabelText("Choose PDF file"), file);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "This file is 52,428,801 bytes; the maximum is 50 MiB. Choose a smaller PDF.",
+    );
+    expect(screen.getByRole("button", { name: "Upload PDF" })).toBeDisabled();
+    expect(requests.some((request) => request.method === "POST")).toBe(false);
+  });
+
   it("hides the upload form and explains when uploads are closed", async () => {
     stubFetch({
       detail: {
@@ -435,6 +516,14 @@ describe("LearnerPdfAssignmentPage", () => {
       "53",
     );
     await userEvent.click(screen.getByRole("button", { name: "Add" }));
+    expect(
+      screen.getByText(/They will be able to see the group’s shared submissions and attempts/),
+    ).toBeInTheDocument();
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Confirm add" }),
+    );
+    expect(requests.some((r) => r.method === "POST" && r.url.includes("/group/"))).toBe(false);
+    await userEvent.click(screen.getByRole("button", { name: "Confirm add" }));
     await waitFor(() =>
       expect(
         requests.some(
@@ -458,6 +547,106 @@ describe("LearnerPdfAssignmentPage", () => {
         ).length,
       ).toBeGreaterThanOrEqual(2),
     );
+    expect(await screen.findByText("Pat Lee added to your group.")).toHaveAttribute(
+      "role",
+      "status",
+    );
+    expect(document.activeElement).toBe(
+      screen.getByRole("heading", { name: "Your group" }),
+    );
+  });
+
+  it("keeps add confirmation open with a visible error and busy state until the request resolves", async () => {
+    let finishAdd!: (response: Response) => void;
+    const requests = stubFetch({
+      addResponse: () =>
+        new Promise<Response>((resolve) => {
+          finishAdd = resolve;
+        }),
+    });
+    renderPage();
+    await screen.findByRole("heading", { name: "Your group" });
+    await userEvent.selectOptions(screen.getByLabelText("Add a classmate"), "53");
+    await userEvent.click(screen.getByRole("button", { name: "Add" }));
+    await userEvent.click(screen.getByRole("button", { name: "Confirm add" }));
+    expect(screen.getByText("Updating group membership…")).toHaveAttribute("role", "status");
+    expect(screen.getByRole("button", { name: "Adding…" })).toBeDisabled();
+    expect(requests.some((r) => r.method === "POST")).toBe(true);
+    finishAdd(jsonResponse({ detail: "Membership update failed." }, 400));
+    expect(await screen.findByText("Membership update failed.")).toHaveAttribute("role", "alert");
+    expect(screen.getByRole("button", { name: "Confirm add" })).toBeInTheDocument();
+    expect(screen.getByText(/shared submissions and attempts/)).toBeInTheDocument();
+  });
+
+  it("keeps the classmate selector operable after an enrollment_id error and closes the stale confirmation on change", async () => {
+    stubFetch({
+      addResponse: () =>
+        Promise.resolve(
+          jsonResponse(
+            {
+              code: "validation_error",
+              detail: "Validation failed.",
+              field_errors: {
+                enrollment_id: ["This student already belongs to a group in this project."],
+              },
+              request_id: "r1",
+            },
+            400,
+          ),
+        ),
+    });
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByRole("heading", { name: "Your group" });
+    const select = screen.getByLabelText("Add a classmate");
+    await user.selectOptions(select, "53");
+    await user.click(screen.getByRole("button", { name: "Add" }));
+    await user.click(screen.getByRole("button", { name: "Confirm add" }));
+    // The field error renders inline and in the repair summary; the
+    // confirmation stays open but the selector must stay operable so the
+    // repair link can move focus to it.
+    expect(
+      await screen.findByText("This student already belongs to a group in this project."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Confirm add" })).toBeInTheDocument();
+    expect(select).toBeEnabled();
+    await user.click(screen.getByRole("link", { name: "Add a classmate" }));
+    expect(document.activeElement).toBe(select);
+    // Choosing a different candidate invalidates the open confirmation —
+    // its copy names the previous choice — without dropping focus.
+    await user.selectOptions(select, "");
+    expect(screen.queryByRole("button", { name: "Confirm add" })).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(select);
+  });
+
+  it("cancels the add prompt with Escape and restores focus without changing membership", async () => {
+    const requests = stubFetch();
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByRole("heading", { name: "Your group" });
+    const select = screen.getByLabelText("Add a classmate");
+    await user.selectOptions(select, "53");
+    const trigger = screen.getByRole("button", { name: "Add" });
+    await user.click(trigger);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Confirm add" }));
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("button", { name: "Confirm add" })).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Add" }));
+    expect(requests.some((r) => r.method === "POST" && r.url.includes("/group/"))).toBe(false);
+  });
+
+  it("explains PDF-group removal and the supported next step for leaving", async () => {
+    stubFetch();
+    renderPage();
+    await screen.findByRole("heading", { name: "Your group" });
+    expect(screen.getByText(/You can’t leave this group yourself/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Remove Sam Roe" }));
+    expect(
+      screen.getByText(/Remove Sam Roe\? They will lose access to this group’s shared submissions/),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/ask another member or course staff to remove you/))
+      .toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Keep" }));
   });
 
   it("keeps the selected file and shows the error when upload fails", async () => {
@@ -663,7 +852,12 @@ describe("LearnerPdfAssignmentPage", () => {
 
   it("shows the template download and hides page selections for fixed assignments", async () => {
     stubFetch({
-      detail: { ...DETAIL, submission_format: "fixed", template_available: true },
+      detail: {
+        ...DETAIL,
+        submission_format: "fixed",
+        template_available: true,
+        template_page_count: 2,
+      },
     });
     renderPage();
     await screen.findByRole("heading", { name: "Lab report" });
@@ -675,8 +869,14 @@ describe("LearnerPdfAssignmentPage", () => {
       "/api/v1/learner/courses/1/assignments/7/template/file/",
     );
     // Fixed-length uploads need no per-question page selection.
+    expect(screen.getAllByText(/exactly 2 pages/).length).toBeGreaterThan(0);
     expect(
-      screen.queryByText(/match the template exactly/),
+      screen.getByText(
+        /PDF limits: up to 50 MiB and 200 pages/,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Your upload must have exactly 2 pages and the same page sizes/),
     ).toBeInTheDocument();
     await waitFor(() =>
       expect(

@@ -21,7 +21,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import CommandError, call_command
 from django.db import connection
 from django.http import Http404
-from django.test import Client
+from django.test import Client, override_settings
 from django.utils import timezone
 from rest_framework import exceptions
 
@@ -1504,6 +1504,29 @@ def test_learner_submit_and_status_api(
     projects = client.get(f"{LEARNER_BASE.format(course=course.pk)}/")
     assert projects.status_code == 200
     assert projects.json()[0]["id"] == project.id
+
+
+def test_learner_submit_reports_human_readable_configured_upload_limit(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    assignment: Assignment,
+    owner: User,
+    learner: Any,
+) -> None:
+    user, _enrollment = learner
+    project = _published_project(course, assignment, owner)
+    client.force_login(user)
+    with override_settings(CODE_PROJECT_MAX_SUBMISSION_BYTES=4):
+        response = client.post(
+            _submit_url(course, project),
+            data={"file": SimpleUploadedFile("solution.py", b"print(1)\n")},
+        )
+
+    assert response.status_code == 400
+    message = " ".join(response.json()["field_errors"]["file"])
+    assert "4 bytes upload limit" in message
+    assert "Choose a smaller ZIP or remove large files" in message
 
 
 def test_learner_attempt_list_marks_selected_attempt_after_release(

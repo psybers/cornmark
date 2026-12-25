@@ -223,6 +223,9 @@ export const PDF_DETAIL = {
   submission_format: "freeform",
   template_available: false,
   allow_late_submissions: false,
+  max_file_bytes: 50 * 1024 * 1024,
+  max_file_pages: 200,
+  template_page_count: null,
   submission_detail: {
     id: 41,
     state: "submitted",
