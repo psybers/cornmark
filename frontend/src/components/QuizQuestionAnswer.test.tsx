@@ -1,4 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import type { ReactElement } from "react";
 import { describe, expect, it } from "vitest";
 
@@ -258,7 +260,7 @@ describe("QuizQuestionAnswer accessibility semantics", () => {
       target: { files: [new File(["png"], "diagram.png", { type: "image/png" })] },
     });
 
-    expect(screen.getByText(/diagram\.png isn't an accepted file type/)).toBeInTheDocument();
+    expect(screen.getByText(/diagram\.png is not an accepted file type/)).toBeInTheDocument();
     expect(screen.getByText("Preview attachment failed.")).toBeInTheDocument();
     expect(input).toHaveAttribute(
       "aria-describedby",
@@ -286,8 +288,32 @@ describe("QuizQuestionAnswer accessibility semantics", () => {
       `${TITLE_ID}-body ${TITLE_ID}-file-types`,
     );
     expect(document.getElementById(`${TITLE_ID}-file-types`)).toHaveTextContent(
-      "Accepted files: PDF (.pdf)",
+      "Accepted files: PDF (.pdf). Maximum file size: 10 MiB.",
     );
+  });
+
+  it("rejects an oversized file locally and explains the limit before upload", () => {
+    const question = node({
+      title: "Question 1",
+      question_type: "file_upload",
+      allowed_file_types: ["pdf"],
+      options: [],
+    });
+    const onFile = vi.fn();
+    renderAnswer(question, { maxFileSizeBytes: 5, onFile });
+
+    const input = screen.getByLabelText("Choose file for Question 1");
+    expect(document.getElementById(`${TITLE_ID}-file-types`)).toHaveTextContent(
+      "Maximum file size: 5 bytes",
+    );
+    fireEvent.change(input, {
+      target: { files: [new File(["123456"], "answer.pdf", { type: "application/pdf" })] },
+    });
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "answer.pdf is larger than the 5 bytes limit. Choose a smaller file.",
+    );
+    expect(onFile).not.toHaveBeenCalled();
   });
 
   it("announces autosave transitions in a polite live region", () => {
@@ -340,7 +366,7 @@ describe("QuizQuestionAnswer accessibility semantics", () => {
     for (const [status, text] of [
       ["error", "Save failed — edit the answer to retry"],
       ["incomplete", "Incomplete — previous saved answer kept"],
-      ["conflict", "Changed elsewhere"],
+      ["conflict", "This answer changed elsewhere"],
     ] as const) {
       const { unmount } = renderAnswer(question, {
         status,
@@ -392,7 +418,7 @@ describe("QuizQuestionAnswer accessibility semantics", () => {
     });
     const alerts = screen.getAllByRole("alert");
     expect(alerts.map((el) => el.textContent)).toEqual(
-      expect.arrayContaining([expect.stringContaining("isn't an accepted file type")]),
+      expect.arrayContaining([expect.stringContaining("is not an accepted file type")]),
     );
   });
 });
@@ -435,4 +461,48 @@ describe("QuizQuestionAnswer option public ids", () => {
     expect(payloadFromDraft(mc, { optionIds: [] })).toBeNull();
     expect(payloadFromDraft(mc, { optionIds: [OPT_A, OPT_B] })).toBeNull();
   });
+
+  it("moves focus into the conflict panel when it enters the loading state", async () => {
+    function Harness() {
+      const [loading, setLoading] = useState(false);
+      return (
+        <>
+          <h3 id={TITLE_ID}>Q</h3>
+          <QuizQuestionAnswer
+            node={node({ question_type: "essay", options: [] })}
+            titleId={TITLE_ID}
+            saved={undefined}
+            writable
+            status="conflict"
+            draft={initialAnswerDraft(node({ question_type: "essay", options: [] }))}
+            onDraft={() => undefined}
+            onFile={() => undefined}
+            fileBusy={false}
+            fileStatus="idle"
+            courseId="1"
+            quizId={2}
+            conflictRecovery={{
+              loading,
+              error: loading ? null : "Could not fetch the saved answer.",
+              localAnswer: "my local answer",
+              savedAnswer: "",
+              canReplace: true,
+              onUseSaved: () => true,
+              onReplaceWithLocal: () => true,
+              onRetry: () => setLoading(true),
+            }}
+          />
+        </>
+      );
+    }
+    render(<Harness />);
+
+    const retry = screen.getByRole("button", { name: "Retry fetching saved answer" });
+    await userEvent.click(retry);
+
+    const region = screen.getByRole("region", { name: "Resolve changed answer for Q" });
+    expect(screen.queryByRole("button", { name: "Retry fetching saved answer" })).not.toBeInTheDocument();
+    expect(region).toHaveFocus();
+  });
 });
+

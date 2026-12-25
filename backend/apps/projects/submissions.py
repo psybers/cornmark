@@ -154,7 +154,12 @@ def _wrap_single_file(lang: ProjectLanguage, filename: str, data: bytes) -> byte
         raise exceptions.ValidationError({"file": lang.upload_error()})
     if len(data) > runner_archive.MAX_FILE_BYTES:
         raise exceptions.ValidationError(
-            {"file": f"File exceeds the {runner_archive.MAX_FILE_BYTES}-byte limit."}
+            {
+                "file": (
+                    f"File exceeds the per-file limit of "
+                    f"{runner_archive.human_size(runner_archive.MAX_FILE_BYTES)}."
+                )
+            }
         )
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as zf:
@@ -636,6 +641,15 @@ def submit_attempt(
         attempt.job = job
         attempt.save(update_fields=["job"])
         transaction.on_commit(lambda: _publish_attempt_job(job.pk))
+        if not staff_override:
+            from apps.notifications import services as notification_services
+
+            notification_services.learner_submission_received(
+                user=user,
+                submission_kind="code project",
+                item_label=locked.assignment.name,
+                source_key=f"project-attempt:{attempt.pk}",
+            )
     return attempt, True
 
 

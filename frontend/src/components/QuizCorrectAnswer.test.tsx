@@ -235,6 +235,27 @@ describe("QuizCorrectAnswer", () => {
     expect(screen.getByText("Nucleus → Control center")).toBeInTheDocument();
   });
 
+  it("marks long unbroken regex keys as wrappable for narrow reflow", () => {
+    const long = `^watermoleculebondingpattern${"x".repeat(150)}$`;
+    const { container } = render(
+      <QuizCorrectAnswer
+        node={node({ question_type: "short_answer" })}
+        answer={{
+          question_type: "short_answer",
+          accepted: [long],
+          strip_spaces: false,
+          lowercase: false,
+          regex_enabled: true,
+        }}
+      />,
+    );
+
+    expect(screen.getByText(long)).toBeInTheDocument();
+    expect((container.firstElementChild as HTMLElement).className).toContain(
+      "[overflow-wrap:anywhere]",
+    );
+  });
+
   it("renders nothing for manual-only or mismatched answers", () => {
     const { container } = render(
       <QuizCorrectAnswer

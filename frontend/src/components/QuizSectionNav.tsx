@@ -21,10 +21,13 @@ export function QuizSectionNav({
   sections,
   index,
   onSelect,
+  summaries = {},
 }: {
   sections: QuizSection[];
   index: number;
   onSelect: (index: number, via: "step" | "jump") => void;
+  /** Optional visible per-page completion/save text keyed by section key. */
+  summaries?: Record<string, string>;
 }) {
   const current = sections[index];
   return (
@@ -57,22 +60,32 @@ export function QuizSectionNav({
         </Button>
       </div>
       <ul className="mt-2 flex flex-wrap gap-1.5">
-        {sections.map((section, i) => (
-          <li key={section.key}>
-            <button
-              type="button"
-              onClick={() => onSelect(i, "jump")}
-              aria-current={i === index ? "page" : undefined}
-              className={`${chipClass} ${
-                i === index
-                  ? "border-sky-600 bg-sky-50 text-sky-800"
-                  : "border-slate-300 bg-white text-slate-600 hover:bg-slate-50"
-              }`}
-            >
-              {section.label}
-            </button>
-          </li>
-        ))}
+        {sections.map((section, i) => {
+          const summary = summaries[section.key];
+          const summaryId = summary ? `${section.key}-progress` : undefined;
+          return (
+            <li key={section.key} className="flex max-w-40 flex-col items-start gap-0.5">
+              <button
+                type="button"
+                onClick={() => onSelect(i, "jump")}
+                aria-current={i === index ? "page" : undefined}
+                aria-describedby={summaryId}
+                className={`${chipClass} ${
+                  i === index
+                    ? "border-sky-600 bg-sky-50 text-sky-800"
+                    : "border-slate-300 bg-white text-slate-600 hover:bg-slate-50"
+                }`}
+              >
+                {section.label}
+              </button>
+              {summary ? (
+                <span id={summaryId} className="px-1 text-[11px] leading-tight text-slate-600">
+                  {summary}
+                </span>
+              ) : null}
+            </li>
+          );
+        })}
       </ul>
     </nav>
   );

@@ -209,9 +209,12 @@ test.describe("PDF assignment workflow", () => {
     // tab; selecting Biology 101 lists its open coursework inline.
     await page.getByRole("tab", { name: /Biology 101/ }).click();
     await expect(page).toHaveURL(/\?course=\d+$/);
-    const card = page.locator("li", { hasText: "Problem Set 1 - PDF" }).first();
+    const openSection = page.locator("section", {
+      has: page.getByRole("heading", { name: "Currently open" }),
+    });
+    const card = openSection.locator("li", { hasText: "Problem Set 1 - PDF" }).first();
     await expect(card.getByText(/25\.00 pts/)).toBeVisible();
-    await card.getByRole("link", { name: "View" }).click();
+    await card.getByRole("link", { name: "Submit assignment" }).click();
 
     await expect(
       page.getByRole("heading", { name: "Problem Set 1 - PDF" }),
@@ -232,6 +235,17 @@ test.describe("PDF assignment workflow", () => {
     await candidateSelect.selectOption(caseyValue!);
     const startGroup = groupSection.getByRole("button", { name: "Start group" });
     await startGroup.focus();
+    await page.keyboard.press("Enter");
+    // Starting a group is consequential and immediate once confirmed, so
+    // the first activation only opens the confirmation prompt: focus moves
+    // to the confirm control and the consequences are explained inline.
+    const confirmAdd = groupSection.getByRole("button", { name: "Confirm add" });
+    await expect(confirmAdd).toBeFocused();
+    await expect(
+      groupSection.getByText(/shared submissions and attempts/),
+    ).toBeVisible();
+    // No membership change happens before the explicit confirmation.
+    expect(await groupSection.locator("li", { hasText: /Casey/ }).count()).toBe(0);
     await page.keyboard.press("Enter");
     // Scope to the member list item: the group-change status announcement
     // also names the added member, and both live inside the section.

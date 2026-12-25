@@ -11,6 +11,7 @@ const ALL_ON = {
   learner_assignment_open: true,
   learner_grade_release: true,
   learner_regrade_request: true,
+  learner_submission_receipt: true,
 };
 
 const BOTH_AUDIENCES = { staff: true, learner: true };
@@ -62,7 +63,7 @@ afterEach(() => {
 });
 
 describe("NotificationPreferencesSection", () => {
-  it("renders all six toggles on by default", async () => {
+  it("renders all seven toggles on by default", async () => {
     stubApi();
     render(<NotificationPreferencesSection />);
     expect(screen.getByRole("status")).toHaveTextContent(
@@ -72,12 +73,13 @@ describe("NotificationPreferencesSection", () => {
       await screen.findByRole("heading", { name: "Email notifications" }),
     ).toBeInTheDocument();
     const boxes = screen.getAllByRole("checkbox");
-    expect(boxes).toHaveLength(6);
+    expect(boxes).toHaveLength(7);
     for (const box of boxes) {
       expect(box).toBeChecked();
     }
     expect(screen.getByText("Student access requests")).toBeInTheDocument();
     expect(screen.getByText("Regrade requests resolved")).toBeInTheDocument();
+    expect(screen.getByText("Submission receipts")).toBeInTheDocument();
   });
 
   it("PATCHes the full preference document on save", async () => {
@@ -118,7 +120,7 @@ describe("NotificationPreferencesSection", () => {
     stubApi({ ...ALL_ON, audiences: { staff: false, learner: true } });
     render(<NotificationPreferencesSection />);
     await screen.findByRole("heading", { name: "Email notifications" });
-    expect(screen.getAllByRole("checkbox")).toHaveLength(3);
+    expect(screen.getAllByRole("checkbox")).toHaveLength(4);
     expect(screen.getByText("New work opens")).toBeInTheDocument();
     expect(screen.queryByText("Student access requests")).not.toBeInTheDocument();
   });
@@ -129,7 +131,7 @@ describe("NotificationPreferencesSection", () => {
     await waitFor(() => expect(container).toBeEmptyDOMElement());
   });
 
-  it("PATCHes only the six toggles, never the audience flags", async () => {
+  it("PATCHes only the seven toggles, never the audience flags", async () => {
     const user = userEvent.setup();
     const calls = stubApi();
     render(<NotificationPreferencesSection />);

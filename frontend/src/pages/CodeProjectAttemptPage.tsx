@@ -724,7 +724,7 @@ function SourceFileView({
                 inDraft
                   ? "draft-selection"
                   : inSelected
-                    ? "cursor-pointer bg-violet-300"
+                    ? "cursor-pointer selected-annotation bg-violet-300"
                     : "cursor-pointer bg-amber-200"
               }
               data-s={containingRange?.[0] ?? start + ls}

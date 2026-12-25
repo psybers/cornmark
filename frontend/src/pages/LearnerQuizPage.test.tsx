@@ -156,6 +156,7 @@ const QUIZ = {
   due_at: "2099-01-01T00:00:00Z",
   time_limit_minutes: null,
   extra_time_minutes: 0,
+  max_file_upload_bytes: 10 * 1024 * 1024,
   time_zone: "America/Chicago",
   questions: [SHORT_ANSWER, ESSAY],
 };
@@ -188,7 +189,9 @@ function attemptDoc(overrides: Record<string, unknown> = {}) {
 
 interface StubOptions {
   attempt?: unknown;
+  conflictAttempt?: unknown;
   putStatus?: number;
+  putStatusByQuestion?: Record<number, number[]>;
   submitStatus?: number;
   quiz?: unknown;
   fileUploadResponse?: Promise<Response>;
@@ -196,12 +199,16 @@ interface StubOptions {
 
 function stubFetch({
   attempt = null,
+  conflictAttempt,
   putStatus = 200,
+  putStatusByQuestion = {},
   submitStatus = 200,
   quiz = QUIZ,
   fileUploadResponse,
 }: StubOptions = {}) {
   const calls: { method: string; url: string; body?: unknown }[] = [];
+  let attemptGetCount = 0;
+  const putCounts: Record<number, number> = {};
   const fetchMock = vi.fn().mockImplementation((fullUrl: string, init?: RequestInit) => {
     const method = init?.method ?? "GET";
     const url = fullUrl.split("?")[0];
@@ -217,7 +224,15 @@ function stubFetch({
       return Promise.resolve(jsonResponse(quiz));
     }
     if (url === "/api/v1/learner/courses/1/quizzes/5/attempt/" && method === "GET") {
-      return Promise.resolve(jsonResponse({ attempt }));
+      attemptGetCount += 1;
+      return Promise.resolve(
+        jsonResponse({
+          attempt:
+            attemptGetCount > 1 && conflictAttempt !== undefined
+              ? conflictAttempt
+              : attempt,
+        }),
+      );
     }
     if (url === "/api/v1/learner/courses/1/quizzes/5/attempt/" && method === "POST") {
       return Promise.resolve(jsonResponse({ attempt: attemptDoc() }));
@@ -257,19 +272,28 @@ function stubFetch({
       }
     }
     if (url.includes("/attempt/responses/") && method === "PUT") {
-      if (putStatus !== 200) {
-        return Promise.resolve(jsonResponse({ detail: "save failed" }, putStatus));
-      }
       const qid = Number(url.match(/responses\/(\d+)\//)?.[1]);
-      const payload = (JSON.parse(String(init?.body)) as { payload: Record<string, unknown> }).payload;
+      putCounts[qid] = (putCounts[qid] ?? 0) + 1;
+      const status =
+        putStatusByQuestion[qid]?.[putCounts[qid] - 1] ?? putStatus;
+      if (status !== 200) {
+        return Promise.resolve(jsonResponse({ detail: "save failed" }, status));
+      }
+      const request = JSON.parse(String(init?.body)) as {
+        expected_revision?: number;
+        payload: Record<string, unknown>;
+      };
       return Promise.resolve(
         jsonResponse({
           attempt: attemptDoc({
             responses: {
               [String(qid)]: {
                 question_id: qid,
-                revision: 0,
-                payload,
+                revision:
+                  request.expected_revision === undefined
+                    ? 0
+                    : request.expected_revision + 1,
+                payload: request.payload,
                 has_file: false,
                 file_filename: null,
               },
@@ -316,6 +340,9 @@ describe("LearnerQuizPage", () => {
     expect(document.activeElement?.textContent).toContain("In progress");
     await userEvent.type(box, "water");
     expect(screen.getByText("Not saved — autosave pending")).toBeInTheDocument();
+    const progress = screen.getByRole("region", { name: "Quiz progress and save status" });
+    expect(progress).toHaveTextContent("Answers: 1 of 2 answered · 1 unanswered or incomplete.");
+    expect(progress).toHaveTextContent("Save status: 1 question waiting or saving.");
 
     await waitFor(
       () => {
@@ -327,10 +354,14 @@ describe("LearnerQuizPage", () => {
               "water",
         );
         expect(put).toBeDefined();
+        expect(
+          (put?.body as { expected_revision?: number } | undefined)?.expected_revision,
+        ).toBe(0);
       },
       { timeout: 4000 },
     );
     expect(await screen.findByText("Saved")).toBeInTheDocument();
+    expect(progress).toHaveTextContent("Save status: All entered answers are saved.");
   });
 
   it("titles the document with the quiz name", async () => {
@@ -442,7 +473,7 @@ describe("LearnerQuizPage", () => {
 
     await userEvent.click(await screen.findByRole("button", { name: "Submit quiz" }));
     expect(screen.getByText("2 of 2 questions are unanswered or incomplete.")).toBeInTheDocument();
-    expect(screen.getByText("All entered answers are saved.")).toBeInTheDocument();
+    expect(screen.getAllByText("All entered answers are saved.").length).toBeGreaterThan(0);
     await userEvent.click(await screen.findByRole("button", { name: "Yes, submit" }));
 
     await waitFor(() => {
@@ -497,17 +528,160 @@ describe("LearnerQuizPage", () => {
     });
   });
 
-  it("shows a conflict notice with reload when a save hits 409", async () => {
-    stubFetch({ attempt: attemptDoc(), putStatus: 409 });
+  it("resolves a conflict without discarding drafts for other questions", async () => {
+    const savedElsewhere = attemptDoc({
+      responses: {
+        "11": {
+          question_id: 11,
+          revision: 4,
+          payload: { text: "answer from another tab" },
+          has_file: false,
+          file_filename: null,
+        },
+        "12": {
+          question_id: 12,
+          revision: 2,
+          payload: { text: "another saved essay" },
+          has_file: false,
+          file_filename: null,
+        },
+      },
+    });
+    const calls = stubFetch({
+      attempt: attemptDoc(),
+      conflictAttempt: savedElsewhere,
+      putStatusByQuestion: { 11: [409], 12: [500] },
+    });
     renderPage();
 
-    const box = await screen.findByRole("textbox", { name: "Define osmosis" });
-    await userEvent.type(box, "x");
+    const firstDraft = await screen.findByRole("textbox", { name: "Define osmosis" });
+    const secondDraft = screen.getByRole("textbox", { name: "Explain diffusion" });
+    await userEvent.type(firstDraft, "my local answer");
+    await userEvent.type(secondDraft, "unrelated local draft");
+
+    expect(await screen.findByText("answer from another tab")).toBeInTheDocument();
+    expect(screen.getAllByText("my local answer").length).toBeGreaterThan(0);
+    await userEvent.click(screen.getByRole("button", { name: "Use saved answer" }));
+
+    expect(firstDraft).toHaveValue("answer from another tab");
+    expect(secondDraft).toHaveValue("unrelated local draft");
+    expect(screen.queryByRole("button", { name: "reload" })).not.toBeInTheDocument();
+    expect(calls.some((call) => call.method === "GET" && call.url.endsWith("/attempt/"))).toBe(true);
+  });
+
+  it("replaces the saved version only by explicit choice and uses its latest CAS revision", async () => {
+    const calls = stubFetch({
+      attempt: attemptDoc({
+        responses: {
+          "11": {
+            question_id: 11,
+            revision: 1,
+            payload: { text: "old saved answer" },
+            has_file: false,
+            file_filename: null,
+          },
+        },
+      }),
+      conflictAttempt: attemptDoc({
+        responses: {
+          "11": {
+            question_id: 11,
+            revision: 3,
+            payload: { text: "new saved answer" },
+            has_file: false,
+            file_filename: null,
+          },
+        },
+      }),
+      putStatusByQuestion: { 11: [409, 200] },
+    });
+    renderPage();
+
+    const answer = await screen.findByRole("textbox", { name: "Define osmosis" });
+    await userEvent.clear(answer);
+    await userEvent.type(answer, "keep my version");
+    await screen.findByText("new saved answer");
+    await userEvent.click(
+      screen.getByRole("button", { name: "Save my local answer instead" }),
+    );
+
+    await waitFor(() => {
+      const puts = calls.filter(
+        (call) => call.method === "PUT" && call.url.includes("/responses/11/"),
+      );
+      expect(puts).toHaveLength(2);
+      expect(puts[0].body).toMatchObject({ expected_revision: 1 });
+      expect(puts[1].body).toMatchObject({
+        expected_revision: 3,
+        payload: { text: "keep my version" },
+      });
+    });
+    expect(answer).toHaveValue("keep my version");
+  });
+
+  it("blocks manual submission while a conflict is unresolved", async () => {
+    const calls = stubFetch({
+      attempt: attemptDoc(),
+      conflictAttempt: attemptDoc({
+        responses: {
+          "11": {
+            question_id: 11,
+            revision: 3,
+            payload: { text: "answer from another tab" },
+            has_file: false,
+            file_filename: null,
+          },
+        },
+      }),
+      putStatusByQuestion: { 11: [409] },
+    });
+    renderPage();
+
+    const answer = await screen.findByRole("textbox", { name: "Define osmosis" });
+    await userEvent.type(answer, "local answer");
+    await screen.findByText("answer from another tab");
+
+    await userEvent.click(screen.getByRole("button", { name: "Submit quiz" }));
+    expect(screen.getByText(/1 answer changed elsewhere/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Yes, submit" }));
 
     expect(
-      await screen.findByText(/Changed elsewhere/),
+      await screen.findByText(
+        "Resolve each answer that changed elsewhere before submitting; the quiz was not submitted.",
+      ),
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "reload" })).toBeInTheDocument();
+    expect(calls.some((c) => c.method === "POST" && c.url.endsWith("/attempt/submit/"))).toBe(false);
+  });
+
+  it("can submit after explicitly adopting the saved conflict answer", async () => {
+    const calls = stubFetch({
+      attempt: attemptDoc(),
+      conflictAttempt: attemptDoc({
+        responses: {
+          "11": {
+            question_id: 11,
+            revision: 3,
+            payload: { text: "answer from another tab" },
+            has_file: false,
+            file_filename: null,
+          },
+        },
+      }),
+      putStatusByQuestion: { 11: [409] },
+    });
+    renderPage();
+
+    const answer = await screen.findByRole("textbox", { name: "Define osmosis" });
+    await userEvent.type(answer, "local answer");
+    await screen.findByText("answer from another tab");
+    await userEvent.click(screen.getByRole("button", { name: "Use saved answer" }));
+
+    await userEvent.click(screen.getByRole("button", { name: "Submit quiz" }));
+    await userEvent.click(screen.getByRole("button", { name: "Yes, submit" }));
+
+    await waitFor(() => {
+      expect(calls.some((c) => c.method === "POST" && c.url.endsWith("/attempt/submit/"))).toBe(true);
+    });
   });
 
   it("flushes a pending autosave before submitting", async () => {
@@ -909,14 +1083,14 @@ describe("LearnerQuizPage", () => {
     const input = await screen.findByLabelText("Choose file for Upload your diagram");
     expect(input).toHaveAttribute("accept", ".pdf");
     expect(screen.getByText(/Accepted files: PDF \(\.pdf\)/)).toBeInTheDocument();
-    expect(screen.getByText(/uploads immediately when selected/)).toBeInTheDocument();
+    expect(screen.getByText(/Uploads immediately when selected/)).toBeInTheDocument();
 
     // A disallowed type is rejected client-side — no upload request fires.
     fireEvent.change(input, {
       target: { files: [new File(["x"], "diagram.png", { type: "image/png" })] },
     });
     expect(
-      await screen.findByText(/diagram\.png isn't an accepted file type/),
+      await screen.findByText(/diagram\.png is not an accepted file type/),
     ).toBeInTheDocument();
     expect(
       calls.some((c) => c.method === "POST" && c.url.includes("/responses/13/file/")),
@@ -1000,14 +1174,26 @@ describe("LearnerQuizPage", () => {
 
     // Page 1: the leading run of ungrouped questions only.
     expect(await screen.findByRole("textbox", { name: "Define osmosis" })).toBeInTheDocument();
+    const progress = screen.getByRole("region", { name: "Quiz progress and save status" });
+    expect(progress).toHaveTextContent("Answers: 0 of 5 answered · 5 unanswered or incomplete.");
+    expect(progress).toHaveTextContent("Save status: All entered answers are saved.");
+    expect(progress.querySelector('[role="status"]')).toBeNull();
+    expect(screen.getByText(/This section: 0 of 1 answered; 1 unanswered or incomplete; all entered answers saved\./)).toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "Question in A" })).not.toBeInTheDocument();
     expect(screen.getByText(/Page 1 of 3/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Start" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("button", { name: "Start" })).toHaveAccessibleDescription(
+      "0 of 1 answered · no unsaved edits",
+    );
+    expect(screen.getByRole("button", { name: "Section A" })).toHaveAccessibleDescription(
+      "0 of 3 answered · no unsaved edits",
+    );
 
     // Jump straight to group A's page via the section list. The
     // ungrouped essay that follows group A renders on the same page.
     await userEvent.click(screen.getByRole("button", { name: "Section A" }));
     expect(await screen.findByRole("textbox", { name: "Question in A" })).toBeInTheDocument();
+    expect(screen.getByText(/This section: 0 of 3 answered; 3 unanswered or incomplete; all entered answers saved\./)).toBeInTheDocument();
     expect(
       screen.queryByRole("heading", { name: "Ungrouped questions" }),
     ).not.toBeInTheDocument();
@@ -1197,6 +1383,51 @@ describe("LearnerQuizPage", () => {
     });
     expect(await screen.findByText(/Submitted/)).toBeInTheDocument();
   });
+
+  it("does not let an unresolved conflict block deadline auto-submit", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const deadline = new Date(Date.now() + 2_000).toISOString();
+      const calls = stubFetch({
+        quiz: { ...QUIZ, time_limit_minutes: 1 },
+        attempt: attemptDoc({
+          auto_submit_at: deadline,
+        }),
+        conflictAttempt: attemptDoc({
+          auto_submit_at: deadline,
+          responses: {
+            "11": {
+              question_id: 11,
+              revision: 3,
+              payload: { text: "answer from another tab" },
+              has_file: false,
+              file_filename: null,
+            },
+          },
+        }),
+        putStatusByQuestion: { 11: [409] },
+      });
+      renderPage();
+
+      const answer = await screen.findByRole("textbox", { name: "Define osmosis" });
+      fireEvent.change(answer, { target: { value: "local answer" } });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(900);
+      });
+      expect(screen.getByText("answer from another tab")).toBeInTheDocument();
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1_200);
+      });
+      await waitFor(() => {
+        expect(
+          calls.some((c) => c.method === "POST" && c.url.endsWith("/attempt/submit/")),
+        ).toBe(true);
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  }, 10_000);
 
   it("announces automatic submission and moves focus to the status", async () => {
     stubFetch({

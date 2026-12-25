@@ -51,6 +51,7 @@ from apps.projects.models import (
 )
 from apps.runner.client import RunnerClient, RunnerError, RunnerUnavailable
 from apps.storage import UnsafeObjectKeyError, default_store
+from cornmark_runner import archive as runner_archive
 
 _UPLOAD_FRAMING_ALLOWANCE = 64 * 1024
 
@@ -68,8 +69,14 @@ def _reject_oversized_upload_request(request: Request) -> None:
         )
     limit = settings.CODE_PROJECT_MAX_SUBMISSION_BYTES + _UPLOAD_FRAMING_ALLOWANCE
     if total > limit:
+        human_limit = runner_archive.human_size(settings.CODE_PROJECT_MAX_SUBMISSION_BYTES)
         raise exceptions.ValidationError(
-            {"file": f"Upload exceeds the {settings.CODE_PROJECT_MAX_SUBMISSION_BYTES}-byte limit."}
+            {
+                "file": (
+                    f"Upload exceeds the {human_limit} upload limit. Choose a smaller ZIP "
+                    "or remove large files."
+                )
+            }
         )
 
 
@@ -77,10 +84,24 @@ def _read_upload_bounded(upload: Any, field: str) -> bytes:
     limit = settings.CODE_PROJECT_MAX_SUBMISSION_BYTES
     size = getattr(upload, "size", None)
     if size is not None and size > limit:
-        raise exceptions.ValidationError({field: f"Upload exceeds the {limit}-byte limit."})
+        raise exceptions.ValidationError(
+            {
+                field: (
+                    f"Upload exceeds the {runner_archive.human_size(limit)} upload limit. "
+                    "Choose a smaller ZIP or remove large files."
+                )
+            }
+        )
     data: bytes = upload.read(limit + 1)
     if len(data) > limit:
-        raise exceptions.ValidationError({field: f"Upload exceeds the {limit}-byte limit."})
+        raise exceptions.ValidationError(
+            {
+                field: (
+                    f"Upload exceeds the {runner_archive.human_size(limit)} upload limit. "
+                    "Choose a smaller ZIP or remove large files."
+                )
+            }
+        )
     return data
 
 

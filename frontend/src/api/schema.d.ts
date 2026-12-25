@@ -5721,6 +5721,7 @@ export interface components {
             demo_mode: boolean;
             version: string;
             lms_providers: components["schemas"]["LmsProvider"][];
+            code_project_submission_limits: components["schemas"]["CodeProjectSubmissionLimits"];
         };
         Approval: {
             readonly id: number;
@@ -5916,6 +5917,13 @@ export interface components {
             readonly tests: components["schemas"]["ProjectTest"][];
             readonly manual_criteria: components["schemas"]["ManualCriterion"][];
             readonly totals: components["schemas"]["ProjectTotals"];
+        };
+        /** @description Current server-side learner archive limits, in bytes/counts. */
+        CodeProjectSubmissionLimits: {
+            max_upload_bytes: number;
+            max_archive_members: number;
+            max_file_bytes: number;
+            max_total_uncompressed_bytes: number;
         };
         ConnectionCreate: {
             /**
@@ -7011,6 +7019,9 @@ export interface components {
             readonly submission_detail: {
                 [key: string]: unknown;
             } | null;
+            readonly max_file_bytes: number;
+            readonly max_file_pages: number;
+            readonly template_page_count: number | null;
         };
         /** @description One leaf question on the learner's PDF assignment with its result. */
         LearnerPdfGradeQuestion: {
@@ -7424,6 +7435,7 @@ export interface components {
             readonly learner_assignment_open: boolean;
             readonly learner_grade_release: boolean;
             readonly learner_regrade_request: boolean;
+            readonly learner_submission_receipt: boolean;
             readonly audiences: components["schemas"]["NotificationAudiences"];
         };
         /** @description One course where the caller has active observer access. */
@@ -7770,7 +7782,7 @@ export interface components {
         PatchedManualObserverUpdate: {
             enrollment_ids?: number[];
         };
-        /** @description All six toggles; PATCH sends ``partial=True`` so subsets validate. */
+        /** @description Email toggles; PATCH sends ``partial=True`` so subsets validate. */
         PatchedNotificationPreferences: {
             staff_join_request?: boolean;
             staff_regrade_request?: boolean;
@@ -7778,6 +7790,7 @@ export interface components {
             learner_assignment_open?: boolean;
             learner_grade_release?: boolean;
             learner_regrade_request?: boolean;
+            learner_submission_receipt?: boolean;
         };
         /** @description Shared profile-config input fields. */
         PatchedPdfAssignmentUpdate: {
@@ -8934,6 +8947,7 @@ export interface components {
             readonly late_acceptance_deadline: string | null;
             readonly time_limit_minutes: number | null;
             readonly extra_time_minutes: number;
+            readonly max_file_upload_bytes: number;
             readonly paginate_by_group: boolean;
             readonly grade_released: boolean;
             readonly time_zone: string | null;

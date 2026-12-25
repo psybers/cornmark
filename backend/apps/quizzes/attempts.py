@@ -56,6 +56,19 @@ from config.exceptions import ConflictError
 MAX_TEXT_ANSWER_CHARS = 20000
 MAX_ESSAY_CHARS = 50000
 MAX_FILE_UPLOAD_BYTES = 10 * 1024 * 1024
+
+
+def file_size_limit_label(size_bytes: int) -> str:
+    """Human-readable upload limit used in learner-facing validation copy."""
+    mebibyte = 1024 * 1024
+    kibibyte = 1024
+    if size_bytes % mebibyte == 0:
+        return f"{size_bytes // mebibyte} MiB"
+    if size_bytes % kibibyte == 0:
+        return f"{size_bytes // kibibyte} KiB"
+    return f"{size_bytes} bytes"
+
+
 _FILE_UPLOAD_EXTENSIONS = {
     "pdf",
     "png",
@@ -349,6 +362,14 @@ def submit_attempt(*, quiz: Quiz, attempt: QuizAttempt) -> QuizAttempt:
         if locked_attempt.state == QuizAttempt.State.SUBMITTED:
             return locked_attempt
         _close_attempt(locked_quiz, locked_attempt)
+        from apps.notifications import services as notification_services
+
+        notification_services.learner_submission_received(
+            user=notification_services.learner_user_for_enrollment(locked_attempt.enrollment),
+            submission_kind="quiz",
+            item_label=locked_quiz.assignment.name,
+            source_key=f"quiz-attempt:{locked_attempt.pk}",
+        )
     return locked_attempt
 
 
@@ -372,6 +393,14 @@ def auto_submit_attempt(*, quiz: Quiz, attempt: QuizAttempt) -> tuple[QuizAttemp
         if deadline is None or _now() <= deadline:
             return locked_attempt, False
         _close_attempt(locked_quiz, locked_attempt)
+        from apps.notifications import services as notification_services
+
+        notification_services.learner_submission_received(
+            user=notification_services.learner_user_for_enrollment(locked_attempt.enrollment),
+            submission_kind="quiz",
+            item_label=locked_quiz.assignment.name,
+            source_key=f"quiz-attempt:{locked_attempt.pk}",
+        )
     return locked_attempt, True
 
 
@@ -656,7 +685,12 @@ def save_response_file(
     _ensure_quiz_takeable(quiz, require_open=False)
     if len(data) > MAX_FILE_UPLOAD_BYTES:
         raise exceptions.ValidationError(
-            {"file": f"File exceeds the {MAX_FILE_UPLOAD_BYTES}-byte limit."}
+            {
+                "file": (
+                    f"File exceeds the {file_size_limit_label(MAX_FILE_UPLOAD_BYTES)} limit. "
+                    "Choose a smaller file or compress it."
+                )
+            }
         )
     question = _leaf_question(quiz, question_id)
     if question.question_type != "file_upload":

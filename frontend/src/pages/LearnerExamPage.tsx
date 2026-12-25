@@ -9,7 +9,14 @@
  * coursework cards.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import { useParams, useSearchParams } from "react-router";
 
 import {
@@ -26,6 +33,7 @@ import {
 import {
   RegradeDisputeForm,
   RegradeRequestStatus,
+  regradeStatusExplanation,
   useRegradeDisputeFocus,
 } from "../components/RegradeRequestStatus";
 import { InkToggle } from "../components/InkToggle";
@@ -45,9 +53,10 @@ import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
-import { formatPoints } from "../lib/points";
+import { formatPoints, formatScoreOutOf } from "../lib/points";
 import { useObserverContext } from "../lib/observer";
 import { ScrollRegion } from "../components/ScrollRegion";
+import { RegradeStatusBadge } from "../components/StatusBadge";
 
 function errorMessage(e: unknown, fallback: string): string {
   if (e instanceof ApiError) return e.message;
@@ -64,6 +73,7 @@ function QuestionResult({
   requestsEnabled,
   onRequestFiled,
   timeZone,
+  headingRef,
 }: {
   question: LearnerExamQuestion;
   courseId: string;
@@ -72,6 +82,7 @@ function QuestionResult({
   requestsEnabled: boolean;
   onRequestFiled: (questionId: number, summary: LearnerExamRegradeRequestSummary) => void;
   timeZone: string | null;
+  headingRef: RefObject<HTMLHeadingElement | null>;
 }) {
   const observer = useObserverContext();
   const result = question.result;
@@ -114,7 +125,13 @@ function QuestionResult({
   return (
     <div className="space-y-3">
       <div className="flex items-baseline justify-between gap-2">
-        <h2 className="text-sm font-semibold text-slate-900">{question.title}</h2>
+        <h2
+          ref={headingRef}
+          tabIndex={-1}
+          className="text-sm font-semibold text-slate-900 focus-visible:outline-2 focus-visible:outline-sky-600"
+        >
+          {question.title}
+        </h2>
         <span className="text-sm text-slate-600">
           {result ? (
 <ScoreLine score={result.score} maxPoints={question.points} />
@@ -179,6 +196,9 @@ function QuestionResult({
           onDispute={() => setDisputing(true)}
           timeZone={timeZone}
           focusRefs={disputeFocusRefs}
+          currentScore={
+            result ? formatScoreOutOf(result.score, question.points) : null
+          }
         />
       )}
     </div>
@@ -271,6 +291,32 @@ export function LearnerExamPage() {
     questions[0]?.id ??
     null;
   const selectedQuestion = questions.find((q) => q.id === questionId) ?? null;
+  const selectedQuestionHeadingRef = useRef<HTMLHeadingElement | null>(null);
+  const focusQuestionAfterNavigationRef = useRef(false);
+
+  useEffect(() => {
+    if (!focusQuestionAfterNavigationRef.current || !selectedQuestion) return;
+    const frame = window.requestAnimationFrame(() => {
+      focusQuestionAfterNavigationRef.current = false;
+      // No preventScroll: in the narrow/stacked layout the detail panel sits
+      // below the full-height PDF pane, so the focus movement must scroll the
+      // panel (and the heading inside its scroll region) into view or keyboard
+      // users activating "View details for Question N" see nothing happen.
+      selectedQuestionHeadingRef.current?.focus();
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [selectedQuestion]);
+
+  // The detail panel's scroll region is a persistent element whose scrollTop
+  // survives question switches; the remounted content is a *different*
+  // question, so a stale mid-scroll position would hide the new question's
+  // heading and score. Reset it on every switch — including switches that do
+  // not move focus (question strip, select, previous/next).
+  useEffect(() => {
+    const heading = selectedQuestionHeadingRef.current;
+    const scroller = heading?.closest("[data-scroll-region]");
+    if (scroller instanceof HTMLElement) scroller.scrollTop = 0;
+  }, [questionId]);
 
   const onRequestFiled = useCallback(
     (qid: number, summary: LearnerExamRegradeRequestSummary) => {
@@ -320,6 +366,18 @@ export function LearnerExamPage() {
       setSearchParams({ question: String(qid) }, { replace: true });
     },
     [setSearchParams],
+  );
+
+  const onOverviewQuestionChange = useCallback(
+    (qid: number) => {
+      if (qid === questionId) {
+        selectedQuestionHeadingRef.current?.focus();
+        return;
+      }
+      focusQuestionAfterNavigationRef.current = true;
+      onQuestionChange(qid);
+    },
+    [onQuestionChange, questionId],
   );
 
   const stepQuestion = useCallback(
@@ -569,6 +627,87 @@ export function LearnerExamPage() {
             })}
           </div>
 
+          <section
+            aria-labelledby="question-overview-heading"
+            className="rounded-lg border border-slate-200 bg-white px-3 py-2"
+          >
+            <h2
+              id="question-overview-heading"
+              className="text-sm font-semibold text-slate-900"
+            >
+              All-question overview
+            </h2>
+            <ul className="mt-1 divide-y divide-slate-100">
+              {questions.map((q) => {
+                const applicable = isApplicable(q.id);
+                const latestRequest = q.regrade_requests?.at(-1);
+                const score = !applicable
+                  ? "Not on this exam version"
+                  : q.result
+                    ? formatScoreOutOf(q.result.score, q.points)
+                    : q.points !== null
+                      ? `Not graded (max ${formatPoints(q.points)})`
+                      : "Not graded";
+                return (
+                  <li key={q.id} className="py-2 text-xs text-slate-700">
+                    <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                      <span className="font-medium">
+                        {applicable ? (
+                          <button
+                            type="button"
+                            aria-label={`View details for ${q.title}`}
+                            aria-controls="question-detail-panel"
+                            onClick={() => onOverviewQuestionChange(q.id)}
+                            className="rounded text-left text-sky-800 underline decoration-sky-700 underline-offset-2 hover:text-sky-900 focus-visible:outline-2 focus-visible:outline-sky-600"
+                          >
+                            {q.title}
+                          </button>
+                        ) : (
+                          q.title
+                        )}
+                      </span>
+                      <span>
+                        <span className="font-medium">Earned / max:</span>{" "}
+                        {score}
+                      </span>
+                    </div>
+                    <p className="mt-1">
+                      <span className="font-medium">Feedback:</span>{" "}
+                      {!applicable
+                        ? "Not on your exam version."
+                        : q.result?.comment
+                          ? q.result.comment
+                          : q.result && q.result.items.length > 0
+                            ? "Rubric feedback is available in the detailed question panel."
+                            : q.result
+                              ? "No written comment."
+                              : "Not available until this question is graded."}
+                    </p>
+                    {applicable && latestRequest ? (
+                      <div className="mt-1">
+                        <p>
+                          <span className="font-medium">Latest regrade request:</span>{" "}
+                          <RegradeStatusBadge status={latestRequest.status} />{" "}
+                          {regradeStatusExplanation(latestRequest.status)}
+                        </p>
+                        <p className="mt-1">
+                          <span className="font-medium">Your request:</span>{" "}
+                          {latestRequest.reason}
+                        </p>
+                        {latestRequest.resolution_note ? (
+                          <p className="mt-1">
+                            <span className="font-medium">Note from staff:</span>{" "}
+                            {latestRequest.resolution_note}
+                          </p>
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+
           <div className="flex min-h-0 flex-1 flex-col gap-3 lg:flex-row">
             {/* Left pane: the learner's own exam PDF. */}
             <section
@@ -689,7 +828,9 @@ export function LearnerExamPage() {
 
             {/* Right pane: per-question grade detail. */}
             <aside
+              id="question-detail-panel"
               aria-label="Question results"
+              tabIndex={-1}
               className="flex min-h-[16rem] w-full flex-col overflow-hidden rounded-lg border border-slate-200 bg-white lg:w-96 lg:min-h-0"
             >
               <div className="border-b border-slate-200 px-3 py-2">
@@ -747,6 +888,7 @@ export function LearnerExamPage() {
                     requestsEnabled={exam.regrade_requests_enabled}
                     onRequestFiled={onRequestFiled}
                     timeZone={exam.time_zone}
+                    headingRef={selectedQuestionHeadingRef}
                   />
                 ) : (
                   <p className="text-sm text-slate-600">

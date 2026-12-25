@@ -28,8 +28,10 @@ test.describe("learner axe WCAG A/AA scans", () => {
     await mockLearnerCourseworkApis(page);
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Your courses" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Deadlines and next actions" })).toBeVisible();
+    await expect(page.getByRole("list", { name: "Cross-course deadlines and next actions" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Currently open" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "View" }).first()).toBeVisible();
+    await expect(page.getByRole("link", { name: /Start quiz|Resubmit assignment|View grade/ }).first()).toBeVisible();
     await scanAxeWcagAA(page, "learner-coursework", info);
   });
 

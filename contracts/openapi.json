@@ -43242,9 +43242,13 @@
                         "items": {
                             "$ref": "#/components/schemas/LmsProvider"
                         }
+                    },
+                    "code_project_submission_limits": {
+                        "$ref": "#/components/schemas/CodeProjectSubmissionLimits"
                     }
                 },
                 "required": [
+                    "code_project_submission_limits",
                     "demo_mode",
                     "lms_providers",
                     "version"
@@ -43959,6 +43963,30 @@
                     "state",
                     "tests",
                     "totals"
+                ]
+            },
+            "CodeProjectSubmissionLimits": {
+                "type": "object",
+                "description": "Current server-side learner archive limits, in bytes/counts.",
+                "properties": {
+                    "max_upload_bytes": {
+                        "type": "integer"
+                    },
+                    "max_archive_members": {
+                        "type": "integer"
+                    },
+                    "max_file_bytes": {
+                        "type": "integer"
+                    },
+                    "max_total_uncompressed_bytes": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "max_archive_members",
+                    "max_file_bytes",
+                    "max_total_uncompressed_bytes",
+                    "max_upload_bytes"
                 ]
             },
             "ConnectionCreate": {
@@ -47686,6 +47714,19 @@
                         "additionalProperties": {},
                         "readOnly": true,
                         "nullable": true
+                    },
+                    "max_file_bytes": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "max_file_pages": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "template_page_count": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true
                     }
                 },
                 "required": [
@@ -47700,12 +47741,15 @@
                     "group_submissions",
                     "id",
                     "late_acceptance_deadline",
+                    "max_file_bytes",
+                    "max_file_pages",
                     "name",
                     "points_possible",
                     "submission",
                     "submission_detail",
                     "submission_format",
                     "template_available",
+                    "template_page_count",
                     "time_zone"
                 ]
             },
@@ -49224,6 +49268,10 @@
                         "type": "boolean",
                         "readOnly": true
                     },
+                    "learner_submission_receipt": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
                     "audiences": {
                         "allOf": [
                             {
@@ -49238,6 +49286,7 @@
                     "learner_assignment_open",
                     "learner_grade_release",
                     "learner_regrade_request",
+                    "learner_submission_receipt",
                     "staff_grade_release",
                     "staff_join_request",
                     "staff_regrade_request"
@@ -50166,7 +50215,7 @@
             },
             "PatchedNotificationPreferences": {
                 "type": "object",
-                "description": "All six toggles; PATCH sends ``partial=True`` so subsets validate.",
+                "description": "Email toggles; PATCH sends ``partial=True`` so subsets validate.",
                 "properties": {
                     "staff_join_request": {
                         "type": "boolean"
@@ -50184,6 +50233,9 @@
                         "type": "boolean"
                     },
                     "learner_regrade_request": {
+                        "type": "boolean"
+                    },
+                    "learner_submission_receipt": {
                         "type": "boolean"
                     }
                 }
@@ -54423,6 +54475,10 @@
                         "type": "integer",
                         "readOnly": true
                     },
+                    "max_file_upload_bytes": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
                     "paginate_by_group": {
                         "type": "boolean",
                         "readOnly": true
@@ -54453,6 +54509,7 @@
                     "grade_released",
                     "id",
                     "late_acceptance_deadline",
+                    "max_file_upload_bytes",
                     "opens_at",
                     "paginate_by_group",
                     "points_possible",
