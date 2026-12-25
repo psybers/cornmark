@@ -1,8 +1,9 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { ObserverContext } from "../lib/observer";
 import { LearnerExamPage } from "./LearnerExamPage";
 
 // react-pdf/pdf.js cannot run in jsdom; mock Document/Page with simple
@@ -172,8 +173,11 @@ function stubFetch(detail: unknown = EXAM_DETAIL, status = 200) {
   return fetchMock;
 }
 
-function renderPage(entry = "/learner/courses/1/exams/11") {
-  return render(
+function renderPage(
+  entry = "/learner/courses/1/exams/11",
+  observer = false,
+) {
+  const page = (
     <MemoryRouter initialEntries={[entry]}>
       <Routes>
         <Route
@@ -182,7 +186,24 @@ function renderPage(entry = "/learner/courses/1/exams/11") {
         />
         <Route path="/" element={<div>coursework</div>} />
       </Routes>
-    </MemoryRouter>,
+    </MemoryRouter>
+  );
+  return render(
+    observer ? (
+      <ObserverContext.Provider
+        value={{
+          courseId: "1",
+          enrollmentId: 12,
+          studentName: "Alex Doe",
+          targets: [{ enrollment_id: 12, student_name: "Alex Doe" }],
+          readOnly: true,
+        }}
+      >
+        {page}
+      </ObserverContext.Provider>
+    ) : (
+      page
+    ),
   );
 }
 
@@ -211,6 +232,12 @@ describe("LearnerExamPage", () => {
     expect(
       screen.getByRole("button", { name: /Question 3: —/ }),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "All-question overview" }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText("Earned / max:")).toHaveLength(3);
+    expect(screen.getAllByText("Good work overall.")).toHaveLength(2);
+    expect(screen.getByText("Not available until this question is graded.")).toBeInTheDocument();
 
     // The PDF pane loads the learner file endpoint.
     await waitFor(() => {
@@ -226,7 +253,7 @@ describe("LearnerExamPage", () => {
     expect(
       screen.getByRole("heading", { level: 2, name: "Question 1" }),
     ).toBeInTheDocument();
-    expect(screen.getByText("Good work overall.")).toBeInTheDocument();
+    expect(screen.getAllByText("Good work overall.")).toHaveLength(2);
   });
 
   it("switches the question panel and PDF framing via the strip", async () => {
@@ -241,9 +268,41 @@ describe("LearnerExamPage", () => {
       expect(screen.getByLabelText("Question")).toHaveValue("2");
     });
     expect(
-      screen.queryByText("Good work overall."),
+      within(screen.getByRole("complementary", { name: "Question results" })).queryByText(
+        "Good work overall.",
+      ),
     ).not.toBeInTheDocument();
     expect(await screen.findByText("Adjustment: -1.00 pt")).toBeInTheDocument();
+  });
+
+  it("navigates from the all-question overview and focuses the detailed panel", async () => {
+    const detail = {
+      ...EXAM_DETAIL,
+      question_regions: {
+        ...EXAM_DETAIL.question_regions,
+        "2": [{ page: 1, rect: [0.2, 0.2, 0.3, 0.2] }],
+      },
+    };
+    stubFetch(detail);
+    renderPage();
+    await screen.findByRole("heading", { name: "Midterm" });
+
+    const navigate = screen.getByRole("button", {
+      name: "View details for Question 2",
+    });
+    navigate.focus();
+    await userEvent.keyboard("{Enter}");
+
+    await waitFor(() => {
+      expect(screen.getByLabelText("Question")).toHaveValue("2");
+      expect(
+        screen.getByRole("heading", { level: 2, name: "Question 2" }),
+      ).toHaveFocus();
+      expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-page", "2");
+    });
+    expect(
+      screen.getByRole("complementary", { name: "Question results" }),
+    ).toContainElement(screen.getByRole("heading", { level: 2, name: "Question 2" }));
   });
 
   it("shows an empty state when no acknowledged exam version is available", async () => {
@@ -256,6 +315,9 @@ describe("LearnerExamPage", () => {
     stubFetch({ code: "nf", detail: "nf", request_id: "" }, 404);
     renderPage();
     expect(await screen.findByText(/not found|nf/i)).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "All-question overview" }),
+    ).not.toBeInTheDocument();
   });
 
   it("lets the learner dispute a graded question and shows pending status", async () => {
@@ -285,13 +347,11 @@ describe("LearnerExamPage", () => {
         reason: "Rubric item 2 should have applied",
       });
     });
-    expect(
-      await screen.findByText("Pending"),
-    ).toBeInTheDocument();
+    expect(await screen.findAllByText("Pending")).toHaveLength(2);
     // The filed request's own text shows in the history entry.
     expect(
-      await screen.findByText(/Rubric item 2 should have applied/),
-    ).toBeInTheDocument();
+      await screen.findAllByText(/Rubric item 2 should have applied/),
+    ).toHaveLength(2);
   });
 
   it("formats the release instant as course-timezone date-time", async () => {
@@ -327,11 +387,54 @@ describe("LearnerExamPage", () => {
     renderPage();
     await screen.findByRole("heading", { name: "Midterm" });
 
-    expect(await screen.findByText("Upheld")).toBeInTheDocument();
-    expect(screen.getByText(/Rubric applied as written/)).toBeInTheDocument();
+    expect(await screen.findAllByText("Upheld")).toHaveLength(2);
+    expect(screen.getAllByText("Rubric applied as written.")).toHaveLength(2);
+    expect(
+      screen.getAllByText("Staff reviewed your request and kept the grade as it was."),
+    ).toHaveLength(2);
+    expect(
+      screen.getByText("Current score for this item: 8.00 / 10.00 pts"),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText(/I think this was graded too harshly/)).toHaveLength(2);
+    expect(screen.getAllByText(/Note from staff:/)).toHaveLength(2);
+    expect(
+      screen.getByText("Latest regrade request:"),
+    ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Request another regrade" }),
     ).toBeInTheDocument();
+  });
+
+  it("keeps released feedback visible to observers without offering regrade actions", async () => {
+    const observed = {
+      ...EXAM_DETAIL,
+      questions: EXAM_DETAIL.questions.map((q) =>
+        q.id === 1
+          ? {
+              ...q,
+              regrade_requests: [
+                {
+                  id: 4,
+                  reason: "Please review this answer.",
+                  status: "pending",
+                  resolution_note: "",
+                  created_at: "2026-11-21T00:00:00Z",
+                  resolved_at: null,
+                },
+              ],
+            }
+          : q,
+      ),
+    };
+    stubFetch(observed);
+    renderPage("/learner/courses/1/exams/11", true);
+    await screen.findByRole("heading", { name: "Midterm" });
+
+    expect(screen.getAllByText("Pending")).toHaveLength(2);
+    expect(screen.getAllByText("Please review this answer.")).toHaveLength(2);
+    expect(
+      screen.queryByRole("button", { name: /Request (another )?regrade/ }),
+    ).not.toBeInTheDocument();
   });
 
   it("explains non-applicable question chips without relying on a tooltip", async () => {
@@ -349,7 +452,9 @@ describe("LearnerExamPage", () => {
     await screen.findByRole("heading", { name: "Midterm" });
 
     // Question 3 has no result — nothing to dispute.
-    await userEvent.click(screen.getByRole("button", { name: /Question 3/ }));
+    await userEvent.click(
+      screen.getByRole("button", { name: /Question 3: —/ }),
+    );
     await waitFor(() => {
       expect(screen.getByLabelText("Question")).toHaveValue("3");
     });

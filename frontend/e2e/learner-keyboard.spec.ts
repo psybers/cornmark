@@ -86,6 +86,13 @@ test.describe("learner keyboard walkthroughs", () => {
     await page.goto("/learner/courses/c1/exams/11");
     await expect(page.getByRole("heading", { name: "Midterm" })).toBeVisible();
 
+    const q2Overview = page.getByRole("button", {
+      name: "View details for Question 2",
+    });
+    await q2Overview.press("Enter");
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Question 2" }),
+    ).toBeFocused();
     const q2 = page.getByRole("button", { name: /Question 2: 5\.00/ });
     await q2.press("Enter");
     await expect(q2).toHaveAttribute("aria-pressed", "true");
@@ -97,7 +104,7 @@ test.describe("learner keyboard walkthroughs", () => {
     await page.getByRole("button", { name: "Previous question" }).press("Enter");
     await expect(page.getByLabel("Question", { exact: true })).toHaveValue("1");
     await expect(page.getByRole("heading", { level: 2, name: "Question 1" })).toBeVisible();
-    await expect(page.getByText("Good work overall.")).toBeVisible();
+    await expect(page.getByText("Good work overall.", { exact: true })).toBeVisible();
   });
 
   test("project attempt accordion, annotation jump, and regrade dispute", async ({ page }) => {

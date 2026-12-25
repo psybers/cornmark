@@ -4,7 +4,11 @@ import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "../api/client";
-import { RegradeDisputeForm, RegradeRequestStatus } from "./RegradeRequestStatus";
+import {
+  RegradeDisputeForm,
+  RegradeRequestStatus,
+  regradeStatusExplanation,
+} from "./RegradeRequestStatus";
 
 function apiValidationError(fieldErrors: Record<string, string[]>): ApiError {
   return new ApiError(400, {
@@ -27,7 +31,6 @@ describe("RegradeRequestStatus", () => {
 
     expect(container).toBeEmptyDOMElement();
   });
-});
 
   it("formats request timestamps in the supplied course timezone", () => {
     render(
@@ -49,6 +52,67 @@ describe("RegradeRequestStatus", () => {
     expect(screen.getByText(/Requested Jan 2, 2026, 6:00 PM/)).toBeInTheDocument();
     expect(screen.getByText(/resolved Jan 3, 2026, 6:00 PM/)).toBeInTheDocument();
   });
+
+  it.each([
+    [
+      "pending",
+      "Staff have received your request and have not decided it yet. This request has not changed the grade.",
+    ],
+    ["upheld", "Staff reviewed your request and kept the grade as it was."],
+    [
+      "adjusted",
+      "Staff reviewed your request and recorded an adjusted grading decision. This status does not show the size of any score change.",
+    ],
+    [
+      "denied",
+      "Staff reviewed your request and did not approve the requested change.",
+    ],
+  ])("explains the %s outcome in plain language", (status, explanation) => {
+    render(
+      <RegradeRequestStatus
+        summaries={[{
+          id: 1,
+          reason: "Please review.",
+          status,
+          resolution_note: "",
+          created_at: "2026-01-03T00:00:00Z",
+          resolved_at: null,
+        }]}
+        canDispute={false}
+        onDispute={vi.fn()}
+        currentScore="8.00 / 10.00 pts"
+      />,
+    );
+
+    expect(screen.getByText(explanation)).toBeInTheDocument();
+    expect(
+      screen.getByText("Current score for this item: 8.00 / 10.00 pts"),
+    ).toBeInTheDocument();
+  });
+
+  it("does not fabricate score changes when no persisted score is supplied", () => {
+    expect(regradeStatusExplanation("adjusted")).toContain(
+      "does not show the size of any score change",
+    );
+    render(
+      <RegradeRequestStatus
+        summaries={[{
+          id: 1,
+          reason: "Please review.",
+          status: "adjusted",
+          resolution_note: "The rubric was reviewed.",
+          created_at: "2026-01-03T00:00:00Z",
+          resolved_at: "2026-01-04T00:00:00Z",
+        }]}
+        canDispute={false}
+        onDispute={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByText(/Current score for this item:/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/before|after|increased|decreased/i)).not.toBeInTheDocument();
+  });
+});
 describe("RegradeDisputeForm", () => {
   it("focuses the reason editor when the request box opens", async () => {
     function Harness() {

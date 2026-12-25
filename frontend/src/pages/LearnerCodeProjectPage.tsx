@@ -48,7 +48,7 @@ import { projectSubmissionAvailability } from "../lib/submissionAvailability";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
-import { formatAttempts, formatPoints } from "../lib/points";
+import { formatAttempts, formatPoints, formatScoreOutOf } from "../lib/points";
 import { useObserverContext } from "../lib/observer";
 
 function errorDetail(e: unknown, fallback: string): string {
@@ -316,6 +316,7 @@ function AttemptResults({
     ref: string,
     label: string,
     summaries: LearnerProjectRegradeRequestSummary[],
+    currentScore?: string | null,
   ) {
     const key = `${kind}:${ref}`;
     if (disputing === key) {
@@ -352,6 +353,7 @@ function AttemptResults({
           setDisputing(key);
         }}
         focusRefs={key === disputeFocusKey ? disputeFocusRefs : undefined}
+        currentScore={currentScore}
       />
     );
   }
@@ -454,7 +456,13 @@ function AttemptResults({
                 </button>
                 {showDisputeControls && testRef !== null ? (
                   <div className="px-3 pb-2">
-                    {disputeControls("test", testRef, t.name, requestSummaries)}
+                    {disputeControls(
+                      "test",
+                      testRef,
+                      t.name,
+                      requestSummaries,
+                      formatScoreOutOf(t.score, t.points),
+                    )}
                   </div>
                 ) : null}
                 {openRun === i ? (
@@ -541,6 +549,9 @@ function AttemptResults({
                   m.stable_key,
                   m.name,
                   requestSummaries,
+                  m.score === null
+                    ? null
+                    : formatScoreOutOf(m.score, m.max_points),
                 )}
               </li>
             );
