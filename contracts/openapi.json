@@ -43242,9 +43242,13 @@
                         "items": {
                             "$ref": "#/components/schemas/LmsProvider"
                         }
+                    },
+                    "code_project_submission_limits": {
+                        "$ref": "#/components/schemas/CodeProjectSubmissionLimits"
                     }
                 },
                 "required": [
+                    "code_project_submission_limits",
                     "demo_mode",
                     "lms_providers",
                     "version"
@@ -43959,6 +43963,30 @@
                     "state",
                     "tests",
                     "totals"
+                ]
+            },
+            "CodeProjectSubmissionLimits": {
+                "type": "object",
+                "description": "Current server-side learner archive limits, in bytes/counts.",
+                "properties": {
+                    "max_upload_bytes": {
+                        "type": "integer"
+                    },
+                    "max_archive_members": {
+                        "type": "integer"
+                    },
+                    "max_file_bytes": {
+                        "type": "integer"
+                    },
+                    "max_total_uncompressed_bytes": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "max_archive_members",
+                    "max_file_bytes",
+                    "max_total_uncompressed_bytes",
+                    "max_upload_bytes"
                 ]
             },
             "ConnectionCreate": {
