@@ -49,12 +49,12 @@ from apps.lms import lti
 from apps.lms.adapter import LMSError, LMSProviderError, ensure_point_precision
 from apps.lms.models import (
     Assignment,
-    Enrollment,
     LmsConnection,
     LtiCourseLink,
     LtiDeployment,
     LtiLineItem,
 )
+from apps.lms.roster_review import review_change, update_enrollment_review_state
 
 _OIDC_STATE_SALT = "cornmark-lti-oidc-state"
 _OIDC_STATE_MAX_AGE = 600
@@ -469,7 +469,12 @@ def _update_learner_section(course: Course, user: User, claims: dict[str, Any]) 
     enrollment = learner_enrollment_for(user, course)
     if enrollment is None or enrollment.section == section:
         return
-    Enrollment.objects.filter(pk=enrollment.pk).update(section=section, needs_review=True)
+    section_change = review_change("section", enrollment.section, section)
+    update_enrollment_review_state(
+        enrollment_id=enrollment.pk,
+        updates={"section": section},
+        changes=[section_change] if section_change is not None else [],
+    )
 
 
 def _bind_custom_assignment(

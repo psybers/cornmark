@@ -7138,6 +7138,8 @@ export interface components {
             readonly resolution_note: string;
             readonly created_at: string;
             readonly resolved_at: string | null;
+            readonly score_before: string | null;
+            readonly score_after: string | null;
         };
         /** @description Per-question grading outcome visible to the learner. */
         LearnerExamResult: {
@@ -7279,6 +7281,8 @@ export interface components {
             readonly resolution_note: string;
             readonly created_at: string;
             readonly resolved_at: string | null;
+            readonly score_before: string | null;
+            readonly score_after: string | null;
         };
         LearnerPdfResult: {
             readonly status: string;
@@ -7366,6 +7370,20 @@ export interface components {
         LearnerQuizRegradeRequestCreate: {
             question_id: number;
             reason: string;
+        };
+        /**
+         * @description One regrade request on a question (ADR 0085); the attempt's
+         *     ``regrade_requests`` map carries the full history per question.
+         */
+        LearnerQuizRegradeRequestSummary: {
+            readonly id: number;
+            readonly reason: string;
+            readonly status: string;
+            readonly resolution_note: string;
+            readonly created_at: string;
+            readonly resolved_at: string | null;
+            readonly score_before: string | null;
+            readonly score_after: string | null;
         };
         LearnerQuizSummary: {
             readonly id: number;
@@ -9137,7 +9155,7 @@ export interface components {
                 [key: string]: unknown;
             } | null;
             readonly regrade_requests: {
-                [key: string]: unknown;
+                [key: string]: components["schemas"]["LearnerQuizRegradeRequestSummary"][];
             };
             readonly regrade_requests_enabled: boolean;
             readonly regrade_request_deadline: string | null;
@@ -9706,6 +9724,7 @@ export interface components {
              */
             readonly state: "active" | "inactive";
             readonly needs_review: boolean;
+            readonly review_changes: components["schemas"]["RosterReviewChange"][];
             /** Format: date-time */
             readonly last_synced_at: string | null;
         };
@@ -9717,6 +9736,20 @@ export interface components {
         RosterMember: {
             readonly enrollment_id: number;
             readonly name: string;
+        };
+        /** @description One provider-observed roster change awaiting staff acknowledgment. */
+        RosterReviewChange: {
+            /**
+             * @description * `name` - name
+             *     * `sis_user_id` - sis_user_id
+             *     * `login_id` - login_id
+             *     * `state` - state
+             *     * `section` - section
+             * @enum {string}
+             */
+            readonly field: "name" | "sis_user_id" | "login_id" | "state" | "section";
+            readonly previous: string | null;
+            readonly current: string | null;
         };
         /**
          * @description Scope for clearing roster review flags.
@@ -10061,7 +10094,7 @@ export interface components {
             readonly max_points: string;
             readonly score: string | null;
             readonly comment: string;
-            readonly regrade_requests: unknown;
+            readonly regrade_requests: components["schemas"]["StudentRegradeRequestSummary"][];
         };
         /**
          * @description Self-asserted registration fields (M5, ADR 0038).
@@ -10076,6 +10109,20 @@ export interface components {
             name: string;
             student_id?: string;
             password: string;
+        };
+        /**
+         * @description One regrade request on a test or manual criterion (P19); the
+         *     item's ``regrade_requests`` list carries the full history.
+         */
+        StudentRegradeRequestSummary: {
+            readonly id: number;
+            readonly reason: string;
+            readonly status: string;
+            readonly resolution_note: string;
+            readonly created_at: string;
+            readonly resolved_at: string | null;
+            readonly score_before: string | null;
+            readonly score_after: string | null;
         };
         StudentTestResult: {
             readonly id: string;
@@ -10092,7 +10139,7 @@ export interface components {
             readonly source: string;
             readonly target_function: string;
             readonly cases: unknown[];
-            readonly regrade_requests: unknown;
+            readonly regrade_requests: components["schemas"]["StudentRegradeRequestSummary"][];
         };
         SubmissionDocument: {
             readonly id: number;

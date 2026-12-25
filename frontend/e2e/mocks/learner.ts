@@ -301,6 +301,8 @@ export const PDF_GRADES = {
           resolution_note: "",
           created_at: "2099-02-02T00:00:00Z",
           resolved_at: null,
+          score_before: null,
+          score_after: null,
         },
       ],
       result: {
@@ -379,6 +381,8 @@ export async function mockLearnerPdfApis(
         resolution_note: "",
         created_at: "2099-02-03T00:00:00Z",
         resolved_at: null,
+          score_before: null,
+          score_after: null,
       },
     });
   });
@@ -619,6 +623,8 @@ export async function mockLearnerQuizApis(
         resolution_note: "",
         created_at: "2026-01-03T00:00:00Z",
         resolved_at: null,
+          score_before: null,
+          score_after: null,
       },
     });
   });
@@ -718,6 +724,8 @@ export async function mockLearnerExamApis(page: Page) {
         resolution_note: "",
         created_at: "2026-02-03T00:00:00Z",
         resolved_at: null,
+          score_before: null,
+          score_after: null,
       },
     });
   });
@@ -851,6 +859,8 @@ export async function mockLearnerProjectApis(page: Page) {
           resolution_note: "",
           created_at: "2026-11-22T00:00:00Z",
           resolved_at: null,
+          score_before: null,
+          score_after: null,
         },
       });
     },

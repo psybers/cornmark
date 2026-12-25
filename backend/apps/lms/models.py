@@ -148,6 +148,10 @@ class Enrollment(models.Model):
     # or an enrollment state transition, so instructors can review it
     # (PLAN.md: refresh flags enrollment/identity changes for review).
     needs_review = models.BooleanField(default=False)
+    # Compact old/new entries for provider-observed changes accumulated
+    # since staff last acknowledged the row. Internal sync/launch code owns
+    # this JSON shape; it is read-only through the roster API.
+    review_changes = models.JSONField(default=list, blank=True)
     # Provider course-section labels joined for display (ADR 0103).
     # Populated by REST roster sync where the provider exposes sections
     # (Canvas today) and by LTI launches carrying a platform-configured

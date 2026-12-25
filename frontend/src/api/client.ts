@@ -526,6 +526,7 @@ export async function listAllCourseJobs(courseId: string): Promise<Job[]> {
 // --- Course roster (P02-04) -------------------------------------------------
 
 export type RosterEnrollment = components["schemas"]["RosterEnrollment"];
+export type RosterReviewChange = components["schemas"]["RosterReviewChange"];
 
 export type RosterListResponse =
   paths["/api/v1/courses/{course_id}/roster/"]["get"]["responses"][200]["content"]["application/json"];
@@ -3722,6 +3723,10 @@ export type ProjectRegradeRequestResolveBody =
   components["schemas"]["ProjectRegradeRequestResolve"];
 export type LearnerProjectRegradeRequestSummary =
   components["schemas"]["LearnerProjectRegradeRequest"];
+/** Summary entries embedded in the learner results document (unlike the
+ * create echo, these carry the resolving event's score delta). */
+export type StudentRegradeRequestSummary =
+  components["schemas"]["StudentRegradeRequestSummary"];
 export type LearnerExamRegradeRequestSummary =
   components["schemas"]["LearnerExamRegradeRequestSummary"];
 
@@ -4726,6 +4731,10 @@ export interface LearnerQuizRegradeSummary {
   resolution_note: string;
   created_at: string;
   resolved_at: string | null;
+  /** Present on summary payloads; absent on the create echo and null
+   * unless the resolving event recorded an adjusted score. */
+  score_before?: string | null;
+  score_after?: string | null;
 }
 
 export interface LearnerQuizAttemptView

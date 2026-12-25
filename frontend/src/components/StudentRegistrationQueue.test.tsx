@@ -23,6 +23,7 @@ const ENROLLMENTS: RosterEnrollment[] = [
     section: "",
     state: "active",
     needs_review: false,
+    review_changes: [],
     last_synced_at: "2026-01-01T00:00:00Z",
   },
   {
@@ -35,6 +36,7 @@ const ENROLLMENTS: RosterEnrollment[] = [
     section: "",
     state: "inactive",
     needs_review: false,
+    review_changes: [],
     last_synced_at: "2026-01-01T00:00:00Z",
   },
 ];

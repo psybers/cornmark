@@ -64,6 +64,20 @@ class QuizResponseSaveSerializer(serializers.Serializer[dict[str, Any]]):
     expected_revision = serializers.IntegerField(min_value=0, required=False)
 
 
+class LearnerQuizRegradeRequestSummarySerializer(serializers.Serializer[dict[str, Any]]):
+    """One regrade request on a question (ADR 0085); the attempt's
+    ``regrade_requests`` map carries the full history per question."""
+
+    id = serializers.IntegerField(read_only=True)
+    reason = serializers.CharField(read_only=True)
+    status = serializers.CharField(read_only=True)
+    resolution_note = serializers.CharField(read_only=True)
+    created_at = serializers.CharField(read_only=True)
+    resolved_at = serializers.CharField(read_only=True, allow_null=True)
+    score_before = serializers.CharField(read_only=True, allow_null=True)
+    score_after = serializers.CharField(read_only=True, allow_null=True)
+
+
 class QuizLearnerAttemptSerializer(serializers.Serializer[dict[str, Any]]):
     id = serializers.IntegerField(read_only=True)
     state = serializers.CharField(read_only=True)
@@ -82,7 +96,10 @@ class QuizLearnerAttemptSerializer(serializers.Serializer[dict[str, Any]]):
     correct_answers = serializers.DictField(read_only=True)
     answer_feedback = serializers.DictField(read_only=True)
     grade_totals = serializers.DictField(read_only=True, allow_null=True)
-    regrade_requests = serializers.DictField(read_only=True)
+    regrade_requests = serializers.DictField(
+        child=serializers.ListField(child=LearnerQuizRegradeRequestSummarySerializer()),
+        read_only=True,
+    )
     regrade_requests_enabled = serializers.BooleanField(read_only=True)
     regrade_request_deadline = serializers.CharField(read_only=True, allow_null=True)
     time_zone = serializers.CharField(read_only=True, allow_null=True)

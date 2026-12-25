@@ -48632,6 +48632,16 @@
                         "type": "string",
                         "readOnly": true,
                         "nullable": true
+                    },
+                    "score_before": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "score_after": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
                     }
                 },
                 "required": [
@@ -48640,6 +48650,8 @@
                     "reason",
                     "resolution_note",
                     "resolved_at",
+                    "score_after",
+                    "score_before",
                     "status"
                 ]
             },
@@ -49241,6 +49253,16 @@
                         "type": "string",
                         "readOnly": true,
                         "nullable": true
+                    },
+                    "score_before": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "score_after": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
                     }
                 },
                 "required": [
@@ -49249,6 +49271,8 @@
                     "reason",
                     "resolution_note",
                     "resolved_at",
+                    "score_after",
+                    "score_before",
                     "status"
                 ]
             },
@@ -49588,6 +49612,57 @@
                 "required": [
                     "question_id",
                     "reason"
+                ]
+            },
+            "LearnerQuizRegradeRequestSummary": {
+                "type": "object",
+                "description": "One regrade request on a question (ADR 0085); the attempt's\n``regrade_requests`` map carries the full history per question.",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "reason": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "status": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "resolution_note": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "resolved_at": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "score_before": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "score_after": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "created_at",
+                    "id",
+                    "reason",
+                    "resolution_note",
+                    "resolved_at",
+                    "score_after",
+                    "score_before",
+                    "status"
                 ]
             },
             "LearnerQuizSummary": {
@@ -55640,7 +55715,12 @@
                     },
                     "regrade_requests": {
                         "type": "object",
-                        "additionalProperties": {},
+                        "additionalProperties": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/components/schemas/LearnerQuizRegradeRequestSummary"
+                            }
+                        },
                         "readOnly": true
                     },
                     "regrade_requests_enabled": {
@@ -57672,6 +57752,13 @@
                         "type": "boolean",
                         "readOnly": true
                     },
+                    "review_changes": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/RosterReviewChange"
+                        },
+                        "readOnly": true
+                    },
                     "last_synced_at": {
                         "type": "string",
                         "format": "date-time",
@@ -57686,6 +57773,7 @@
                     "manually_added",
                     "needs_review",
                     "provider_user_id",
+                    "review_changes",
                     "section",
                     "sis_user_id",
                     "state",
@@ -57734,6 +57822,40 @@
                 "required": [
                     "enrollment_id",
                     "name"
+                ]
+            },
+            "RosterReviewChange": {
+                "type": "object",
+                "description": "One provider-observed roster change awaiting staff acknowledgment.",
+                "properties": {
+                    "field": {
+                        "enum": [
+                            "name",
+                            "sis_user_id",
+                            "login_id",
+                            "state",
+                            "section"
+                        ],
+                        "type": "string",
+                        "description": "* `name` - name\n* `sis_user_id` - sis_user_id\n* `login_id` - login_id\n* `state` - state\n* `section` - section",
+                        "x-spec-enum-id": "4eaeaa4a8b2710cf",
+                        "readOnly": true
+                    },
+                    "previous": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "current": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "current",
+                    "field",
+                    "previous"
                 ]
             },
             "RosterReviewRequest": {
@@ -59003,6 +59125,10 @@
                         "readOnly": true
                     },
                     "regrade_requests": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/StudentRegradeRequestSummary"
+                        },
                         "readOnly": true
                     }
                 },
@@ -59040,6 +59166,57 @@
                     "email",
                     "name",
                     "password"
+                ]
+            },
+            "StudentRegradeRequestSummary": {
+                "type": "object",
+                "description": "One regrade request on a test or manual criterion (P19); the\nitem's ``regrade_requests`` list carries the full history.",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "reason": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "status": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "resolution_note": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "resolved_at": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "score_before": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "score_after": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "created_at",
+                    "id",
+                    "reason",
+                    "resolution_note",
+                    "resolved_at",
+                    "score_after",
+                    "score_before",
+                    "status"
                 ]
             },
             "StudentTestResult": {
@@ -59107,6 +59284,10 @@
                         "readOnly": true
                     },
                     "regrade_requests": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/StudentRegradeRequestSummary"
+                        },
                         "readOnly": true
                     }
                 },

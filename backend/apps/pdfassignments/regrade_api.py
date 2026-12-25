@@ -179,6 +179,8 @@ class LearnerPdfRegradeRequestSummarySerializer(serializers.Serializer[dict[str,
     resolution_note = serializers.CharField(read_only=True)
     created_at = serializers.CharField(read_only=True)
     resolved_at = serializers.CharField(read_only=True, allow_null=True)
+    score_before = serializers.CharField(read_only=True, allow_null=True)
+    score_after = serializers.CharField(read_only=True, allow_null=True)
 
 
 class LearnerPdfResultItemSerializer(serializers.Serializer[dict[str, Any]]):

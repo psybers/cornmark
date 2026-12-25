@@ -425,6 +425,17 @@ class AssignmentSerializer(serializers.ModelSerializer[Assignment]):
         read_only_fields: ClassVar[list[str]] = fields
 
 
+class RosterReviewChangeSerializer(serializers.Serializer[Any]):
+    """One provider-observed roster change awaiting staff acknowledgment."""
+
+    field = serializers.ChoiceField(
+        choices=("name", "sis_user_id", "login_id", "state", "section"),
+        read_only=True,
+    )
+    previous = serializers.CharField(read_only=True, allow_null=True)
+    current = serializers.CharField(read_only=True, allow_null=True)
+
+
 class RosterEnrollmentSerializer(serializers.ModelSerializer[Enrollment]):
     """Cached roster row for the course roster page (P02-04).
 
@@ -440,6 +451,7 @@ class RosterEnrollmentSerializer(serializers.ModelSerializer[Enrollment]):
     login_id = serializers.CharField(source="student.login_id", read_only=True)
     manually_added = serializers.BooleanField(source="student.manually_added", read_only=True)
     section = serializers.CharField(read_only=True)
+    review_changes = RosterReviewChangeSerializer(many=True, read_only=True)
 
     class Meta:
         model = Enrollment
@@ -453,6 +465,7 @@ class RosterEnrollmentSerializer(serializers.ModelSerializer[Enrollment]):
             "section",
             "state",
             "needs_review",
+            "review_changes",
             "last_synced_at",
         ]
         read_only_fields: ClassVar[list[str]] = fields
@@ -1784,6 +1797,8 @@ class LearnerExamRegradeRequestSummarySerializer(serializers.Serializer[dict[str
     resolution_note = serializers.CharField(read_only=True)
     created_at = serializers.CharField(read_only=True)
     resolved_at = serializers.CharField(read_only=True, allow_null=True)
+    score_before = serializers.CharField(read_only=True, allow_null=True)
+    score_after = serializers.CharField(read_only=True, allow_null=True)
 
 
 class LearnerExamQuestionSerializer(serializers.Serializer[dict[str, Any]]):
