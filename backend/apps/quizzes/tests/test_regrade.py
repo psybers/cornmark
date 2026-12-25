@@ -525,6 +525,128 @@ def test_adjusted_resolution_updates_grade_with_cas(
     history = doc["attempt"]["regrade_requests"][str(question.pk)]
     assert history[-1]["status"] == "adjusted"
     assert history[-1]["resolution_note"] == "Partial credit."
+    # UX-13: the learner summary exposes the before/after delta recorded
+    # on the resolving event.
+    assert history[-1]["score_before"] == "0.00"
+    assert history[-1]["score_after"] == "5.00"
+
+
+def test_adjusted_resolution_clearing_points_exposes_null_after(
+    course: Course,
+    quiz: Quiz,
+    instructor: User,
+    members: None,
+    learner: tuple[User, Enrollment],
+) -> None:
+    """UX-13: an adjusted resolution that clears the score back to
+    ungraded records ``score_after`` null; the learner summary exposes
+    exactly that (before set, after null)."""
+    attempt, question = _released(course, quiz, instructor, learner)
+    user, _enrollment = learner
+    staff = _client(instructor)
+    rid = _file(_client(user), course, quiz, question.pk).json()["id"]
+
+    grade = QuizAnswerGrade.objects.get(attempt=attempt, question=question)
+    ok = _resolve(
+        staff,
+        course,
+        quiz,
+        rid,
+        {
+            "outcome": "adjusted",
+            "note": "This question should not have been graded.",
+            "expected_revision": grade.revision,
+            "points": None,
+        },
+    )
+    assert ok.status_code == 200, ok.content
+
+    doc = _client(user).get(f"{LEARNER.format(course=course.pk)}/{quiz.pk}/attempt/").json()
+    history = doc["attempt"]["regrade_requests"][str(question.pk)]
+    assert history[-1]["status"] == "adjusted"
+    assert history[-1]["score_before"] == "0.00"
+    assert history[-1]["score_after"] is None
+
+
+def test_redispute_chain_keeps_per_request_deltas(
+    course: Course,
+    quiz: Quiz,
+    instructor: User,
+    members: None,
+    learner: tuple[User, Enrollment],
+) -> None:
+    """UX-13: each request in a dispute chain exposes its own resolution
+    delta — an adjusted first request keeps its before/after pair while a
+    later upheld re-dispute exposes nulls (no cross-contamination)."""
+    attempt, question = _released(course, quiz, instructor, learner)
+    user, _enrollment = learner
+    staff = _client(instructor)
+    learner_client = _client(user)
+
+    first = _file(learner_client, course, quiz, question.pk).json()["id"]
+    grade = QuizAnswerGrade.objects.get(attempt=attempt, question=question)
+    ok = _resolve(
+        staff,
+        course,
+        quiz,
+        first,
+        {
+            "outcome": "adjusted",
+            "note": "Partial credit.",
+            "expected_revision": grade.revision,
+            "points": "5",
+        },
+    )
+    assert ok.status_code == 200, ok.content
+
+    second = _file(learner_client, course, quiz, question.pk, reason="Still wrong.").json()["id"]
+    grade.refresh_from_db()
+    ok = _resolve(
+        staff,
+        course,
+        quiz,
+        second,
+        {"outcome": "upheld", "note": "The adjusted grade stands."},
+    )
+    assert ok.status_code == 200, ok.content
+
+    doc = learner_client.get(f"{LEARNER.format(course=course.pk)}/{quiz.pk}/attempt/").json()
+    history = doc["attempt"]["regrade_requests"][str(question.pk)]
+    assert [r["status"] for r in history] == ["adjusted", "upheld"]
+    assert history[0]["score_before"] == "0.00"
+    assert history[0]["score_after"] == "5.00"
+    assert history[1]["score_before"] is None
+    assert history[1]["score_after"] is None
+
+
+def test_upheld_resolution_exposes_no_score_delta(
+    course: Course,
+    quiz: Quiz,
+    instructor: User,
+    members: None,
+    learner: tuple[User, Enrollment],
+) -> None:
+    """UX-13: upheld/denied resolutions record no score delta, so the
+    learner summary carries null before/after scores."""
+    _attempt, question = _released(course, quiz, instructor, learner)
+    user, _enrollment = learner
+    staff = _client(instructor)
+    rid = _file(_client(user), course, quiz, question.pk).json()["id"]
+
+    ok = _resolve(
+        staff,
+        course,
+        quiz,
+        rid,
+        {"outcome": "upheld", "note": "The grade stands."},
+    )
+    assert ok.status_code == 200, ok.content
+
+    doc = _client(user).get(f"{LEARNER.format(course=course.pk)}/{quiz.pk}/attempt/").json()
+    history = doc["attempt"]["regrade_requests"][str(question.pk)]
+    assert history[-1]["status"] == "upheld"
+    assert history[-1]["score_before"] is None
+    assert history[-1]["score_after"] is None
 
 
 def test_adjusted_comment_only_preserves_score(

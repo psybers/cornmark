@@ -17,7 +17,7 @@ import {
   type AppConfig,
   type LearnerGroupDocument,
   type LearnerProject,
-  type LearnerProjectRegradeRequestSummary,
+  type StudentRegradeRequestSummary,
   type StudentAnnotation,
   type StudentAttemptResults,
 } from "../api/client";
@@ -299,7 +299,7 @@ function AttemptResults({
     attemptId: number,
     kind: "test" | "criterion",
     ref: string,
-    summary: LearnerProjectRegradeRequestSummary,
+    summary: StudentRegradeRequestSummary,
   ) => void;
 }) {
   const observer = useObserverContext();
@@ -344,7 +344,12 @@ function AttemptResults({
         { target_kind: kind, target_ref: ref, reason },
       );
       disputeClosed();
-      onRequestFiled(attemptId, kind, ref, created);
+      onRequestFiled(attemptId, kind, ref, {
+        ...created,
+        // A freshly filed request is pending — no resolution scores yet.
+        score_before: null,
+        score_after: null,
+      });
       setDisputing(null);
     } catch (e) {
       setDisputeError(e);
@@ -371,7 +376,7 @@ function AttemptResults({
     kind: "test" | "criterion",
     ref: string,
     label: string,
-    summaries: LearnerProjectRegradeRequestSummary[],
+    summaries: StudentRegradeRequestSummary[],
     currentScore?: string | null,
   ) {
     const key = `${kind}:${ref}`;
@@ -478,7 +483,7 @@ function AttemptResults({
           {results.tests.map((t, i) => {
             const testRecord = t as Record<string, unknown>;
             const requestSummaries = (t.regrade_requests ??
-              []) as LearnerProjectRegradeRequestSummary[];
+              []) as StudentRegradeRequestSummary[];
             const topLevelFields = Object.entries(testRecord).filter(
               ([key, value]) =>
                 ![
@@ -611,7 +616,7 @@ function AttemptResults({
         <ul className="space-y-2">
           {results.manual.map((m) => {
             const requestSummaries = (m.regrade_requests ??
-              []) as LearnerProjectRegradeRequestSummary[];
+              []) as StudentRegradeRequestSummary[];
             return (
               <li
                 key={m.stable_key}
@@ -942,7 +947,7 @@ export function LearnerCodeProjectPage() {
       filedAttemptId: number,
       kind: "test" | "criterion",
       ref: string,
-      summary: LearnerProjectRegradeRequestSummary,
+      summary: StudentRegradeRequestSummary,
     ) => {
       setResultsByAttempt((current) => {
         // A dispute POST can resolve after the learner switched attention to
@@ -960,7 +965,7 @@ export function LearnerCodeProjectPage() {
                     ...t,
                     regrade_requests: [
                       ...((t.regrade_requests as
-                        | LearnerProjectRegradeRequestSummary[]
+                        | StudentRegradeRequestSummary[]
                         | undefined) ?? []),
                       summary,
                     ],
@@ -973,7 +978,7 @@ export function LearnerCodeProjectPage() {
                     ...m,
                     regrade_requests: [
                       ...((m.regrade_requests as
-                        | LearnerProjectRegradeRequestSummary[]
+                        | StudentRegradeRequestSummary[]
                         | undefined) ?? []),
                       summary,
                     ],
