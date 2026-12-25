@@ -259,11 +259,31 @@ function AttemptHeaderTotals({ attempt }: { attempt: LearnerAttempt }) {
   );
 }
 
+/** Compact attempt identity repeated inside the disclosure panel. It sticks
+ * only while that panel is scrolled, so long test output does not separate
+ * learners from the attempt number, state, and totals they are inspecting. */
+function AttemptPanelContext({ attempt }: { attempt: LearnerAttempt }) {
+  return (
+    <div className="sticky top-0 z-10 -mx-4 -mt-4 mb-3 border-b border-slate-200 bg-white px-4 py-2 shadow-sm">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <h3 className="text-sm font-semibold text-slate-900">
+          Attempt {attempt.attempt_number} results
+        </h3>
+        <AttemptStateBadge state={attempt.state}>
+          {ATTEMPT_STATE_LABEL[attempt.state] ?? attempt.state}
+        </AttemptStateBadge>
+        <AttemptHeaderTotals attempt={attempt} />
+      </div>
+    </div>
+  );
+}
+
 function AttemptResults({
   results,
   courseId,
   projectId,
   attemptId,
+  attemptNumber,
   language,
   isGroupAttempt,
   onRequestFiled,
@@ -273,6 +293,7 @@ function AttemptResults({
   projectId: number;
   language: string;
   attemptId: number;
+  attemptNumber: number;
   isGroupAttempt: boolean;
   onRequestFiled: (
     attemptId: number,
@@ -283,6 +304,10 @@ function AttemptResults({
 }) {
   const observer = useObserverContext();
   const [openRun, setOpenRun] = useState<number | null>(null);
+  const testTriggerRefs = useRef(new Map<number, HTMLButtonElement>());
+  const failingTests = results.tests
+    .map((test, index) => ({ test, index }))
+    .filter(({ test }) => !test.passed);
   // One dispute form open at a time, keyed "test:<ref>" / "criterion:<key>".
   const [disputing, setDisputing] = useState<string | null>(null);
   const [disputeBusy, setDisputeBusy] = useState(false);
@@ -326,6 +351,20 @@ function AttemptResults({
     } finally {
       setDisputeBusy(false);
     }
+  }
+
+  function jumpToTest(index: number) {
+    setOpenRun(index);
+    // Let the disclosure render before moving focus. Neither focus step uses
+    // preventScroll: keyboard users must see the focus move to the test row.
+    // Centering keeps the destination clear of the panel's sticky context
+    // header at narrow widths and high zoom.
+    window.requestAnimationFrame(() => {
+      const target = testTriggerRefs.current.get(index);
+      if (!target) return;
+      target.focus();
+      target.scrollIntoView?.({ block: "center" });
+    });
   }
 
   function disputeControls(
@@ -412,6 +451,28 @@ function AttemptResults({
           ) : null}
         </div>
       ) : null}
+      {failingTests.length > 0 ? (
+        <div className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-900">
+          <p className="font-medium">
+            {failingTests.length} of {results.tests.length}{" "}
+            {results.tests.length === 1 ? "test" : "tests"} not passing
+          </p>
+          <ul className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
+            {failingTests.map(({ test, index }) => (
+              <li key={`${test.id}-${index}`} className="min-w-0">
+                <a
+                  href={`#attempt-${attemptId}-test-${index}`}
+                  onClick={() => jumpToTest(index)}
+                  className="inline-block min-h-6 min-w-6 max-w-full break-words underline decoration-red-800 underline-offset-2 [overflow-wrap:anywhere] hover:text-red-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-800"
+                >
+                  {test.name}{" "}
+                  <span className="sr-only">in attempt {attemptNumber}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       {results.tests.length > 0 ? (
         <ul className="space-y-2">
           {results.tests.map((t, i) => {
@@ -445,6 +506,14 @@ function AttemptResults({
               <li key={i} className="rounded border border-slate-200">
                 <button
                   type="button"
+                  id={`attempt-${attemptId}-test-${i}`}
+                  ref={(element) => {
+                    if (element) {
+                      testTriggerRefs.current.set(i, element);
+                    } else {
+                      testTriggerRefs.current.delete(i);
+                    }
+                  }}
                   onClick={() => setOpenRun(openRun === i ? null : i)}
                   className="flex w-full cursor-pointer flex-wrap items-center justify-between gap-2 rounded-t px-3 py-2 text-left text-sm hover:bg-slate-50"
                   aria-expanded={openRun === i}
@@ -593,20 +662,15 @@ export function LearnerCodeProjectPage() {
   const [project, setProject] = useState<LearnerProject | null>(null);
   usePageTitle(project ? `${project.assignment_name} — Project` : "Code project");
   const [attempts, setAttempts] = useState<LearnerAttempt[] | null>(null);
-  const [selectedAttempt, setSelectedAttempt] = useState<number | null>(null);
-  const [results, setResults] = useState<{
-    attemptId: number;
-    data: StudentAttemptResults;
-  } | null>(null);
-  const [annotations, setAnnotations] = useState<{
-    attemptId: number;
-    items: StudentAnnotation[];
-  } | null>(null);
-  const [loadingAttempt, setLoadingAttempt] = useState<number | null>(null);
-  const [resultsError, setResultsError] = useState<{
-    attemptId: number;
-    detail: string;
-  } | null>(null);
+  const [expandedAttempts, setExpandedAttempts] = useState<number[]>([]);
+  const [resultsByAttempt, setResultsByAttempt] = useState<
+    Record<number, StudentAttemptResults>
+  >({});
+  const [annotationsByAttempt, setAnnotationsByAttempt] = useState<
+    Record<number, StudentAnnotation[]>
+  >({});
+  const [loadingAttempts, setLoadingAttempts] = useState<number[]>([]);
+  const [resultsErrors, setResultsErrors] = useState<Record<number, string>>({});
   const [error, setError] = useState<string | null>(null);
   const submissionTargets: FieldErrorTargets = {
     file: { id: "project-submission-files", label: "Source files" },
@@ -821,14 +885,21 @@ export function LearnerCodeProjectPage() {
     };
   }, [projectDueAt]);
 
-  // Load results + annotations for an attempt on explicit selection.
+  // Load results + annotations for an attempt on explicit expansion. Each
+  // attempt owns its loading/error/result state so several panels can stay
+  // open and independently recover when learners compare attempts.
   const loadAttemptDetails = useCallback(
     (attemptId: number) => {
       if (!courseId || !Number.isInteger(pid)) return;
-      setLoadingAttempt(attemptId);
-      setResultsError((current) =>
-        current?.attemptId === attemptId ? null : current,
+      setLoadingAttempts((current) =>
+        current.includes(attemptId) ? current : [...current, attemptId],
       );
+      setResultsErrors((current) => {
+        if (!(attemptId in current)) return current;
+        const next = { ...current };
+        delete next[attemptId];
+        return next;
+      });
       Promise.all([
         getLearnerAttemptResults(courseId, pid, attemptId),
         listLearnerAttemptAnnotations(courseId, pid, attemptId).catch(
@@ -836,25 +907,32 @@ export function LearnerCodeProjectPage() {
         ),
       ])
         .then(([res, ann]) => {
-          setResults({ attemptId, data: res });
-          setAnnotations({ attemptId, items: ann });
+          setResultsByAttempt((current) => ({ ...current, [attemptId]: res }));
+          setAnnotationsByAttempt((current) => ({ ...current, [attemptId]: ann }));
         })
         .catch((e) => {
-          setResultsError({
-            attemptId,
-            detail: errorDetail(e, "Failed to load results."),
-          });
+          setResultsErrors((current) => ({
+            ...current,
+            [attemptId]: errorDetail(e, "Failed to load results."),
+          }));
         })
         .finally(() => {
-          setLoadingAttempt((cur) => (cur === attemptId ? null : cur));
+          setLoadingAttempts((current) => current.filter((id) => id !== attemptId));
         });
     },
     [courseId, pid],
   );
 
-  function selectAttempt(attemptId: number | null) {
-    setSelectedAttempt(attemptId);
-    if (attemptId !== null) loadAttemptDetails(attemptId);
+  function selectAttempt(attemptId: number) {
+    const isExpanded = expandedAttempts.includes(attemptId);
+    setExpandedAttempts((current) =>
+      current.includes(attemptId)
+        ? current.filter((id) => id !== attemptId)
+        : [...current, attemptId],
+    );
+    if (!isExpanded && !loadingAttempts.includes(attemptId)) {
+      loadAttemptDetails(attemptId);
+    }
   }
 
   // After a dispute is filed, patch the loaded results doc so the item
@@ -866,15 +944,15 @@ export function LearnerCodeProjectPage() {
       ref: string,
       summary: LearnerProjectRegradeRequestSummary,
     ) => {
-      setResults((prev) => {
-        // A dispute POST can resolve after the learner switched attempts;
-        // test refs repeat across attempts, so only patch the attempt the
-        // request was actually filed on.
-        if (prev === null || prev.attemptId !== filedAttemptId) return prev;
-        const data = prev.data;
+      setResultsByAttempt((current) => {
+        // A dispute POST can resolve after the learner switched attention to
+        // another attempt; test refs repeat across attempts, so only patch
+        // the attempt the request was actually filed on.
+        const data = current[filedAttemptId];
+        if (!data) return current;
         return {
-          ...prev,
-          data: {
+          ...current,
+          [filedAttemptId]: {
             ...data,
             tests: data.tests.map((t) =>
               kind === "test" && t.id === ref
@@ -952,8 +1030,9 @@ export function LearnerCodeProjectPage() {
       setSubmitNotice(
         `Submission received — attempt ${attempt.id} is being graded. Results appear in the attempts list.`,
       );
-      setSelectedAttempt(attempt.id);
-      loadAttemptDetails(attempt.id);
+      // Expansion remains an explicit learner action, including immediately
+      // after submitting; opening the new row here would move a lot of output
+      // under the user's current focus position without warning.
       await load();
     } catch (err) {
       applySubmissionApiError(err, submissionTargets, "Submission failed.");
@@ -1431,14 +1510,12 @@ export function LearnerCodeProjectPage() {
               <li key={a.id} className="rounded-lg border border-slate-200 bg-white">
                 <button
                   type="button"
-                  onClick={() =>
-                    selectAttempt(selectedAttempt === a.id ? null : a.id)
-                  }
+                  onClick={() => selectAttempt(a.id)}
                   className="flex w-full cursor-pointer flex-wrap items-center justify-between gap-2 rounded-t-lg px-4 py-3 text-left hover:bg-slate-50"
-                  aria-expanded={selectedAttempt === a.id}
+                  aria-expanded={expandedAttempts.includes(a.id)}
                 >
                   <span className="flex min-w-0 items-center gap-2 font-medium">
-                    <ExpansionChevron open={selectedAttempt === a.id} />
+                    <ExpansionChevron open={expandedAttempts.includes(a.id)} />
                     <span>
                       Attempt {a.attempt_number}
                       {a.group ? (
@@ -1469,8 +1546,9 @@ export function LearnerCodeProjectPage() {
                       : ""}
                   </AttemptStateBadge>
                 </button>
-                {selectedAttempt === a.id ? (
+                {expandedAttempts.includes(a.id) ? (
                   <div className="border-t border-slate-100 px-4 py-4">
+                    <AttemptPanelContext attempt={a} />
                     {a.state === "failed" && a.failure_kind ? (
                       <div className="mb-3 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
                         <StatusText tone="assertive">
@@ -1489,38 +1567,37 @@ export function LearnerCodeProjectPage() {
                         ) : null}
                       </div>
                     ) : null}
-                    {resultsError?.attemptId === a.id ? (
+                    {resultsErrors[a.id] !== undefined ? (
                       <div className="mb-3">
                         <ErrorState
                           title="Could not load results"
-                          detail={resultsError.detail}
+                          detail={resultsErrors[a.id]}
                           onRetry={() => loadAttemptDetails(a.id)}
                         />
                       </div>
                     ) : null}
-                    {results?.attemptId === a.id ? (
+                    {resultsByAttempt[a.id] ? (
                       <>
                         <AttemptResults
-                          results={results.data}
+                          results={resultsByAttempt[a.id]}
                           courseId={courseId!}
                           projectId={pid}
                           attemptId={a.id}
+                          attemptNumber={a.attempt_number}
                           language={project?.language ?? ""}
                           isGroupAttempt={a.group != null}
                           onRequestFiled={onRequestFiled}
                         />
-                        {results.data.released ? (
+                        {resultsByAttempt[a.id].released ? (
                           <LearnerAttemptReview
                             courseId={courseId!}
                             projectId={pid}
                             attemptId={a.id}
-                            annotations={
-                              annotations?.attemptId === a.id ? annotations.items : []
-                            }
+                            annotations={annotationsByAttempt[a.id] ?? []}
                           />
                         ) : null}
                       </>
-                    ) : loadingAttempt === a.id ? (
+                    ) : loadingAttempts.includes(a.id) ? (
                       <LoadingState label="Loading results…" />
                     ) : null}
                   </div>
