@@ -63,10 +63,13 @@ test.describe("exam regrade request workflow", () => {
     await page.getByRole("tab", { name: "Biology 202" }).click();
     await expect(page).toHaveURL(/\?course=\d+$/);
 
-    const examCard = page
+    const releasedSection = page.locator("section", {
+      has: page.getByRole("heading", { name: "Grades released" }),
+    });
+    const examCard = releasedSection
       .locator("li")
       .filter({ hasText: "Exam 2 - Written" });
-    await examCard.getByRole("link", { name: "View" }).click();
+    await examCard.getByRole("link", { name: "View grade" }).click();
     await expect(page).toHaveURL(/\/learner\/courses\/\d+\/exams\/\d+/);
     await expect(
       page.getByRole("heading", { name: "Exam 2 - Written" }),

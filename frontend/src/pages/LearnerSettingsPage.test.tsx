@@ -46,6 +46,7 @@ function stubApi(passwordStatus = 204, user: unknown = USER) {
           learner_assignment_open: true,
           learner_grade_release: true,
           learner_regrade_request: true,
+          learner_submission_receipt: true,
           audiences: { staff: false, learner: true },
         }),
       );
@@ -118,9 +119,9 @@ describe("LearnerSettingsPage", () => {
     expect(
       await screen.findByRole("heading", { name: "Email notifications" }),
     ).toBeInTheDocument();
-    // Learner-only audience: the three learner notification toggles plus
+    // Learner-only audience: the four learner notification toggles plus
     // the keyboard-shortcut toggle, no staff group.
-    expect(await screen.findAllByRole("checkbox")).toHaveLength(4);
+    expect(await screen.findAllByRole("checkbox")).toHaveLength(5);
     expect(
       screen.getByRole("heading", { name: "Keyboard shortcuts" }),
     ).toBeInTheDocument();

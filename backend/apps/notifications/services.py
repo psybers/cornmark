@@ -11,6 +11,7 @@ claim released so a later trigger can retry.
 from __future__ import annotations
 
 import logging
+import uuid
 from collections.abc import Iterable
 from datetime import timedelta
 from typing import TYPE_CHECKING, Any
@@ -22,7 +23,11 @@ from django.db.models import Q, QuerySet
 from django.utils import timezone
 
 from apps.accounts.models import CourseJoinRequest, User
-from apps.notifications.models import NotificationDelivery, NotificationPreference
+from apps.notifications.models import (
+    NotificationDelivery,
+    NotificationOutbox,
+    NotificationPreference,
+)
 
 if TYPE_CHECKING:
     from apps.courses.models import Course
@@ -41,6 +46,7 @@ KIND_STAFF_GRADE_RELEASE = "staff_grade_release"
 KIND_LEARNER_ASSIGNMENT_OPEN = "learner_assignment_open"
 KIND_LEARNER_GRADE_RELEASE = "learner_grade_release"
 KIND_LEARNER_REGRADE_REQUEST = "learner_regrade_request"
+KIND_LEARNER_SUBMISSION_RECEIPT = "learner_submission_receipt"
 
 PREFERENCE_FIELDS = (
     KIND_STAFF_JOIN_REQUEST,
@@ -49,11 +55,16 @@ PREFERENCE_FIELDS = (
     KIND_LEARNER_ASSIGNMENT_OPEN,
     KIND_LEARNER_GRADE_RELEASE,
     KIND_LEARNER_REGRADE_REQUEST,
+    KIND_LEARNER_SUBMISSION_RECEIPT,
 )
 
 # The open-window sweep re-scans this far back each run; the dedupe key
 # (which embeds the effective open timestamp) makes overlap safe.
 OPEN_SWEEP_LOOKBACK = timedelta(minutes=15)
+OUTBOX_DISPATCH_BACKOFF = timedelta(minutes=5)
+OUTBOX_PROCESSING_LEASE = timedelta(minutes=5)
+OUTBOX_MAX_SEND_ATTEMPTS = 5
+OUTBOX_TERMINAL_RETENTION = timedelta(days=90)
 
 
 def preference_for(user: User) -> NotificationPreference:
@@ -105,6 +116,163 @@ def update_preferences(user: User, *, data: dict[str, Any]) -> dict[str, bool]:
             setattr(preference, field, bool(data[field]))
     preference.save(update_fields=[*PREFERENCE_FIELDS])
     return preferences_document(user)
+
+
+def queue_outbox_email(
+    *,
+    kind: str,
+    dedupe_key: str,
+    recipient_email: str,
+    subject: str,
+    body: str,
+    recipient_user: User | None = None,
+) -> bool:
+    """Persist one email intent and publish it only after its transaction commits."""
+    try:
+        with transaction.atomic():
+            message = NotificationOutbox.objects.create(
+                kind=kind,
+                dedupe_key=dedupe_key,
+                recipient_user=recipient_user,
+                recipient_email=recipient_email,
+                subject=subject[:255],
+                body=body,
+            )
+    except IntegrityError:
+        # The unique key is the durable idempotency claim. In particular,
+        # client retries and replayed submission keys cannot queue a second
+        # receipt.
+        return False
+    transaction.on_commit(lambda: dispatch_outbox_email(message.pk))
+    return True
+
+
+def dispatch_outbox_email(outbox_id: int) -> bool:
+    """Publish an ID-only Celery message; the periodic sweep recovers failures."""
+    now = timezone.now()
+    with transaction.atomic():
+        message = NotificationOutbox.objects.select_for_update().filter(pk=outbox_id).first()
+        if (
+            message is None
+            or not message.dispatch_pending
+            or message.sent_at is not None
+            or message.failed_at is not None
+            or (message.next_retry_at is not None and message.next_retry_at > now)
+        ):
+            return False
+        message.last_dispatch_at = now
+        message.save(update_fields=["last_dispatch_at"])
+    try:
+        from apps.notifications.tasks import deliver_outbox_email
+
+        deliver_outbox_email.delay(outbox_id)
+    except Exception:
+        # Keep the persisted intent pending. The beat sweep republishes it
+        # after the backoff without putting email content on the broker.
+        logger.exception("notification email dispatch failed (outbox_id=%s)", outbox_id)
+        return False
+    return True
+
+
+def process_outbox_email(outbox_id: int, *, processing_task_id: str | None = None) -> bool:
+    """Deliver one queued message with a task-fenced processing lease."""
+    now = timezone.now()
+    task_id = processing_task_id or f"sync-{uuid.uuid4().hex}"
+    with transaction.atomic():
+        message = NotificationOutbox.objects.select_for_update().filter(pk=outbox_id).first()
+        if message is None or message.sent_at is not None or message.failed_at is not None:
+            return False
+        if message.next_retry_at is not None and message.next_retry_at > now:
+            return False
+        if (
+            message.processing_started_at is not None
+            and message.processing_started_at >= now - OUTBOX_PROCESSING_LEASE
+        ):
+            return False
+        message.processing_started_at = now
+        message.processing_task_id = task_id
+        message.save(update_fields=["processing_started_at", "processing_task_id"])
+        subject = message.subject
+        body = message.body
+        recipient_email = message.recipient_email
+
+    try:
+        send_mail(subject, body, settings.DEFAULT_FROM_EMAIL, [recipient_email])
+    except Exception:
+        logger.exception("notification email delivery failed (outbox_id=%s)", outbox_id)
+        failed_at = timezone.now()
+        with transaction.atomic():
+            message = NotificationOutbox.objects.select_for_update().filter(pk=outbox_id).first()
+            if message is None or message.processing_task_id != task_id:
+                return False
+            attempts = message.send_attempts + 1
+            message.send_attempts = attempts
+            message.processing_started_at = None
+            message.processing_task_id = ""
+            if attempts >= OUTBOX_MAX_SEND_ATTEMPTS:
+                message.failed_at = failed_at
+                message.dispatch_pending = False
+                message.next_retry_at = None
+            else:
+                message.next_retry_at = failed_at + OUTBOX_DISPATCH_BACKOFF
+            message.save(
+                update_fields=[
+                    "send_attempts",
+                    "processing_started_at",
+                    "processing_task_id",
+                    "failed_at",
+                    "dispatch_pending",
+                    "next_retry_at",
+                ]
+            )
+        return False
+
+    with transaction.atomic():
+        message = NotificationOutbox.objects.select_for_update().filter(pk=outbox_id).first()
+        if message is None or message.processing_task_id != task_id:
+            return False
+        message.sent_at = timezone.now()
+        message.dispatch_pending = False
+        message.processing_started_at = None
+        message.processing_task_id = ""
+        message.next_retry_at = None
+        message.save(
+            update_fields=[
+                "sent_at",
+                "dispatch_pending",
+                "processing_started_at",
+                "processing_task_id",
+                "next_retry_at",
+            ]
+        )
+    return True
+
+
+def sweep_outbox_dispatches() -> int:
+    """Recover queued mail after publication failure or a lost worker."""
+    now = timezone.now()
+    NotificationOutbox.objects.filter(
+        Q(sent_at__lt=now - OUTBOX_TERMINAL_RETENTION)
+        | Q(failed_at__lt=now - OUTBOX_TERMINAL_RETENTION)
+    ).delete()
+    retry_due = Q(next_retry_at__isnull=True) | Q(next_retry_at__lte=now)
+    dispatch_stale = Q(last_dispatch_at__isnull=True) | Q(
+        last_dispatch_at__lt=now - OUTBOX_DISPATCH_BACKOFF
+    )
+    lease_stale = Q(processing_started_at__isnull=True) | Q(
+        processing_started_at__lt=now - OUTBOX_PROCESSING_LEASE
+    )
+    message_ids = list(
+        NotificationOutbox.objects.filter(
+            dispatch_pending=True,
+            sent_at__isnull=True,
+            failed_at__isnull=True,
+        )
+        .filter(retry_due & dispatch_stale & lease_stale)
+        .order_by("created_at", "pk")
+        .values_list("pk", flat=True)[:100]
+    )
+    return sum(1 for message_id in message_ids if dispatch_outbox_email(message_id))
 
 
 def user_allows(user: User, kind: str) -> bool:
@@ -276,7 +444,11 @@ def join_request_pending(join_request: CourseJoinRequest) -> None:
     """Staff notice for a newly pending (non-auto-approved) join request."""
     if join_request.status != CourseJoinRequest.Status.PENDING:
         return
-    registration = join_request.registration
+    from apps.accounts.models import StudentRegistration
+
+    registration = StudentRegistration.objects.select_related("user").get(
+        pk=join_request.registration_id
+    )
     course = join_request.course
     subject = f"New access request — {_course_label(course)}"
     body = (
@@ -290,6 +462,69 @@ def join_request_pending(join_request: CourseJoinRequest) -> None:
         subject=subject,
         body=body,
         dedupe_prefix=f"join-request:{join_request.pk}",
+    )
+
+
+def join_request_decided(join_request: CourseJoinRequest) -> None:
+    """Send a private plain-language outcome to the address on the request."""
+    if join_request.status not in (
+        CourseJoinRequest.Status.APPROVED,
+        CourseJoinRequest.Status.REJECTED,
+    ):
+        return
+    from apps.accounts.models import StudentRegistration
+
+    registration = StudentRegistration.objects.select_related("user").get(
+        pk=join_request.registration_id
+    )
+    course_label = _course_label(join_request.course)
+    if join_request.status == CourseJoinRequest.Status.APPROVED:
+        subject = f"Course access approved — {course_label}"
+        body = (
+            f"Your request to join {course_label} was approved. You can now sign "
+            "in to CornMark with the email address and password you registered "
+            "with. If you need a new password, choose Forgot password on the "
+            "sign-in page. If you cannot access the course, contact its "
+            "instructor."
+        )
+    else:
+        subject = f"Course access request update — {course_label}"
+        body = (
+            f"Your request to join {course_label} was not approved. This request "
+            "did not create a new login account. If you still need access, contact "
+            "the course instructor for guidance and a current invite code."
+        )
+    queue_outbox_email(
+        kind="learner_join_decision",
+        dedupe_key=f"join-decision:{join_request.pk}:{join_request.status}",
+        recipient_email=registration.email,
+        recipient_user=registration.user,
+        subject=subject,
+        body=body,
+    )
+
+
+def learner_submission_received(
+    *,
+    user: User | None,
+    submission_kind: str,
+    item_label: str,
+    source_key: str,
+) -> bool:
+    """Queue a minimal receipt; never include work contents or grade data."""
+    if user is None or not user.is_active or not user_allows(user, KIND_LEARNER_SUBMISSION_RECEIPT):
+        return False
+    return queue_outbox_email(
+        kind=KIND_LEARNER_SUBMISSION_RECEIPT,
+        dedupe_key=f"submission-receipt:{source_key}:{user.pk}",
+        recipient_email=user.email,
+        recipient_user=user,
+        subject=f"Submission received — {item_label}",
+        body=(
+            f"We received your {submission_kind} submission for {item_label}. "
+            "Sign in to CornMark to review its status. This email does not "
+            "include your answers or grades."
+        ),
     )
 
 

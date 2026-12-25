@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router";
 
 import {
   ApiError,
   addLearnerGroupMember,
   createLearnerAttemptRegradeRequest,
+  getAppConfig,
   getLearnerAttemptResults,
   getLearnerProjectGroup,
   listLearnerAttemptAnnotations,
@@ -13,6 +14,7 @@ import {
   removeLearnerGroupMember,
   submitLearnerAttempt,
   type LearnerAttempt,
+  type AppConfig,
   type LearnerGroupDocument,
   type LearnerProject,
   type LearnerProjectRegradeRequestSummary,
@@ -43,7 +45,10 @@ import { AttemptStateBadge } from "../components/StatusBadge";
 import { StatusText } from "../components/StatusText";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { InstructorComment } from "../components/feedback";
-import { buildSubmissionArchive } from "../lib/submissionArchive";
+import {
+  buildSubmissionArchive,
+  submissionArchiveEntries,
+} from "../lib/submissionArchive";
 import { projectSubmissionAvailability } from "../lib/submissionAvailability";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
@@ -99,6 +104,18 @@ const FIELD_LABELS: Record<string, string> = {
 
 /** Keys that are case metadata, not instructor-revealed detail fields. */
 const CASE_META_KEYS = new Set(["index", "name", "status", "error_code"]);
+
+function formatBytes(value: number): string {
+  if (value >= 1024 * 1024) {
+    const mib = value / (1024 * 1024);
+    return `${Number(mib.toFixed(1))} MiB`;
+  }
+  if (value >= 1024) {
+    const kib = value / 1024;
+    return `${Number(kib.toFixed(1))} KiB`;
+  }
+  return `${value} bytes`;
+}
 
 /** Suite-level execution/detail keys. Only unit tests produce these at
  * test level; cli/function execution details belong to individual cases. */
@@ -604,6 +621,16 @@ export function LearnerCodeProjectPage() {
   } = useFormErrors("Submission failed.");
   const [submitting, setSubmitting] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
+  const [submissionLimits, setSubmissionLimits] = useState<
+    AppConfig["code_project_submission_limits"] | null
+  >(null);
+  const [submissionLimitsFailed, setSubmissionLimitsFailed] = useState(false);
+  const archiveEntries = useMemo(
+    () => submissionArchiveEntries(files),
+    [files],
+  );
+  const isSingleZip =
+    files.length === 1 && files[0].name.toLowerCase().endsWith(".zip");
   const [requirements, setRequirements] = useState("");
   const [groupDoc, setGroupDoc] = useState<LearnerGroupDocument | null>(null);
   const [groupLoadError, setGroupLoadError] = useState<string | null>(null);
@@ -619,6 +646,7 @@ export function LearnerCodeProjectPage() {
   } = useFormErrors("Group update failed.");
   const [groupBusy, setGroupBusy] = useState(false);
   const [candidateId, setCandidateId] = useState("");
+  const [confirmAddId, setConfirmAddId] = useState<number | null>(null);
   const [confirmRemoveId, setConfirmRemoveId] = useState<number | null>(null);
   const [groupNotice, setGroupNotice] = useState<string | null>(null);
   const [submitNotice, setSubmitNotice] = useState<string | null>(null);
@@ -629,7 +657,18 @@ export function LearnerCodeProjectPage() {
   const removeTriggerRefs = useRef(new Map<number, HTMLButtonElement>());
   const removeConfirmRef = useRef<HTMLButtonElement | null>(null);
   const restoreRemoveFocusRef = useRef<number | null>(null);
+  const addTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const addConfirmRef = useRef<HTMLButtonElement | null>(null);
+  const restoreAddFocusRef = useRef(false);
   const groupHeadingRef = useRef<HTMLHeadingElement | null>(null);
+  useEffect(() => {
+    if (confirmAddId !== null) {
+      addConfirmRef.current?.focus();
+    } else if (restoreAddFocusRef.current) {
+      restoreAddFocusRef.current = false;
+      addTriggerRef.current?.focus();
+    }
+  }, [confirmAddId]);
   useEffect(() => {
     if (confirmRemoveId !== null) {
       removeConfirmRef.current?.focus();
@@ -659,6 +698,28 @@ export function LearnerCodeProjectPage() {
     void Promise.resolve().then(load);
   }, [load]);
 
+  useEffect(() => {
+    let cancelled = false;
+    void getAppConfig()
+      .then((config) => {
+        if (!cancelled) {
+          setSubmissionLimits(config.code_project_submission_limits);
+        }
+      })
+      .catch(() => {
+        // Config display is helpful but must not hide a published project.
+        // The upload endpoint remains authoritative if configuration is
+        // temporarily unavailable, so fall back to static guidance rather
+        // than a perpetual loading message.
+        if (!cancelled) {
+          setSubmissionLimitsFailed(true);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const loadGroup = useCallback(async () => {
     if (!courseId || !Number.isInteger(pid)) return;
     try {
@@ -681,8 +742,7 @@ export function LearnerCodeProjectPage() {
     }
   }, [project?.group_submissions, loadGroup]);
 
-  async function handleGroupAdd() {
-    const enrollmentId = Number(candidateId);
+  async function handleGroupAdd(enrollmentId: number) {
     if (!courseId || !Number.isInteger(pid) || !Number.isInteger(enrollmentId)) return;
     setGroupBusy(true);
     clearGroupErrors();
@@ -691,8 +751,10 @@ export function LearnerCodeProjectPage() {
       const added = await addLearnerGroupMember(courseId, pid, enrollmentId);
       setGroupDoc(added);
       setCandidateId("");
+      setConfirmAddId(null);
       const addedName = added.group?.members.find((m) => m.enrollment_id === enrollmentId)?.name;
       setGroupNotice(addedName ? `${addedName} added to your group.` : "Member added to your group.");
+      groupHeadingRef.current?.focus();
       await load();
     } catch (e) {
       applyGroupApiError(e, groupTargets, "Failed to add member.");
@@ -854,7 +916,31 @@ export function LearnerCodeProjectPage() {
     clearSubmissionErrors();
     setSubmitNotice(null);
     try {
+      if (submissionLimits && files.length > submissionLimits.max_archive_members) {
+        throw new ApiError(400, {
+          code: "validation_error",
+          detail: "The selected files exceed the archive entry limit.",
+          field_errors: {
+            file: [
+              `This selection contains ${files.length} entries; the limit is ${submissionLimits.max_archive_members} ${submissionLimits.max_archive_members === 1 ? "entry" : "entries"}, including folders. Remove files/folders or upload a smaller ZIP.`,
+            ],
+          },
+          request_id: "",
+        });
+      }
       const archive = await buildSubmissionArchive(files);
+      if (submissionLimits && archive.size > submissionLimits.max_upload_bytes) {
+        throw new ApiError(400, {
+          code: "validation_error",
+          detail: "The project archive exceeds the upload limit.",
+          field_errors: {
+            file: [
+              `This archive is ${formatBytes(archive.size)}; the limit is ${formatBytes(submissionLimits.max_upload_bytes)}. Remove large files or choose a smaller ZIP.`,
+            ],
+          },
+          request_id: "",
+        });
+      }
       const attempt = await submitLearnerAttempt(
         courseId,
         pid,
@@ -958,82 +1044,103 @@ export function LearnerCodeProjectPage() {
           aria-labelledby="group-heading"
           className="rounded-lg border border-slate-200 bg-white p-6"
         >
-          <h2 id="group-heading" ref={groupHeadingRef} tabIndex={-1} className="text-lg font-semibold outline-none">
+          <h2 id="group-heading" ref={groupHeadingRef} tabIndex={-1} className="text-lg font-semibold focus:outline-2 focus:outline-sky-600">
             Your group
           </h2>
           {/* Persistently mounted live region: text updates in place so
               screen readers reliably announce group changes. */}
-          <StatusText tone="polite" className="mt-1 text-sm font-medium text-emerald-700 empty:m-0">
-            {groupNotice ?? ""}
+          <StatusText
+            tone="polite"
+            className={`mt-1 text-sm font-medium empty:m-0 ${
+              groupBusy ? "text-slate-700" : "text-emerald-700"
+            }`}
+          >
+            {groupBusy ? "Updating group membership…" : groupNotice ?? ""}
           </StatusText>
           <p className="mt-1 text-sm text-slate-600">
             Groups of up to {groupDoc.group_max_size ?? "—"} submit together: every member
             sees the shared attempts, and attempt limits apply to the group.
           </p>
           {groupDoc.group ? (
-            <ul className="mt-3 space-y-1">
-              {groupDoc.group.members.map((m) => (
-                <li
-                  key={m.enrollment_id}
-                  className="flex items-center justify-between text-sm"
-                >
-                  <span>
-                    {m.name}
-                    {m.enrollment_id === groupDoc.enrollment_id ? (
-                      <span className="ml-1 text-xs text-slate-600">(you)</span>
-                    ) : null}
-                  </span>
-                  {!observer && m.enrollment_id !== groupDoc.enrollment_id ? (
-                    confirmRemoveId === m.enrollment_id ? (
-                      <span
-                        className="flex items-center gap-2 text-xs"
-                        onKeyDown={(event) => {
-                          if (event.key === "Escape" && !groupBusy) {
-                            restoreRemoveFocusRef.current = m.enrollment_id;
-                            setConfirmRemoveId(null);
-                          }
-                        }}
-                      >
-                        <span className="text-red-700">Remove {m.name}?</span>
-                        <Button variant="textDanger" size="sm"
-                          ref={removeConfirmRef}
+            <>
+              <ul className="mt-3 space-y-1">
+                {groupDoc.group.members.map((m) => (
+                  <li
+                    key={m.enrollment_id}
+                    className="flex items-center justify-between text-sm"
+                  >
+                    <span>
+                      {m.name}
+                      {m.enrollment_id === groupDoc.enrollment_id ? (
+                        <span className="ml-1 text-xs text-slate-600">(you)</span>
+                      ) : null}
+                    </span>
+                    {!observer && m.enrollment_id !== groupDoc.enrollment_id ? (
+                      confirmRemoveId === m.enrollment_id ? (
+                        <span
+                          className="flex flex-wrap items-center gap-2 text-xs"
+                          onKeyDown={(event) => {
+                            if (event.key === "Escape" && !groupBusy) {
+                              restoreRemoveFocusRef.current = m.enrollment_id;
+                              setConfirmRemoveId(null);
+                            }
+                          }}
+                        >
+                          <span
+                            id={`project-group-remove-copy-${m.enrollment_id}`}
+                            className="text-red-700"
+                          >
+                            Remove {m.name}? They will lose access to shared attempts they didn’t
+                            submit. If they submitted an attempt before leaving, they keep the
+                            group’s grade; otherwise the group result no longer includes them. To
+                            leave yourself, ask a teammate or course staff to remove you.
+                          </span>
+                          <Button variant="textDanger" size="sm"
+                            ref={removeConfirmRef}
+                            type="button"
+                            disabled={groupBusy}
+                            aria-describedby={`project-group-remove-copy-${m.enrollment_id}`}
+                            onClick={() => {
+                              void handleGroupRemove(m.enrollment_id);
+                            }}
+                          >
+                            {groupBusy ? "Removing…" : "Confirm"}
+                          </Button>
+                          <Button variant="subtle" size="sm"
+                            type="button"
+                            disabled={groupBusy}
+                            onClick={() => {
+                              restoreRemoveFocusRef.current = m.enrollment_id;
+                              setConfirmRemoveId(null);
+                            }}
+                          >
+                            Keep
+                          </Button>
+                        </span>
+                      ) : (
+                        <Button variant="textDanger" size="xs"
                           type="button"
+                          ref={(el) => {
+                            if (el) removeTriggerRefs.current.set(m.enrollment_id, el);
+                            else removeTriggerRefs.current.delete(m.enrollment_id);
+                          }}
                           disabled={groupBusy}
-                          onClick={() => {
-                            void handleGroupRemove(m.enrollment_id);
-                          }}
+                          onClick={() => setConfirmRemoveId(m.enrollment_id)}
+                          aria-label={`Remove ${m.name}`}
+                          aria-expanded={confirmRemoveId === m.enrollment_id}
                         >
-                          Confirm
+                          Remove
                         </Button>
-                        <Button variant="subtle" size="sm"
-                          type="button"
-                          onClick={() => {
-                            restoreRemoveFocusRef.current = m.enrollment_id;
-                            setConfirmRemoveId(null);
-                          }}
-                        >
-                          Keep
-                        </Button>
-                      </span>
-                    ) : (
-                      <Button variant="textDanger" size="xs"
-                        type="button"
-                        ref={(el) => {
-                          if (el) removeTriggerRefs.current.set(m.enrollment_id, el);
-                          else removeTriggerRefs.current.delete(m.enrollment_id);
-                        }}
-                        disabled={groupBusy}
-                        onClick={() => setConfirmRemoveId(m.enrollment_id)}
-                        aria-label={`Remove ${m.name}`}
-                        aria-expanded={confirmRemoveId === m.enrollment_id}
-                      >
-                        Remove
-                      </Button>
-                    )
-                  ) : null}
-                </li>
-              ))}
-            </ul>
+                      )
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-2 text-xs text-slate-600">
+                You can’t leave this group yourself. Ask another member or course staff to remove
+                you; contact course staff if a submitted group needs a membership correction.
+              </p>
+            </>
           ) : (
             <p className="mt-3 text-sm text-slate-600">
               You are not in a group — submissions are individual.
@@ -1051,6 +1158,10 @@ export function LearnerCodeProjectPage() {
                   onChange={(e) => {
                     setCandidateId(e.target.value);
                     clearGroupError("enrollment_id");
+                    // Changing the candidate invalidates an open confirmation
+                    // (its copy names the previous choice). Focus stays in
+                    // the select — no restoration needed.
+                    setConfirmAddId(null);
                   }}
                   {...fieldErrorProps("group-candidate", groupErrors.enrollment_id)}
                   disabled={groupBusy || groupAtMax}
@@ -1065,21 +1176,72 @@ export function LearnerCodeProjectPage() {
                 </select>
                 <FieldErrors id="group-candidate" messages={groupErrors.enrollment_id} />
               </div>
-              <Button
-                variant="primary"
-                size="md"
-                type="button"
-                disabled={groupBusy || candidateId === "" || groupAtMax}
-                onClick={() => void handleGroupAdd()}
-              >
-                {groupDoc.group ? "Add" : "Start group"}
-              </Button>
+              {confirmAddId === null ? (
+                <Button
+                  variant="primary"
+                  size="md"
+                  type="button"
+                  ref={addTriggerRef}
+                  disabled={groupBusy || candidateId === "" || groupAtMax}
+                  onClick={() => setConfirmAddId(Number(candidateId))}
+                >
+                  {groupDoc.group ? "Add" : "Start group"}
+                </Button>
+              ) : (
+                <span
+                  className="flex flex-wrap items-center gap-2"
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape" && !groupBusy) {
+                      restoreAddFocusRef.current = true;
+                      setConfirmAddId(null);
+                    }
+                  }}
+                >
+                  <span id="project-group-add-copy" className="basis-full text-xs text-slate-700">
+                    Adding{" "}
+                    {groupDoc.candidates.find((c) => c.enrollment_id === confirmAddId)?.name}{" "}
+                    gives them access to this group’s shared attempts. Attempt numbering, limits,
+                    and cooldowns apply to the whole group; current members share the selected
+                    group result. If you need to leave, ask a teammate or course staff to remove
+                    you.
+                  </span>
+                  <Button
+                    variant="primary"
+                    size="md"
+                    type="button"
+                    ref={addConfirmRef}
+                    disabled={groupBusy}
+                    aria-describedby="project-group-add-copy"
+                    onClick={() => void handleGroupAdd(confirmAddId)}
+                  >
+                    {groupBusy ? "Adding…" : "Confirm add"}
+                  </Button>
+                  <Button
+                    variant="subtle"
+                    size="md"
+                    type="button"
+                    disabled={groupBusy}
+                    onClick={() => {
+                      restoreAddFocusRef.current = true;
+                      setConfirmAddId(null);
+                    }}
+                  >
+                    Cancel
+                  </Button>
+                </span>
+              )}
             </div>
           ) : null}
           {groupAtMax ? (
             <p className="mt-2 text-xs text-slate-600">
               This group is full ({groupDoc.group?.members.length ?? 0}/
               {groupDoc.group_max_size}).
+            </p>
+          ) : null}
+          {!groupDoc.group ? (
+            <p className="mt-2 text-xs text-slate-600">
+              Starting a group makes the selected classmate a member. Everyone in the group can
+              see shared attempts, and the group shares attempt numbering, limits, and cooldowns.
             </p>
           ) : null}
           <FieldErrorSummary errors={groupErrors} targets={groupTargets} />
@@ -1110,27 +1272,107 @@ export function LearnerCodeProjectPage() {
             <form onSubmit={(e) => void handleSubmit(e)} className="mt-4 space-y-3">
               <FieldErrorSummary errors={submissionErrors} targets={submissionTargets} />
               <FormError message={submissionFormError} className="text-sm text-red-700" />
+              <div className="rounded-md bg-slate-50 p-3 text-sm text-slate-700">
+                {submissionLimits ? (
+                  <>
+                    <p className="font-medium">Submission limits for this server</p>
+                    <p className="mt-1">
+                      Upload up to {formatBytes(submissionLimits.max_upload_bytes)}; at most{" "}
+                      {submissionLimits.max_archive_members} archive entries (folders count),
+                      {` ${formatBytes(submissionLimits.max_file_bytes)} per extracted file, and `}
+                      {`${formatBytes(submissionLimits.max_total_uncompressed_bytes)} total extracted.`}
+                    </p>
+                  </>
+                ) : submissionLimitsFailed ? (
+                  <p>
+                    The server's submission limits could not be loaded. Your upload will be
+                    validated when you submit; if it is too large, choose a smaller ZIP or
+                    remove large files.
+                  </p>
+                ) : (
+                  <p>Loading the current submission limits…</p>
+                )}
+              </div>
               <div>
                 <span className="block text-sm font-medium">Source files</span>
-                <FilePicker
-                  multiple
-                  ariaLabel="Source files or zip archive"
-                  label="Choose files or zip archive"
-                  fileName={
-                    files.length === 1
-                      ? files[0].name
-                      : files.length > 1
-                        ? `${files.length} files selected`
-                        : null
-                  }
-                  onChange={(chosen) => {
-                    setFiles(chosen);
-                    clearSubmissionError("file");
-                  }}
-                  ariaDescribedby={submissionErrors.file ? "project-submission-files-error" : undefined}
-                  ariaInvalid={Boolean(submissionErrors.file)}
-                  className="mt-1"
-                />
+                <p className="mt-1 text-sm text-slate-600">
+                  Choose a project folder or ZIP to preserve directories. A normal
+                  multi-file selection adds files at the archive root.
+                </p>
+                <div className="mt-2 flex flex-wrap gap-3">
+                  <FilePicker
+                    multiple
+                    ariaLabel="Source files or zip archive"
+                    label="Choose files or zip archive"
+                    fileName={
+                      files.length === 1
+                        ? files[0].name
+                        : files.length > 1
+                          ? `${files.length} files selected`
+                          : null
+                    }
+                    onChange={(chosen) => {
+                      setFiles(chosen);
+                      clearSubmissionError("file");
+                    }}
+                    ariaDescribedby={submissionErrors.file ? "project-submission-files-error" : undefined}
+                    ariaInvalid={Boolean(submissionErrors.file)}
+                  />
+                  <FilePicker
+                    multiple
+                    directory
+                    ariaLabel="Project folder"
+                    label="Choose project folder"
+                    onChange={(chosen) => {
+                      setFiles(chosen);
+                      clearSubmissionError("file");
+                    }}
+                    ariaDescribedby={submissionErrors.file ? "project-submission-files-error" : undefined}
+                    ariaInvalid={Boolean(submissionErrors.file)}
+                  />
+                </div>
+                {files.length > 0 && isSingleZip ? (
+                  <div className="mt-3 rounded-md border border-slate-200 p-3">
+                    <p className="text-sm font-medium">Archive preview</p>
+                    <p className="mt-1 text-sm text-slate-700">
+                      <code>{files[0].name}</code> is uploaded unchanged, so the folder
+                      structure inside the ZIP is preserved.
+                    </p>
+                  </div>
+                ) : null}
+                {files.length > 0 && !isSingleZip ? (
+                  <div className="mt-3 rounded-md border border-slate-200 p-3">
+                    <p className="text-sm font-medium">
+                      Archive preview ({archiveEntries.length}{" "}
+                      {archiveEntries.length === 1 ? "file" : "files"})
+                    </p>
+                    {archiveEntries.length > 1 &&
+                    archiveEntries.every((entry) => !entry.hasRelativePath) ? (
+                      <p className="mt-1 text-sm text-amber-800">
+                        These files will be placed flat at the archive root. To keep folders,
+                        choose the project folder or upload a ZIP.
+                      </p>
+                    ) : null}
+                    {archiveEntries.some((entry) => entry.renamedForDuplicate) ? (
+                      <p className="mt-1 text-sm text-slate-600">
+                        Repeated archive paths are renamed with a number, such as{" "}
+                        <code>main (2).py</code>, so no selected file is overwritten.
+                      </p>
+                    ) : null}
+                    <ul className="mt-2 list-inside list-disc break-all text-sm text-slate-700">
+                      {archiveEntries.slice(0, 8).map((entry, index) => (
+                        <li key={`${entry.path}-${index}`}>
+                          <code>{entry.path}</code>
+                        </li>
+                      ))}
+                    </ul>
+                    {archiveEntries.length > 8 ? (
+                      <p className="mt-1 text-sm text-slate-600">
+                        And {archiveEntries.length - 8} more files.
+                      </p>
+                    ) : null}
+                  </div>
+                ) : null}
                 <FieldErrors id="project-submission-files" messages={submissionErrors.file} />
               </div>
               {lang.supportsDependencies && project.allow_student_dependencies ? (

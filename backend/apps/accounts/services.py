@@ -598,6 +598,13 @@ def approve_join_request(
                 enrollment=enrollment,
                 detail="auto-approved via roster match" if auto else "",
             )
+            if not auto:
+                # Roster-match auto-approval is instant feedback inside the
+                # join flow; decision mail is reserved for staff decisions
+                # (ADR 0140), where the learner is otherwise left waiting.
+                from apps.notifications import services as notification_services
+
+                notification_services.join_request_decided(locked)
             return locked
     except IntegrityError as exc:
         # Lost a race on the approved-enrollment unique index.
@@ -621,6 +628,9 @@ def reject_join_request(*, join_request: CourseJoinRequest, actor: User) -> Cour
             actor=actor,
             join_request=locked,
         )
+        from apps.notifications import services as notification_services
+
+        notification_services.join_request_decided(locked)
         return locked
 
 

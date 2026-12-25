@@ -331,6 +331,12 @@ CELERY_BEAT_SCHEDULE = {
         "task": "notifications.sweep_open_windows",
         "schedule": 60.0,
     },
+    # Recover durable learner decision/receipt emails after broker or
+    # worker failures; task messages contain outbox IDs only.
+    "notifications-sweep-outbox-dispatches": {
+        "task": "notifications.sweep_outbox_dispatches",
+        "schedule": 30.0,
+    },
     # Recover password-reset email dispatch intents after broker/publication
     # failure; task messages carry only PasswordResetRequest IDs.
     "accounts-sweep-password-reset-dispatches": {

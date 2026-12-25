@@ -4,6 +4,7 @@ from decimal import Decimal
 from typing import Any, cast
 
 import pytest
+from django.conf import settings
 from django.http import Http404
 from django.test import Client, override_settings
 from rest_framework import exceptions, serializers, status
@@ -12,6 +13,7 @@ from rest_framework.request import Request
 from rest_framework.test import APIRequestFactory
 
 from config.exceptions import exception_handler
+from cornmark_runner import archive as runner_archive
 
 
 @pytest.fixture
@@ -31,6 +33,12 @@ def test_config_endpoint_is_public_and_reports_demo_mode(api_client: Client) -> 
     assert response.status_code == 200
     body = response.json()
     assert body["demo_mode"] is False
+    assert body["code_project_submission_limits"] == {
+        "max_upload_bytes": settings.CODE_PROJECT_MAX_SUBMISSION_BYTES,
+        "max_archive_members": runner_archive.MAX_ARCHIVE_MEMBERS,
+        "max_file_bytes": runner_archive.MAX_FILE_BYTES,
+        "max_total_uncompressed_bytes": runner_archive.MAX_TOTAL_BYTES,
+    }
     # Version stamp (ADR 0134): non-empty in every environment; "dev" is
     # the unstamped fallback, a git-describe string otherwise.
     assert isinstance(body["version"], str)
@@ -55,6 +63,14 @@ def test_config_endpoint_reports_demo_mode_when_enabled(api_client: Client) -> N
         response = api_client.get("/api/v1/config/")
     assert response.status_code == 200
     assert response.json()["demo_mode"] is True
+
+
+def test_config_exposes_current_configured_project_upload_size(api_client: Client) -> None:
+    with override_settings(CODE_PROJECT_MAX_SUBMISSION_BYTES=3 * 1024 * 1024):
+        response = api_client.get("/api/v1/config/")
+    assert response.status_code == 200
+    limits = response.json()["code_project_submission_limits"]
+    assert limits["max_upload_bytes"] == 3 * 1024 * 1024
 
 
 def test_unauthenticated_error_uses_envelope(api_client: Client) -> None:

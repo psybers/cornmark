@@ -24,6 +24,11 @@ import {
 import { learnerItemPath } from "../lib/observer";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { formatAttempts, formatPoints } from "../lib/points";
+import {
+  pdfCourseworkAction,
+  projectCourseworkAction,
+  quizCourseworkAction,
+} from "../lib/learnerCourseworkActions";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) return e.message;
@@ -112,13 +117,16 @@ function itemDetails(item: CourseworkItem, now: number): ReactNode[] {
     if (p.open_at) {
       parts.unshift(openLabel(p.open_at, item.timeZone, now));
     }
-    parts.push(
-      p.attempt_limit === null
-        ? "Unlimited attempts"
-        : p.attempts_remaining === 0
-          ? `All ${formatAttempts(p.attempt_limit)} used`
-          : `${p.attempts_remaining} of ${formatAttempts(p.attempt_limit)} remaining`,
-    );
+    const availability = projectSubmissionAvailability(p, now);
+    if (availability.state !== "closed" && availability.state !== "released") {
+      parts.push(
+        p.attempt_limit === null
+          ? "Unlimited attempts"
+          : p.attempts_remaining === 0
+            ? `All ${formatAttempts(p.attempt_limit)} used`
+            : `${p.attempts_remaining} of ${formatAttempts(p.attempt_limit)} remaining`,
+      );
+    }
   }
   if (item.exam) {
     parts.push(`${formatPoints(item.exam.points_possible)}`);
@@ -169,46 +177,33 @@ function CourseworkCard({
   courseId: string;
   now: number;
 }) {
-  // Items scheduled to open later stay listed but get no action link —
-  // the destination pages enforce the same window server-side.
   const notYetOpen = item.opensAt !== null && Date.parse(item.opensAt) > now;
   const actionClass =
-    "rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800";
+    "rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 focus-visible:outline-2 focus-visible:outline-sky-600";
   let action: ReactNode = null;
+  let actionLabel: string | null = null;
+  let actionPath: string | null = null;
   if (item.kind === "project" && item.project) {
-    action = (
-      <Link
-        to={learnerItemPath(courseId, "code-projects", item.project.id)}
-        className={actionClass}
-      >
-        View
-      </Link>
-    );
+    actionLabel = projectCourseworkAction(item.project, now);
+    actionPath = learnerItemPath(courseId, "code-projects", item.project.id);
   } else if (item.kind === "pdf" && item.pdf) {
-    action = (
-      <Link
-        to={learnerItemPath(courseId, "assignments", item.pdf.id)}
-        className={actionClass}
-      >
-        View
-      </Link>
-    );
+    actionLabel = pdfCourseworkAction(item.pdf, now);
+    actionPath = learnerItemPath(courseId, "assignments", item.pdf.id);
   } else if (item.kind === "quiz" && item.quiz) {
-    action = (
-      <Link
-        to={learnerItemPath(courseId, "quizzes", item.quiz.id)}
-        className={actionClass}
-      >
-        View
-      </Link>
-    );
+    actionLabel = quizCourseworkAction(item.quiz, now);
+    actionPath = learnerItemPath(courseId, "quizzes", item.quiz.id);
   } else if (item.exam && item.exam.grade_released) {
+    actionLabel = "View grade";
+    actionPath = learnerItemPath(courseId, "exams", item.exam.id);
+  }
+  if (actionLabel && actionPath) {
     action = (
       <Link
-        to={learnerItemPath(courseId, "exams", item.exam.id)}
+        to={actionPath}
+        aria-label={`${actionLabel} for ${item.title}`}
         className={actionClass}
       >
-        View
+        {actionLabel}
       </Link>
     );
   }
@@ -232,8 +227,21 @@ function CourseworkCard({
               </Fragment>
             ))}
           </p>
+          {notYetOpen ? (
+            <p className="mt-2 max-w-3xl text-sm text-slate-700">
+              Open the details to review instructions and constraints now.
+              Submission controls stay unavailable until the opening time.
+            </p>
+          ) : null}
+          {item.kind === "exam" && item.exam && !item.exam.grade_released ? (
+            <p className="mt-2 max-w-3xl text-sm text-slate-700">
+              <span className="font-medium">Submitted — awaiting grade release.</span>{" "}
+              Your matched exam has been received. Exam content and grading
+              details will appear here after course staff release grades.
+            </p>
+          ) : null}
         </div>
-        {notYetOpen ? null : action}
+        {action}
       </div>
     </li>
   );
@@ -419,7 +427,7 @@ export function LearnerCoursework({ courseId }: { courseId: string }) {
           />
           <CourseworkSection
             title="Upcoming"
-            description="Quizzes, projects, and assignments that are published but not yet open."
+            description="Quizzes, projects, and assignments that are published but not yet open. Their detail pages are read-only until the opening time."
             items={upcoming}
             courseId={courseId}
             now={now}

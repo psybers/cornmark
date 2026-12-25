@@ -80,6 +80,125 @@ describe("QuizAutoGradedResponse", () => {
     expect(screen.getByText("Accepted answers: water")).toBeInTheDocument();
   });
 
+  it("marks long unbroken scalar answers as wrappable for narrow reflow", () => {
+    const longAnswer = `longunbrokenresponsetoken${"0123456789".repeat(20)}`;
+    const feedback: QuizStaffAnswerFeedback = {
+      question_type: "short_answer",
+      status: "incorrect",
+      answered: true,
+      details: {
+        accepted: ["water"],
+        regex_enabled: false,
+        strip_spaces: false,
+        lowercase: false,
+      },
+    };
+    render(
+      <QuizAutoGradedResponse
+        node={node({ question_type: "short_answer" })}
+        response={response({ text: longAnswer })}
+        feedback={feedback}
+      />,
+    );
+
+    const answer = screen.getByText(longAnswer);
+    expect(answer.parentElement?.className).toContain("[overflow-wrap:anywhere]");
+  });
+
+  it("marks long unbroken multiple-choice option text as wrappable", () => {
+    const longOption = `unbrokenoptiontext${"x".repeat(150)}`;
+    const q = node({
+      question_type: "multiple_choice",
+      selection_mode: "single",
+      options: [option(11, longOption, true), option(12, "Beta")],
+    });
+    const feedback: QuizStaffAnswerFeedback = {
+      question_type: "multiple_choice",
+      status: "correct",
+      answered: true,
+      details: {
+        options: [
+          { id: 11, selected: true, correct: true },
+          { id: 12, selected: false, correct: false },
+        ],
+      },
+    };
+    render(
+      <QuizAutoGradedResponse
+        node={q}
+        response={response({ option_ids: [11] })}
+        feedback={feedback}
+      />,
+    );
+
+    const text = screen
+      .getAllByText(longOption)
+      .find((el) => el.tagName === "SPAN")!;
+    expect(text.className).toContain("min-w-0");
+    expect(text.closest("ul")?.className).toContain("[overflow-wrap:anywhere]");
+  });
+
+  it("marks long unbroken ordering option text as wrappable", () => {
+    const longOption = `unbrokenorderingtext${"x".repeat(150)}`;
+    const q = node({
+      question_type: "ordering",
+      options: [option(21, longOption), option(22, "Two")],
+    });
+    const feedback: QuizStaffAnswerFeedback = {
+      question_type: "ordering",
+      status: "incorrect",
+      answered: true,
+      details: { submitted_ids: [21, 22], correct_ids: [22, 21] },
+    };
+    render(
+      <QuizAutoGradedResponse
+        node={q}
+        response={response({ option_ids: [21, 22] })}
+        feedback={feedback}
+      />,
+    );
+
+    const text = screen.getByText(`1. ${longOption}`);
+    expect(text.className).toContain("min-w-0");
+    const wrapRoot = text.closest("div[class*='overflow-wrap']");
+    expect(wrapRoot).not.toBeNull();
+  });
+
+  it("marks long unbroken matching text as wrappable", () => {
+    const longLeft = `unbrokenmatchinglefttext${"x".repeat(150)}`;
+    const q = node({
+      question_type: "matching",
+      match_items: [{ id: 31, position: 0, left: longLeft, right: "right one" }],
+    });
+    const feedback: QuizStaffAnswerFeedback = {
+      question_type: "matching",
+      status: "incorrect",
+      answered: true,
+      details: {
+        pairs: [
+          {
+            left_id: 31,
+            submitted_right: "wrong",
+            correct_right: "right one",
+            correct: false,
+          },
+        ],
+      },
+    };
+    const { container } = render(
+      <QuizAutoGradedResponse
+        node={q}
+        response={response({ matches: { "31": "wrong" } })}
+        feedback={feedback}
+      />,
+    );
+
+    expect(
+      screen.getAllByText(new RegExp(longLeft.slice(0, 40))).length,
+    ).toBeGreaterThan(0);
+    expect(container.querySelector("ul")?.className).toContain("[overflow-wrap:anywhere]");
+  });
+
   it("shows regex answer patterns for a short-answer key", () => {
     const feedback: QuizStaffAnswerFeedback = {
       question_type: "short_answer",

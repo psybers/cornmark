@@ -11,7 +11,7 @@ type AnswerMatchLeft = { id: number; text: string };
 
 function AnswerFrame({ children }: { children: ReactNode }) {
   return (
-    <div className="mt-2 rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-950">
+    <div className="mt-2 rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-950 [overflow-wrap:anywhere]">
       <p className="font-medium">Correct answer</p>
       <div className="mt-1">{children}</div>
     </div>
