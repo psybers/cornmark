@@ -3634,6 +3634,10 @@ export type ProjectRegradeRequestResolveBody =
   components["schemas"]["ProjectRegradeRequestResolve"];
 export type LearnerProjectRegradeRequestSummary =
   components["schemas"]["LearnerProjectRegradeRequest"];
+/** Summary entries embedded in the learner results document (unlike the
+ * create echo, these carry the resolving event's score delta). */
+export type StudentRegradeRequestSummary =
+  components["schemas"]["StudentRegradeRequestSummary"];
 export type LearnerExamRegradeRequestSummary =
   components["schemas"]["LearnerExamRegradeRequestSummary"];
 
@@ -4638,6 +4642,10 @@ export interface LearnerQuizRegradeSummary {
   resolution_note: string;
   created_at: string;
   resolved_at: string | null;
+  /** Present on summary payloads; absent on the create echo and null
+   * unless the resolving event recorded an adjusted score. */
+  score_before?: string | null;
+  score_after?: string | null;
 }
 
 export interface LearnerQuizAttemptView

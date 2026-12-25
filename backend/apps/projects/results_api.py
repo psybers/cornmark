@@ -123,6 +123,20 @@ class StaffAttemptResultsSerializer(serializers.Serializer[dict[str, Any]]):
     totals = ResultsTotalsSerializer(read_only=True)
 
 
+class StudentRegradeRequestSummarySerializer(serializers.Serializer[dict[str, Any]]):
+    """One regrade request on a test or manual criterion (P19); the
+    item's ``regrade_requests`` list carries the full history."""
+
+    id = serializers.IntegerField(read_only=True)
+    reason = serializers.CharField(read_only=True)
+    status = serializers.CharField(read_only=True)
+    resolution_note = serializers.CharField(read_only=True)
+    created_at = serializers.CharField(read_only=True)
+    resolved_at = serializers.CharField(read_only=True, allow_null=True)
+    score_before = serializers.CharField(read_only=True, allow_null=True)
+    score_after = serializers.CharField(read_only=True, allow_null=True)
+
+
 class StudentTestResultSerializer(serializers.Serializer[dict[str, Any]]):
     # ``id`` is the snapshot test ref — the regrade-request target handle.
     id = serializers.CharField(read_only=True)
@@ -144,7 +158,7 @@ class StudentTestResultSerializer(serializers.Serializer[dict[str, Any]]):
     target_function = serializers.CharField(read_only=True)
     cases = serializers.ListField(child=serializers.JSONField(), read_only=True)
     # P19-02: full dispute history for this item (oldest-first).
-    regrade_requests = serializers.JSONField(read_only=True, required=False)
+    regrade_requests = StudentRegradeRequestSummarySerializer(many=True, read_only=True)
 
 
 class StudentManualEntrySerializer(serializers.Serializer[dict[str, Any]]):
@@ -153,7 +167,7 @@ class StudentManualEntrySerializer(serializers.Serializer[dict[str, Any]]):
     max_points = serializers.CharField(read_only=True)
     score = serializers.CharField(allow_null=True, read_only=True)
     comment = serializers.CharField(read_only=True)
-    regrade_requests = serializers.JSONField(read_only=True, required=False)
+    regrade_requests = StudentRegradeRequestSummarySerializer(many=True, read_only=True)
 
 
 class StudentAttemptResultsSerializer(serializers.Serializer[dict[str, Any]]):

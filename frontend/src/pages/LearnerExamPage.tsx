@@ -113,6 +113,9 @@ function QuestionResult({
         resolution_note: created.resolution_note,
         created_at: created.created_at,
         resolved_at: created.resolved_at,
+        // A freshly filed request is pending — no resolution scores yet.
+        score_before: null,
+        score_after: null,
       });
       setDisputing(false);
     } catch (e) {

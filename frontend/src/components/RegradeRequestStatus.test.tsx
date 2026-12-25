@@ -61,7 +61,7 @@ describe("RegradeRequestStatus", () => {
     ["upheld", "Staff reviewed your request and kept the grade as it was."],
     [
       "adjusted",
-      "Staff reviewed your request and recorded an adjusted grading decision. This status does not show the size of any score change.",
+      "Staff reviewed your request and recorded an adjusted grading decision.",
     ],
     [
       "denied",
@@ -91,9 +91,6 @@ describe("RegradeRequestStatus", () => {
   });
 
   it("does not fabricate score changes when no persisted score is supplied", () => {
-    expect(regradeStatusExplanation("adjusted")).toContain(
-      "does not show the size of any score change",
-    );
     render(
       <RegradeRequestStatus
         summaries={[{
@@ -110,7 +107,90 @@ describe("RegradeRequestStatus", () => {
     );
 
     expect(screen.queryByText(/Current score for this item:/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Outcome:/)).not.toBeInTheDocument();
     expect(screen.queryByText(/before|after|increased|decreased/i)).not.toBeInTheDocument();
+  });
+
+  function summaryWith(overrides: Record<string, unknown>) {
+    return {
+      id: 1,
+      reason: "Please review.",
+      status: "adjusted",
+      resolution_note: "",
+      created_at: "2026-01-03T00:00:00Z",
+      resolved_at: "2026-01-04T00:00:00Z",
+      ...overrides,
+    };
+  }
+
+  function renderWith(summaries: unknown[]) {
+    render(
+      <RegradeRequestStatus
+        summaries={summaries as never}
+        canDispute={false}
+        onDispute={vi.fn()}
+      />,
+    );
+  }
+
+  it("shows the before/after delta for an adjusted resolution", () => {
+    renderWith([summaryWith({ score_before: "45.00", score_after: "50.00" })]);
+
+    expect(
+      screen.getByText("Score changed from 45 to 50 points."),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps meaningful decimal places in the delta line", () => {
+    renderWith([summaryWith({ score_before: "45.50", score_after: "50.25" })]);
+
+    expect(
+      screen.getByText("Score changed from 45.5 to 50.25 points."),
+    ).toBeInTheDocument();
+  });
+
+  it("describes a create-from-scratch resolution as new-score-only", () => {
+    renderWith([summaryWith({ score_before: null, score_after: "50.00" })]);
+
+    expect(
+      screen.getByText("Score changed from no recorded score to 50 points."),
+    ).toBeInTheDocument();
+  });
+
+  it("describes a cleared score as no recorded score", () => {
+    renderWith([summaryWith({ score_before: "45.00", score_after: null })]);
+
+    expect(
+      screen.getByText("Score changed from 45 points to no recorded score."),
+    ).toBeInTheDocument();
+  });
+
+  it("says the score is unchanged when the adjustment nets the same score", () => {
+    renderWith([summaryWith({ score_before: "45.00", score_after: "45.00" })]);
+
+    expect(screen.getByText("Score unchanged: 45 points.")).toBeInTheDocument();
+  });
+
+  it.each(["pending", "upheld", "denied"])(
+    "shows no delta line for the %s outcome",
+    (status) => {
+      renderWith([summaryWith({ status, score_before: "45.00", score_after: "50.00" })]);
+
+      expect(screen.queryByText(/Outcome:/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/Score changed/)).not.toBeInTheDocument();
+    },
+  );
+
+  it("shows no delta line when the adjusted resolution recorded no scores", () => {
+    renderWith([summaryWith({ score_before: null, score_after: null })]);
+
+    expect(screen.queryByText(/Outcome:/)).not.toBeInTheDocument();
+  });
+
+  it("still exposes the plain-language explanation alongside the delta", () => {
+    expect(regradeStatusExplanation("adjusted")).toContain(
+      "recorded an adjusted grading decision",
+    );
   });
 });
 describe("RegradeDisputeForm", () => {

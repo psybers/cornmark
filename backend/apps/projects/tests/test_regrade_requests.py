@@ -531,6 +531,16 @@ def test_upheld_item_can_be_redisputed(
         == 200
     )
     client.force_login(user)
+    # UX-13: an upheld resolution carries no score delta in the learner summary.
+    results_doc = client.get(
+        f"{LEARNER_BASE.format(course=course.pk)}/{project.pk}/submissions/{attempt.pk}/results/"
+    ).json()
+    entry = next(m for m in results_doc["manual"] if m["stable_key"] == str(criterion_key))
+    upheld = entry["regrade_requests"][-1]
+    assert upheld["status"] == "upheld"
+    assert upheld["score_before"] is None
+    assert upheld["score_after"] is None
+
     second = _file(client, course, project, attempt.pk, "criterion", criterion_key)
     assert second.status_code == 201
     assert ProjectRegradeRequest.objects.get(pk=second.json()["id"]).previous_id == request_id
@@ -684,6 +694,10 @@ def test_instructor_adjusted_criterion_resolution_flows_through_upsert(
     assert entry["score"] == "6.00"
     assert entry["regrade_requests"][-1]["status"] == "adjusted"
     assert entry["regrade_requests"][-1]["resolution_note"] == "Fair point — revised."
+    # UX-13: the learner summary exposes the before/after delta recorded
+    # on the resolving event.
+    assert entry["regrade_requests"][-1]["score_before"] == "2.00"
+    assert entry["regrade_requests"][-1]["score_after"] == "6.00"
 
 
 @pytest.mark.django_db

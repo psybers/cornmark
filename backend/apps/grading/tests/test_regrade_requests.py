@@ -569,6 +569,8 @@ def test_learner_exam_detail_shows_request_status_and_note(
     question_doc = next(q for q in doc["questions"] if q["id"] == leaf.pk)
     assert [r["status"] for r in question_doc["regrade_requests"]] == ["pending"]
     assert question_doc["regrade_requests"][0]["resolution_note"] == ""
+    assert question_doc["regrade_requests"][0]["score_before"] is None
+    assert question_doc["regrade_requests"][0]["score_after"] is None
 
     request = ExamRegradeRequest.objects.get()
     client.force_login(instructor)
@@ -587,6 +589,9 @@ def test_learner_exam_detail_shows_request_status_and_note(
     assert summary["status"] == "denied"
     assert summary["resolution_note"] == "The applied rubric is correct."
     assert summary["resolved_at"] is not None
+    # UX-13: non-adjusted outcomes record no score delta.
+    assert summary["score_before"] is None
+    assert summary["score_after"] is None
 
 
 # --- Staff queue -------------------------------------------------------------
@@ -775,6 +780,10 @@ def test_instructor_adjusted_resolution_flows_through_save_path(
     assert (
         question_doc["regrade_requests"][-1]["resolution_note"] == "You were right — full credit."
     )
+    # UX-13: the learner summary exposes the before/after delta recorded
+    # on the resolving event.
+    assert question_doc["regrade_requests"][-1]["score_before"] == "4.00"
+    assert question_doc["regrade_requests"][-1]["score_after"] == "10.00"
 
 
 @pytest.mark.django_db

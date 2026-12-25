@@ -615,6 +615,10 @@ def test_one_open_request_per_item_and_redispute_chain(
     assert [r["status"] for r in history] == ["denied", "pending"]
     assert [r["reason"] for r in history] == ["Marked wrong", "Still disagree."]
     assert history[0]["resolution_note"] == "Grade stands."
+    # UX-13: denied and pending requests carry no score delta.
+    for summary in history:
+        assert summary["score_before"] is None
+        assert summary["score_after"] is None
 
 
 # --- Staff queue + resolve ------------------------------------------------------
@@ -735,6 +739,10 @@ def test_adjusted_resolution_updates_score_through_result_path(
     assert question_doc["result"]["score"] == "6.00"
     assert question_doc["result"]["adjustment"] == "-4.00"
     assert question_doc["regrade_requests"][-1]["status"] == "adjusted"
+    # UX-13: the learner summary exposes the before/after delta recorded
+    # on the resolving event.
+    assert question_doc["regrade_requests"][-1]["score_before"] == "10.00"
+    assert question_doc["regrade_requests"][-1]["score_after"] == "6.00"
 
 
 @pytest.mark.django_db

@@ -37,7 +37,7 @@ const REGRADE_STATUS_EXPLANATION: Record<string, string> = {
     "Staff have received your request and have not decided it yet. This request has not changed the grade.",
   upheld: "Staff reviewed your request and kept the grade as it was.",
   adjusted:
-    "Staff reviewed your request and recorded an adjusted grading decision. This status does not show the size of any score change.",
+    "Staff reviewed your request and recorded an adjusted grading decision.",
   denied: "Staff reviewed your request and did not approve the requested change.",
 };
 
@@ -55,6 +55,49 @@ export interface RegradeRequestSummaryLike {
   resolution_note: string;
   created_at: string;
   resolved_at: string | null;
+  /** Decimal strings recorded on the resolving event; null/absent unless
+   * the outcome was adjusted (``score_before`` is also null when staff
+   * created the score from scratch rather than editing an existing one). */
+  score_before?: string | null;
+  score_after?: string | null;
+}
+
+/** Trim insignificant trailing zeros from a decimal string for display. */
+function formatScoreValue(value: string): string {
+  if (!value.includes(".")) return value;
+  const trimmed = value.replace(/0+$/, "").replace(/\.$/, "");
+  return trimmed === "" || trimmed === "-0" ? "0" : trimmed;
+}
+
+/**
+ * Plain-language before/after score line for an adjusted resolution, or
+ * null when there is nothing meaningful to show (non-adjusted statuses,
+ * or no scores recorded on the resolving event). Null sides render as
+ * "no recorded score" — e.g. a create-from-scratch resolution has no
+ * prior score, and a cleared score has no new one. Per-item maximum
+ * points are not part of the request summary, so the line uses bare
+ * point values; the surrounding grade view already labels the maximum.
+ */
+export function regradeScoreDeltaLine(
+  summary: RegradeRequestSummaryLike,
+): string | null {
+  if (summary.status !== "adjusted") return null;
+  const before = summary.score_before ?? null;
+  const after = summary.score_after ?? null;
+  if (before === null && after === null) return null;
+  if (before !== null && after !== null) {
+    if (before === after) {
+      return `Score unchanged: ${formatScoreValue(before)} points.`;
+    }
+    return `Score changed from ${formatScoreValue(before)} to ${formatScoreValue(after)} points.`;
+  }
+  if (before === null && after !== null) {
+    return `Score changed from no recorded score to ${formatScoreValue(after)} points.`;
+  }
+  if (before !== null && after === null) {
+    return `Score changed from ${formatScoreValue(before)} points to no recorded score.`;
+  }
+  return null;
 }
 
 /**
@@ -109,6 +152,7 @@ function RegradeRequestEntry({
   summary: RegradeRequestSummaryLike;
   timeZone: string | null;
 }) {
+  const deltaLine = regradeScoreDeltaLine(summary);
   return (
     <div className="space-y-1">
       <RegradeStatusBadge status={summary.status} />
@@ -122,6 +166,11 @@ function RegradeRequestEntry({
         <p className="text-xs text-slate-600">
           <span className="font-medium">Note from staff:</span>{" "}
           {summary.resolution_note}
+        </p>
+      ) : null}
+      {deltaLine ? (
+        <p className="text-xs text-slate-600">
+          <span className="font-medium">Outcome:</span> {deltaLine}
         </p>
       ) : null}
       <p className="text-xs text-slate-600">

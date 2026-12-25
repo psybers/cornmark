@@ -525,6 +525,40 @@ def test_adjusted_resolution_updates_grade_with_cas(
     history = doc["attempt"]["regrade_requests"][str(question.pk)]
     assert history[-1]["status"] == "adjusted"
     assert history[-1]["resolution_note"] == "Partial credit."
+    # UX-13: the learner summary exposes the before/after delta recorded
+    # on the resolving event.
+    assert history[-1]["score_before"] == "0.00"
+    assert history[-1]["score_after"] == "5.00"
+
+
+def test_upheld_resolution_exposes_no_score_delta(
+    course: Course,
+    quiz: Quiz,
+    instructor: User,
+    members: None,
+    learner: tuple[User, Enrollment],
+) -> None:
+    """UX-13: upheld/denied resolutions record no score delta, so the
+    learner summary carries null before/after scores."""
+    _attempt, question = _released(course, quiz, instructor, learner)
+    user, _enrollment = learner
+    staff = _client(instructor)
+    rid = _file(_client(user), course, quiz, question.pk).json()["id"]
+
+    ok = _resolve(
+        staff,
+        course,
+        quiz,
+        rid,
+        {"outcome": "upheld", "note": "The grade stands."},
+    )
+    assert ok.status_code == 200, ok.content
+
+    doc = _client(user).get(f"{LEARNER.format(course=course.pk)}/{quiz.pk}/attempt/").json()
+    history = doc["attempt"]["regrade_requests"][str(question.pk)]
+    assert history[-1]["status"] == "upheld"
+    assert history[-1]["score_before"] is None
+    assert history[-1]["score_after"] is None
 
 
 def test_adjusted_comment_only_preserves_score(

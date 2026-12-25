@@ -617,7 +617,7 @@ def learner_request_summaries(*, attempt: CodeAttempt) -> dict[str, list[dict[st
     on next load (ADR 0071: no notifications).
     """
     summaries: dict[str, list[dict[str, Any]]] = {}
-    rows = (
+    rows = list(
         ProjectRegradeRequest.objects.filter(attempt=attempt)
         .order_by("id")
         .only(
@@ -631,8 +631,28 @@ def learner_request_summaries(*, attempt: CodeAttempt) -> dict[str, list[dict[st
             "resolved_at",
         )
     )
+    # Latest resolution event per request carries the before/after score
+    # pair recorded at resolution time (both null unless the outcome was
+    # adjusted). Resolution is terminal, so at most one such event exists
+    # per request; the max-id row wins defensively.
+    scores: dict[int, dict[str, Any]] = {}
+    if rows:
+        events = (
+            ProjectRegradeRequestEvent.objects.filter(
+                request_id__in=[row.pk for row in rows],
+                kind=ProjectRegradeRequestEvent.Kind.RESOLVED,
+            )
+            .order_by("id")
+            .only("request_id", "payload")
+        )
+        for event in events:
+            scores[event.request_id] = {
+                "score_before": event.payload.get("score_before"),
+                "score_after": event.payload.get("score_after"),
+            }
     for row in rows:
         key = f"{row.target_kind}:{row.target_ref}"
+        delta = scores.get(row.pk, {})
         summaries.setdefault(key, []).append(
             {
                 "id": row.pk,
@@ -641,6 +661,8 @@ def learner_request_summaries(*, attempt: CodeAttempt) -> dict[str, list[dict[st
                 "resolution_note": row.resolution_note,
                 "created_at": row.created_at.isoformat(),
                 "resolved_at": row.resolved_at.isoformat() if row.resolved_at else None,
+                "score_before": delta.get("score_before"),
+                "score_after": delta.get("score_after"),
             }
         )
     return summaries
