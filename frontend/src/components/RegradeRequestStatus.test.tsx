@@ -124,7 +124,7 @@ describe("RegradeRequestStatus", () => {
   }
 
   function renderWith(summaries: unknown[]) {
-    render(
+    return render(
       <RegradeRequestStatus
         summaries={summaries as never}
         canDispute={false}
@@ -162,6 +162,25 @@ describe("RegradeRequestStatus", () => {
 
     expect(
       screen.getByText("Score changed from 45 points to no recorded score."),
+    ).toBeInTheDocument();
+  });
+
+  it("uses the singular point for a one-point score", () => {
+    renderWith([summaryWith({ score_before: "0.00", score_after: "1.00" })]);
+
+    expect(
+      screen.getByText("Score changed from 0 to 1 point."),
+    ).toBeInTheDocument();
+  });
+
+  it("uses the singular point in the unchanged and cleared phrasings", () => {
+    const { unmount } = renderWith([summaryWith({ score_before: "1.00", score_after: "1.00" })]);
+    expect(screen.getByText("Score unchanged: 1 point.")).toBeInTheDocument();
+    unmount();
+
+    renderWith([summaryWith({ score_before: "1.00", score_after: null })]);
+    expect(
+      screen.getByText("Score changed from 1 point to no recorded score."),
     ).toBeInTheDocument();
   });
 

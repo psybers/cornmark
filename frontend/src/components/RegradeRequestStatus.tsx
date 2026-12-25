@@ -69,6 +69,12 @@ function formatScoreValue(value: string): string {
   return trimmed === "" || trimmed === "-0" ? "0" : trimmed;
 }
 
+/** "point" for a single point (incl. -1), "points" otherwise — same
+ * rule as lib/points.ts `pointsLabel`, but the full word. */
+function pointWord(value: string): string {
+  return Math.abs(Number(value)) === 1 ? "point" : "points";
+}
+
 /**
  * Plain-language before/after score line for an adjusted resolution, or
  * null when there is nothing meaningful to show (non-adjusted statuses,
@@ -87,15 +93,15 @@ export function regradeScoreDeltaLine(
   if (before === null && after === null) return null;
   if (before !== null && after !== null) {
     if (before === after) {
-      return `Score unchanged: ${formatScoreValue(before)} points.`;
+      return `Score unchanged: ${formatScoreValue(before)} ${pointWord(before)}.`;
     }
-    return `Score changed from ${formatScoreValue(before)} to ${formatScoreValue(after)} points.`;
+    return `Score changed from ${formatScoreValue(before)} to ${formatScoreValue(after)} ${pointWord(after)}.`;
   }
   if (before === null && after !== null) {
-    return `Score changed from no recorded score to ${formatScoreValue(after)} points.`;
+    return `Score changed from no recorded score to ${formatScoreValue(after)} ${pointWord(after)}.`;
   }
   if (before !== null && after === null) {
-    return `Score changed from ${formatScoreValue(before)} points to no recorded score.`;
+    return `Score changed from ${formatScoreValue(before)} ${pointWord(before)} to no recorded score.`;
   }
   return null;
 }
