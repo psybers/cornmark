@@ -1,4 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import type { ReactElement } from "react";
 import { describe, expect, it } from "vitest";
 
@@ -459,4 +461,48 @@ describe("QuizQuestionAnswer option public ids", () => {
     expect(payloadFromDraft(mc, { optionIds: [] })).toBeNull();
     expect(payloadFromDraft(mc, { optionIds: [OPT_A, OPT_B] })).toBeNull();
   });
+
+  it("moves focus into the conflict panel when it enters the loading state", async () => {
+    function Harness() {
+      const [loading, setLoading] = useState(false);
+      return (
+        <>
+          <h3 id={TITLE_ID}>Q</h3>
+          <QuizQuestionAnswer
+            node={node({ question_type: "essay", options: [] })}
+            titleId={TITLE_ID}
+            saved={undefined}
+            writable
+            status="conflict"
+            draft={initialAnswerDraft(node({ question_type: "essay", options: [] }))}
+            onDraft={() => undefined}
+            onFile={() => undefined}
+            fileBusy={false}
+            fileStatus="idle"
+            courseId="1"
+            quizId={2}
+            conflictRecovery={{
+              loading,
+              error: loading ? null : "Could not fetch the saved answer.",
+              localAnswer: "my local answer",
+              savedAnswer: "",
+              canReplace: true,
+              onUseSaved: () => true,
+              onReplaceWithLocal: () => true,
+              onRetry: () => setLoading(true),
+            }}
+          />
+        </>
+      );
+    }
+    render(<Harness />);
+
+    const retry = screen.getByRole("button", { name: "Retry fetching saved answer" });
+    await userEvent.click(retry);
+
+    const region = screen.getByRole("region", { name: "Resolve changed answer for Q" });
+    expect(screen.queryByRole("button", { name: "Retry fetching saved answer" })).not.toBeInTheDocument();
+    expect(region).toHaveFocus();
+  });
 });
+

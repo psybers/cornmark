@@ -374,6 +374,19 @@ export function QuizQuestionAnswer({
     }
   }, [confirmingRemove]);
 
+  // When the conflict panel switches to its loading state, the action that
+  // triggered it unmounts. Move focus into the panel region so keyboard and
+  // assistive-technology users are not dropped back to the document body.
+  const conflictPanelRef = useRef<HTMLElement | null>(null);
+  const conflictWasLoadingRef = useRef(false);
+  const conflictLoading = Boolean(conflictRecovery?.loading);
+  useEffect(() => {
+    if (conflictLoading && !conflictWasLoadingRef.current) {
+      conflictPanelRef.current?.focus();
+    }
+    conflictWasLoadingRef.current = conflictLoading;
+  }, [conflictLoading]);
+
   const pickFile = (files: File[], allowed: string[] | null | undefined) => {
     const file = files[0];
     if (!file) return;
@@ -721,8 +734,10 @@ export function QuizQuestionAnswer({
       {control}
       {status === "conflict" && conflictRecovery ? (
         <section
+          ref={conflictPanelRef}
+          tabIndex={-1}
           aria-label={`Resolve changed answer for ${node.title}`}
-          className="space-y-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm"
+          className="space-y-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm focus:outline-2 focus:outline-sky-600"
         >
           <p className="font-medium text-slate-900">
             Your edits remain local until you choose a version. Other question
