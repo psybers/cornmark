@@ -17,6 +17,15 @@ import { InlineLink } from "./InlineLink";
 import { StatusText } from "./StatusText";
 import { MarkdownField } from "./MarkdownField";
 
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} bytes`;
+  const kibibytes = bytes / 1024;
+  const mebibytes = kibibytes / 1024;
+  if (Number.isInteger(mebibytes)) return `${mebibytes} MiB`;
+  if (bytes >= 1024 * 1024) return `${mebibytes.toFixed(1)} MiB`;
+  return `${Number.isInteger(kibibytes) ? kibibytes : kibibytes.toFixed(1)} KiB`;
+}
+
 export type QuizAnswerSaveStatus =
   | "idle"
   | "not_saved"
@@ -270,6 +279,19 @@ export interface QuizQuestionAnswerProps {
   fileStatus: QuizAnswerSaveStatus;
   /** Server-side upload failure detail, when the API returned one. */
   fileError?: string | null;
+  /** Current server version and explicit actions after a same-answer CAS conflict. */
+  conflictRecovery?: {
+    loading: boolean;
+    localAnswer: string;
+    savedAnswer: string;
+    error: string | null;
+    canReplace: boolean;
+    /** Return true when the choice was applied; false means the panel refreshed instead. */
+    onUseSaved: () => boolean;
+    onReplaceWithLocal: () => boolean;
+    onRetry: () => void;
+  } | null;
+  maxFileSizeBytes?: number;
   courseId: string;
   quizId: number;
   /** Staff preview: file uploads are shown but cannot attach bytes. */
@@ -283,21 +305,11 @@ function SaveBadge({ status }: { status: QuizAnswerSaveStatus }) {
       ? "text-amber-700"
       : "text-slate-600";
   if (status === "conflict") {
-    // Interactive content must not live inside a live region: the alert
-    // carries the message text and the reload action sits beside it.
     return (
-      <span className={`text-xs ${cls}`}>
-        <StatusText as="span" tone="assertive" className="inline">
-          Changed elsewhere — reload to continue (unsaved edits in other
-          questions will be lost)
-        </StatusText>{" "}
-        <Button variant="subtle" size="xs"
-          type="button"
-          onClick={() => window.location.reload()}
-        >
-          reload
-        </Button>
-      </span>
+      <StatusText tone="assertive" className={`text-xs ${cls}`}>
+        This answer changed elsewhere. Compare the saved answer below and choose
+        which version to keep.
+      </StatusText>
     );
   }
   const text =
@@ -332,11 +344,13 @@ export function QuizQuestionAnswer({
   fileBusy,
   fileStatus,
   fileError = null,
+  conflictRecovery = null,
+  maxFileSizeBytes = 10 * 1024 * 1024,
   courseId,
   quizId,
   preview = false,
 }: QuizQuestionAnswerProps) {
-  const disabled = !writable || status === "conflict";
+  const disabled = !writable;
   const bodyId = node.body ? `${titleId}-body` : undefined;
   const body = node.body ? (
     <div id={bodyId}>
@@ -363,9 +377,17 @@ export function QuizQuestionAnswer({
   const pickFile = (files: File[], allowed: string[] | null | undefined) => {
     const file = files[0];
     if (!file) return;
+    if (file.size > maxFileSizeBytes) {
+      setRejectedFile(
+        `${file.name} is larger than the ${formatFileSize(maxFileSizeBytes)} limit. Choose a smaller file.`,
+      );
+      return;
+    }
     // Client-side hint only — the upload endpoint re-validates.
     if (!fileMatchesAllowedTypes(file, allowed)) {
-      setRejectedFile(file.name);
+      setRejectedFile(
+        `${file.name} is not an accepted file type. Allowed: ${fileTypeSummary(allowed)}.`,
+      );
       return;
     }
     setRejectedFile(null);
@@ -542,8 +564,7 @@ export function QuizQuestionAnswer({
         .join(" ");
       const rejectionMessage = rejectedFile ? (
         <StatusText id={fileRejectionId} tone="assertive" className="text-sm text-red-700">
-          {rejectedFile} isn't an accepted file type — allowed:{" "}
-          {fileTypeSummary(node.allowed_file_types)}.
+          {rejectedFile}
         </StatusText>
       ) : null;
       const uploadErrorMessage = fileStatus === "error" ? (
@@ -580,7 +601,8 @@ export function QuizQuestionAnswer({
                 onChange={(files) => pickFile(files, node.allowed_file_types)}
               />
               <p id={fileTypesId} className="text-xs text-slate-600">
-                Accepted files: {fileTypeSummary(node.allowed_file_types)}
+                Accepted files: {fileTypeSummary(node.allowed_file_types)}.
+                {" "}Maximum file size: {formatFileSize(maxFileSizeBytes)}.
               </p>
               {rejectionMessage}
               {uploadErrorMessage}
@@ -676,8 +698,9 @@ export function QuizQuestionAnswer({
                   ) : null}
                 </div>
                 <p id={fileTypesId} className="text-xs text-slate-600">
-                  Accepted files: {fileTypeSummary(node.allowed_file_types)} · uploads
-                  immediately when selected
+                  Accepted files: {fileTypeSummary(node.allowed_file_types)}.
+                  {" "}Maximum file size: {formatFileSize(maxFileSizeBytes)}.
+                  {" "}Uploads immediately when selected.
                 </p>
                 {rejectionMessage}
               </div>
@@ -696,6 +719,77 @@ export function QuizQuestionAnswer({
     <div className="space-y-2">
       {body}
       {control}
+      {status === "conflict" && conflictRecovery ? (
+        <section
+          aria-label={`Resolve changed answer for ${node.title}`}
+          className="space-y-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm"
+        >
+          <p className="font-medium text-slate-900">
+            Your edits remain local until you choose a version. Other question
+            drafts are unchanged.
+          </p>
+          {conflictRecovery.loading ? (
+            <StatusText className="text-sm text-slate-700">
+              Fetching the latest saved answer…
+            </StatusText>
+          ) : conflictRecovery.error ? (
+            <div>
+              <StatusText tone="assertive" className="text-sm text-red-800">
+                {conflictRecovery.error}
+              </StatusText>
+              <Button variant="secondary" size="sm" type="button" onClick={conflictRecovery.onRetry}>
+                Retry fetching saved answer
+              </Button>
+            </div>
+          ) : (
+            <>
+              <dl className="grid gap-2 sm:grid-cols-2">
+                <div className="rounded border border-amber-200 bg-white p-2">
+                  <dt className="font-semibold">Your local answer</dt>
+                  <dd className="whitespace-pre-wrap break-words">{conflictRecovery.localAnswer}</dd>
+                </div>
+                <div className="rounded border border-amber-200 bg-white p-2">
+                  <dt className="font-semibold">Latest saved answer</dt>
+                  <dd className="whitespace-pre-wrap break-words">{conflictRecovery.savedAnswer}</dd>
+                </div>
+              </dl>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  type="button"
+                  disabled={conflictRecovery.loading}
+                  onClick={() => {
+                    if (conflictRecovery.onUseSaved()) {
+                      document.getElementById(titleId)?.focus();
+                    }
+                  }}
+                >
+                  Use saved answer
+                </Button>
+                <Button
+                  variant="warning"
+                  size="sm"
+                  type="button"
+                  disabled={!conflictRecovery.canReplace || conflictRecovery.loading}
+                  onClick={() => {
+                    if (conflictRecovery.onReplaceWithLocal()) {
+                      document.getElementById(titleId)?.focus();
+                    }
+                  }}
+                >
+                  Save my local answer instead
+                </Button>
+              </div>
+              {!conflictRecovery.canReplace ? (
+                <p className="text-xs text-slate-700">
+                  Complete your local answer before replacing the saved version.
+                </p>
+              ) : null}
+            </>
+          )}
+        </section>
+      ) : null}
       {node.question_type === "file_upload" ? (
         // File failures are already announced by the upload-error alert; the
         // badge only covers in-progress/completed transitions here.

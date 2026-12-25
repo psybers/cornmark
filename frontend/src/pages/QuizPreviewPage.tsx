@@ -207,6 +207,7 @@ export function QuizPreviewPage() {
           onFile={(f) => onFile(node, f)}
           fileBusy={false}
           fileStatus="idle"
+          maxFileSizeBytes={preview.max_file_upload_bytes}
           courseId={courseId}
           quizId={qid}
           preview

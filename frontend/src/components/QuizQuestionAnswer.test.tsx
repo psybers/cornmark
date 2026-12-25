@@ -258,7 +258,7 @@ describe("QuizQuestionAnswer accessibility semantics", () => {
       target: { files: [new File(["png"], "diagram.png", { type: "image/png" })] },
     });
 
-    expect(screen.getByText(/diagram\.png isn't an accepted file type/)).toBeInTheDocument();
+    expect(screen.getByText(/diagram\.png is not an accepted file type/)).toBeInTheDocument();
     expect(screen.getByText("Preview attachment failed.")).toBeInTheDocument();
     expect(input).toHaveAttribute(
       "aria-describedby",
@@ -286,8 +286,32 @@ describe("QuizQuestionAnswer accessibility semantics", () => {
       `${TITLE_ID}-body ${TITLE_ID}-file-types`,
     );
     expect(document.getElementById(`${TITLE_ID}-file-types`)).toHaveTextContent(
-      "Accepted files: PDF (.pdf)",
+      "Accepted files: PDF (.pdf). Maximum file size: 10 MiB.",
     );
+  });
+
+  it("rejects an oversized file locally and explains the limit before upload", () => {
+    const question = node({
+      title: "Question 1",
+      question_type: "file_upload",
+      allowed_file_types: ["pdf"],
+      options: [],
+    });
+    const onFile = vi.fn();
+    renderAnswer(question, { maxFileSizeBytes: 5, onFile });
+
+    const input = screen.getByLabelText("Choose file for Question 1");
+    expect(document.getElementById(`${TITLE_ID}-file-types`)).toHaveTextContent(
+      "Maximum file size: 5 bytes",
+    );
+    fireEvent.change(input, {
+      target: { files: [new File(["123456"], "answer.pdf", { type: "application/pdf" })] },
+    });
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "answer.pdf is larger than the 5 bytes limit. Choose a smaller file.",
+    );
+    expect(onFile).not.toHaveBeenCalled();
   });
 
   it("announces autosave transitions in a polite live region", () => {
@@ -340,7 +364,7 @@ describe("QuizQuestionAnswer accessibility semantics", () => {
     for (const [status, text] of [
       ["error", "Save failed — edit the answer to retry"],
       ["incomplete", "Incomplete — previous saved answer kept"],
-      ["conflict", "Changed elsewhere"],
+      ["conflict", "This answer changed elsewhere"],
     ] as const) {
       const { unmount } = renderAnswer(question, {
         status,
@@ -392,7 +416,7 @@ describe("QuizQuestionAnswer accessibility semantics", () => {
     });
     const alerts = screen.getAllByRole("alert");
     expect(alerts.map((el) => el.textContent)).toEqual(
-      expect.arrayContaining([expect.stringContaining("isn't an accepted file type")]),
+      expect.arrayContaining([expect.stringContaining("is not an accepted file type")]),
     );
   });
 });
