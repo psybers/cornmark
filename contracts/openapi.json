@@ -49272,6 +49272,21 @@
                         "type": "boolean",
                         "readOnly": true
                     },
+                    "learner_deadline_reminder": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "learner_digest_frequency": {
+                        "enum": [
+                            "off",
+                            "daily",
+                            "weekly"
+                        ],
+                        "type": "string",
+                        "description": "* `off` - off\n* `daily` - daily\n* `weekly` - weekly",
+                        "x-spec-enum-id": "5d273adae5e5d4d8",
+                        "readOnly": true
+                    },
                     "audiences": {
                         "allOf": [
                             {
@@ -49284,6 +49299,8 @@
                 "required": [
                     "audiences",
                     "learner_assignment_open",
+                    "learner_deadline_reminder",
+                    "learner_digest_frequency",
                     "learner_grade_release",
                     "learner_regrade_request",
                     "learner_submission_receipt",
@@ -50237,6 +50254,19 @@
                     },
                     "learner_submission_receipt": {
                         "type": "boolean"
+                    },
+                    "learner_deadline_reminder": {
+                        "type": "boolean"
+                    },
+                    "learner_digest_frequency": {
+                        "enum": [
+                            "off",
+                            "daily",
+                            "weekly"
+                        ],
+                        "type": "string",
+                        "description": "* `off` - off\n* `daily` - daily\n* `weekly` - weekly",
+                        "x-spec-enum-id": "5d273adae5e5d4d8"
                     }
                 }
             },

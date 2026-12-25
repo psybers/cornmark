@@ -7436,6 +7436,14 @@ export interface components {
             readonly learner_grade_release: boolean;
             readonly learner_regrade_request: boolean;
             readonly learner_submission_receipt: boolean;
+            readonly learner_deadline_reminder: boolean;
+            /**
+             * @description * `off` - off
+             *     * `daily` - daily
+             *     * `weekly` - weekly
+             * @enum {string}
+             */
+            readonly learner_digest_frequency: "off" | "daily" | "weekly";
             readonly audiences: components["schemas"]["NotificationAudiences"];
         };
         /** @description One course where the caller has active observer access. */
@@ -7791,6 +7799,14 @@ export interface components {
             learner_grade_release?: boolean;
             learner_regrade_request?: boolean;
             learner_submission_receipt?: boolean;
+            learner_deadline_reminder?: boolean;
+            /**
+             * @description * `off` - off
+             *     * `daily` - daily
+             *     * `weekly` - weekly
+             * @enum {string}
+             */
+            learner_digest_frequency?: "off" | "daily" | "weekly";
         };
         /** @description Shared profile-config input fields. */
         PatchedPdfAssignmentUpdate: {

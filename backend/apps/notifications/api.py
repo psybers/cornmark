@@ -44,6 +44,8 @@ class NotificationPreferencesSerializer(_StrictSerializer):
     learner_grade_release = serializers.BooleanField()
     learner_regrade_request = serializers.BooleanField()
     learner_submission_receipt = serializers.BooleanField()
+    learner_deadline_reminder = serializers.BooleanField()
+    learner_digest_frequency = serializers.ChoiceField(choices=services.DIGEST_FREQUENCIES)
 
 
 class NotificationAudiencesSerializer(serializers.Serializer[dict[str, bool]]):
@@ -63,6 +65,10 @@ class NotificationPreferencesResponseSerializer(_StrictSerializer):
     learner_grade_release = serializers.BooleanField(read_only=True)
     learner_regrade_request = serializers.BooleanField(read_only=True)
     learner_submission_receipt = serializers.BooleanField(read_only=True)
+    learner_deadline_reminder = serializers.BooleanField(read_only=True)
+    learner_digest_frequency = serializers.ChoiceField(
+        choices=services.DIGEST_FREQUENCIES, read_only=True
+    )
     audiences = NotificationAudiencesSerializer(read_only=True)
 
 
