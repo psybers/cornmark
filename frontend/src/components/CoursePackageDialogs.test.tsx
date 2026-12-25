@@ -193,4 +193,84 @@ describe("CoursePackageImportDialog", () => {
     });
     expect(await screen.findByText(/Importing/)).toBeInTheDocument();
   });
+
+  it("disables the teaching-defaults checkbox for non-instructor targets", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = init?.method ?? "GET";
+        if (url === "/api/v1/auth/csrf/") return Promise.resolve(jsonResponse({ csrf_token: "csrf" }));
+        if (url === "/api/v1/courses/1/assignments/") return Promise.resolve(jsonResponse(assignments));
+        if (url === "/api/v1/courses/1/assessment-packages/imports/" && method === "POST") {
+          return Promise.resolve(jsonResponse(artifact(), 201));
+        }
+        return Promise.resolve(jsonResponse({ detail: "not found" }, 404));
+      }),
+    );
+
+    render(
+      <CoursePackageImportDialog
+        courseId="1"
+        canCreateNew={false}
+        canApplyTeachingDefaults={false}
+        onClose={() => undefined}
+        onComplete={() => undefined}
+      />,
+    );
+
+    const input = await screen.findByLabelText("CornMark package file");
+    const file = new File(["zip"], "assessments.cornmark.zip", { type: "application/zip" });
+    fireEvent.change(input, { target: { files: [file] } });
+    const form = screen.getByRole("button", { name: "Inspect package" }).closest("form");
+    fireEvent.submit(form as HTMLFormElement);
+
+    const checkbox = await screen.findByRole("checkbox", {
+      name: /Apply exported teaching defaults/,
+    });
+    expect(checkbox).toBeDisabled();
+    expect(screen.getByText(/Only instructors in the target course/)).toBeInTheDocument();
+  });
+});
+
+describe("CoursePackageImportDialog scroll regions", () => {
+  it("renders the mapping table inside a labelled keyboard-scroll region", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = init?.method ?? "GET";
+        if (url === "/api/v1/auth/csrf/") return Promise.resolve(jsonResponse({ csrf_token: "csrf" }));
+        if (url === "/api/v1/courses/1/assignments/") return Promise.resolve(jsonResponse(assignments));
+        if (url === "/api/v1/courses/1/assessment-packages/imports/" && method === "POST") {
+          return Promise.resolve(jsonResponse(artifact(), 201));
+        }
+        return Promise.resolve(jsonResponse({ detail: "not found" }, 404));
+      }),
+    );
+
+    render(
+      <CoursePackageImportDialog
+        courseId="1"
+        canCreateNew={false}
+        canApplyTeachingDefaults
+        onClose={() => undefined}
+        onComplete={() => undefined}
+      />,
+    );
+
+    const input = await screen.findByLabelText("CornMark package file");
+    const file = new File(["zip"], "assessments.cornmark.zip", { type: "application/zip" });
+    fireEvent.change(input, { target: { files: [file] } });
+    const form = screen.getByRole("button", { name: "Inspect package" }).closest("form");
+    fireEvent.submit(form as HTMLFormElement);
+
+    await screen.findByText("Quiz one");
+    expect(
+      screen.getByRole("region", { name: "Package assessments and target assignments" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("checkbox", { name: /Apply exported teaching defaults/ }),
+    ).toBeEnabled();
+  });
 });

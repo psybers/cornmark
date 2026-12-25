@@ -23,7 +23,7 @@ from apps.assessment_packages.package import (
     read_package,
     write_package,
 )
-from apps.assessment_packages.transfer import EXPORTERS, IMPORTERS
+from apps.assessment_packages.transfer import EXPORTERS, IMPORTERS, validate_export_roundtrip
 from apps.assignments.models import OutlinePublication, Question
 from apps.courses.models import Course, CourseMember
 from apps.exams.models import ExamTemplate
@@ -249,6 +249,25 @@ def build_package_bytes(
             source, include_settings=include_settings, next_asset_id=next_asset_id
         )
         files.update(asset_files)
+        # Fail fast on importer-enforced structural caps and on the package
+        # byte budget as soon as the running total crosses it, rather than
+        # buffering an unbounded selection into worker memory first. Assets
+        # are stored uncompressed, so input bytes bound the archive size.
+        try:
+            validate_export_roundtrip(str(kind), exported["payload"])
+        except PackageError as exc:
+            raise package_error(exc) from exc
+        total_bytes = sum(len(data) for data in files.values())
+        compressed_limit = int(getattr(settings, "ASSESSMENT_PACKAGE_MAX_BYTES", 150 * 1024 * 1024))
+        if total_bytes > compressed_limit:
+            raise exceptions.ValidationError(
+                {
+                    "assessments": (
+                        "The selected assessments exceed the package size limit; "
+                        "export fewer assessments at once."
+                    )
+                }
+            )
         key = f"a{index}"
         asset_metas: list[dict[str, Any]] = []
         _rewrite_and_collect_asset_meta(exported["payload"], key, asset_metas)

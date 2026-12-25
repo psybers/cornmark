@@ -86,6 +86,21 @@ def _loads_manifest(raw: bytes) -> dict[str, Any]:
     return value
 
 
+def _read_member(archive: zipfile.ZipFile, member: Any) -> bytes:
+    """Read one member, normalizing untrusted-input decompression failures.
+
+    ``zipfile`` raises ``BadZipFile`` for corrupt member data/CRCs,
+    ``NotImplementedError`` for unsupported compression methods, and
+    ``RuntimeError``/``EOFError``/``OSError`` for other malformed-member
+    failures. All of them are safe 400-style validation failures here,
+    never server errors.
+    """
+    try:
+        return archive.read(member)
+    except (zipfile.BadZipFile, NotImplementedError, RuntimeError, EOFError, OSError):
+        raise PackageError("The selected file is not a valid CornMark package.") from None
+
+
 def _string(value: Any, field: str, *, max_len: int = _TEXT_MAX, allow_blank: bool = False) -> str:
     if (
         not isinstance(value, str)
@@ -184,7 +199,7 @@ def read_package(data: bytes) -> PortablePackage:
             raise PackageError(f"Package content exceeds the {uncompressed_limit}-byte limit.")
         if "manifest.json" not in names:
             raise PackageError("Package is missing manifest.json.")
-        manifest = _loads_manifest(archive.read("manifest.json"))
+        manifest = _loads_manifest(_read_member(archive, "manifest.json"))
         if manifest.get("format") != FORMAT:
             raise PackageError("The selected file is not a CornMark assessment package.")
         if manifest.get("format_version") != FORMAT_VERSION:
@@ -239,7 +254,7 @@ def read_package(data: bytes) -> PortablePackage:
                 member = member_infos.get(path)
                 if member is None:
                     raise PackageError("Package is missing a referenced asset file.")
-                data_bytes = archive.read(member)
+                data_bytes = _read_member(archive, member)
                 if len(data_bytes) != int(meta["size_bytes"]):
                     raise PackageError("Package asset size does not match the manifest.")
                 digest = hashlib.sha256(data_bytes).hexdigest()
@@ -294,28 +309,54 @@ def write_package(
     compressed formats, and avoiding deflate keeps generation CPU and
     later compression-ratio validation predictable.
     """
+    # Preflight against the reader's container limits so generation never
+    # produces a package CornMark itself would refuse to import. Entries are
+    # stored uncompressed, so input byte totals predict the archive size.
+    compressed_limit = int(getattr(settings, "ASSESSMENT_PACKAGE_MAX_BYTES", 150 * 1024 * 1024))
+    uncompressed_limit = int(
+        getattr(settings, "ASSESSMENT_PACKAGE_MAX_UNCOMPRESSED_BYTES", 300 * 1024 * 1024)
+    )
+    if not assessments or len(assessments) > MAX_ASSESSMENTS:
+        raise PackageError("Package must contain between 1 and 100 assessments.")
+    asset_count = sum(len(assessment.get("assets", [])) for assessment in assessments)
+    if asset_count > MAX_ASSETS:
+        raise PackageError(
+            "The selected assessments contain too many files for one package; "
+            "export fewer assessments at once."
+        )
+    manifest = {
+        "format": FORMAT,
+        "format_version": FORMAT_VERSION,
+        "includes_settings": includes_settings,
+        "assessments": assessments,
+    }
+    if teaching_defaults is not None:
+        manifest["teaching_defaults"] = teaching_defaults
+    manifest_bytes = json.dumps(
+        manifest, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    ).encode("utf-8")
+    if len(manifest_bytes) > MANIFEST_MAX_BYTES:
+        raise PackageError(
+            "The selected assessments are too large for one package; "
+            "export fewer assessments at once."
+        )
+    total_bytes = len(manifest_bytes) + sum(
+        len(assets[meta["id"]])
+        for assessment in assessments
+        for meta in assessment.get("assets", [])
+    )
+    if total_bytes > compressed_limit or total_bytes > uncompressed_limit:
+        raise PackageError(
+            "The selected assessments exceed the package size limit; "
+            "export fewer assessments at once."
+        )
     output = io.BytesIO()
     with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_STORED) as archive:
-        manifest = {
-            "format": FORMAT,
-            "format_version": FORMAT_VERSION,
-            "includes_settings": includes_settings,
-            "assessments": assessments,
-        }
-        if teaching_defaults is not None:
-            manifest["teaching_defaults"] = teaching_defaults
-        archive.writestr(
-            "manifest.json",
-            json.dumps(manifest, sort_keys=True, separators=(",", ":"), ensure_ascii=False),
-        )
+        archive.writestr("manifest.json", manifest_bytes)
         for assessment in assessments:
             for meta in assessment.get("assets", []):
                 archive.writestr(meta["path"], assets[meta["id"]])
-    data = output.getvalue()
-    limit = int(getattr(settings, "ASSESSMENT_PACKAGE_MAX_BYTES", 150 * 1024 * 1024))
-    if len(data) > limit:
-        raise PackageError(f"Package exceeds the {limit}-byte limit.")
-    return data
+    return output.getvalue()
 
 
 def asset_manifest_entry(

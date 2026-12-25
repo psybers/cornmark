@@ -730,6 +730,7 @@ export function CourseOverviewPage() {
         <CoursePackageImportDialog
           courseId={courseId}
           canCreateNew={isInstructor && (course.lms_provider === "lti" || !course.has_lms)}
+          canApplyTeachingDefaults={isInstructor}
           onClose={() => setShowPackageImport(false)}
           onComplete={load}
         />

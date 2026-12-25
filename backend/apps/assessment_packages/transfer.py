@@ -515,6 +515,39 @@ def _group_kwargs(settings_obj: dict[str, Any], *, include_settings: bool) -> di
 # Exam
 
 
+def validate_export_roundtrip(kind: str, payload: dict[str, Any]) -> None:
+    """Reject exported content exceeding importer-enforced structural caps.
+
+    Importers bound hostile packages with count/size caps (outline nodes,
+    rubric entries, template versions, quiz images, project tests). Real
+    course content is almost always far smaller, but without this preflight
+    an extreme source assessment would export successfully and then fail to
+    import — producing a package CornMark itself refuses. Validation reuses
+    the importer's own outline/quiz validators so the two sides cannot drift.
+    """
+    if kind in {"exam", "pdf_assignment"}:
+        _validate_outline(payload.get("outline"))
+    if kind == "exam":
+        template = payload.get("template") or {}
+        if len(template.get("versions") or []) > 100:
+            raise _bad(
+                "This exam has too many template versions to export; "
+                "the portable format supports at most 100."
+            )
+    elif kind == "quiz":
+        _validate_quiz_questions(payload.get("questions"))
+        if len(payload.get("images") or []) > 100:
+            raise _bad(
+                "This quiz has too many images to export; "
+                "the portable format supports at most 100 per quiz."
+            )
+    elif kind == "code_project":
+        tests = payload.get("tests") or []
+        criteria = payload.get("manual_criteria") or []
+        if len(tests) > _MAX_TESTS or len(criteria) > _MAX_TESTS:
+            raise _bad("This project has too many tests or criteria to export.")
+
+
 def export_exam(
     assignment: Assignment, *, include_settings: bool, next_asset_id: Any
 ) -> tuple[dict[str, Any], dict[str, bytes]]:

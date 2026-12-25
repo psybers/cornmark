@@ -16,6 +16,7 @@ import {
 } from "../api/client";
 import { formatPoints } from "../lib/points";
 import { canCreateLocalAssignmentInCourse, type DuplicationCourseRow } from "../lib/duplication";
+import { ScrollRegion } from "./ScrollRegion";
 import { Button } from "./Button";
 import { InlineError, LoadingState } from "./states";
 import { ModalDialog } from "./ModalDialog";
@@ -205,7 +206,7 @@ export function CoursePackageExportDialog({
             {!rows || rows.length === 0 ? (
               <p className="mt-2 text-sm text-slate-600">No configured assessments are available to export.</p>
             ) : (
-              <div className="mt-2 max-h-72 overflow-y-auto rounded border border-slate-200">
+              <ScrollRegion label="Assessments to export" className="mt-2 max-h-72 overflow-y-auto rounded border border-slate-200">
                 <table className="w-full text-left text-sm tabular-nums">
                   <thead className="bg-slate-50">
                     <tr>
@@ -244,7 +245,7 @@ export function CoursePackageExportDialog({
                     })}
                   </tbody>
                 </table>
-              </div>
+              </ScrollRegion>
             )}
           </fieldset>
           <label className="flex items-start gap-2 text-sm">
@@ -282,6 +283,7 @@ export function CoursePackageExportDialog({
 export function CoursePackageImportDialog({
   courseId,
   canCreateNew,
+  canApplyTeachingDefaults,
   allowedKinds,
   targetCourses,
   onClose,
@@ -290,6 +292,8 @@ export function CoursePackageImportDialog({
 }: {
   courseId: string;
   canCreateNew: boolean;
+  /** Whether the requester is an instructor in the fixed target course. */
+  canApplyTeachingDefaults?: boolean;
   /** When omitted, all package assessment kinds are importable. */
   allowedKinds?: Set<ExportableAssessment["kind"]>;
   /** Staff target courses for the duplicate-dialog import workflow. */
@@ -344,6 +348,12 @@ export function CoursePackageImportDialog({
   const resolvedCanCreateNew = targetCourses
     ? canCreateLocalAssignmentInCourse(targetCourse)
     : canCreateNew;
+  // Teaching defaults write instructor-owned course settings, so the control
+  // is disabled for TA targets instead of failing with a predictable 403.
+  const instructorInTarget = targetCourses
+    ? targetCourse?.role === "instructor"
+    : Boolean(canApplyTeachingDefaults);
+  const effectiveApplyDefaults = applyDefaults && instructorInTarget;
   const active = artifact?.job != null && ACTIVE_JOB_STATUSES.has(artifact.job.status);
   const importStarted = artifact?.job != null && artifact.job.total_items > 0 && artifact.import_results.length > 0;
 
@@ -402,7 +412,7 @@ export function CoursePackageImportDialog({
     try {
       const started = await startAssessmentPackageImport(targetCourseId, artifact.id, {
         selections,
-        apply_teaching_defaults: applyDefaults,
+        apply_teaching_defaults: effectiveApplyDefaults,
       });
       setArtifact(started);
     } catch (e) {
@@ -504,7 +514,7 @@ export function CoursePackageImportDialog({
               <p className="text-slate-700">Import was cancelled.</p>
             )}
           </div>
-          <div className="overflow-x-auto rounded border border-slate-200">
+          <ScrollRegion label="Import results" className="overflow-x-auto rounded border border-slate-200">
             <table className="w-full text-left text-sm tabular-nums">
               <thead className="bg-slate-50">
                 <tr>
@@ -531,7 +541,7 @@ export function CoursePackageImportDialog({
                 ))}
               </tbody>
             </table>
-          </div>
+          </ScrollRegion>
           <div className="flex justify-end">
             <Button variant="primary" size="lg" type="button" onClick={onClose}>Close</Button>
           </div>
@@ -552,7 +562,7 @@ export function CoursePackageImportDialog({
               {skippedRows.length} assessment{skippedRows.length === 1 ? " is" : "s are"} hidden because {skippedRows.length === 1 ? "its type does" : "their types do"} not match this import workflow.
             </p>
           ) : null}
-          <div className="overflow-x-auto rounded border border-slate-200">
+          <ScrollRegion label="Package assessments and target assignments" className="overflow-x-auto rounded border border-slate-200">
             <table className="w-full min-w-[48rem] text-left text-sm tabular-nums">
               <thead className="bg-slate-50">
                 <tr>
@@ -622,19 +632,23 @@ export function CoursePackageImportDialog({
                 })}
               </tbody>
             </table>
-          </div>
+          </ScrollRegion>
           {summary?.has_teaching_defaults ? (
             <label className="flex items-start gap-2 text-sm">
               <input
                 type="checkbox"
                 className="mt-1"
-                checked={applyDefaults}
+                checked={effectiveApplyDefaults}
+                disabled={!instructorInTarget}
                 onChange={(event) => setApplyDefaults(event.target.checked)}
               />
               <span>
                 <span className="font-medium">Apply exported teaching defaults to this course</span>
                 <span className="block text-xs text-slate-600">
-                  Changes the course-wide default rubric scoring mode, negative/over-maximum rubric behavior, and regrade-request window. Instructors only.
+                  Changes the course-wide default rubric scoring mode, negative/over-maximum rubric behavior, and regrade-request window.
+                  {instructorInTarget
+                    ? " Instructors only."
+                    : " Only instructors in the target course can apply teaching defaults."}
                 </span>
               </span>
             </label>

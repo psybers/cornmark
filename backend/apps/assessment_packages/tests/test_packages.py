@@ -464,3 +464,117 @@ def test_fixed_pdf_template_roundtrip(
     copied_leaf = target.outline_questions.get(title="Q1")
     assert imported_revision.regions[0]["question_id"] == copied_leaf.id
     assert imported.description == "Upload your work"
+def test_zip_reader_normalizes_corrupt_member_errors() -> None:
+    """Corrupt/deflated members must surface as PackageError, never 500s."""
+    from apps.assessment_packages.package import (
+        FORMAT,
+        FORMAT_VERSION,
+        asset_manifest_entry,
+        write_package,
+    )
+
+    asset_id = "asset1"
+    data = PNG_BYTES
+    meta = asset_manifest_entry(
+        asset_id=asset_id,
+        assessment_key="a1",
+        filename="image.png",
+        content_type="image/png",
+        data=data,
+        extension="png",
+    )
+    good = write_package(
+        assessments=[
+            {
+                "key": "a1",
+                "kind": "quiz",
+                "name": "Quiz",
+                "points_possible": "10",
+                "settings": {},
+                "payload": {},
+                "assets": [meta],
+            }
+        ],
+        assets={asset_id: data},
+        includes_settings=True,
+    )
+    # Flip bytes inside the stored asset payload so the CRC no longer matches.
+    corrupted = bytearray(good)
+    offset = bytes(good).find(PNG_BYTES[:16])
+    assert offset > 0
+    corrupted[offset + 20] ^= 0xFF
+    with pytest.raises(PackageError, match="not a valid CornMark package"):
+        read_package(bytes(corrupted))
+    assert FORMAT == "cornmark-assessment-package" and FORMAT_VERSION == 1
+
+
+def test_write_package_preflights_reader_limits() -> None:
+    """Generation must refuse packages the reader/importer would reject."""
+    import json
+
+    from apps.assessment_packages.package import MAX_ASSETS, write_package
+
+    base = {
+        "key": "a1",
+        "kind": "quiz",
+        "name": "Quiz",
+        "points_possible": "10",
+        "settings": {},
+        "payload": {},
+        "assets": [],
+    }
+    with pytest.raises(PackageError, match="between 1 and 100"):
+        write_package(assessments=[], assets={}, includes_settings=True)
+    with pytest.raises(PackageError, match="between 1 and 100"):
+        write_package(
+            assessments=[dict(base, key=f"a{i}") for i in range(101)],
+            assets={},
+            includes_settings=True,
+        )
+    too_many_assets = dict(base)
+    too_many_assets["assets"] = [
+        {
+            "id": f"asset{i}",
+            "path": f"assets/a1/asset{i}.png",
+            "filename": "x.png",
+            "content_type": "image/png",
+            "size_bytes": 1,
+            "sha256": "0" * 64,
+        }
+        for i in range(1, MAX_ASSETS + 2)
+    ]
+    with pytest.raises(PackageError, match="too many files"):
+        write_package(
+            assessments=[too_many_assets],
+            assets={f"asset{i}": b"x" for i in range(1, MAX_ASSETS + 2)},
+            includes_settings=True,
+        )
+    huge = dict(base)
+    huge["payload"] = {"blob": "x" * (5 * 1024 * 1024)}
+    with pytest.raises(PackageError, match="too large"):
+        write_package(assessments=[huge], assets={}, includes_settings=True)
+    assert json.dumps({}) == "{}"
+
+
+def test_export_roundtrip_preflight_rejects_extreme_content() -> None:
+    """Structural caps shared with importers fail at export time."""
+    from apps.assessment_packages.transfer import validate_export_roundtrip
+
+    with pytest.raises(PackageError, match="template versions"):
+        validate_export_roundtrip(
+            "exam",
+            {
+                "outline": {"questions": []},
+                "template": {"versions": [{"key": f"v{i}"} for i in range(101)]},
+            },
+        )
+    with pytest.raises(PackageError, match="too many images"):
+        validate_export_roundtrip(
+            "quiz",
+            {"questions": [], "images": [{"asset_id": f"asset{i}"} for i in range(101)]},
+        )
+    # Content within the caps passes quietly.
+    validate_export_roundtrip(
+        "exam", {"outline": {"questions": []}, "template": {"versions": []}}
+    )
+    validate_export_roundtrip("quiz", {"questions": [], "images": []})
