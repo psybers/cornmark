@@ -309,7 +309,7 @@ jobs:
         if: always() && matrix.group == 'a'
         uses: actions/upload-artifact@v4
         with:
-          name: axe-reports-${{ matrix.group }}
+          name: axe-reports-${{ matrix.group }}-attempt-${{ github.run_attempt }}
           # axe-reports/ is written directly by the scan harness and
           # survives across the per-spec runs (passing tests delete their
           # Playwright output dirs, so attachments alone never reach the
@@ -327,7 +327,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-failure-context-${{ matrix.group }}
+          name: playwright-failure-context-${{ matrix.group }}-attempt-${{ github.run_attempt }}
           path: frontend/test-results/
           if-no-files-found: error
           retention-days: 30

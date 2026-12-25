@@ -170,6 +170,9 @@ export function PdfPane({
     w: number;
     h: number;
   } | null>(null);
+  // Viewport size is reactive because surrounding disclosures and responsive
+  // layout can resize the pane without any React state changing in PdfPane.
+  const [viewportSize, setViewportSize] = useState({ w: 0, h: 0 });
   // CSS-scale preview of an in-progress zoom gesture (wheel pinch or
   // repeated button clicks): gives live feedback without a pdf.js
   // re-render per event; the real zoom commits once the gesture
@@ -215,6 +218,26 @@ export function PdfPane({
   const onZoomChangeRef = useRef(onZoomChange);
   const onViewZoomRef = useRef(onViewZoom);
   const onPageSizeRef = useRef(onPageSize);
+
+  useEffect(() => {
+    const vp = viewportRef.current;
+    if (!vp) return;
+    const measure = () => {
+      setViewportSize((prev) =>
+        prev.w === vp.clientWidth && prev.h === vp.clientHeight
+          ? prev
+          : { w: vp.clientWidth, h: vp.clientHeight },
+      );
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", measure);
+      return () => window.removeEventListener("resize", measure);
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(vp);
+    return () => observer.disconnect();
+  }, []);
 
   // Apply a normalized anchor once per request: center the saved page
   // point in the viewport regardless of current pane size.
@@ -662,6 +685,30 @@ export function PdfPane({
   const pages = numPages ?? null;
   const canPrev = pages === null || page > 1;
   const canNext = pages === null || page < pages;
+
+  // Clip the transformed page in its own box as well as through the
+  // viewport's overflow. The two are visually equivalent, but the explicit
+  // clip lets accessibility inspection tools model the real painted bounds
+  // of the large panned page instead of treating its clipped off-viewport
+  // geometry as overlapping neighboring controls. Negative/out-of-range
+  // insets are clamped away: the page has no painted content outside its own
+  // box. During a transient CSS zoom preview the transform origin makes the
+  // inverse mapping non-linear; viewport overflow remains the visual clip
+  // for that brief gesture state.
+  let pdfClipPath: string | undefined;
+  if (
+    !zoomPreview &&
+    pageSize &&
+    pageSize.key === renderKey &&
+    viewportSize.w > 0 &&
+    viewportSize.h > 0
+  ) {
+    const top = Math.max(0, -pan.y);
+    const right = Math.max(0, pageSize.w - (viewportSize.w - pan.x));
+    const bottom = Math.max(0, pageSize.h - (viewportSize.h - pan.y));
+    const left = Math.max(0, -pan.x);
+    pdfClipPath = `inset(${top}px ${right}px ${bottom}px ${left}px)`;
+  }
   // During a previewed zoom gesture the label and button states track
   // the preview target; only the PDF re-render waits for the debounce.
   const viewZoom = zoomPreview?.z ?? zoom;
@@ -857,6 +904,7 @@ export function PdfPane({
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
         data-testid="pdf-viewport"
+        data-render-complete={pageSize?.key === renderKey ? "true" : undefined}
       >
         {loadError && loadError.url === url ? (
           <div className="flex h-full items-center justify-center p-6 text-center text-sm text-red-700">
@@ -902,6 +950,7 @@ export function PdfPane({
                 transformOrigin: zoomPreview
                   ? `${zoomPreview.ox}px ${zoomPreview.oy}px`
                   : undefined,
+                clipPath: pdfClipPath,
               }}
             >
               {(["a", "b"] as const).map((id) => {

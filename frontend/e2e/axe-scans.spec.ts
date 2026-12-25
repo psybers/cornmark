@@ -120,6 +120,24 @@ test.describe("axe WCAG A/AA scans", () => {
       page.getByRole("heading", { name: /Grading — Stu Dent/ }),
     ).toBeVisible();
     await expect(page.getByRole("checkbox").first()).toBeVisible();
+    // Wait for the current pdf.js render rather than scanning whatever
+    // transient canvas/text-layer state happens to exist when grading data
+    // arrives. PdfPane exposes this only after render success for the active
+    // page/zoom/rotation key.
+    await expect(page.getByTestId("pdf-viewport")).toHaveAttribute(
+      "data-render-complete",
+      "true",
+    );
+    // Keep the transcript disclosure inside the browser viewport before
+    // scanning. Axe's color-contrast stack builder cannot reliably evaluate
+    // clipped offscreen-below-the-fold content even when it is reachable by
+    // document scrolling; this is exposure stabilization, not an exclusion.
+    const transcript = page.locator("summary", { hasText: "Text transcript of the PDF" });
+    await transcript.scrollIntoViewIfNeeded();
+    await transcript.click();
+    await expect(
+      page.getByText("The answer to question one is forty-two."),
+    ).toBeVisible();
     await scanAxeWcagAA(page, "grading-workspace", info, {
       configure: (builder) =>
         // Documented false positive: the pdf.js text layer is transparent

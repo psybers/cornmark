@@ -497,5 +497,12 @@ describe("LearnerExamPage — LA-01 transcript", () => {
     expect(
       screen.getByRole("heading", { name: "Page 1" }),
     ).toBeInTheDocument();
+    const scrollRegion = screen.getByRole("region", {
+      name: "Text transcript of the PDF",
+    });
+    expect(scrollRegion).toHaveAttribute("data-scroll-region");
+    expect(scrollRegion).toContainElement(
+      screen.getByText("Text transcript of the PDF"),
+    );
   });
 });

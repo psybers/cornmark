@@ -77,15 +77,22 @@ const PDF_GLYPH_BUTTONS =
 const REVIEWED_GLYPH_CONTROL_SUPPRESSIONS: IncompleteSuppression[] = [
   {
     rule: "label-content-name-mismatch",
-    selector: "button[data-md-tool]",
+    selector:
+      'button[data-md-tool][aria-label="Bold"], ' +
+      'button[data-md-tool][aria-label="Italic"], ' +
+      'button[data-md-tool][aria-label="Inline code"], ' +
+      'button[data-md-tool][aria-label="Code block"], ' +
+      'button[data-md-tool][aria-label="Bulleted list"], ' +
+      'button[data-md-tool][aria-label="Horizontal rule"]',
     reason:
-      "Markdown toolbar buttons use compact symbolic visible labels ('B', 'I', '</>', '\\u2022', " +
-      "'---'). axe's is-human-interpretable heuristic cannot classify single characters or " +
-      "punctuation-only strings as visible text labels, so these controls are INHERENTLY " +
-      "indeterminate for this rule — no aria-label change can make them determinate. The " +
-      "accessible names do contain the visible alphanumeric text where one exists (enforced " +
+      "These exact markdown toolbar buttons use compact symbolic visible labels ('B', 'I', '</>', " +
+      "'{ }', '\\u2022', '---'). axe's is-human-interpretable heuristic cannot classify single " +
+      "characters or punctuation-only strings as visible text labels, so these controls are " +
+      "INHERENTLY indeterminate for this rule — no aria-label change can make them determinate. " +
+      "The accessible names do contain the visible alphanumeric text where one exists (enforced " +
       "by mdToolName), and the audit manually reviewed this glyph/symbol toolbar family. " +
-      "Scoped to the shared toolbar hook only; a measurable violation still fails.",
+      "Multi-character alphanumeric tools are deliberately outside this suppression; a measurable " +
+      "violation still fails.",
   },
 
   {
@@ -123,7 +130,7 @@ const REVIEWED_GLYPH_CONTROL_SUPPRESSIONS: IncompleteSuppression[] = [
     glyphOnly: true,
     reason:
       "Glyph-only navigation/pan/zoom buttons in the shared secondary-button treatment " +
-      "(text-slate-700 #334155 on white — manually computed ~12.6:1). The audit's manual token " +
+      "(text-slate-700 #334155 on white — manually computed ~10.4:1). The audit's manual token " +
       "review of exactly these PDF-pane controls confirmed adequate contrast; axe cannot " +
       "determine the effective background for them because they sit in chrome layered over " +
       "the canvas-rendered PDF page, so the evaluation is indeterminate. A measurable " +
@@ -131,13 +138,14 @@ const REVIEWED_GLYPH_CONTROL_SUPPRESSIONS: IncompleteSuppression[] = [
   },
   {
     rule: "color-contrast",
-    selector: 'span[aria-hidden="true"].text-3xl',
+    selector: "[data-disclosure-glyph]",
     glyphOnly: true,
     reason:
-      "Version-card disclosure triangles (▸/▾ glyphs): non-text symbols in slate-600 (#475569) " +
-      "on white — manually computed ≈7.5:1. The audit's manual token review of these " +
-      "exam-template disclosure triangles confirmed adequate contrast; the result is " +
-      "indeterminate only because axe cannot measure symbol-only decorative content.",
+      "Manually reviewed disclosure triangles (▸/▾ glyphs) on exam-template version cards and " +
+      "scan-batch packet/order disclosures: non-text symbols in slate-600 (#475569) on white — " +
+      "manually computed ≈7.5:1. The result is indeterminate only because axe cannot measure " +
+      "symbol-only decorative content. The dedicated hook keeps the suppression limited to the " +
+      "reviewed disclosure glyph family.",
   },
 ];
 
