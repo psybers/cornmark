@@ -1658,28 +1658,54 @@ def test_roster_sync_reconciles_and_flags_changes(
     from apps.lms.models import Enrollment, Student
 
     adapter = _FakeSyncAdapter(
-        rosters={"c1": [[_student("s1", "Ada", sis="1"), _student("s2", "Bob")]]}
+        rosters={
+            "c1": [
+                [
+                    _student("s1", "Ada", sis="1", login="ada@example.edu"),
+                    _student("s2", "Bob"),
+                ]
+            ]
+        }
     )
     _install_adapter(monkeypatch, adapter)
     job, item = _roster_job(linked_course)
     sync.sync_course_roster(item, job)
 
     # s2 drops out; s1 changes name → both flagged for review.
-    adapter._rosters = {"c1": [[_student("s1", "Ada Lovelace", sis="1")]]}
+    adapter._rosters = {
+        "c1": [[_student("s1", "Ada Lovelace", sis="1", login="ada-new@example.edu")]]
+    }
     sync.sync_course_roster(item, job)
 
     e1 = Enrollment.objects.get(course=linked_course, student__provider_user_id="s1")
     e2 = Enrollment.objects.get(course=linked_course, student__provider_user_id="s2")
     assert e1.state == Enrollment.State.ACTIVE and e1.needs_review is True
     assert e2.state == Enrollment.State.INACTIVE and e2.needs_review is True
+    assert e1.review_changes == [
+        {"field": "name", "previous": "Ada", "current": "Ada Lovelace"},
+        {"field": "login_id", "previous": "ada@example.edu", "current": "ada-new@example.edu"},
+    ]
+    assert e2.review_changes == [{"field": "state", "previous": "active", "current": "inactive"}]
     # Student/Enrollment rows are preserved (identity data for matching).
     assert Student.objects.filter(provider_user_id="s2").exists()
 
-    # s2 returns → reactivated and flagged again.
-    adapter._rosters = {"c1": [[_student("s1", "Ada Lovelace", sis="1"), _student("s2", "Bob")]]}
+    # s2 returns → reactivated and flagged again. Evidence accumulates while
+    # the row remains unacknowledged, so staff can see both transitions.
+    adapter._rosters = {
+        "c1": [
+            [
+                _student("s1", "Ada Lovelace", sis="1", login="ada-new@example.edu"),
+                _student("s2", "Bob"),
+            ]
+        ]
+    }
     sync.sync_course_roster(item, job)
     e2.refresh_from_db()
     assert e2.state == Enrollment.State.ACTIVE and e2.needs_review is True
+    assert e2.review_changes == [
+        {"field": "state", "previous": "active", "current": "inactive"},
+        {"field": "state", "previous": "inactive", "current": "active"},
+    ]
 
 
 @pytest.mark.django_db
@@ -1746,6 +1772,9 @@ def test_roster_sync_identity_change_flags_enrollments_in_other_courses(
     e2 = Enrollment.objects.get(course=other_course, student__provider_user_id="s1")
     assert e1.needs_review is True
     assert e2.needs_review is True
+    expected_changes = [{"field": "name", "previous": "Ada", "current": "Ada Lovelace"}]
+    assert e1.review_changes == expected_changes
+    assert e2.review_changes == expected_changes
     # The shared student record itself is updated once.
     assert Student.objects.get(provider_user_id="s1").name == "Ada Lovelace"
 
@@ -1816,6 +1845,9 @@ def test_roster_sync_stores_sections_and_flags_changes(
     enrollment.refresh_from_db()
     assert enrollment.section == "Section B"
     assert enrollment.needs_review is True
+    assert enrollment.review_changes == [
+        {"field": "section", "previous": "Section A, Section C", "current": "Section B"}
+    ]
 
 
 @pytest.mark.django_db
@@ -1952,7 +1984,12 @@ def test_roster_api_member_read_and_trigger(
         name="Ada",
         sis_user_id="00123",
     )
-    Enrollment.objects.create(course=linked_course, student=student, needs_review=True)
+    Enrollment.objects.create(
+        course=linked_course,
+        student=student,
+        needs_review=True,
+        review_changes=[{"field": "section", "previous": None, "current": "Section 9"}],
+    )
     _login(csrf_client, "owner@example.com")
 
     rows = _json(csrf_client.get(f"/api/v1/courses/{linked_course.pk}/roster/"))
@@ -1963,6 +2000,7 @@ def test_roster_api_member_read_and_trigger(
     assert row["sis_user_id"] == "00123"
     assert row["state"] == "active"
     assert row["needs_review"] is True
+    assert row["review_changes"] == [{"field": "section", "previous": None, "current": "Section 9"}]
 
     # Instructor can trigger roster sync via the jobs endpoint.
     response = _send(

@@ -30,7 +30,7 @@ The course **roster** is the list of students synced from the institution's LMS,
 
 Student rows can be corrected or removed through each row's actions — by instructors always, and by TAs unless the course restricts roster updates to instructors only (see the [staff permissions matrix](staff-permissions.md)). Manual students allow name, email/login ID, and SIS ID edits. LMS-synced student identity fields stay locked because the LMS owns them. Only instructors manage staff rows: staff can be switched between instructor and TA, but students cannot be converted into staff from the roster. Deleting an unused student removes the local row; deleting one referenced by grading or workflow history marks it inactive instead so the history remains intact. LMS-backed rows may reappear or regain provider-owned values on the next roster sync.
 
-When a roster sync detects a changed name, institutional ID, enrollment state, or section, the row shows a **Changed — review** badge. Staff check the row and clear the flag with **Mark reviewed** (or **Mark all reviewed** for the whole list); the flag stays until then.
+When a roster sync detects a changed name, institutional ID, enrollment state, or section, the row shows a **Changed — review** badge with a compact old-to-new summary of the latest provider-observed change; rows with several unacknowledged changes include an expandable list. Staff check that evidence and clear the flag with **Mark reviewed** (or **Mark all reviewed** for the whole list); the flag and its recorded change evidence stay until then.
 
 ![Course roster page](images/course-roster.png)
 

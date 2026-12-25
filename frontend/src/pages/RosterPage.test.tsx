@@ -30,9 +30,13 @@ const ENROLLMENT = {
   provider_user_id: "42",
   sis_user_id: "00123",
   login_id: null,
-  section: "Section A",
+  section: "Section B",
   state: "active",
   needs_review: true,
+  review_changes: [
+    { field: "section", previous: "Section A", current: "Section B" },
+    { field: "sis_user_id", previous: null, current: "00123" },
+  ],
   last_synced_at: "2026-01-01T00:00:00Z",
 };
 
@@ -131,7 +135,14 @@ function stubApiWithReview(role: string = "instructor", postFails = false) {
     } else if (url.startsWith("/api/v1/courses/c1/roster/staff/")) {
       body = paginated([]);
     } else if (url.startsWith("/api/v1/courses/c1/roster/")) {
-      body = paginated([{ ...ENROLLMENT, id: "7", needs_review: flagged }]);
+      body = paginated([
+        {
+          ...ENROLLMENT,
+          id: "7",
+          needs_review: flagged,
+          review_changes: flagged ? ENROLLMENT.review_changes : [],
+        },
+      ]);
     } else if (url.startsWith("/api/v1/courses/c1/members/")) {
       body = paginated([MEMBER]);
     } else if (url.startsWith("/api/v1/courses/c1/jobs/")) {
@@ -200,6 +211,7 @@ function stubApiWithManualAdd(options: {
           section: "",
           state: "active",
           needs_review: false,
+          review_changes: [],
           last_synced_at: null,
         };
         rosterRows.push(enrollment);
@@ -368,9 +380,12 @@ describe("RosterPage", () => {
   it("renders cached roster with IDs, state, review flag, and missing-ID warning", async () => {
     renderApp("/courses/c1/roster");
     expect(await screen.findByText("Ada Lovelace")).toBeInTheDocument();
-    expect(screen.getByText("00123")).toBeInTheDocument(); // leading zeros preserved
+    expect(screen.getAllByText("00123").length).toBeGreaterThan(0); // leading zeros preserved
     expect(screen.getByText("Changed — review")).toBeInTheDocument();
-    expect(screen.getByText("Section A")).toBeInTheDocument();
+    expect(screen.getByText("Section B")).toBeInTheDocument();
+    expect(screen.getAllByText(/SIS ID: missing → 00123/).length).toBeGreaterThan(0);
+    expect(screen.getByText("All 2 recorded changes")).toBeInTheDocument();
+    expect(screen.getByText(/Section: Section A → Section B/)).toBeInTheDocument();
     expect(screen.getAllByText("missing").length).toBeGreaterThan(0); // login_id null
     expect(screen.getByText(/1 learner missing institutional identifiers/)).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Course roster", level: 1 })).toBeInTheDocument();
