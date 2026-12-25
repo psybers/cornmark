@@ -7424,6 +7424,7 @@ export interface components {
             readonly learner_assignment_open: boolean;
             readonly learner_grade_release: boolean;
             readonly learner_regrade_request: boolean;
+            readonly learner_submission_receipt: boolean;
             readonly audiences: components["schemas"]["NotificationAudiences"];
         };
         /** @description One course where the caller has active observer access. */
@@ -7770,7 +7771,7 @@ export interface components {
         PatchedManualObserverUpdate: {
             enrollment_ids?: number[];
         };
-        /** @description All six toggles; PATCH sends ``partial=True`` so subsets validate. */
+        /** @description Email toggles; PATCH sends ``partial=True`` so subsets validate. */
         PatchedNotificationPreferences: {
             staff_join_request?: boolean;
             staff_regrade_request?: boolean;
@@ -7778,6 +7779,7 @@ export interface components {
             learner_assignment_open?: boolean;
             learner_grade_release?: boolean;
             learner_regrade_request?: boolean;
+            learner_submission_receipt?: boolean;
         };
         /** @description Shared profile-config input fields. */
         PatchedPdfAssignmentUpdate: {

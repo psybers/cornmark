@@ -50,3 +50,7 @@ Once course staff release project results, submissions close even if the deadlin
 ![Learner released-exam view](images/learner-exam.png)
 
 If your join request is still awaiting instructor approval, its course appears as a tab on the home page; opening it shows the pending state and lets you cancel the request.
+
+## Email updates
+
+CornMark emails you when a staff member approves or rejects your join request, when new work opens, when grades are released, and when a regrade request you filed is resolved. Accepted PDF, quiz, and code-project submissions also trigger a short receipt email confirming that CornMark received your work — the receipt never contains your answers, files, or grades. You can turn optional emails off in **Settings** under **Email notifications**; the site itself always shows the same state, so nothing depends on reading email.

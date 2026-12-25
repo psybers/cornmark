@@ -15,6 +15,7 @@ from apps.accounts.models import User
 from apps.accounts.testutils import approved_learner_link
 from apps.courses.models import Course, CourseMember
 from apps.lms.models import Assignment, Enrollment, LmsConnection, Student
+from apps.notifications.models import NotificationOutbox
 from apps.quizzes import attempts as attempt_services
 from apps.quizzes import extensions as quiz_extensions
 from apps.quizzes import grading, services
@@ -293,6 +294,9 @@ def test_attempt_create_get_and_submit(course: Course, members: None, quiz: Quiz
     assert resp3.json()["attempt"]["state"] == "submitted"
     assert resp3.json()["attempt"]["writable"] is False
     assert QuizAttempt.objects.count() == 1
+    receipt = NotificationOutbox.objects.get(kind="learner_submission_receipt")
+    assert receipt.recipient_user_id == user.pk
+    assert receipt.dedupe_key == f"submission-receipt:quiz-attempt:{attempt['id']}:{user.pk}"
 
 
 def test_attempt_blocked_before_open(course: Course, members: None, quiz: Quiz) -> None:

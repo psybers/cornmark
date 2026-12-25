@@ -111,6 +111,7 @@ export async function mockBaseLearnerApis(page: Page) {
         learner_assignment_open: true,
         learner_grade_release: true,
         learner_regrade_request: true,
+        learner_submission_receipt: true,
         audiences: { staff: false, learner: true },
       },
     }),

@@ -33,6 +33,7 @@ from apps.jobs import tasks as job_tasks
 from apps.jobs.models import Job, JobItem
 from apps.jobs.registry import get_handler, queue_for_kind
 from apps.lms.models import Assignment, Enrollment, LmsConnection, Student
+from apps.notifications.models import NotificationOutbox
 from apps.projects import services, submissions
 from apps.projects.models import (
     CodeAttempt,
@@ -739,6 +740,9 @@ def test_submit_creates_pending_attempt_and_runner_job(
     # The kind routes to the dedicated runner queue.
     assert queue_for_kind(KIND_ATTEMPT_RUN) == "runner"
     assert get_handler(KIND_ATTEMPT_RUN) is submissions.run_attempt_item
+    receipt = NotificationOutbox.objects.get(kind="learner_submission_receipt")
+    assert receipt.recipient_user_id == user.pk
+    assert receipt.dedupe_key == f"submission-receipt:project-attempt:{attempt.pk}:{user.pk}"
 
 
 def default_store_read(key: str) -> bytes:
