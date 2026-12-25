@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -90,6 +90,9 @@ describe("PageSelectionThumbEditor", () => {
         name: /Page 2 — .*Q2 \(Problem 2\)/,
       }),
     ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Shift\+click another page to select or deselect/),
+    ).toHaveTextContent("Shift+Enter or Shift+Space");
   });
 
   it("clicking a thumb in whole-document mode selects only that page", async () => {
@@ -125,6 +128,68 @@ describe("PageSelectionThumbEditor", () => {
     ]);
   });
 
+  it("shift+click selects the inclusive range from the last clicked page", async () => {
+    const user = userEvent.setup();
+    const onSaveAll = renderEditor({
+      items: [{ question_id: 21, title: "Problem 1", points: null, pages: [] }],
+      pageCount: 5,
+    });
+
+    await user.click(screen.getByRole("button", { name: /^Page 2 —/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Page 4 —/ }), {
+      shiftKey: true,
+    });
+
+    for (const n of [2, 3, 4]) {
+      expect(
+        screen.getByRole("button", { name: new RegExp(`^Page ${n} —`) }),
+      ).toHaveAttribute("aria-pressed", "true");
+    }
+    for (const n of [1, 5]) {
+      expect(
+        screen.getByRole("button", { name: new RegExp(`^Page ${n} —`) }),
+      ).toHaveAttribute("aria-pressed", "false");
+    }
+
+    await user.click(screen.getByRole("button", { name: "Save selections" }));
+    await waitFor(() => expect(onSaveAll).toHaveBeenCalledTimes(1));
+    expect(onSaveAll).toHaveBeenCalledWith([
+      { question_id: 21, pages: [2, 3, 4] },
+    ]);
+  });
+
+  it("shift+click deselects the inclusive range when the target is selected", async () => {
+    const user = userEvent.setup();
+    const onSaveAll = renderEditor({
+      items: [{ question_id: 21, title: "Problem 1", points: null, pages: [] }],
+      pageCount: 5,
+    });
+
+    await user.click(screen.getByRole("button", { name: /^Page 1 —/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Page 4 —/ }), {
+      shiftKey: true,
+    });
+    await user.click(screen.getByRole("button", { name: /^Page 3 —/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Page 1 —/ }), {
+      shiftKey: true,
+    });
+
+    for (const n of [1, 2, 3, 5]) {
+      expect(
+        screen.getByRole("button", { name: new RegExp(`^Page ${n} —`) }),
+      ).toHaveAttribute("aria-pressed", "false");
+    }
+    expect(
+      screen.getByRole("button", { name: /^Page 4 —/ }),
+    ).toHaveAttribute("aria-pressed", "true");
+
+    await user.click(screen.getByRole("button", { name: "Save selections" }));
+    await waitFor(() => expect(onSaveAll).toHaveBeenCalledTimes(1));
+    expect(onSaveAll).toHaveBeenCalledWith([
+      { question_id: 21, pages: [4] },
+    ]);
+  });
+
   it("keeps staff whole-document clicks as single-page exclusions", async () => {
     const user = userEvent.setup();
     const onSaveAll = renderEditor({ wholeDocumentClickBehavior: "exclude" });
@@ -143,6 +208,37 @@ describe("PageSelectionThumbEditor", () => {
     await waitFor(() => expect(onSaveAll).toHaveBeenCalledTimes(1));
     expect(onSaveAll).toHaveBeenCalledWith([
       { question_id: 21, pages: [1, 3] },
+    ]);
+  });
+
+  it("shift+click extends staff whole-document exclusions across the range", async () => {
+    const user = userEvent.setup();
+    const onSaveAll = renderEditor({
+      items: [{ question_id: 21, title: "Problem 1", points: null, pages: [] }],
+      pageCount: 5,
+      wholeDocumentClickBehavior: "exclude",
+    });
+
+    await user.click(screen.getByRole("button", { name: /^Page 2 —/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Page 4 —/ }), {
+      shiftKey: true,
+    });
+
+    for (const n of [1, 5]) {
+      expect(
+        screen.getByRole("button", { name: new RegExp(`^Page ${n} —`) }),
+      ).toHaveAttribute("aria-pressed", "true");
+    }
+    for (const n of [2, 3, 4]) {
+      expect(
+        screen.getByRole("button", { name: new RegExp(`^Page ${n} —`) }),
+      ).toHaveAttribute("aria-pressed", "false");
+    }
+
+    await user.click(screen.getByRole("button", { name: "Save selections" }));
+    await waitFor(() => expect(onSaveAll).toHaveBeenCalledTimes(1));
+    expect(onSaveAll).toHaveBeenCalledWith([
+      { question_id: 21, pages: [1, 5] },
     ]);
   });
 

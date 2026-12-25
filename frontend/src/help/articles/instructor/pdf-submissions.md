@@ -19,6 +19,6 @@ Students upload a single PDF per attempt and can **resubmit as often as they lik
 
 ## Question page selections
 
-After uploading, students pick which PDF pages belong to each leaf question — a per-attempt, per-question page selection shown as thumbnails. Selections are editable until the effective due time or grade release on the active attempt and freeze on superseded attempts. Staff can view and override any selection (changes are audited); an empty selection means the whole document. Selections are navigation metadata only — they never affect scoring, review totals, or export. Fixed-length assignments do not use them because the template fixes each answer's location.
+After uploading, students pick which PDF pages belong to each leaf question — a per-attempt, per-question page selection shown as thumbnails. In the thumbnail editor, clicking one page and then Shift+clicking another selects or deselects the inclusive page range. Selections are editable until the effective due time or grade release on the active attempt and freeze on superseded attempts. Staff can view and override any selection (changes are audited); an empty selection means the whole document. Selections are navigation metadata only — they never affect scoring, review totals, or export. Fixed-length assignments do not use them because the template fixes each answer's location.
 
 See [Assignments for staff](pdf-assignments-staff.md) for the overall assignment workflow.

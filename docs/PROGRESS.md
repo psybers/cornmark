@@ -2,6 +2,14 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## Shift+click page-range selection for assignment submissions (branch `devin/shift-page-range-selection`, 2026-12-25)
+
+- **Task** — user-requested learner UX improvement: variable-length PDF assignment page selection now supports clicking one page and Shift+clicking another to select or deselect the inclusive range.
+- **Frontend** — `PageSelectionThumbEditor` tracks the last plain-clicked anchor page per question and reuses the shared `applyRangeToggle` helper. Range selection works in either direction; the Shift+clicked page's toggled state determines whether the whole inclusive range is selected or deselected. Existing first-click behavior is unchanged (learners start a one-page explicit selection from Whole document; staff can exclude one page), and range anchors reset when edits are discarded, the Whole document control is used, or persisted selections resync. The shared staff override editor inherits the same behavior. A visible instruction beside the page controls documents the mouse gesture and the equivalent Shift+Enter/Shift+Space activation for keyboard users.
+- **Tests/docs** — `PageSelectionThumbEditor.test.tsx` covers forward range selection, backward range deselection, pressed states, save payloads, and the visible instruction. Student and instructor help articles describe the range gesture.
+- **Verification** — `cd frontend && pnpm exec vitest run src/components/PageSelectionThumbEditor.test.tsx src/pages/LearnerPdfAssignmentPage.test.tsx` passed (**2 files / 44 tests**); `pnpm typecheck` clean; `pnpm lint` clean; full `pnpm test` passed (**140 files / 1483 tests**); `pnpm build` succeeded with only the pre-existing large-chunk warning; `git diff --check` clean.
+- **Not applicable / not run** — no backend, API, contract, or data-model change, so backend suites and API drift checks were not applicable. Live Playwright workflows were not run because this frontend-only interaction is covered in jsdom and live demo state must not be reset without authorization.
+
 ## Swapped Save/Discard button order in page-selection editor (branch `rd/swap-save-discard`, user UI request)
 
 - **Task** — follow-up to the unsaved-note placement change: in the learner `PageSelectionThumbEditor` action row, swap the **Save selections** and **Discard changes** button order. The row now reads: "Not saved — use Save selections." note, **Discard changes**, **Save selections** (primary action rightmost).

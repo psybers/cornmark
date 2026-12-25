@@ -30,6 +30,7 @@ import { ApiError } from "../api/client";
 import { Button } from "./Button";
 import { StatusText } from "./StatusText";
 import { formatPoints } from "../lib/points";
+import { applyRangeToggle } from "../lib/rangeSelection";
 import { ScrollablePre } from "./ScrollRegion";
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
@@ -145,7 +146,7 @@ interface PageThumbProps {
   stateLabel: string;
   chips: PageChip[];
   disabled: boolean;
-  onToggle: () => void;
+  onToggle: (shiftKey: boolean) => void;
   /** Extracted page text for the LA-09 digest + disclosure. */
   pageText?: string;
   children: ReactNode;
@@ -194,7 +195,7 @@ function PageThumb({
           aria-label={`Page ${page} — ${stateLabel}${chipLabel}`}
           aria-describedby={digest ? digestId : undefined}
           aria-pressed={pressed}
-          onClick={onToggle}
+          onClick={(e) => onToggle(e.shiftKey)}
           className={`block w-full rounded-md border bg-white p-1 text-left focus-visible:outline-2 focus-visible:outline-sky-600 ${
             pressed ? "border-sky-500 ring-1 ring-sky-400" : "border-slate-200 hover:border-sky-300"
           } ${disabled ? "cursor-default" : "cursor-pointer"}`}
@@ -250,9 +251,10 @@ export function PageSelectionThumbEditor({
   onSaveAll,
   pageTexts,
 }: PageSelectionThumbEditorProps) {
-  const [drafts, setDrafts] = useState<Record<number, QuestionDraft>>(() =>
-    buildDrafts(items, pageCount),
-  );
+  const [{ drafts }, setSelection] = useState<{
+    drafts: Record<number, QuestionDraft>;
+    anchors: Record<number, number>;
+  }>(() => ({ drafts: buildDrafts(items, pageCount), anchors: {} }));
   const [prevItems, setPrevItems] = useState(items);
   const [activeId, setActiveId] = useState<number | null>(
     items[0]?.question_id ?? null,
@@ -288,7 +290,7 @@ export function PageSelectionThumbEditor({
   // (adjust-state-during-render; preserves in-progress edits otherwise).
   if (prevItems !== items) {
     setPrevItems(items);
-    setDrafts(buildDrafts(items, pageCount));
+    setSelection({ drafts: buildDrafts(items, pageCount), anchors: {} });
     setActiveId((cur) =>
       items.some((i) => i.question_id === cur)
         ? cur
@@ -300,12 +302,23 @@ export function PageSelectionThumbEditor({
     items.find((i) => i.question_id === activeId) ?? items[0] ?? null;
   const activeDraft = activeItem ? drafts[activeItem.question_id] : undefined;
 
-  function togglePage(questionId: number, page: number) {
-    setDrafts((prev) => {
-      const draft = prev[questionId];
+  function togglePage(questionId: number, page: number, shiftKey = false) {
+    setSelection((prev) => {
+      const draft = prev.drafts[questionId];
       if (!draft) return prev;
+
+      const orderedPages = allPages(pageCount);
+      const anchor = prev.anchors[questionId];
       let next: QuestionDraft;
-      if (draft.whole) {
+      let nextAnchor = page;
+
+      if (shiftKey && anchor !== undefined && orderedPages.includes(anchor)) {
+        const selectedPages = new Set(draft.whole ? orderedPages : draft.pages);
+        const range = applyRangeToggle(orderedPages, selectedPages, anchor, page, true);
+        const pages = normalizePages([...range.next], pageCount);
+        next = pages.length === 0 ? { whole: true, pages: [] } : { whole: false, pages };
+        if (range.anchor !== null) nextAnchor = range.anchor;
+      } else if (draft.whole) {
         if (wholeDocumentClickBehavior === "select-only") {
           // For learners, the first click starts an explicit selection
           // containing only the clicked page.
@@ -316,7 +329,7 @@ export function PageSelectionThumbEditor({
         } else {
           // Staff can exclude one page from the current whole-document
           // selection without first rebuilding the included page set.
-          const pages = allPages(pageCount).filter((p) => p !== page);
+          const pages = orderedPages.filter((p) => p !== page);
           next =
             pages.length === 0
               ? { whole: true, pages: [] }
@@ -343,24 +356,33 @@ export function PageSelectionThumbEditor({
             ? { whole: true, pages: [] }
             : { whole: false, pages };
       }
-      return { ...prev, [questionId]: next };
+
+      return {
+        drafts: { ...prev.drafts, [questionId]: next },
+        anchors: { ...prev.anchors, [questionId]: nextAnchor },
+      };
     });
     setSavedFlash(false);
   }
 
   function setWholeDocument(questionId: number, whole: boolean) {
-    setDrafts((prev) => {
-      const draft = prev[questionId];
+    setSelection((prev) => {
+      const draft = prev.drafts[questionId];
       if (!draft) return prev;
       // Unchecking enters a "picking" state: still an empty page list
       // (whole document on save) until the first thumb click.
-      return { ...prev, [questionId]: { whole, pages: [] } };
+      const anchors = { ...prev.anchors };
+      delete anchors[questionId];
+      return {
+        drafts: { ...prev.drafts, [questionId]: { whole, pages: [] } },
+        anchors,
+      };
     });
     setSavedFlash(false);
   }
 
   function discard() {
-    setDrafts(buildDrafts(items, pageCount));
+    setSelection({ drafts: buildDrafts(items, pageCount), anchors: {} });
     setError(null);
     setSavedFlash(false);
   }
@@ -449,8 +471,8 @@ export function PageSelectionThumbEditor({
         pageText={
           pageTexts ? (pageTexts.find((t) => t.page === page)?.text ?? "") : undefined
         }
-        onToggle={() => {
-          if (activeItem) togglePage(activeItem.question_id, page);
+        onToggle={(shiftKey) => {
+          if (activeItem) togglePage(activeItem.question_id, page, shiftKey);
         }}
       >
         {visual}
@@ -561,6 +583,13 @@ export function PageSelectionThumbEditor({
             </div>
           ) : null}
         </div>
+      ) : null}
+      {activeItem && activeDraft && editable ? (
+        <p className="text-xs text-slate-600">
+          Click one page, then Shift+click another page to select or
+          deselect every page in that range. On a focused page, Shift+Enter
+          or Shift+Space does the same.
+        </p>
       ) : null}
 
       <div ref={gridRef}>

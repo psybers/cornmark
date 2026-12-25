@@ -23,7 +23,7 @@ Some assignments are **fixed-length**: your instructor provides a blank template
 
 ## Question page selections
 
-For **variable-length** assignments — where you upload any PDF you produced yourself — CornMark shows your PDF's pages as thumbnails after upload so you can mark **which pages answer each question**. Each question starts on **Whole document**; click a page to select only that page, then click other pages to add or remove them. Pick the pages for every leaf question — an empty selection means the whole document is considered. You can change selections until the due time on your latest attempt, unless grades have been released; earlier attempts keep the selections they had. This only helps staff navigate your work — it doesn't affect your grade.
+For **variable-length** assignments — where you upload any PDF you produced yourself — CornMark shows your PDF's pages as thumbnails after upload so you can mark **which pages answer each question**. Each question starts on **Whole document**; click a page to select only that page, then click other pages to add or remove them. To affect a contiguous range, click one end of the range and then Shift+click the other end: every page in between is selected when the Shift+clicked page was unselected, or deselected when it was already selected. When a page is focused, Shift+Enter or Shift+Space performs the same range action. Pick the pages for every leaf question — an empty selection means the whole document is considered. You can change selections until the due time on your latest attempt, unless grades have been released; earlier attempts keep the selections they had. This only helps staff navigate your work — it doesn't affect your grade.
 
 ## Grades
 
