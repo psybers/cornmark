@@ -101,6 +101,11 @@ const QUIZ_QUESTION_13 = {
 
 export const LONG_UNBROKEN_ANSWER = `longunbrokenresponsetoken${"0123456789".repeat(20)}`;
 
+export const LONG_UNBROKEN_FILENAME = `labreportfinaldraftwithnotes${"x".repeat(150)}.pdf`;
+
+/** Long unbroken regex key exercising correct-answer frame wrapping. */
+export const LONG_UNBROKEN_REGEX = `^watermoleculebondingpattern[0-9a-z]{150}$`;
+
 function quizMember(
   attemptId: number,
   grade: Record<string, unknown> | null,
@@ -118,6 +123,28 @@ function quizMember(
       revision: 1,
       payload: { text: responseText },
       file: null,
+    },
+    grade,
+  };
+}
+
+function quizFileMember(attemptId: number, grade: Record<string, unknown> | null) {
+  return {
+    attempt_id: attemptId,
+    enrollment_id: 40 + attemptId,
+    student_name: `Learner ${attemptId}`,
+    anon_id: `ANON${String(attemptId).padStart(4, "0")}`,
+    attempt_state: "submitted",
+    submitted_at: "2026-01-02T12:00:00Z",
+    response: {
+      question_id: QUIZ_QUESTION_12.id,
+      revision: 1,
+      payload: {},
+      file: {
+        url: `/api/v1/courses/c1/quizzes/7/files/${LONG_UNBROKEN_FILENAME}`,
+        filename: LONG_UNBROKEN_FILENAME,
+        size: 1024,
+      },
     },
     grade,
   };
@@ -147,10 +174,10 @@ export async function mockQuizQuestionGradingApis(page: Page) {
           question: QUIZ_QUESTION_12,
           correct_answer: {
             question_type: "short_answer",
-            accepted: ["water"],
+            accepted: [LONG_UNBROKEN_REGEX],
             strip_spaces: false,
             lowercase: false,
-            regex_enabled: false,
+            regex_enabled: true,
           },
           groups: [
             {
@@ -178,6 +205,12 @@ export async function mockQuizQuestionGradingApis(page: Page) {
                 }, LONG_UNBROKEN_ANSWER),
                 quizMember(8, null, LONG_UNBROKEN_ANSWER),
               ],
+            },
+            {
+              key: `file:${LONG_UNBROKEN_FILENAME}`,
+              label: LONG_UNBROKEN_FILENAME,
+              answer_feedback: null,
+              members: [quizFileMember(9, null)],
             },
           ],
         },

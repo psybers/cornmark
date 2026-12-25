@@ -66,6 +66,11 @@ test.describe("320px reflow across major surfaces", () => {
     }).results;
     expect(courses.length, "seeded courses").toBeGreaterThan(0);
 
+    // Question-level quiz grading coverage must not silently vanish: if
+    // no seeded quiz anywhere yields a leaf question, the audit-required
+    // detail route would be skipped without any signal.
+    let quizLeafDetailRoutes = 0;
+
     for (const course of courses) {
       const cid = course.id;
       const label = `[${course.name}]`;
@@ -80,7 +85,7 @@ test.describe("320px reflow across major surfaces", () => {
         `/courses/${cid}/code-projects`,
         `/courses/${cid}/extensions`,
       ]) {
-        await expectReflowed(page, route, label);
+        await expectReflowed(page, route, `${route} ${label}`);
       }
 
       // Exam surfaces for every written-exam assignment in the course.
@@ -101,7 +106,7 @@ test.describe("320px reflow across major surfaces", () => {
           `/courses/${cid}/assignments/${exam.id}/grading-matrix`,
           `/courses/${cid}/assignments/${exam.id}/review`,
         ]) {
-          await expectReflowed(page, route, label);
+          await expectReflowed(page, route, `${route} ${label}`);
         }
       }
 
@@ -113,7 +118,7 @@ test.describe("320px reflow across major surfaces", () => {
           `/courses/${cid}/assignments/${pdfAssignment.id}/outline`,
           `/courses/${cid}/assignments/${pdfAssignment.id}/submissions`,
         ]) {
-          await expectReflowed(page, route, label);
+          await expectReflowed(page, route, `${route} ${label}`);
         }
       }
 
@@ -139,7 +144,18 @@ test.describe("320px reflow across major surfaces", () => {
               questionDetailRoutes.push(
                 `/courses/${cid}/quizzes/${quizId}/grading/${firstLeaf.id}`,
               );
+              quizLeafDetailRoutes += 1;
+            } else {
+              test.info().annotations.push({
+                type: "coverage-gap",
+                description: `quiz ${quizId} in course ${cid} has no leaf question; question-level grading reflow not exercised for it`,
+              });
             }
+          } else {
+            test.info().annotations.push({
+              type: "coverage-gap",
+              description: `questions endpoint for quiz ${quizId} in course ${cid} returned ${questionsRes.status()}; question-level grading reflow not exercised`,
+            });
           }
           for (const route of [
             `/courses/${cid}/quizzes/${quizId}`,
@@ -150,7 +166,7 @@ test.describe("320px reflow across major surfaces", () => {
             `/courses/${cid}/quizzes/${quizId}/review`,
             `/courses/${cid}/quizzes/${quizId}/preview`,
           ]) {
-            await expectReflowed(page, route, label);
+            await expectReflowed(page, route, `${route} ${label}`);
           }
         }
       }
@@ -168,7 +184,7 @@ test.describe("320px reflow across major surfaces", () => {
             `/courses/${cid}/code-projects/${projectId}/review`,
             `/courses/${cid}/code-projects/${projectId}/submissions`,
           ]) {
-            await expectReflowed(page, route, label);
+            await expectReflowed(page, route, `${route} ${label}`);
           }
           const attemptsRes = await page.request.get(
             `/api/v1/courses/${cid}/code-projects/${projectId}/attempts/`,
@@ -179,13 +195,18 @@ test.describe("320px reflow across major surfaces", () => {
               await expectReflowed(
                 page,
                 `/courses/${cid}/code-projects/${projectId}/submissions/${attempts[0].id}`,
-                label,
+                `/courses/${cid}/code-projects/${projectId}/submissions/${attempts[0].id} ${label}`,
               );
             }
           }
         }
       }
     }
+
+    expect(
+      quizLeafDetailRoutes,
+      "at least one seeded quiz must yield a leaf question so the question-level grading reflow route is exercised",
+    ).toBeGreaterThan(0);
 
     // Shared staff surfaces outside any single course.
     for (const route of ["/", "/settings", "/help"]) {

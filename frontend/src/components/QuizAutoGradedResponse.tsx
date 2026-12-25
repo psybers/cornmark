@@ -106,7 +106,7 @@ function MultipleChoiceAnswer({
   optionTextFor: (id: OptionId) => string;
 }) {
   return (
-    <ul className="space-y-1">
+    <ul className="space-y-1 [overflow-wrap:anywhere]">
       {marks.map((mark) => {
         const selected = mark.selected;
         const correct = mark.correct;
@@ -130,10 +130,10 @@ function MultipleChoiceAnswer({
             key={String(mark.id)}
             className={`flex items-center gap-2 rounded border px-2 py-1 text-sm ${className}`}
           >
-            <span aria-hidden="true" className="w-4 text-center font-bold">
+            <span aria-hidden="true" className="w-4 shrink-0 text-center font-bold">
               {icon}
             </span>
-            <span>{optionTextFor(mark.id)}</span>
+            <span className="min-w-0">{optionTextFor(mark.id)}</span>
             <span className="sr-only">{description}</span>
           </li>
         );
@@ -154,7 +154,7 @@ function OrderingAnswer({
   showCorrectOrder: boolean;
 }) {
   return (
-    <div className="space-y-2">
+    <div className="space-y-2 [overflow-wrap:anywhere]">
       <ol className="space-y-1">
         {submittedIds.map((id, index) => {
           const isCorrect = correctIds[index] === id;
@@ -168,10 +168,10 @@ function OrderingAnswer({
                   : "border-red-200 bg-red-50 text-red-900"
               }`}
             >
-              <span aria-hidden="true" className="w-4 text-center font-bold">
+              <span aria-hidden="true" className="w-4 shrink-0 text-center font-bold">
                 {isCorrect ? "✓" : "✗"}
               </span>
-              <span>
+              <span className="min-w-0">
                 {index + 1}. {optionTextFor(id)}
               </span>
               <span className="sr-only">
@@ -214,7 +214,7 @@ function MatchingAnswer({
   matchLeftTextFor: (id: number) => string;
 }) {
   return (
-    <ul className="space-y-1">
+    <ul className="space-y-1 [overflow-wrap:anywhere]">
       {pairs.map((pair) => (
         <li
           key={pair.left_id}
@@ -444,7 +444,7 @@ function ExpectedAnswer({
       return null;
   }
   return (
-    <div className="rounded border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
+    <div className="rounded border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700 [overflow-wrap:anywhere]">
       <p className="font-medium">Correct answer</p>
       <div className="mt-1">{body}</div>
     </div>

@@ -605,7 +605,7 @@ function AnswerGroupCard({
     <section className="rounded-lg border border-slate-200 bg-white">
       <div className="border-b border-slate-200 px-4 py-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-slate-800">
+          <h2 className="min-w-0 max-w-full text-sm font-semibold break-words text-slate-800 [overflow-wrap:anywhere]">
             {group.members.length} student{group.members.length === 1 ? "" : "s"}
             {isShared ? " gave this answer" : ` — ${group.label}`}
           </h2>

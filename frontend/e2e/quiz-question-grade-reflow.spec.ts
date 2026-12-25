@@ -2,6 +2,8 @@ import { expect, test } from "@playwright/test";
 
 import {
   LONG_UNBROKEN_ANSWER,
+  LONG_UNBROKEN_FILENAME,
+  LONG_UNBROKEN_REGEX,
   mockQuizQuestionGradingApis,
 } from "./mocks/quizGrading";
 import {
@@ -34,6 +36,13 @@ test.describe("quiz question grading reflow", () => {
       }),
     ).toBeVisible();
     await expect(page.getByText(LONG_UNBROKEN_ANSWER)).toBeVisible();
+    // The correct-answer frame renders the long unbroken regex key, and
+    // the file-upload group renders the long unbroken filename in both
+    // the group label and the member download link.
+    await expect(page.getByText(LONG_UNBROKEN_REGEX)).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: LONG_UNBROKEN_FILENAME }),
+    ).toBeVisible();
 
     const previous = page.getByRole("link", { name: /← Define osmosis/ });
     const nextUngraded = page.getByRole("button", { name: "Next ungraded" });
