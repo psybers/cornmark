@@ -597,6 +597,9 @@ export function CourseOverviewPage() {
                     <tr key={a.id} className="border-b border-slate-100 last:border-0">
                       <td className="px-3 py-2">
                         {a.name}{" "}
+                        <StatusBadge state={chip.state} className="ml-2">
+                          {chip.label}
+                        </StatusBadge>{" "}
                         {a.lms_linked === false ? (
                           <>
                             <span
@@ -610,10 +613,7 @@ export function CourseOverviewPage() {
                               or submission import.
                             </div>
                           </>
-                        ) : null}{" "}
-                        <StatusBadge state={chip.state} className="ml-2">
-                          {chip.label}
-                        </StatusBadge>
+                        ) : null}
                       </td>
                       <td className="px-3 py-2">{formatPoints(a.points_possible)}</td>
                       <td className="px-3 py-2">

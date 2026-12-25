@@ -1379,12 +1379,18 @@ describe("CourseOverviewPage", () => {
     });
     renderApp("/courses/c1");
 
-    expect(await screen.findByText("Unlinked")).toBeInTheDocument();
+    const stateBadge = await screen.findByText("Open");
+    const unlinkedBadge = screen.getByText("Unlinked");
+    const unlinkedDescription = screen.getByText(
+      "Created in CornMark; link through LTI before grade export or submission import.",
+    );
     expect(
-      screen.getByText(
-        "Created in CornMark; link through LTI before grade export or submission import.",
-      ),
-    ).toBeInTheDocument();
+      stateBadge.compareDocumentPosition(unlinkedBadge) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      stateBadge.compareDocumentPosition(unlinkedDescription) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
   it("lists pending Canvas sync prompts with per-change actions", async () => {
