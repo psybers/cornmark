@@ -16,6 +16,7 @@ from apps.accounts.api import (
     PasswordResetRequestView,
     StudentRegistrationCreateView,
 )
+from apps.assessment_packages.api_urls import urlpatterns as assessment_package_urlpatterns
 from apps.assignments.api_urls import urlpatterns as assignment_urlpatterns
 from apps.courses.api_urls import urlpatterns as course_urlpatterns
 from apps.exams.api_urls import urlpatterns as exam_urlpatterns
@@ -64,6 +65,7 @@ urlpatterns = [
     ),
     *course_urlpatterns,
     *assignment_urlpatterns,
+    *assessment_package_urlpatterns,
     *grading_urlpatterns,
     *lms_urlpatterns,
     *exam_urlpatterns,
