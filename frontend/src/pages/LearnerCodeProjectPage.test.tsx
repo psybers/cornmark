@@ -110,6 +110,8 @@ interface StubOptions {
   filesFailFirst?: number;
   maxUploadBytes?: number;
   maxArchiveMembers?: number;
+  /** When true, the app-config request fails with a 500. */
+  configFail?: boolean;
 }
 
 function stubFetch(opts: StubOptions = {}) {
@@ -124,6 +126,9 @@ function stubFetch(opts: StubOptions = {}) {
       return Promise.resolve(jsonResponse({ csrf_token: "test-csrf" }));
     }
     if (url === "/api/v1/config/") {
+      if (opts.configFail) {
+        return Promise.resolve(jsonResponse({ detail: "boom" }, 500));
+      }
       return Promise.resolve(
         jsonResponse({
           demo_mode: false,
@@ -1055,6 +1060,20 @@ describe("LearnerCodeProjectPage", () => {
       await screen.findByText(/is uploaded unchanged, so the folder structure inside the ZIP is preserved/),
     ).toBeInTheDocument();
     expect(screen.queryByText(/placed flat at the archive root/)).not.toBeInTheDocument();
+  });
+
+  it("shows static fallback guidance instead of loading forever when limits fail to load", async () => {
+    stubFetch({ attempts: [], configFail: true });
+    renderPage();
+    expect(await screen.findByText("No submissions yet")).toBeInTheDocument();
+
+    expect(
+      await screen.findByText(/submission limits could not be loaded/),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/validated when you submit/)).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Loading the current submission limits/),
+    ).not.toBeInTheDocument();
   });
 
   it("shows actionable configured byte-limit errors before sending", async () => {

@@ -613,6 +613,7 @@ export function LearnerCodeProjectPage() {
   const [submissionLimits, setSubmissionLimits] = useState<
     AppConfig["code_project_submission_limits"] | null
   >(null);
+  const [submissionLimitsFailed, setSubmissionLimitsFailed] = useState(false);
   const archiveEntries = useMemo(
     () => submissionArchiveEntries(files),
     [files],
@@ -685,7 +686,11 @@ export function LearnerCodeProjectPage() {
       .catch(() => {
         // Config display is helpful but must not hide a published project.
         // The upload endpoint remains authoritative if configuration is
-        // temporarily unavailable.
+        // temporarily unavailable, so fall back to static guidance rather
+        // than a perpetual loading message.
+        if (!cancelled) {
+          setSubmissionLimitsFailed(true);
+        }
       });
     return () => {
       cancelled = true;
@@ -1178,6 +1183,12 @@ export function LearnerCodeProjectPage() {
                       {`${formatBytes(submissionLimits.max_total_uncompressed_bytes)} total extracted.`}
                     </p>
                   </>
+                ) : submissionLimitsFailed ? (
+                  <p>
+                    The server's submission limits could not be loaded. Your upload will be
+                    validated when you submit; if it is too large, choose a smaller ZIP or
+                    remove large files.
+                  </p>
                 ) : (
                   <p>Loading the current submission limits…</p>
                 )}

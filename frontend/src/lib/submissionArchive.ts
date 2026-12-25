@@ -34,9 +34,11 @@ function safeBrowserPath(file: File): string | null {
   }
   const parts = rawPath.split("/");
   if (parts.some((part) => part === "" || part === "." || part === "..")) return null;
-  const cleanParts = parts.map((part) => part.trim());
-  if (cleanParts.some((part) => part === "" || part === "." || part === "..")) return null;
-  return cleanParts.join("/");
+  // Leading/trailing whitespace in a path segment is legal but surprising in
+  // an archive; trimming it would silently rename the learner's files, so
+  // fall back to the safe basename instead of repairing the path.
+  if (parts.some((part) => part !== part.trim())) return null;
+  return parts.join("/");
 }
 
 function addSuffix(path: string, suffix: number): string {

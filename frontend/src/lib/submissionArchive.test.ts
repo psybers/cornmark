@@ -66,6 +66,8 @@ describe("buildSubmissionArchive", () => {
     "/absolute/main.py",
     "C:/absolute.py",
     "src/../../escape.py",
+    " padded/main.py",
+    "src/main.py ",
   ])("falls back to a safe basename for unsafe relative paths (%s)", (path) => {
     const file = new File(["x = 1"], "main.py");
     Object.defineProperty(file, "webkitRelativePath", { value: path });
