@@ -464,6 +464,8 @@ def test_fixed_pdf_template_roundtrip(
     copied_leaf = target.outline_questions.get(title="Q1")
     assert imported_revision.regions[0]["question_id"] == copied_leaf.id
     assert imported.description == "Upload your work"
+
+
 def test_zip_reader_normalizes_corrupt_member_errors() -> None:
     """Corrupt/deflated members must surface as PackageError, never 500s."""
     from apps.assessment_packages.package import (
@@ -514,7 +516,7 @@ def test_write_package_preflights_reader_limits() -> None:
 
     from apps.assessment_packages.package import MAX_ASSETS, write_package
 
-    base = {
+    base: dict[str, Any] = {
         "key": "a1",
         "kind": "quiz",
         "name": "Quiz",
@@ -574,7 +576,5 @@ def test_export_roundtrip_preflight_rejects_extreme_content() -> None:
             {"questions": [], "images": [{"asset_id": f"asset{i}"} for i in range(101)]},
         )
     # Content within the caps passes quietly.
-    validate_export_roundtrip(
-        "exam", {"outline": {"questions": []}, "template": {"versions": []}}
-    )
+    validate_export_roundtrip("exam", {"outline": {"questions": []}, "template": {"versions": []}})
     validate_export_roundtrip("quiz", {"questions": [], "images": []})
