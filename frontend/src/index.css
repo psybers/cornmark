@@ -75,9 +75,11 @@
 }
 .source-viewer mark.draft-selection {
   text-decoration-color: #075985;
+  text-decoration-style: dashed;
 }
 .source-viewer mark.selected-annotation {
   text-decoration-color: #6d28d9;
+  text-decoration-style: solid;
 }
 
 .source-viewer:focus,

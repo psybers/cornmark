@@ -48,10 +48,11 @@ function escapeRegExp(value: string): string {
 }
 
 /** True only when `token` is a complete whitespace-delimited class token;
- * alpha forms such as bg-amber-200/40 and longer lookalikes do not count. */
+ * alpha forms such as bg-amber-200/40, responsive/state variants, and longer
+ * lookalikes do not count. */
 function hasExactClassToken(source: string, token: string): boolean {
   return new RegExp(
-    `(^|[^A-Za-z0-9_-])${escapeRegExp(token)}(?![A-Za-z0-9_/-])`,
+    `(^|[^A-Za-z0-9_:-])${escapeRegExp(token)}(?![A-Za-z0-9_:/-])`,
   ).test(source);
 }
 
@@ -104,6 +105,8 @@ describe("accessible contrast tokens", () => {
     expect(hasExactClassToken('"bg-amber-200/40"', "bg-amber-200")).toBe(false);
     expect(hasExactClassToken('"bg-amber-2000"', "bg-amber-200")).toBe(false);
     expect(hasExactClassToken('"xbg-amber-200"', "bg-amber-200")).toBe(false);
+    expect(hasExactClassToken('"sm:bg-amber-200"', "bg-amber-200")).toBe(false);
+    expect(hasExactClassToken('"hover:bg-amber-200"', "bg-amber-200")).toBe(false);
     expect(opaqueHexColor("#aabbcc")).toBe("#aabbcc");
     expect(opaqueHexColor("#aabbccdd")).toBeNull();
     expect(opaqueHexColor("rgb(14 165 233 / 0.4)")).toBeNull();
@@ -249,6 +252,12 @@ describe("accessible contrast tokens", () => {
     expect(sharedUnderline?.[1]).toContain("text-decoration-thickness: 2px;");
     expect(selectedUnderline).not.toBeNull();
     expect(draftUnderline).not.toBeNull();
+    expect(css).toMatch(
+      /\.source-viewer mark\.draft-selection\s*\{[^}]*?text-decoration-style:\s*dashed;/,
+    );
+    expect(css).toMatch(
+      /\.source-viewer mark\.selected-annotation\s*\{[^}]*?text-decoration-style:\s*solid;/,
+    );
     expect(learnerReview).toContain("<AnnotatedSourceView");
   });
 });
