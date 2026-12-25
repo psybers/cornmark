@@ -635,6 +635,7 @@ export function LearnerCodeProjectPage() {
   } = useFormErrors("Group update failed.");
   const [groupBusy, setGroupBusy] = useState(false);
   const [candidateId, setCandidateId] = useState("");
+  const [confirmAddId, setConfirmAddId] = useState<number | null>(null);
   const [confirmRemoveId, setConfirmRemoveId] = useState<number | null>(null);
   const [groupNotice, setGroupNotice] = useState<string | null>(null);
   const [submitNotice, setSubmitNotice] = useState<string | null>(null);
@@ -645,7 +646,18 @@ export function LearnerCodeProjectPage() {
   const removeTriggerRefs = useRef(new Map<number, HTMLButtonElement>());
   const removeConfirmRef = useRef<HTMLButtonElement | null>(null);
   const restoreRemoveFocusRef = useRef<number | null>(null);
+  const addTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const addConfirmRef = useRef<HTMLButtonElement | null>(null);
+  const restoreAddFocusRef = useRef(false);
   const groupHeadingRef = useRef<HTMLHeadingElement | null>(null);
+  useEffect(() => {
+    if (confirmAddId !== null) {
+      addConfirmRef.current?.focus();
+    } else if (restoreAddFocusRef.current) {
+      restoreAddFocusRef.current = false;
+      addTriggerRef.current?.focus();
+    }
+  }, [confirmAddId]);
   useEffect(() => {
     if (confirmRemoveId !== null) {
       removeConfirmRef.current?.focus();
@@ -719,8 +731,7 @@ export function LearnerCodeProjectPage() {
     }
   }, [project?.group_submissions, loadGroup]);
 
-  async function handleGroupAdd() {
-    const enrollmentId = Number(candidateId);
+  async function handleGroupAdd(enrollmentId: number) {
     if (!courseId || !Number.isInteger(pid) || !Number.isInteger(enrollmentId)) return;
     setGroupBusy(true);
     clearGroupErrors();
@@ -729,8 +740,10 @@ export function LearnerCodeProjectPage() {
       const added = await addLearnerGroupMember(courseId, pid, enrollmentId);
       setGroupDoc(added);
       setCandidateId("");
+      setConfirmAddId(null);
       const addedName = added.group?.members.find((m) => m.enrollment_id === enrollmentId)?.name;
       setGroupNotice(addedName ? `${addedName} added to your group.` : "Member added to your group.");
+      groupHeadingRef.current?.focus();
       await load();
     } catch (e) {
       applyGroupApiError(e, groupTargets, "Failed to add member.");
@@ -1020,82 +1033,103 @@ export function LearnerCodeProjectPage() {
           aria-labelledby="group-heading"
           className="rounded-lg border border-slate-200 bg-white p-6"
         >
-          <h2 id="group-heading" ref={groupHeadingRef} tabIndex={-1} className="text-lg font-semibold outline-none">
+          <h2 id="group-heading" ref={groupHeadingRef} tabIndex={-1} className="text-lg font-semibold focus:outline-2 focus:outline-sky-600">
             Your group
           </h2>
           {/* Persistently mounted live region: text updates in place so
               screen readers reliably announce group changes. */}
-          <StatusText tone="polite" className="mt-1 text-sm font-medium text-emerald-700 empty:m-0">
-            {groupNotice ?? ""}
+          <StatusText
+            tone="polite"
+            className={`mt-1 text-sm font-medium empty:m-0 ${
+              groupBusy ? "text-slate-700" : "text-emerald-700"
+            }`}
+          >
+            {groupBusy ? "Updating group membership…" : groupNotice ?? ""}
           </StatusText>
           <p className="mt-1 text-sm text-slate-600">
             Groups of up to {groupDoc.group_max_size ?? "—"} submit together: every member
             sees the shared attempts, and attempt limits apply to the group.
           </p>
           {groupDoc.group ? (
-            <ul className="mt-3 space-y-1">
-              {groupDoc.group.members.map((m) => (
-                <li
-                  key={m.enrollment_id}
-                  className="flex items-center justify-between text-sm"
-                >
-                  <span>
-                    {m.name}
-                    {m.enrollment_id === groupDoc.enrollment_id ? (
-                      <span className="ml-1 text-xs text-slate-600">(you)</span>
-                    ) : null}
-                  </span>
-                  {!observer && m.enrollment_id !== groupDoc.enrollment_id ? (
-                    confirmRemoveId === m.enrollment_id ? (
-                      <span
-                        className="flex items-center gap-2 text-xs"
-                        onKeyDown={(event) => {
-                          if (event.key === "Escape" && !groupBusy) {
-                            restoreRemoveFocusRef.current = m.enrollment_id;
-                            setConfirmRemoveId(null);
-                          }
-                        }}
-                      >
-                        <span className="text-red-700">Remove {m.name}?</span>
-                        <Button variant="textDanger" size="sm"
-                          ref={removeConfirmRef}
+            <>
+              <ul className="mt-3 space-y-1">
+                {groupDoc.group.members.map((m) => (
+                  <li
+                    key={m.enrollment_id}
+                    className="flex items-center justify-between text-sm"
+                  >
+                    <span>
+                      {m.name}
+                      {m.enrollment_id === groupDoc.enrollment_id ? (
+                        <span className="ml-1 text-xs text-slate-600">(you)</span>
+                      ) : null}
+                    </span>
+                    {!observer && m.enrollment_id !== groupDoc.enrollment_id ? (
+                      confirmRemoveId === m.enrollment_id ? (
+                        <span
+                          className="flex flex-wrap items-center gap-2 text-xs"
+                          onKeyDown={(event) => {
+                            if (event.key === "Escape" && !groupBusy) {
+                              restoreRemoveFocusRef.current = m.enrollment_id;
+                              setConfirmRemoveId(null);
+                            }
+                          }}
+                        >
+                          <span
+                            id={`project-group-remove-copy-${m.enrollment_id}`}
+                            className="text-red-700"
+                          >
+                            Remove {m.name}? They will lose access to shared attempts they didn’t
+                            submit. If they submitted an attempt before leaving, they keep the
+                            group’s grade; otherwise the group result no longer includes them. To
+                            leave yourself, ask a teammate or course staff to remove you.
+                          </span>
+                          <Button variant="textDanger" size="sm"
+                            ref={removeConfirmRef}
+                            type="button"
+                            disabled={groupBusy}
+                            aria-describedby={`project-group-remove-copy-${m.enrollment_id}`}
+                            onClick={() => {
+                              void handleGroupRemove(m.enrollment_id);
+                            }}
+                          >
+                            {groupBusy ? "Removing…" : "Confirm"}
+                          </Button>
+                          <Button variant="subtle" size="sm"
+                            type="button"
+                            disabled={groupBusy}
+                            onClick={() => {
+                              restoreRemoveFocusRef.current = m.enrollment_id;
+                              setConfirmRemoveId(null);
+                            }}
+                          >
+                            Keep
+                          </Button>
+                        </span>
+                      ) : (
+                        <Button variant="textDanger" size="xs"
                           type="button"
+                          ref={(el) => {
+                            if (el) removeTriggerRefs.current.set(m.enrollment_id, el);
+                            else removeTriggerRefs.current.delete(m.enrollment_id);
+                          }}
                           disabled={groupBusy}
-                          onClick={() => {
-                            void handleGroupRemove(m.enrollment_id);
-                          }}
+                          onClick={() => setConfirmRemoveId(m.enrollment_id)}
+                          aria-label={`Remove ${m.name}`}
+                          aria-expanded={confirmRemoveId === m.enrollment_id}
                         >
-                          Confirm
+                          Remove
                         </Button>
-                        <Button variant="subtle" size="sm"
-                          type="button"
-                          onClick={() => {
-                            restoreRemoveFocusRef.current = m.enrollment_id;
-                            setConfirmRemoveId(null);
-                          }}
-                        >
-                          Keep
-                        </Button>
-                      </span>
-                    ) : (
-                      <Button variant="textDanger" size="xs"
-                        type="button"
-                        ref={(el) => {
-                          if (el) removeTriggerRefs.current.set(m.enrollment_id, el);
-                          else removeTriggerRefs.current.delete(m.enrollment_id);
-                        }}
-                        disabled={groupBusy}
-                        onClick={() => setConfirmRemoveId(m.enrollment_id)}
-                        aria-label={`Remove ${m.name}`}
-                        aria-expanded={confirmRemoveId === m.enrollment_id}
-                      >
-                        Remove
-                      </Button>
-                    )
-                  ) : null}
-                </li>
-              ))}
-            </ul>
+                      )
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-2 text-xs text-slate-600">
+                You can’t leave this group yourself. Ask another member or course staff to remove
+                you; contact course staff if a submitted group needs a membership correction.
+              </p>
+            </>
           ) : (
             <p className="mt-3 text-sm text-slate-600">
               You are not in a group — submissions are individual.
@@ -1113,6 +1147,10 @@ export function LearnerCodeProjectPage() {
                   onChange={(e) => {
                     setCandidateId(e.target.value);
                     clearGroupError("enrollment_id");
+                    // Changing the candidate invalidates an open confirmation
+                    // (its copy names the previous choice). Focus stays in
+                    // the select — no restoration needed.
+                    setConfirmAddId(null);
                   }}
                   {...fieldErrorProps("group-candidate", groupErrors.enrollment_id)}
                   disabled={groupBusy || groupAtMax}
@@ -1127,21 +1165,72 @@ export function LearnerCodeProjectPage() {
                 </select>
                 <FieldErrors id="group-candidate" messages={groupErrors.enrollment_id} />
               </div>
-              <Button
-                variant="primary"
-                size="md"
-                type="button"
-                disabled={groupBusy || candidateId === "" || groupAtMax}
-                onClick={() => void handleGroupAdd()}
-              >
-                {groupDoc.group ? "Add" : "Start group"}
-              </Button>
+              {confirmAddId === null ? (
+                <Button
+                  variant="primary"
+                  size="md"
+                  type="button"
+                  ref={addTriggerRef}
+                  disabled={groupBusy || candidateId === "" || groupAtMax}
+                  onClick={() => setConfirmAddId(Number(candidateId))}
+                >
+                  {groupDoc.group ? "Add" : "Start group"}
+                </Button>
+              ) : (
+                <span
+                  className="flex flex-wrap items-center gap-2"
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape" && !groupBusy) {
+                      restoreAddFocusRef.current = true;
+                      setConfirmAddId(null);
+                    }
+                  }}
+                >
+                  <span id="project-group-add-copy" className="basis-full text-xs text-slate-700">
+                    Adding{" "}
+                    {groupDoc.candidates.find((c) => c.enrollment_id === confirmAddId)?.name}{" "}
+                    gives them access to this group’s shared attempts. Attempt numbering, limits,
+                    and cooldowns apply to the whole group; current members share the selected
+                    group result. If you need to leave, ask a teammate or course staff to remove
+                    you.
+                  </span>
+                  <Button
+                    variant="primary"
+                    size="md"
+                    type="button"
+                    ref={addConfirmRef}
+                    disabled={groupBusy}
+                    aria-describedby="project-group-add-copy"
+                    onClick={() => void handleGroupAdd(confirmAddId)}
+                  >
+                    {groupBusy ? "Adding…" : "Confirm add"}
+                  </Button>
+                  <Button
+                    variant="subtle"
+                    size="md"
+                    type="button"
+                    disabled={groupBusy}
+                    onClick={() => {
+                      restoreAddFocusRef.current = true;
+                      setConfirmAddId(null);
+                    }}
+                  >
+                    Cancel
+                  </Button>
+                </span>
+              )}
             </div>
           ) : null}
           {groupAtMax ? (
             <p className="mt-2 text-xs text-slate-600">
               This group is full ({groupDoc.group?.members.length ?? 0}/
               {groupDoc.group_max_size}).
+            </p>
+          ) : null}
+          {!groupDoc.group ? (
+            <p className="mt-2 text-xs text-slate-600">
+              Starting a group makes the selected classmate a member. Everyone in the group can
+              see shared attempts, and the group shares attempt numbering, limits, and cooldowns.
             </p>
           ) : null}
           <FieldErrorSummary errors={groupErrors} targets={groupTargets} />
