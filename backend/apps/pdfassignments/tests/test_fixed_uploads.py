@@ -236,8 +236,14 @@ def test_selection_states_empty_for_fixed(
 
 
 def test_learner_assignment_doc_exposes_format_and_template(
-    client: Client, templated: PdfAssignment, connection: LmsConnection, course: Course
+    client: Client,
+    templated: PdfAssignment,
+    connection: LmsConnection,
+    course: Course,
+    settings: Any,
 ) -> None:
+    settings.LMS_MAX_FILE_BYTES = 12 * 1024 * 1024
+    settings.LMS_MAX_FILE_PAGES = 37
     user, _enrollment = _learner(course, connection, "doc")
     client.force_login(user)
     resp = client.get(_learner_detail_url(course, templated))
@@ -245,6 +251,9 @@ def test_learner_assignment_doc_exposes_format_and_template(
     body = resp.json()
     assert body["submission_format"] == "fixed"
     assert body["template_available"] is True
+    assert body["max_file_bytes"] == 12 * 1024 * 1024
+    assert body["max_file_pages"] == 37
+    assert body["template_page_count"] == 2
 
 
 def test_learner_template_file_download(
