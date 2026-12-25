@@ -128,6 +128,8 @@ Separate expensive PDF/OCR routing from routine sync/export work with bounded wo
 
 No request-spawned background threads and no database transactions held across Canvas network calls. Reprocessing produces reviewable proposals rather than silently replacing confirmed data.
 
+Portable assessment packages follow the same lifecycle: bounded synchronous upload inspection only, then persisted PostgreSQL Job/JobItem export generation or per-assessment import execution. Generated/staged `.cornmark.zip` bytes live in private storage with server-generated keys and short expiry; metadata rows may remain after byte deletion. The ZIP reader is a single trust boundary enforcing path/count/size/compression/manifest/checksum rules before domain importers revalidate PDFs, images, references, and target cleanliness. Package bytes and assessment answer material are never logged (ADR 0142).
+
 Preserve templates, source batches, derived PDFs, identity crops, and their database references. Cleanup must respect retained versions and active jobs. Back up database and private volumes consistently; validate restoration before release.
 
 ## Architecture Decision Records
