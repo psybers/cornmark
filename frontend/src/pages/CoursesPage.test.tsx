@@ -1341,17 +1341,23 @@ describe("CourseOverviewPage", () => {
     expect(screen.getAllByText(/Last synced:/)).toHaveLength(2);
   });
 
-  it("disables overview sync buttons when the course has no LMS link", async () => {
+  it("hides the overview sync section when the course has no LMS link", async () => {
     stubApi({
       "/api/v1/courses/c1/": { ...COURSE, has_lms: false },
     });
     renderApp("/courses/c1");
 
+    expect(await screen.findByText("Synced students")).toBeInTheDocument();
     expect(
-      await screen.findByRole("button", { name: "Sync assignments" }),
-    ).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Sync roster" })).toBeDisabled();
-    expect(screen.getByText("Not linked to an LMS")).toBeInTheDocument();
+      screen.queryByRole("heading", { name: "LMS sync" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Sync assignments" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Sync roster" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("Not linked to an LMS")).not.toBeInTheDocument();
   });
 
   it("explains unlinked CornMark-native assignments in persistent text", async () => {

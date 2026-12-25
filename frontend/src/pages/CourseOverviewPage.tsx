@@ -164,7 +164,6 @@ function SyncPanel({
   job,
   reportedError,
   stale,
-  lmsLinked,
   canSync,
   actionLabel,
   onSync,
@@ -175,7 +174,6 @@ function SyncPanel({
   job: Job | undefined;
   reportedError?: string;
   stale?: boolean;
-  lmsLinked: boolean;
   canSync: boolean;
   actionLabel: string;
   onSync: () => Promise<void>;
@@ -193,16 +191,11 @@ function SyncPanel({
         {canSync ? (
           <div className="flex flex-col items-end gap-1">
             <Button variant="primary" size="lg"
-              disabled={!lmsLinked || activeJob}
+              disabled={activeJob}
               onClick={() => void onSync()}
             >
               {activeJob ? "Syncing…" : actionLabel}
             </Button>
-            {!lmsLinked ? (
-              <span className="text-xs text-slate-600">
-                Course is not linked to an LMS
-              </span>
-            ) : null}
           </div>
         ) : null}
       </div>
@@ -442,40 +435,35 @@ export function CourseOverviewPage() {
         </section>
       )}
 
-      <section aria-labelledby="course-sync-heading" className="space-y-3">
-        <div className="flex items-center justify-between gap-3">
+      {course.has_lms ? (
+        <section aria-labelledby="course-sync-heading" className="space-y-3">
           <h2 id="course-sync-heading" className="text-lg font-semibold">
             LMS sync
           </h2>
-          {!course.has_lms ? (
-            <p className="text-sm text-slate-600">Not linked to an LMS</p>
-          ) : null}
-        </div>
-        <div className="grid gap-4 lg:grid-cols-2">
-          <SyncPanel
-            title="Assignments"
-            noun="assignment"
-            lastSyncAt={course.last_sync_at}
-            job={assignmentSyncJob}
-            reportedError={course.last_sync_error}
-            stale={course.sync_stale}
-            lmsLinked={course.has_lms}
-            canSync={canSync}
-            actionLabel="Sync assignments"
-            onSync={handleAssignmentSync}
-          />
-          <SyncPanel
-            title="Roster"
-            noun="roster"
-            lastSyncAt={course.last_roster_sync_at}
-            job={rosterSyncJob}
-            lmsLinked={course.has_lms}
-            canSync={canSync}
-            actionLabel="Sync roster"
-            onSync={handleRosterSync}
-          />
-        </div>
-      </section>
+          <div className="grid gap-4 lg:grid-cols-2">
+            <SyncPanel
+              title="Assignments"
+              noun="assignment"
+              lastSyncAt={course.last_sync_at}
+              job={assignmentSyncJob}
+              reportedError={course.last_sync_error}
+              stale={course.sync_stale}
+              canSync={canSync}
+              actionLabel="Sync assignments"
+              onSync={handleAssignmentSync}
+            />
+            <SyncPanel
+              title="Roster"
+              noun="roster"
+              lastSyncAt={course.last_roster_sync_at}
+              job={rosterSyncJob}
+              canSync={canSync}
+              actionLabel="Sync roster"
+              onSync={handleRosterSync}
+            />
+          </div>
+        </section>
+      ) : null}
 
       <SyncPromptsPanel
         courseId={courseId ?? ""}
