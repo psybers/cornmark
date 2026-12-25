@@ -658,6 +658,17 @@ class LearnerAttemptResultsView(APIView):
             from apps.projects import selection
 
             doc["selected_attempt_id"] = selection.selected_attempt_id_for(attempt)
+        else:
+            # The contract marks per-item ``regrade_requests`` as always
+            # present: pre-release entries carry empty lists. Filing is
+            # release-gated, and even if staff later unrelease a project
+            # with live disputes, the empty placeholder keeps dispute
+            # state from leaking before release (same gate as
+            # annotations).
+            for entry in doc.get("tests") or []:
+                entry["regrade_requests"] = []
+            for entry in doc.get("manual") or []:
+                entry["regrade_requests"] = []
         return Response(doc)
 
 

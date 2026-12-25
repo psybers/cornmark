@@ -338,6 +338,10 @@ def test_learner_results_before_release_show_automated_outcomes_only(
     assert "hidden func" not in names
     # Annotations remain release-gated.
     assert client.get(urls["annotations"].format(attempt=attempt.pk)).status_code == 404
+    # UX-13: the contract marks per-item regrade_requests as always
+    # present — pre-release entries carry empty placeholders so dispute
+    # state never leaks before release (filing is release-gated).
+    assert all(t["regrade_requests"] == [] for t in doc["tests"])
 
 
 def test_learner_cannot_see_other_students_attempt(
