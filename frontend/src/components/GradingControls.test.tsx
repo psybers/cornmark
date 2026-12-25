@@ -412,12 +412,22 @@ describe("GradingControls", () => {
     });
   });
 
-  it("fills the comment from a saved suggestion", async () => {
+  it("appends a saved comment suggestion without replacing the current comment", async () => {
     const user = userEvent.setup();
     renderControls();
     await screen.findByText("Method");
+    expect(screen.getByText(/append it without replacing the current comment/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /Show your work/ }));
-    expect(screen.getByLabelText("Comment")).toHaveValue("Show your work.");
+    expect(screen.getByLabelText("Comment")).toHaveValue("prior note\nShow your work.");
+  });
+
+  it("explains adjustment sign, units, and score bounds", async () => {
+    renderControls();
+    await screen.findByText("Method");
+    const input = screen.getByLabelText("Adjustment");
+    expect(input).toHaveAccessibleDescription(/Signed adjustment in points/);
+    expect(input).toHaveAccessibleDescription(/positive values add points; negative values subtract them/);
+    expect(input).toHaveAccessibleDescription(/stay at or above 0 and stay at or below 5\.00 pts/);
   });
 
   it("keeps inputs and shows an error on save conflict", async () => {
