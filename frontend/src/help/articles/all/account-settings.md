@@ -17,6 +17,8 @@ Everyone can change their password from Settings: enter your current password, t
 
 If you cannot log in, use **Forgot your password?** on the login page and enter your account email. CornMark always shows the same response whether or not that address has an account, so the form cannot be used to discover registered emails. When an account exists, the email contains a single-use reset link that expires after one hour by default. Repeated requests are limited to prevent email flooding, so wait a few minutes before requesting another link. Resetting the password signs out existing sessions.
 
+The **Email notifications** section chooses which events email you. Event notifications — work opening, grades, regrade outcomes, access decisions, submission receipts — are on by default and can each be turned off. Learners can additionally opt in to **deadline reminders** (one email when unsubmitted open work is due within 24 hours, using your own effective deadline) and a **deadline digest** (a daily or Monday weekly summary of unsubmitted work due in the next 7 days across your active courses). Both are off by default, name the course and item with a link, and never contain grades.
+
 Staff also use Settings to add and manage LMS connections — Canvas, D2L Brightspace, Moodle, or the offline fake provider. Canvas and Moodle take an API token plus the instance base URL; D2L Brightspace signs in through its OAuth consent screen. Connections also cover course syncs, reconnects, and deletion. Credentials are stored encrypted and are never shown again. Learners do not manage LMS connections.
 
 ![Account settings page](images/account-settings.png)

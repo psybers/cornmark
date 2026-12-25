@@ -28,7 +28,10 @@ type PreferenceValues = Pick<
   | "learner_grade_release"
   | "learner_regrade_request"
   | "learner_submission_receipt"
+  | "learner_deadline_reminder"
+  | "learner_digest_frequency"
 >;
+type DigestFrequency = NotificationPreferences["learner_digest_frequency"];
 type PreferenceKey = keyof PreferenceValues;
 
 const NOTIFICATION_FIELD_TARGETS: FieldErrorTargets = {
@@ -39,6 +42,8 @@ const NOTIFICATION_FIELD_TARGETS: FieldErrorTargets = {
   learner_grade_release: { id: "pref-learner-grade-release", label: "Grades released" },
   learner_regrade_request: { id: "pref-learner-regrade-request", label: "Regrade requests resolved" },
   learner_submission_receipt: { id: "pref-learner-submission-receipt", label: "Submission receipts" },
+  learner_deadline_reminder: { id: "pref-learner-deadline-reminder", label: "Deadline reminders" },
+  learner_digest_frequency: { id: "pref-learner-digest-frequency", label: "Deadline digest" },
 };
 
 const STAFF_FIELDS: { key: PreferenceKey; label: string; hint: string }[] = [
@@ -80,6 +85,25 @@ const LEARNER_FIELDS: { key: PreferenceKey; label: string; hint: string }[] = [
     label: "Submission receipts",
     hint: "CornMark receives a PDF, quiz, or code-project submission.",
   },
+  {
+    key: "learner_deadline_reminder",
+    label: "Deadline reminders",
+    hint: "An open quiz, assignment, or project you have not submitted is due within 24 hours.",
+  },
+];
+
+const DIGEST_OPTIONS: { value: DigestFrequency; label: string; hint: string }[] = [
+  { value: "off", label: "Off", hint: "No digest emails." },
+  {
+    value: "daily",
+    label: "Daily",
+    hint: "One email each day listing unsubmitted work due in the next 7 days.",
+  },
+  {
+    value: "weekly",
+    label: "Weekly",
+    hint: "One email each Monday listing unsubmitted work due in the next 7 days.",
+  },
 ];
 
 function preferenceValues(prefs: NotificationPreferences): PreferenceValues {
@@ -91,6 +115,8 @@ function preferenceValues(prefs: NotificationPreferences): PreferenceValues {
     learner_grade_release: prefs.learner_grade_release,
     learner_regrade_request: prefs.learner_regrade_request,
     learner_submission_receipt: prefs.learner_submission_receipt,
+    learner_deadline_reminder: prefs.learner_deadline_reminder,
+    learner_digest_frequency: prefs.learner_digest_frequency,
   };
 }
 
@@ -135,6 +161,13 @@ export function NotificationPreferencesSection() {
   function toggle(key: PreferenceKey, value: boolean) {
     setPrefs((current) => (current === null ? current : { ...current, [key]: value }));
     clearFieldError(key);
+  }
+
+  function chooseDigestFrequency(value: DigestFrequency) {
+    setPrefs((current) =>
+      current === null ? current : { ...current, learner_digest_frequency: value },
+    );
+    clearFieldError("learner_digest_frequency");
   }
 
   async function handleSubmit(event: FormEvent) {
@@ -207,7 +240,8 @@ export function NotificationPreferencesSection() {
         Email notifications
       </h2>
       <p className="text-slate-600">
-        Choose which events email you. All notifications are on by default.
+        Choose which events email you. Event notifications are on by default;
+        deadline reminders and digests are off until you opt in.
       </p>
       <form
         className="max-w-2xl space-y-6"
@@ -216,6 +250,40 @@ export function NotificationPreferencesSection() {
         <FieldErrorSummary errors={fieldErrors} targets={NOTIFICATION_FIELD_TARGETS} />
         {isStaff ? renderGroup("As course staff", STAFF_FIELDS) : null}
         {isLearner ? renderGroup("As a learner", LEARNER_FIELDS) : null}
+        {isLearner ? (
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-semibold text-slate-700">Deadline digest</legend>
+            <p className="text-sm text-slate-600">
+              A summary of upcoming deadlines for work you have not submitted, across
+              all your active courses.
+            </p>
+            <div className="space-y-2" id={NOTIFICATION_FIELD_TARGETS.learner_digest_frequency.id}>
+              {DIGEST_OPTIONS.map((option) => (
+                <label key={option.value} className="flex items-start gap-2 text-sm">
+                  <input
+                    type="radio"
+                    name="learner_digest_frequency"
+                    className="mt-1"
+                    checked={prefs.learner_digest_frequency === option.value}
+                    onChange={() => chooseDigestFrequency(option.value)}
+                    {...fieldErrorProps(
+                      NOTIFICATION_FIELD_TARGETS.learner_digest_frequency.id,
+                      fieldErrors.learner_digest_frequency,
+                    )}
+                  />
+                  <span>
+                    <span className="font-medium">{option.label}</span>
+                    <span className="block text-slate-600">{option.hint}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+            <FieldErrors
+              id={NOTIFICATION_FIELD_TARGETS.learner_digest_frequency.id}
+              messages={fieldErrors.learner_digest_frequency}
+            />
+          </fieldset>
+        ) : null}
         <div className="flex items-center gap-3">
           <Button
             variant="primary"

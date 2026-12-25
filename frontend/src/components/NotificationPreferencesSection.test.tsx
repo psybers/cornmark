@@ -12,6 +12,9 @@ const ALL_ON = {
   learner_grade_release: true,
   learner_regrade_request: true,
   learner_submission_receipt: true,
+  // Opt-in features default off (deadline reminders and the digest).
+  learner_deadline_reminder: false,
+  learner_digest_frequency: "off",
 };
 
 const BOTH_AUDIENCES = { staff: true, learner: true };
@@ -63,7 +66,7 @@ afterEach(() => {
 });
 
 describe("NotificationPreferencesSection", () => {
-  it("renders all seven toggles on by default", async () => {
+  it("renders event toggles on and opt-in deadline features off by default", async () => {
     stubApi();
     render(<NotificationPreferencesSection />);
     expect(screen.getByRole("status")).toHaveTextContent(
@@ -73,13 +76,52 @@ describe("NotificationPreferencesSection", () => {
       await screen.findByRole("heading", { name: "Email notifications" }),
     ).toBeInTheDocument();
     const boxes = screen.getAllByRole("checkbox");
-    expect(boxes).toHaveLength(7);
+    expect(boxes).toHaveLength(8);
     for (const box of boxes) {
-      expect(box).toBeChecked();
+      if (box === screen.getByLabelText(/Deadline reminders/)) {
+        expect(box).not.toBeChecked();
+      } else {
+        expect(box).toBeChecked();
+      }
     }
     expect(screen.getByText("Student access requests")).toBeInTheDocument();
     expect(screen.getByText("Regrade requests resolved")).toBeInTheDocument();
     expect(screen.getByText("Submission receipts")).toBeInTheDocument();
+    // Digest frequency radio group defaults to Off.
+    expect(screen.getByRole("radio", { name: /^Off/ })).toBeChecked();
+    expect(screen.getByRole("radio", { name: /^Daily/ })).not.toBeChecked();
+    expect(screen.getByRole("radio", { name: /^Weekly/ })).not.toBeChecked();
+  });
+
+  it("saves the deadline reminder toggle and digest frequency", async () => {
+    const user = userEvent.setup();
+    const calls = stubApi();
+    render(<NotificationPreferencesSection />);
+    await screen.findByRole("heading", { name: "Email notifications" });
+
+    await user.click(screen.getByLabelText(/Deadline reminders/));
+    await user.click(screen.getByRole("radio", { name: /^Weekly/ }));
+    await user.click(screen.getByRole("button", { name: "Save preferences" }));
+
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (c) =>
+            c.method === "PATCH" &&
+            (c.body as Record<string, unknown>).learner_deadline_reminder === true &&
+            (c.body as Record<string, unknown>).learner_digest_frequency === "weekly",
+        ),
+      ).toBe(true),
+    );
+    expect(await screen.findByText("Preferences saved.")).toBeInTheDocument();
+  });
+
+  it("hides the deadline digest for staff-only users", async () => {
+    stubApi({ ...ALL_ON, audiences: { staff: true, learner: false } });
+    render(<NotificationPreferencesSection />);
+    await screen.findByRole("heading", { name: "Email notifications" });
+    expect(screen.queryByText("Deadline digest")).not.toBeInTheDocument();
+    expect(screen.queryAllByRole("radio")).toHaveLength(0);
   });
 
   it("PATCHes the full preference document on save", async () => {
@@ -120,8 +162,10 @@ describe("NotificationPreferencesSection", () => {
     stubApi({ ...ALL_ON, audiences: { staff: false, learner: true } });
     render(<NotificationPreferencesSection />);
     await screen.findByRole("heading", { name: "Email notifications" });
-    expect(screen.getAllByRole("checkbox")).toHaveLength(4);
+    expect(screen.getAllByRole("checkbox")).toHaveLength(5);
+    expect(screen.getAllByRole("radio")).toHaveLength(3);
     expect(screen.getByText("New work opens")).toBeInTheDocument();
+    expect(screen.getByText("Deadline reminders")).toBeInTheDocument();
     expect(screen.queryByText("Student access requests")).not.toBeInTheDocument();
   });
 
@@ -131,7 +175,7 @@ describe("NotificationPreferencesSection", () => {
     await waitFor(() => expect(container).toBeEmptyDOMElement());
   });
 
-  it("PATCHes only the seven toggles, never the audience flags", async () => {
+  it("PATCHes only the writable preferences, never the audience flags", async () => {
     const user = userEvent.setup();
     const calls = stubApi();
     render(<NotificationPreferencesSection />);
