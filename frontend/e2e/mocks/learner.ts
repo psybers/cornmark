@@ -112,6 +112,9 @@ export async function mockBaseLearnerApis(page: Page) {
         learner_grade_release: true,
         learner_regrade_request: true,
         learner_submission_receipt: true,
+        // Opt-in deadline features default off in production.
+        learner_deadline_reminder: false,
+        learner_digest_frequency: "off",
         audiences: { staff: false, learner: true },
       },
     }),

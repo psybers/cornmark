@@ -179,6 +179,12 @@ test.describe("learner axe WCAG A/AA scans", () => {
     await expect(
       page.getByRole("checkbox", { name: /Enable single-character keyboard shortcuts/i }),
     ).toBeVisible();
+    // Reach the current notification-preference surface, including the
+    // opt-in deadline reminder/digest controls merged into main.
+    await expect(
+      page.getByRole("checkbox", { name: /Deadline reminders/ }),
+    ).toBeVisible();
+    await expect(page.getByRole("radio", { name: /Off/ })).toBeChecked();
     await scanAxeWcagAA(page, "learner-settings", info);
   });
 
