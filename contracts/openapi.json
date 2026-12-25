@@ -54475,6 +54475,10 @@
                         "type": "integer",
                         "readOnly": true
                     },
+                    "max_file_upload_bytes": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
                     "paginate_by_group": {
                         "type": "boolean",
                         "readOnly": true
@@ -54505,6 +54509,7 @@
                     "grade_released",
                     "id",
                     "late_acceptance_deadline",
+                    "max_file_upload_bytes",
                     "opens_at",
                     "paginate_by_group",
                     "points_possible",

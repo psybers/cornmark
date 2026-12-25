@@ -38,7 +38,7 @@ import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { InstructorComment } from "../components/feedback";
 import { quizSubmissionAvailability } from "../lib/submissionAvailability";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
-import { buildQuizSections } from "../lib/quizSections";
+import { buildQuizSections, type QuizSection } from "../lib/quizSections";
 import { usePageTitle } from "../lib/usePageTitle";
 import { formatPoints, formatScoreOutOf } from "../lib/points";
 import { Button } from "../components/Button";
@@ -228,6 +228,13 @@ function ReleasedQuestionGrade({
           onDispute={() => setDisputing(true)}
           timeZone={timeZone}
           focusRefs={disputeFocusRefs}
+          currentScore={
+            grade?.state === "excluded"
+              ? "Excluded from grading"
+              : grade?.points !== null && grade?.points !== undefined
+                ? formatScoreOutOf(grade.points, grade.max_points)
+                : null
+          }
         />
       )}
     </div>
@@ -253,6 +260,92 @@ function answerIsComplete(
   return true;
 }
 
+function draftAnswerSummary(node: LearnerQuizQuestionNode, draft: Draft): string {
+  const payload = payloadFromDraft(node, draft);
+  if (payload !== null) return answerSummary(node, payload);
+  if (node.question_type === "matching") {
+    const matches = (draft as { matches: Record<string, string> }).matches;
+    const lines = node.match_lefts.map((left) => {
+      const value = matches[String(left.id)];
+      return `${left.text}: ${value || "No match"}`;
+    });
+    return lines.length ? lines.join("; ") : "No matches selected";
+  }
+  return answerSummary(node, payload);
+}
+
+function savedConflictAnswerSummary(
+  node: LearnerQuizQuestionNode,
+  attempt: LearnerQuizAttemptView | null,
+): string {
+  const saved = attempt?.responses[String(node.id)];
+  return saved ? answerSummary(node, saved.payload) : "No saved answer exists.";
+}
+
+function answerSummary(
+  node: LearnerQuizQuestionNode,
+  payload: Record<string, unknown> | null,
+): string {
+  if (payload === null) return "No complete answer entered.";
+  switch (node.question_type) {
+    case "short_answer":
+    case "essay":
+      return typeof payload.text === "string" && payload.text.trim()
+        ? payload.text
+        : "Blank answer";
+    case "numeric":
+      return typeof payload.value === "string" && payload.value
+        ? payload.value
+        : "Blank answer";
+    case "true_false":
+      return typeof payload.answer === "boolean"
+        ? payload.answer ? "True" : "False"
+        : "No answer selected";
+    case "multiple_choice":
+    case "ordering": {
+      const ids = Array.isArray(payload.option_ids)
+        ? payload.option_ids.filter((id): id is string => typeof id === "string")
+        : [];
+      const labels = ids.map(
+        (id) => node.options.find((option) => option.id === id)?.text ?? "Unknown option",
+      );
+      return labels.length ? labels.join(", ") : "No answer selected";
+    }
+    case "matching": {
+      const matches =
+        payload.matches && typeof payload.matches === "object"
+          ? (payload.matches as Record<string, unknown>)
+          : {};
+      const lines = Object.entries(matches).map(([id, value]) => {
+        const left = node.match_lefts.find((item) => String(item.id) === id)?.text ?? id;
+        return `${left}: ${typeof value === "string" ? value : "No match"}`;
+      });
+      return lines.length ? lines.join("; ") : "No matches selected";
+    }
+    default:
+      return "Answer details unavailable.";
+  }
+}
+
+interface ConflictRecovery {
+  loading: boolean;
+  serverAttempt: LearnerQuizAttemptView | null;
+  error: string | null;
+}
+
+/** Initial CAS baselines for drafts loaded from one attempt snapshot. */
+function initialResponseBaseRevisions(
+  questions: LearnerQuizQuestionNode[],
+  attempt: LearnerQuizAttemptView | null,
+): Record<number, number> {
+  const revisions: Record<number, number> = {};
+  for (const node of questions) {
+    if (node.kind !== "leaf") continue;
+    revisions[node.id] = attempt?.responses[String(node.id)]?.revision ?? 0;
+  }
+  return revisions;
+}
+
 // --- page --------------------------------------------------------------------
 
 export function LearnerQuizPage() {
@@ -271,6 +364,7 @@ export function LearnerQuizPage() {
   const [fileBusy, setFileBusy] = useState<Record<number, boolean>>({});
   const [fileStatuses, setFileStatuses] = useState<Record<number, SaveStatus>>({});
   const [fileErrors, setFileErrors] = useState<Record<number, string>>({});
+  const [conflicts, setConflicts] = useState<Record<number, ConflictRecovery>>({});
   const [confirmSubmit, setConfirmSubmit] = useState(false);
   const [submitBusy, setSubmitBusy] = useState(false);
   const [sectionIndex, setSectionIndex] = useState(0);
@@ -286,7 +380,22 @@ export function LearnerQuizPage() {
   // saves are serialized per question and snapshots merged by revision.
   const inFlight = useRef<Record<number, Promise<unknown>>>({});
   const fileInFlight = useRef<Record<number, Promise<boolean>>>({});
+  // Latest settled save outcome per question. In-flight entries are removed
+  // when they settle so an old conflict cannot block a deadline submit
+  // forever; manual submission still consults these outcomes before it is
+  // allowed to freeze the attempt.
+  const saveOutcomes = useRef<Record<number, boolean>>({});
   const editGeneration = useRef<Record<number, number>>({});
+  const conflictRequest = useRef<Record<number, number>>({});
+  // Revision the current draft is based on. Background attempt refreshes
+  // intentionally do not advance this baseline: doing so would make a
+  // subsequent autosave overwrite another tab's newer answer without the
+  // CAS conflict the learner must resolve explicitly.
+  const responseBaseRevisions = useRef<Record<number, number>>({});
+  // Mirror conflict presence synchronously for edit handlers; React state
+  // catches up in the same commit but autosave decisions must not depend on
+  // a render having happened first.
+  const conflictsRef = useRef<Record<number, ConflictRecovery>>({});
   const submitLock = useRef(false);
 
   const load = useCallback(async () => {
@@ -305,12 +414,19 @@ export function LearnerQuizPage() {
       const a = att.attempt;
       setAttempt(a);
       setAttemptLoaded(true);
+      latest.current = { attempt: a, drafts: {} };
       const nextDrafts: Record<number, Draft> = {};
       for (const node of quiz.questions) {
         if (node.kind !== "leaf") continue;
         nextDrafts[node.id] = initialAnswerDraft(node, a?.responses[String(node.id)]);
       }
       setDrafts(nextDrafts);
+      latest.current.drafts = nextDrafts;
+      responseBaseRevisions.current = initialResponseBaseRevisions(quiz.questions, a);
+      saveOutcomes.current = {};
+      editGeneration.current = {};
+      conflictsRef.current = {};
+      setConflicts({});
       setError(null);
     } catch (e) {
       setError(errorDetail(e, "Failed to load quiz."));
@@ -382,6 +498,61 @@ export function LearnerQuizPage() {
     setStatuses((prev) => ({ ...prev, [qidKey]: s }));
   }, []);
 
+  const writeConflicts = useCallback(
+    (
+      updater: (prev: Record<number, ConflictRecovery>) => Record<number, ConflictRecovery>,
+    ) => {
+      // Keep the ref authoritative so autosave/edit decisions are
+      // synchronous; state is the same value for rendering.
+      const next = updater(conflictsRef.current);
+      conflictsRef.current = next;
+      setConflicts(next);
+    },
+    [],
+  );
+
+  const refreshConflict = useCallback(
+    async (questionId: number) => {
+      const requestId = (conflictRequest.current[questionId] ?? 0) + 1;
+      conflictRequest.current[questionId] = requestId;
+      writeConflicts((prev) => ({
+        ...prev,
+        [questionId]: { loading: true, serverAttempt: null, error: null },
+      }));
+      try {
+        const document = await getLearnerQuizAttempt(cid, qid);
+        if (conflictRequest.current[questionId] !== requestId) return;
+        if (!document.attempt) {
+          throw new Error("The latest saved answer is unavailable because this attempt no longer exists.");
+        }
+        const merged = latest.current.attempt
+          ? mergeAttempts(latest.current.attempt, document.attempt)
+          : document.attempt;
+        setAttempt(merged);
+        latest.current.attempt = merged;
+        writeConflicts((prev) => ({
+          ...prev,
+          [questionId]: {
+            loading: false,
+            serverAttempt: document.attempt,
+            error: null,
+          },
+        }));
+      } catch (e) {
+        if (conflictRequest.current[questionId] !== requestId) return;
+        writeConflicts((prev) => ({
+          ...prev,
+          [questionId]: {
+            loading: false,
+            serverAttempt: null,
+            error: errorDetail(e, "Could not fetch the latest saved answer."),
+          },
+        }));
+      }
+    },
+    [cid, qid, writeConflicts],
+  );
+
   const doSave = useCallback(
     async (node: LearnerQuizQuestionNode) => {
       const { attempt: att, drafts: currentDrafts } = latest.current;
@@ -399,19 +570,29 @@ export function LearnerQuizPage() {
       }
       // Skip no-op saves (payload identical to last saved).
       if (saved && JSON.stringify(saved.payload) === JSON.stringify(payload)) {
+        // Identical content can be merged without a conflict; adopting its
+        // newer revision does not discard either version.
+        responseBaseRevisions.current[node.id] = saved.revision;
         setStatus(node.id, "saved");
         return true;
       }
       setStatus(node.id, "saving");
       try {
+        // Always CAS — including revision 0 for a locally unseen first
+        // response. Omitting the field would let two tabs' first answers
+        // overwrite each other silently.
+        const expectedRevision =
+          responseBaseRevisions.current[node.id] ?? saved?.revision ?? 0;
         const res = await saveLearnerQuizResponse(
           cid,
           qid,
           node.id,
           payload,
-          saved?.revision,
+          expectedRevision,
         );
         if (res.attempt) {
+          responseBaseRevisions.current[node.id] =
+            res.attempt.responses[String(node.id)]?.revision ?? expectedRevision;
           const merged = latest.current.attempt
             ? mergeAttempts(latest.current.attempt, res.attempt)
             : res.attempt;
@@ -423,11 +604,16 @@ export function LearnerQuizPage() {
         }
         return true;
       } catch (e) {
-        setStatus(node.id, e instanceof ApiError && e.status === 409 ? "conflict" : "error");
+        if (e instanceof ApiError && e.status === 409) {
+          setStatus(node.id, "conflict");
+          void refreshConflict(node.id);
+        } else {
+          setStatus(node.id, "error");
+        }
         return false;
       }
     },
-    [cid, qid, setStatus],
+    [cid, qid, refreshConflict, setStatus],
   );
 
   // Serialize saves per question: each PUT returns a whole-attempt
@@ -439,6 +625,20 @@ export function LearnerQuizPage() {
         doSave(node),
       );
       inFlight.current[node.id] = job;
+      void job.then(
+        (outcome) => {
+          saveOutcomes.current[node.id] = outcome;
+          if (inFlight.current[node.id] === job) {
+            delete inFlight.current[node.id];
+          }
+        },
+        () => {
+          saveOutcomes.current[node.id] = false;
+          if (inFlight.current[node.id] === job) {
+            delete inFlight.current[node.id];
+          }
+        },
+      );
       return job;
     },
     [doSave],
@@ -448,14 +648,20 @@ export function LearnerQuizPage() {
     (node: LearnerQuizQuestionNode, draft: Draft) => {
       setDrafts((prev) => ({ ...prev, [node.id]: draft }));
       latest.current.drafts = { ...latest.current.drafts, [node.id]: draft };
+      if (node.question_type === "file_upload") {
+        return;
+      }
+      // Edits made while a conflict panel is open are still local work:
+      // count them for progress/generation even though autosave stays paused
+      // until the learner explicitly resolves the conflict.
+      editGeneration.current[node.id] = (editGeneration.current[node.id] ?? 0) + 1;
       if (
         submitLock.current ||
         !latest.current.attempt?.writable ||
-        node.question_type === "file_upload"
+        conflictsRef.current[node.id] !== undefined
       ) {
         return;
       }
-      editGeneration.current[node.id] = (editGeneration.current[node.id] ?? 0) + 1;
       setStatus(node.id, "not_saved");
       const existing = timers.current[node.id];
       if (existing) clearTimeout(existing);
@@ -464,6 +670,87 @@ export function LearnerQuizPage() {
       }, AUTOSAVE_DELAY_MS);
     },
     [saveNow, setStatus],
+  );
+
+  const updateConflictAttempt = useCallback(
+    (node: LearnerQuizQuestionNode, serverAttempt: LearnerQuizAttemptView) => {
+      const current = latest.current.attempt;
+      const merged = current ? mergeAttempts(current, serverAttempt) : serverAttempt;
+      const responses = { ...merged.responses };
+      const serverResponse = serverAttempt.responses[String(node.id)];
+      if (serverResponse) responses[String(node.id)] = serverResponse;
+      else delete responses[String(node.id)];
+      const updated = { ...merged, responses };
+      latest.current.attempt = updated;
+      setAttempt(updated);
+      return serverResponse;
+    },
+    [],
+  );
+
+  const adoptSavedConflictAnswer = useCallback(
+    (node: LearnerQuizQuestionNode): boolean => {
+      const recovery = conflicts[node.id];
+      if (!recovery?.serverAttempt) return false;
+      const shownRevision =
+        recovery.serverAttempt.responses[String(node.id)]?.revision ?? -1;
+      const currentRevision =
+        latest.current.attempt?.responses[String(node.id)]?.revision ?? -1;
+      if (currentRevision > shownRevision) {
+        // A poll observed an even newer saved answer after this panel was
+        // populated. Refresh the comparison instead of resolving against a
+        // stale version.
+        void refreshConflict(node.id);
+        return false;
+      }
+      const saved = updateConflictAttempt(node, recovery.serverAttempt);
+      responseBaseRevisions.current[node.id] = saved?.revision ?? 0;
+      const draft = initialAnswerDraft(node, saved);
+      setDrafts((prev) => ({ ...prev, [node.id]: draft }));
+      latest.current.drafts = { ...latest.current.drafts, [node.id]: draft };
+      const timer = timers.current[node.id];
+      if (timer) clearTimeout(timer);
+      delete timers.current[node.id];
+      editGeneration.current[node.id] = (editGeneration.current[node.id] ?? 0) + 1;
+      saveOutcomes.current[node.id] = true;
+      setStatus(node.id, saved ? "saved" : "idle");
+      writeConflicts((prev) => {
+        const next = { ...prev };
+        delete next[node.id];
+        return next;
+      });
+      return true;
+    },
+    [conflicts, refreshConflict, setStatus, updateConflictAttempt, writeConflicts],
+  );
+
+  const replaceConflictWithLocalAnswer = useCallback(
+    (node: LearnerQuizQuestionNode): boolean => {
+      const recovery = conflicts[node.id];
+      if (!recovery?.serverAttempt) return false;
+      const shownRevision =
+        recovery.serverAttempt.responses[String(node.id)]?.revision ?? -1;
+      const currentRevision =
+        latest.current.attempt?.responses[String(node.id)]?.revision ?? -1;
+      if (currentRevision > shownRevision) {
+        // Never base the explicit replacement CAS on a stale conflict fetch.
+        void refreshConflict(node.id);
+        return false;
+      }
+      const saved = updateConflictAttempt(node, recovery.serverAttempt);
+      // Revision 0 is intentional when the GET found no response: it makes
+      // a concurrent first save conflict instead of being overwritten.
+      responseBaseRevisions.current[node.id] = saved?.revision ?? 0;
+      writeConflicts((prev) => {
+        const next = { ...prev };
+        delete next[node.id];
+        return next;
+      });
+      setStatus(node.id, "not_saved");
+      void saveNow(node);
+      return true;
+    },
+    [conflicts, refreshConflict, saveNow, setStatus, updateConflictAttempt, writeConflicts],
   );
 
   const onFile = useCallback(
@@ -479,7 +766,13 @@ export function LearnerQuizPage() {
             await deleteLearnerQuizResponseFile(cid, qid, node.id);
           }
           const att = await getLearnerQuizAttempt(cid, qid);
-          if (att.attempt) setAttempt(att.attempt);
+          if (att.attempt) {
+            const merged = latest.current.attempt
+              ? mergeAttempts(latest.current.attempt, att.attempt)
+              : att.attempt;
+            setAttempt(merged);
+            latest.current.attempt = merged;
+          }
           setFileStatuses((p) => ({ ...p, [node.id]: "saved" }));
           setFileErrors((p) => {
             const next = { ...p };
@@ -536,6 +829,13 @@ export function LearnerQuizPage() {
         }
         setDrafts((prev) => ({ ...prev, ...savedDrafts }));
         latest.current.attempt = res.attempt;
+        latest.current.drafts = { ...latest.current.drafts, ...savedDrafts };
+        responseBaseRevisions.current = initialResponseBaseRevisions(
+          detail?.questions ?? [],
+          res.attempt,
+        );
+        saveOutcomes.current = {};
+        editGeneration.current = {};
         setError(null);
       }
     } catch (e) {
@@ -568,7 +868,7 @@ export function LearnerQuizPage() {
   // Flush pending autosaves AND in-flight saves so the last edits are
   // captured before the attempt freezes. Shared by the manual submit
   // button and the time-limit auto-submit.
-  const performSubmit = useCallback(async () => {
+  const performSubmit = useCallback(async (requireCleanSaves = false) => {
     if (submitLock.current) return;
     submitLock.current = true;
     setSubmitBusy(true);
@@ -585,8 +885,17 @@ export function LearnerQuizPage() {
         r.status === "fulfilled" ? r.value : false,
       ));
       flushResults.push(...(await Promise.all(fileJobs)));
-      if (flushResults.some((r) => r === false)) {
-        throw new Error("Some answers or files could not be saved; the quiz was not submitted.");
+      if (requireCleanSaves) {
+        if (Object.keys(conflictsRef.current).length > 0) {
+          throw new Error(
+            "Resolve each answer that changed elsewhere before submitting; the quiz was not submitted.",
+          );
+        }
+        const settledSaveFailed =
+          Object.values(saveOutcomes.current).some((outcome) => outcome === false);
+        if (flushResults.some((r) => r === false) || settledSaveFailed) {
+          throw new Error("Some answers or files could not be saved; the quiz was not submitted.");
+        }
       }
       const res = await submitLearnerQuizAttempt(cid, qid);
       if (res.attempt) {
@@ -604,7 +913,7 @@ export function LearnerQuizPage() {
   const onSubmit = useCallback(async () => {
     try {
       manualSubmitRef.current = true;
-      const submitted = await performSubmit();
+      const submitted = await performSubmit(true);
       if (!submitted) {
         // The lock was already held (auto-submit in flight) — the expiry
         // path owns attribution, not this click.
@@ -658,8 +967,11 @@ export function LearnerQuizPage() {
     try {
       const doc = await getLearnerQuizAttempt(cid, qid);
       if (doc.attempt) {
-        setAttempt(doc.attempt);
-        latest.current.attempt = doc.attempt;
+        const merged = latest.current.attempt
+          ? mergeAttempts(latest.current.attempt, doc.attempt)
+          : doc.attempt;
+        setAttempt(merged);
+        latest.current.attempt = merged;
       }
     } catch {
       // Polling/resync is best-effort; the next tick retries.
@@ -804,6 +1116,12 @@ export function LearnerQuizPage() {
         attemptDiscoveredRef.current = true;
         setDrafts(nextDrafts);
         latest.current = { attempt: a, drafts: nextDrafts };
+        responseBaseRevisions.current = initialResponseBaseRevisions(
+          detail?.questions ?? [],
+          a,
+        );
+        saveOutcomes.current = {};
+        editGeneration.current = {};
         setAttempt(a);
       } catch {
         // Best-effort resync; the next tick retries.
@@ -1030,6 +1348,12 @@ export function LearnerQuizPage() {
         (editGeneration.current[node.id] ?? 0) > 0,
       ),
   ).length;
+  const answeredCount = leaves.length - unansweredCount;
+  const pendingCount = leaves.filter((node) =>
+    [statuses[node.id], fileStatuses[node.id]].some(
+      (state) => state === "not_saved" || state === "saving",
+    ),
+  ).length;
   const unsavedCount = leaves.filter((node) => {
     const textState = statuses[node.id] ?? "idle";
     const fileState = fileStatuses[node.id] ?? "idle";
@@ -1040,6 +1364,71 @@ export function LearnerQuizPage() {
   const failedFileCount = leaves.filter((node) =>
     node.question_type === "file_upload" && fileStatuses[node.id] === "error",
   ).length;
+  const conflictedCount = leaves.filter((node) => conflicts[node.id] !== undefined).length;
+  const attentionCount = Math.max(0, unsavedCount - pendingCount);
+  const saveHealthText = !writable
+    ? "Answers are locked; saving is unavailable."
+    : unsavedCount === 0
+      ? "All entered answers are saved."
+      : [
+          pendingCount > 0
+            ? `${pendingCount} question${pendingCount === 1 ? "" : "s"} waiting or saving`
+            : null,
+          attentionCount > 0
+            ? `${attentionCount} question${attentionCount === 1 ? " needs" : "s need"} attention`
+            : null,
+        ]
+          .filter((part): part is string => part !== null)
+          .join("; ") + ".";
+  const progressSummaryText =
+    `${answeredCount} of ${leaves.length} answered · ` +
+    `${unansweredCount} unanswered or incomplete`;
+  const progressForSection = (quizSection: QuizSection) => {
+    const sectionLeaves = [...quizSection.nodes, ...quizSection.ungroupedTail].filter(
+      (node) => node.kind === "leaf",
+    );
+    const unanswered = sectionLeaves.filter((node) =>
+      node.question_type === "file_upload"
+        ? attempt?.responses[String(node.id)]?.has_file !== true
+        : !answerIsComplete(
+            node,
+            drafts[node.id],
+            attempt?.responses[String(node.id)] !== undefined,
+            (editGeneration.current[node.id] ?? 0) > 0,
+          ),
+    ).length;
+    const unsaved = sectionLeaves.filter((node) => {
+      const textState = statuses[node.id] ?? "idle";
+      const fileState = fileStatuses[node.id] ?? "idle";
+      return [textState, fileState].some((state) =>
+        ["not_saved", "saving", "error", "conflict", "incomplete"].includes(state),
+      );
+    }).length;
+    return {
+      total: sectionLeaves.length,
+      answered: sectionLeaves.length - unanswered,
+      unanswered,
+      unsaved,
+    };
+  };
+  const currentSectionProgress = section ? progressForSection(section) : null;
+  const sectionSaveText =
+    currentSectionProgress !== null && currentSectionProgress.unsaved === 0
+      ? "all entered answers saved"
+      : `${currentSectionProgress?.unsaved ?? 0} question${currentSectionProgress?.unsaved === 1 ? "" : "s"} unsaved or needing attention`;
+  const sectionNavSummaries: Record<string, string> = {};
+  if (attempt?.state === "in_progress") {
+    for (const quizSection of sections) {
+      const progress = progressForSection(quizSection);
+      if (progress.total > 0) {
+        sectionNavSummaries[quizSection.key] =
+          `${progress.answered} of ${progress.total} answered · ` +
+          (progress.unsaved === 0
+            ? "no unsaved edits"
+            : `${progress.unsaved} unsaved`);
+      }
+    }
+  }
   const remainingMs = autoSubmitAt !== null ? autoSubmitAt - nowMs : null;
 
   // Post-release auto-graded leaves show right/wrong marks instead of
@@ -1071,6 +1460,28 @@ export function LearnerQuizPage() {
         writable={writable && !submitBusy}
         status={statuses[node.id] ?? "idle"}
         draft={drafts[node.id] ?? initialAnswerDraft(node)}
+        conflictRecovery={
+          conflicts[node.id]
+            ? {
+                loading: conflicts[node.id].loading,
+                localAnswer: draftAnswerSummary(
+                  node,
+                  drafts[node.id] ?? initialAnswerDraft(node),
+                ),
+                savedAnswer: savedConflictAnswerSummary(
+                  node,
+                  conflicts[node.id].serverAttempt,
+                ),
+                error: conflicts[node.id].error,
+                canReplace:
+                  payloadFromDraft(node, drafts[node.id] ?? initialAnswerDraft(node)) !== null,
+                onUseSaved: () => adoptSavedConflictAnswer(node),
+                onReplaceWithLocal: () => replaceConflictWithLocalAnswer(node),
+                onRetry: () => void refreshConflict(node.id),
+              }
+            : null
+        }
+        maxFileSizeBytes={detail.max_file_upload_bytes}
         onDraft={(d) => onDraft(node, d)}
         onFile={(f) => void onFile(node, f)}
         fileBusy={fileBusy[node.id] === true}
@@ -1103,7 +1514,11 @@ export function LearnerQuizPage() {
         className="rounded-lg border border-slate-200 bg-white p-5"
         style={{ marginLeft: `${node.depth * 1.25}rem` }}
       >
-        <h3 id={`quiz-question-${qid}-${node.id}-title`} className="mb-2 font-semibold">
+        <h3
+          id={`quiz-question-${qid}-${node.id}-title`}
+          tabIndex={-1}
+          className="mb-2 font-semibold focus:outline-2 focus:outline-sky-600"
+        >
           {node.title}
         </h3>
         {renderLeafAnswer(node)}
@@ -1270,11 +1685,30 @@ export function LearnerQuizPage() {
         )
       ) : (
         <>
+          {attempt.state === "in_progress" ? (
+            <section
+              aria-label="Quiz progress and save status"
+              className="rounded-md border border-slate-200 bg-slate-50 px-4 py-3 text-sm"
+            >
+              <p>
+                <strong>Answers:</strong> {progressSummaryText}.
+              </p>
+              <p className="mt-1">
+                <strong>Save status:</strong> {saveHealthText}
+              </p>
+              {writable && failedFileCount > 0 ? (
+                <p className="mt-1">
+                  Failed file uploads are not retried automatically; choose those files again.
+                </p>
+              ) : null}
+            </section>
+          ) : null}
           {paginated && sections.length > 1 && section ? (
             <QuizSectionNav
               sections={sections}
               index={safeSectionIndex}
               onSelect={goToSection}
+              summaries={sectionNavSummaries}
             />
           ) : null}
 
@@ -1292,6 +1726,13 @@ export function LearnerQuizPage() {
               ) : sections.length > 1 ? (
                 <h2 ref={sectionHeadingRef} tabIndex={-1} className="text-lg font-semibold outline-none focus-visible:outline-2 focus-visible:outline-sky-600">{section.title}</h2>
               ) : null}
+              {currentSectionProgress !== null && currentSectionProgress.total > 0 ? (
+                <p className="text-sm text-slate-700">
+                  This section: {currentSectionProgress.answered} of{" "}
+                  {currentSectionProgress.total} answered; {currentSectionProgress.unanswered}{" "}
+                  unanswered or incomplete; {sectionSaveText}.
+                </p>
+              ) : null}
               <ol className="space-y-6">
                 {[...section.nodes, ...section.ungroupedTail].map(renderOutlineNode)}
               </ol>
@@ -1304,6 +1745,13 @@ export function LearnerQuizPage() {
 
           {leaves.length === 0 ? (
             <EmptyState title="No questions" description="This quiz has no questions yet." />
+          ) : null}
+
+          {attempt.state === "in_progress" && writable ? (
+            <p className="rounded-md border border-slate-200 bg-white px-4 py-2 text-sm text-slate-700">
+              <strong>Progress:</strong> {progressSummaryText} ·{" "}
+              <strong>Save status:</strong> {saveHealthText}
+            </p>
           ) : null}
 
           {attempt.state === "in_progress" && writable ? (
@@ -1325,6 +1773,13 @@ export function LearnerQuizPage() {
                         ? "All entered answers are saved."
                         : `${unsavedCount} question${unsavedCount === 1 ? " has" : "s have"} unsaved, incomplete, conflicted, or failed saves.`}
                     </li>
+                    {conflictedCount > 0 ? (
+                      <li>
+                        {conflictedCount} answer{conflictedCount === 1 ? "" : "s"} changed
+                        elsewhere. Resolve each conflict before submitting so no local draft
+                        is abandoned.
+                      </li>
+                    ) : null}
                     {failedFileCount > 0 ? (
                       <li>
                         Failed file uploads are not retried automatically — choose
