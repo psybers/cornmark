@@ -81,6 +81,8 @@ def create_job(
     actor: User | None,
     course: Course | None = None,
     lms_connection: "LmsConnection | None" = None,
+    dedup_suffix: str | None = None,
+    item_keys: list[str] | None = None,
 ) -> tuple[Job, bool]:
     """Create a job (or return the active duplicate). Returns (job, created).
 
@@ -109,12 +111,22 @@ def create_job(
         assert lms_connection is not None
         scope = f"conn:{lms_connection.pk}"
     dedup_key = f"{kind}:{scope}"
+    if dedup_suffix:
+        if len(dedup_suffix) > 120 or any(ord(c) < 32 for c in dedup_suffix):
+            raise exceptions.ValidationError({"kind": "Invalid job deduplication suffix."})
+        dedup_key = f"{dedup_key}:{dedup_suffix}"
     # Expand the job into its work items in the same transaction as the
     # Job row: a worker can only see the job after commit, so items are
     # guaranteed to exist before dispatch. Kinds without a resolver get
     # one default item; a resolver may legitimately return zero items
     # (e.g. no synced assignments), which finishes as a no-op success.
-    resolved = resolve_item_keys(kind, course=course, lms_connection=lms_connection)
+    # Domain services creating jobs with externally selected units may
+    # supply explicit keys instead of using the registered resolver.
+    resolved = (
+        item_keys
+        if item_keys is not None
+        else resolve_item_keys(kind, course=course, lms_connection=lms_connection)
+    )
     item_keys = resolved if resolved is not None else ["main"]
     try:
         with transaction.atomic():

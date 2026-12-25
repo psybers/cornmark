@@ -418,7 +418,7 @@ describe("PdfAssignmentsPage", () => {
     const requests = stubFetch();
     renderPage();
     await screen.findByText("Lab report");
-    const duplicate = screen.getByRole("button", { name: "Duplicate" });
+    const duplicate = screen.getByRole("button", { name: "Duplicate / import" });
     const create = screen.getByRole("button", { name: "New assignment" });
     expect(duplicate.compareDocumentPosition(create) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
@@ -444,15 +444,15 @@ describe("PdfAssignmentsPage", () => {
     expect(await screen.findByText("assignment detail")).toBeInTheDocument();
   });
 
-  it("disables assignment duplication for a TA with no instructor roles", async () => {
+  it("keeps assignment package import available to a TA with no instructor roles", async () => {
     stubFetch(undefined, [PDF_LIST_ITEM], { ...COURSE, role: "ta" }, {
       results: [{ ...COURSE, id: "1", role: "ta" }],
       next: null,
     });
     renderPage();
     await screen.findByText("Lab report");
-    expect(screen.getByRole("button", { name: "Duplicate" })).toBeDisabled();
-    expect(screen.getByText("Requires an instructor role in at least one course.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate / import" }));
+    expect(screen.getByText("Import from a CornMark package file instead")).toBeInTheDocument();
   });
 
   it("lets a TA duplicate from another course they instruct", async () => {
@@ -465,7 +465,7 @@ describe("PdfAssignmentsPage", () => {
     });
     renderPage();
     await screen.findByText("Lab report");
-    fireEvent.click(screen.getByRole("button", { name: "Duplicate" }));
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate / import" }));
 
     const sourceCourse = screen.getByLabelText("Source course") as HTMLSelectElement;
     expect(sourceCourse.value).toBe("2");
@@ -502,7 +502,7 @@ describe("PdfAssignmentsPage", () => {
     });
     renderPage();
     await screen.findByText("Lab report");
-    fireEvent.click(screen.getByRole("button", { name: "Duplicate" }));
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate / import" }));
 
     const sourceSelect = (await screen.findByLabelText(/Assignment to copy/)) as HTMLSelectElement;
     await waitFor(() =>

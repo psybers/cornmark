@@ -158,7 +158,7 @@ describe("CourseDetailPage exams", () => {
     // Non-exam assignments and code projects are not listed as exams.
     expect(screen.queryByText("Quiz 1")).not.toBeInTheDocument();
     expect(screen.queryByText("Lab report")).not.toBeInTheDocument();
-    const duplicate = screen.getByRole("button", { name: "Duplicate" });
+    const duplicate = screen.getByRole("button", { name: "Duplicate / import" });
     const create = screen.getByRole("button", { name: "New exam" });
     expect(duplicate.compareDocumentPosition(create) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
@@ -173,15 +173,15 @@ describe("CourseDetailPage exams", () => {
     );
   });
 
-  it("shows exam creation and template links but disables duplication for a TA with no instructor roles", async () => {
+  it("shows exam creation and template links and keeps package import available to a TA", async () => {
     stubFetch(undefined, "ta", COURSE, {
       results: [{ ...COURSE, id: "1", role: "ta" }],
       next: null,
     });
     renderPage();
     expect(await screen.findByText("Midterm")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Duplicate" })).toBeDisabled();
-    expect(screen.getByText("Requires an instructor role in at least one course.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate / import" }));
+    expect(screen.getByText("Import from a CornMark package file instead")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "New exam" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Template" })).toHaveAttribute(
       "href",
@@ -211,7 +211,7 @@ describe("CourseDetailPage exams", () => {
     });
     renderPage();
     expect(await screen.findByText("Midterm")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Duplicate" }));
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate / import" }));
 
     const sourceCourse = screen.getByLabelText("Source course") as HTMLSelectElement;
     expect(sourceCourse.value).toBe("2");
@@ -244,7 +244,7 @@ describe("CourseDetailPage exams", () => {
     const requests = stubFetch();
     renderPage();
     await screen.findByText("Midterm");
-    fireEvent.click(screen.getByRole("button", { name: "Duplicate" }));
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate / import" }));
     expect(screen.getByRole("dialog", { name: "Duplicate an exam" })).toHaveAttribute(
       "aria-modal",
       "true",
@@ -283,7 +283,7 @@ describe("CourseDetailPage exams", () => {
     });
     renderPage();
     await screen.findByText("Midterm");
-    fireEvent.click(screen.getByRole("button", { name: "Duplicate" }));
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate / import" }));
     const sourceSelect = (await screen.findByLabelText(/Exam to copy/)) as HTMLSelectElement;
     await waitFor(() =>
       expect(Array.from(sourceSelect.options).some((o) => o.value === "5")).toBe(true),
@@ -309,7 +309,7 @@ describe("CourseDetailPage exams", () => {
     const requests = stubFetch();
     renderPage();
     await screen.findByText("Midterm");
-    fireEvent.click(screen.getByRole("button", { name: "Duplicate" }));
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate / import" }));
     const sourceCourse = (await screen.findByLabelText("Source course")) as HTMLSelectElement;
     await waitFor(() =>
       expect(Array.from(sourceCourse.options).some((o) => o.value === "2")).toBe(true),
@@ -382,7 +382,7 @@ describe("CourseDetailPage exams", () => {
     stubFetch();
     renderPage();
     await screen.findByText("Midterm");
-    fireEvent.click(screen.getByRole("button", { name: "Duplicate" }));
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate / import" }));
     const sourceSelect = (await screen.findByLabelText(/Exam to copy/)) as HTMLSelectElement;
     await waitFor(() =>
       expect(Array.from(sourceSelect.options).some((o) => o.value === "5")).toBe(true),
@@ -412,7 +412,7 @@ describe("CourseDetailPage exams", () => {
     );
     renderPage();
     await screen.findByText("Midterm");
-    fireEvent.click(screen.getByRole("button", { name: "Duplicate" }));
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate / import" }));
 
     const sourceSelect = (await screen.findByLabelText(/Exam to copy/)) as HTMLSelectElement;
     await waitFor(() =>

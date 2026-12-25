@@ -159,6 +159,7 @@ This directory records important architectural decisions for CornMark. [PLAN.md]
 | [0139](0139-quiz-linking-with-existing-lms-submissions.md) | Quiz linking on assignments with existing LMS submission rows | Accepted |
 | [0140](0140-learner-decision-and-submission-email-outbox.md) | Durable learner decision and submission emails | Accepted |
 | [0141](0141-learner-deadline-reminders-and-digest.md) | Opt-in learner deadline reminders and digests | Accepted |
+| [0142](0142-portable-assessment-packages.md) | Portable assessment-package export/import | Accepted |
 
 ## Pending decisions
 

@@ -22,6 +22,7 @@ import re
 import uuid
 import zipfile
 from collections.abc import Iterator
+from datetime import timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -36,6 +37,7 @@ from django.urls.resolvers import RoutePattern
 from django.utils import timezone
 
 from apps.accounts.models import CourseJoinRequest, StudentRegistration
+from apps.assessment_packages.models import AssessmentPackageArtifact
 from apps.assignments.models import Question, RubricEntry
 from apps.courses.models import Course, CourseMember
 from apps.exams.models import ExamPacket, ExamTemplate, ScanBatch, TemplateRevision
@@ -404,6 +406,18 @@ def seeded(tmp_path: Path) -> Iterator[SeededParams]:
             size_bytes=1,
             sha256="0" * 64,
         )
+        # ADR 0142 rows so export/import artifact detail routes resolve real
+        # records of the appropriate kind.
+        export_artifact = AssessmentPackageArtifact.objects.create(
+            course=lms_course,
+            kind=AssessmentPackageArtifact.Kind.EXPORT,
+            expires_at=timezone.now() + timedelta(hours=1),
+        )
+        import_artifact = AssessmentPackageArtifact.objects.create(
+            course=lms_course,
+            kind=AssessmentPackageArtifact.Kind.IMPORT,
+            expires_at=timezone.now() + timedelta(hours=1),
+        )
 
         # ADR 0137 row so the roster observer detail routes resolve a real
         # grant record (``grant_id``).
@@ -461,6 +475,8 @@ def seeded(tmp_path: Path) -> Iterator[SeededParams]:
                 "quiz_question_id": str(quiz_question.pk),
                 "image_id": str(quiz_image.pk),
                 "grant_id": str(observer_grant.pk),
+                "export_artifact_id": str(export_artifact.pk),
+                "import_artifact_id": str(import_artifact.pk),
             }
 
         yield {
@@ -486,6 +502,8 @@ def _concrete(route: str, params: dict[str, str]) -> str:
             else:
                 key = "export_batch_id"
             return params[key]
+        if name == "artifact_id":
+            return params["export_artifact_id" if "/exports/" in route else "import_artifact_id"]
         return params[name]
 
     return _PARAM_RE.sub(repl, route)
@@ -570,6 +588,8 @@ def test_seeded_records_resolve_for_members(
         f"courses/{p['course_id']}/jobs/{p['job_id']}/",
         f"courses/{p['course_id']}/registrations/",
         f"courses/{p['course_id']}/submission-files/{p['file_id']}/",
+        f"courses/{p['course_id']}/assessment-packages/exports/{p['export_artifact_id']}/",
+        f"courses/{p['course_id']}/assessment-packages/imports/{p['import_artifact_id']}/",
         f"courses/{p['course_id']}/assignments/{p['assignment_id']}/outline/",
         f"courses/{p['course_id']}/assignments/{p['assignment_id']}/grading/queue/",
         f"courses/{p['course_id']}/assignments/{p['assignment_id']}/grading/versions/{p['version_id']}/results/",

@@ -322,7 +322,7 @@ describe("CodeProjectsPage", () => {
     expect(screen.getByRole("progressbar", { name: "Submissions progress" })).toHaveAttribute(
       "aria-valuenow",
       "40",
-    );    const duplicate = screen.getByRole("button", { name: "Duplicate" });
+    );    const duplicate = screen.getByRole("button", { name: "Duplicate / import" });
     const create = screen.getByRole("button", { name: "New code project" });
     expect(duplicate.compareDocumentPosition(create) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
@@ -588,15 +588,15 @@ describe("CodeProjectsPage", () => {
     expect(select.value).toBe("");
   });
 
-  it("disables project duplication for a TA with no instructor roles", async () => {
+  it("keeps project package import available to a TA with no instructor roles", async () => {
     stubFetch(undefined, DEFAULT_LANGUAGES, [], [PROJECT_LIST_ITEM], { ...COURSE, role: "ta" }, {
       results: [{ ...COURSE, id: "1", role: "ta" }],
       next: null,
     });
     renderPage();
     await screen.findByText("Project 1");
-    expect(screen.getByRole("button", { name: "Duplicate" })).toBeDisabled();
-    expect(screen.getByText("Requires an instructor role in at least one course.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate / import" }));
+    expect(screen.getByText("Import from a CornMark package file instead")).toBeInTheDocument();
   });
 
   it("lets a TA duplicate from another course they instruct", async () => {
@@ -609,7 +609,7 @@ describe("CodeProjectsPage", () => {
     });
     renderPage();
     await screen.findByText("Project 1");
-    fireEvent.click(screen.getByRole("button", { name: "Duplicate" }));
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate / import" }));
 
     const sourceCourse = screen.getByLabelText("Source course") as HTMLSelectElement;
     expect(sourceCourse.value).toBe("2");
@@ -644,7 +644,7 @@ describe("CodeProjectsPage", () => {
     const requests = stubFetch();
     renderPage();
     await screen.findByText("Project 1");
-    fireEvent.click(screen.getByRole("button", { name: "Duplicate" }));
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate / import" }));
     expect(screen.getByRole("dialog", { name: "Duplicate a project" })).toHaveAttribute(
       "aria-modal",
       "true",
@@ -677,7 +677,7 @@ describe("CodeProjectsPage", () => {
     const requests = stubFetch();
     renderPage();
     await screen.findByText("Project 1");
-    fireEvent.click(screen.getByRole("button", { name: "Duplicate" }));
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate / import" }));
     const sourceCourse = (await screen.findByLabelText("Source course")) as HTMLSelectElement;
     await waitFor(() =>
       expect(Array.from(sourceCourse.options).some((o) => o.value === "2")).toBe(true),
@@ -720,7 +720,7 @@ describe("CodeProjectsPage", () => {
       </MemoryRouter>,
     );
     await screen.findByText("Project 1");
-    fireEvent.click(screen.getByRole("button", { name: "Duplicate" }));
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate / import" }));
     const sourceSelect = (await screen.findByLabelText(/Code project to copy/)) as HTMLSelectElement;
     await waitFor(() =>
       expect(Array.from(sourceSelect.options).some((o) => o.value === "2")).toBe(true),
@@ -802,7 +802,7 @@ describe("CodeProjectsPage", () => {
     );
     renderPage();
     await screen.findByText("Project 1");
-    fireEvent.click(screen.getByRole("button", { name: "Duplicate" }));
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate / import" }));
 
     const sourceSelect = (await screen.findByLabelText(/Code project to copy/)) as HTMLSelectElement;
     await waitFor(() =>

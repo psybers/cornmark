@@ -124,6 +124,7 @@ INSTALLED_APPS = [
     "apps.core",
     "apps.lms",
     "apps.jobs",
+    "apps.assessment_packages",
     "apps.exams",
     "apps.assignments",
     "apps.grading",
@@ -318,6 +319,12 @@ CELERY_BEAT_SCHEDULE = {
         "task": "jobs.sweep_dispatch",
         "schedule": 30.0,
     },
+    # Delete expired generated exports and staged import packages; rows
+    # remain as job/result metadata, but answer-key-bearing bytes do not.
+    "assessment-packages-cleanup-artifacts": {
+        "task": "assessment_packages.cleanup_artifacts",
+        "schedule": 300.0,
+    },
     # ADR 0044: recover env builds lost to transport failures (503
     # busy/build_timeout, runner restarts) so deferred attempts and
     # regrades are not parked indefinitely.
@@ -364,6 +371,19 @@ CELERY_BEAT_SCHEDULE = {
         "schedule": 30.0,
     },
 }
+
+# Portable assessment-package import/export artifacts. Uploads and generated
+# ZIPs are bounded before parsing; uncompressed content is separately capped
+# to reject zip bombs. Retention is enforced by assessment_packages artifact
+# cleanup plus the private-file orphan sweep.
+ASSESSMENT_PACKAGE_MAX_BYTES = _env_int("ASSESSMENT_PACKAGE_MAX_BYTES", 150 * 1024 * 1024)
+ASSESSMENT_PACKAGE_MAX_UNCOMPRESSED_BYTES = _env_int(
+    "ASSESSMENT_PACKAGE_MAX_UNCOMPRESSED_BYTES", 300 * 1024 * 1024
+)
+ASSESSMENT_PACKAGE_IMPORT_RETENTION_HOURS = _env_int("ASSESSMENT_PACKAGE_IMPORT_RETENTION_HOURS", 4)
+ASSESSMENT_PACKAGE_EXPORT_RETENTION_HOURS = _env_int(
+    "ASSESSMENT_PACKAGE_EXPORT_RETENTION_HOURS", 24
+)
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 

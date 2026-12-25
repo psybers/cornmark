@@ -831,7 +831,7 @@ describe("CourseExamsPage", () => {
     );
   });
 
-  it("shows the New exam action to a TA while disabling duplication with no instructor roles", async () => {
+  it("shows the New exam action to a TA and keeps package import available", async () => {
     const taCourse = { ...COURSE, role: "ta" };
     stubApi({
       "/api/v1/courses/c1/": taCourse,
@@ -841,8 +841,8 @@ describe("CourseExamsPage", () => {
 
     expect(await screen.findByRole("cell", { name: "Quiz 1 Open" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "New exam" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Duplicate" })).toBeDisabled();
-    expect(screen.getByText("Requires an instructor role in at least one course.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Duplicate / import" }));
+    expect(screen.getByText("Import from a CornMark package file instead")).toBeInTheDocument();
   });
 });
 

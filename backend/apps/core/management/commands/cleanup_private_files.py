@@ -30,6 +30,7 @@ from typing import Any
 
 from django.core.management.base import BaseCommand
 
+from apps.assessment_packages.models import AssessmentPackageArtifact
 from apps.exams.models import ExamPacket, IdentityRead, ScanBatch, TemplateRevision
 from apps.jobs.models import Job
 from apps.lms.models import SubmissionFile
@@ -56,6 +57,8 @@ def _referenced_object_keys() -> set[str]:
         # quiz answer files referenced by learner responses (ADR 0081).
         (QuizImage.objects.all(), "object_key"),
         (QuizResponse.objects.all(), "file_object_key"),
+        # Portable assessment-package exports/staged imports while retained.
+        (AssessmentPackageArtifact.objects.all(), "object_key"),
     ):
         keys.update(k for k in qs.values_list(field, flat=True) if k)
     return keys

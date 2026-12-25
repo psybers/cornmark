@@ -24,6 +24,7 @@ import {
   type FieldErrorTargets,
 } from "./formErrors";
 import { ModalDialog } from "./ModalDialog";
+import { CoursePackageImportDialog } from "./CoursePackageDialogs";
 import { Button } from "./Button";
 import {
   DuplicateAssignmentTarget,
@@ -62,6 +63,7 @@ interface DuplicatePdfAssignmentDialogProps {
   courses: DuplicationCourseRow[];
   onCancel: () => void;
   onDuplicated: (pdf: PdfAssignment, targetCourseId: string) => void;
+  onImported?: () => void;
 }
 
 /** Inline "Duplicate assignment" panel: pick an instructor-led source course → one of its
@@ -72,6 +74,7 @@ export function DuplicatePdfAssignmentDialog({
   courses,
   onCancel,
   onDuplicated,
+  onImported,
 }: DuplicatePdfAssignmentDialogProps) {
   const { sourceCourses, targetCourses } = splitDuplicationCourses(courses);
   const [sourceCourseId, setSourceCourseId] = useState(() =>
@@ -87,6 +90,7 @@ export function DuplicatePdfAssignmentDialog({
   );
   const [newName, setNewName] = useState("");
   const [newPoints, setNewPoints] = useState("");
+  const [mode, setMode] = useState<"copy" | "import">("copy");
   const [submitting, setSubmitting] = useState(false);
   const {
     fieldErrors,
@@ -166,6 +170,21 @@ export function DuplicatePdfAssignmentDialog({
     sourcePdfs !== null &&
     assignments !== null;
 
+
+  if (mode === "import") {
+    return (
+      <CoursePackageImportDialog
+        courseId={currentCourseId}
+        targetCourses={targetCourses}
+        allowedKinds={new Set(["pdf_assignment"])}
+        canCreateNew={false}
+        onClose={onCancel}
+        onComplete={onImported ?? (() => undefined)}
+        onSwitchToCopy={() => setMode("copy")}
+      />
+    );
+  }
+
   return (
     <ModalDialog
       ariaLabelledBy="duplicate-pdf-title"
@@ -186,6 +205,11 @@ export function DuplicatePdfAssignmentDialog({
           Source courses are limited to courses where you are an instructor. The
           target may be any course where you are staff.
         </p>
+      </div>
+      <div>
+        <Button variant="text" size="sm" type="button" onClick={() => setMode("import")}>
+          Import from a CornMark package file instead
+        </Button>
       </div>
       <FieldErrorSummary errors={fieldErrors} targets={DUPLICATE_PDF_FIELD_TARGETS} />
       <FormError message={formError} className="text-sm text-red-700" />

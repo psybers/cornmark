@@ -15,6 +15,8 @@ Instructors edit course settings such as name/description/term/year, **anonymous
 
 ![Course overview page](images/course-overview.png)
 
+The course overview also has portable assessment-package actions. Instructors can use **Export** to choose any subset of the course's configured exams, PDF assignments, quizzes, and code projects (all are selected by default) and download a `.cornmark.zip` file containing their reusable structure, rubrics, templates, questions, tests, images, and optionally availability/policy settings. Instructors and TAs can use **Import** to inspect a package, select some or all assessments, and map each one to a clean target assignment; imports always create unpublished drafts. Packages never contain students, roster or membership data, submissions, attempts, grades, review state, extensions, comments, credentials, or history. Treat downloaded packages as sensitive because they can contain answer keys and hidden test expectations.
+
 ## Staff roles
 
 - **Instructor** — full control: course setup, membership, exam templates, grading setup, review approval, post-grading identity corrections, and grade export.

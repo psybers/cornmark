@@ -408,6 +408,94 @@ export function createLocalAssignment(
   });
 }
 
+export type PackageArtifact = components["schemas"]["Artifact"];
+export type ExportableAssessment = {
+  kind: "exam" | "pdf_assignment" | "quiz" | "code_project";
+  id: number;
+  assignment_id: number;
+  name: string;
+  points_possible: string;
+};
+export type PackageAssessmentSummary = {
+  key: string;
+  kind: ExportableAssessment["kind"];
+  kind_label: string;
+  name: string;
+  points_possible: string;
+  asset_count: number;
+  counts: Record<string, number>;
+};
+export type PackageSummary = {
+  includes_settings: boolean;
+  has_teaching_defaults: boolean;
+  assessments: PackageAssessmentSummary[];
+  plan?: Record<string, {
+    create_new: boolean;
+    target_assignment_id: number | null;
+    name: string;
+    points_possible: string;
+  }>;
+  apply_teaching_defaults?: boolean;
+};
+
+function packageBase(courseId: string): string {
+  return `/api/v1/courses/${courseId}/assessment-packages`;
+}
+
+export function packageSummary(artifact: PackageArtifact): PackageSummary | null {
+  const summary = artifact.summary as Partial<PackageSummary> | null;
+  return summary && Array.isArray(summary.assessments) ? summary as PackageSummary : null;
+}
+
+export function listExportableAssessments(courseId: string): Promise<ExportableAssessment[]> {
+  return apiFetch<ExportableAssessment[]>(`${packageBase(courseId)}/exportable/`);
+}
+
+export function createAssessmentPackageExport(
+  courseId: string,
+  body: { assessments: { kind: ExportableAssessment["kind"]; id: number }[]; include_settings: boolean },
+): Promise<{ artifact: PackageArtifact; job: Job }> {
+  return apiFetch<{ artifact: PackageArtifact; job: Job }>(`${packageBase(courseId)}/exports/`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function getAssessmentPackageExport(courseId: string, artifactId: number): Promise<PackageArtifact> {
+  return apiFetch<PackageArtifact>(`${packageBase(courseId)}/exports/${artifactId}/`);
+}
+
+export function assessmentPackageExportDownloadUrl(courseId: string, artifactId: number): string {
+  return `${packageBase(courseId)}/exports/${artifactId}/download/`;
+}
+
+export async function stageAssessmentPackageImport(courseId: string, file: File): Promise<PackageArtifact> {
+  const form = new FormData();
+  form.append("file", file);
+  return apiFetch<PackageArtifact>(`${packageBase(courseId)}/imports/`, {
+    method: "POST",
+    body: form,
+  });
+}
+
+export function getAssessmentPackageImport(courseId: string, artifactId: number): Promise<PackageArtifact> {
+  return apiFetch<PackageArtifact>(`${packageBase(courseId)}/imports/${artifactId}/`);
+}
+
+export function startAssessmentPackageImport(
+  courseId: string,
+  artifactId: number,
+  body: {
+    selections: { assessment_key: string; target_assignment_id?: number | null; create_new?: boolean }[];
+    apply_teaching_defaults: boolean;
+  },
+): Promise<PackageArtifact> {
+  return apiFetch<PackageArtifact>(`${packageBase(courseId)}/imports/${artifactId}/start/`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
 /** Start (or return the active) assignment-metadata sync for a course. */
 export function syncCourseMetadata(courseId: string): Promise<Job> {
   return apiFetch<Job>(`/api/v1/courses/${courseId}/jobs/`, {

@@ -15,6 +15,7 @@ import {
   type CodeLanguage,
   type CodeProjectListItem,
   type SyncPrompt,
+  type ExportableAssessment,
 } from "../api/client";
 import {
   isNewLocalAssignment,
@@ -27,6 +28,7 @@ import { InlineRouterLink } from "../components/InlineLink";
 import { PageHeader, PageState } from "../components/PageHeader";
 import { PhaseLink } from "../components/PhaseLink";
 import { DuplicateProjectDialog } from "../components/DuplicateProjectDialog";
+import { CoursePackageExportDialog } from "../components/CoursePackageDialogs";
 import { DuplicateAction } from "../components/DuplicateAction";
 import { StatusBadge } from "../components/StatusBadge";
 import { SubmissionProgress } from "../components/SubmissionProgress";
@@ -98,6 +100,7 @@ export function CodeProjectsPage() {
     () => searchParams.get("new") === "1",
   );
   const [showDuplicate, setShowDuplicate] = useState(false);
+  const [exportRef, setExportRef] = useState<ExportableAssessment[] | null>(null);
   const initialAssignmentId = searchParams.get("assignment") ?? undefined;
 
   const load = useCallback(async () => {
@@ -134,7 +137,6 @@ export function CodeProjectsPage() {
   }, [load]);
 
   const isStaff = role === "instructor" || role === "ta";
-  const canDuplicate = (courses ?? []).some((c) => c.role === "instructor");
   const linkedAssignmentIds = new Set(projects?.map((p) => p.assignment_id) ?? []);
 
   if (error && !projects) {
@@ -160,7 +162,7 @@ export function CodeProjectsPage() {
         actions={
           isStaff ? (
             <>
-              <DuplicateAction enabled={canDuplicate} onClick={() => setShowDuplicate(true)} />
+              <DuplicateAction onClick={() => setShowDuplicate(true)} />
               <Button variant="primary" size="lg"
                 onClick={() => setShowCreate(true)}
               >
@@ -207,11 +209,20 @@ export function CodeProjectsPage() {
         />
       ) : null}
 
+      {exportRef && courseId ? (
+        <CoursePackageExportDialog
+          courseId={courseId}
+          initialRefs={exportRef}
+          onClose={() => setExportRef(null)}
+        />
+      ) : null}
+
       {showDuplicate && courseId ? (
         <DuplicateProjectDialog
           currentCourseId={courseId}
           courses={courses ?? []}
           onCancel={() => setShowDuplicate(false)}
+          onImported={load}
           onDuplicated={(project, targetCourseId) => {
             setShowDuplicate(false);
             void navigate(`/courses/${targetCourseId}/code-projects/${project.id}`);
@@ -272,6 +283,21 @@ export function CodeProjectsPage() {
                       <PhaseLink to={`/courses/${courseId}/code-projects/${p.id}/tests`}>
                         Tests
                       </PhaseLink>
+                      {role === "instructor" ? (
+                        <Button
+                          variant="text"
+                          size="sm"
+                          onClick={() => setExportRef([{
+                            kind: "code_project",
+                            id: Number(p.id),
+                            assignment_id: Number(p.assignment_id),
+                            name: p.assignment_name,
+                            points_possible: p.points_possible,
+                          }])}
+                        >
+                          Export
+                        </Button>
+                      ) : null}
                       <PhaseLink to={`/courses/${courseId}/code-projects/${p.id}/submissions`}>
                         Submissions
                       </PhaseLink>

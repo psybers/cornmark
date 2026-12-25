@@ -111,7 +111,18 @@ The two rows are the two sides of one copy operation, and the roles are read per
 | Duplicate into a course (target side) | Yes | Yes |
 | Copy out of a course (source side) | Yes | No |
 
-Duplication covers exams, PDF assignments, quizzes, and code projects, and it only ever copies inactive draft configuration — never submissions, grades, scan state, or history. Combining the two sides: a TA can copy an assessment from a course they instruct elsewhere into a course where they TA, but cannot copy material out of a course where they are only a TA. A user who is a TA in every course and an instructor in none therefore has no lawful source and cannot duplicate at all — the duplication controls explain this instead of offering empty choices.
+Duplication covers exams, PDF assignments, quizzes, and code projects, and it only ever copies inactive draft configuration — never submissions, grades, scan state, or history. Combining the two sides: a TA can copy an assessment from a course they instruct elsewhere into a course where they TA, but cannot copy material out of a course where they are only a TA. A user who is a TA in every course and an instructor in none therefore has no lawful source and cannot duplicate at all, although the same dialog still offers import from a previously exported package file.
+
+Portable package export/import has a related but distinct split:
+
+| Capability | Instructor | TA |
+| --- | --- | --- |
+| Export assessment packages from a course | Yes | No |
+| Inspect/import packages into a target course | Yes | Yes |
+| Apply exported course teaching defaults during import | Yes | No |
+| Create a new CornMark-native target assignment during import | Yes | No |
+
+Export rows are also available on the exam, assignment, quiz, and code-project list pages. Course overview can export or import a selected subset of a mixed multi-assessment package. Imported assessments are unpublished drafts and never include student, roster, submission, attempt, grade, review, extension, credential, or history data.
 
 ## LMS connections and sync
 

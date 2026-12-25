@@ -12,6 +12,7 @@ import {
   type Assignment,
   type PdfAssignment,
   type PdfAssignmentListItem,
+  type ExportableAssessment,
 } from "../api/client";
 import {
   isNewLocalAssignment,
@@ -40,6 +41,7 @@ import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
 import { ModalDialog } from "../components/ModalDialog";
 import { DuplicatePdfAssignmentDialog } from "../components/DuplicatePdfAssignmentDialog";
+import { CoursePackageExportDialog } from "../components/CoursePackageDialogs";
 import { DuplicateAction } from "../components/DuplicateAction";
 import { formatPoints } from "../lib/points";
 import { type DuplicationCourseRow } from "../lib/duplication";
@@ -74,6 +76,7 @@ export function PdfAssignmentsPage() {
     () => searchParams.get("new") === "1",
   );
   const [showDuplicate, setShowDuplicate] = useState(false);
+  const [exportRef, setExportRef] = useState<ExportableAssessment[] | null>(null);
   const initialAssignmentId = searchParams.get("assignment") ?? undefined;
 
   const load = useCallback(async () => {
@@ -106,7 +109,6 @@ export function PdfAssignmentsPage() {
   }, [load]);
 
   const isStaff = role === "instructor" || role === "ta";
-  const canDuplicate = (courses ?? []).some((c) => c.role === "instructor");
   const linkedAssignmentIds = new Set(assignments?.map((p) => p.assignment_id) ?? []);
   const assignmentById = new Map(lmsAssignments.map((a) => [Number(a.id), a]));
 
@@ -133,7 +135,7 @@ export function PdfAssignmentsPage() {
         actions={
           isStaff ? (
             <>
-              <DuplicateAction enabled={canDuplicate} onClick={() => setShowDuplicate(true)} />
+              <DuplicateAction onClick={() => setShowDuplicate(true)} />
               <Button variant="primary" size="lg"
                 onClick={() => setShowCreate(true)}
               >
@@ -165,11 +167,20 @@ export function PdfAssignmentsPage() {
         />
       ) : null}
 
+      {exportRef && courseId ? (
+        <CoursePackageExportDialog
+          courseId={courseId}
+          initialRefs={exportRef}
+          onClose={() => setExportRef(null)}
+        />
+      ) : null}
+
       {showDuplicate && courseId ? (
         <DuplicatePdfAssignmentDialog
           currentCourseId={courseId}
           courses={courses ?? []}
           onCancel={() => setShowDuplicate(false)}
+          onImported={load}
           onDuplicated={(pdf, targetCourseId) => {
             setShowDuplicate(false);
             void navigate(`/courses/${targetCourseId}/assignments/${pdf.assignment_id}`);
@@ -237,6 +248,21 @@ export function PdfAssignmentsPage() {
                         >
                           Outline
                         </PhaseLink>
+                      {role === "instructor" ? (
+                        <Button
+                          variant="text"
+                          size="sm"
+                          onClick={() => setExportRef([{
+                            kind: "pdf_assignment",
+                            id: Number(p.id),
+                            assignment_id: Number(p.assignment_id),
+                            name: p.assignment_name,
+                            points_possible: p.points_possible,
+                          }])}
+                        >
+                          Export
+                        </Button>
+                      ) : null}
                         <PhaseLink
                           to={`/courses/${courseId}/assignments/${p.assignment_id}/submissions`}
                         >
