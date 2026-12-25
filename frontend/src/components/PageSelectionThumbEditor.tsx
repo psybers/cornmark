@@ -530,15 +530,6 @@ export function PageSelectionThumbEditor({
                   Not saved — use Save selections.
                 </span>
               ) : null}
-              <Button
-                variant="primary"
-                size="md"
-                type="button"
-                onClick={() => void save()}
-                disabled={!dirty || saving}
-              >
-                {saving ? "Saving…" : "Save selections"}
-              </Button>
               {dirty ? (
                 <Button
                   variant="secondary"
@@ -550,6 +541,15 @@ export function PageSelectionThumbEditor({
                   Discard changes
                 </Button>
               ) : null}
+              <Button
+                variant="primary"
+                size="md"
+                type="button"
+                onClick={() => void save()}
+                disabled={!dirty || saving}
+              >
+                {saving ? "Saving…" : "Save selections"}
+              </Button>
               {savedFlash && !dirty ? (
                 <span className="text-sm text-emerald-700">Saved.</span>
               ) : null}

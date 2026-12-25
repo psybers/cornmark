@@ -2,7 +2,15 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
-## Unsaved-selections note placed left of Save button (branch `rd/save-note-below-buttons`, user UI request)
+## Swapped Save/Discard button order in page-selection editor (branch `rd/swap-save-discard`, user UI request)
+
+- **Task** — follow-up to the unsaved-note placement change: in the learner `PageSelectionThumbEditor` action row, swap the **Save selections** and **Discard changes** button order. The row now reads: "Not saved — use Save selections." note, **Discard changes**, **Save selections** (primary action rightmost).
+- **Change** — reordered the two buttons in the action row; no behavioral, backend, API, or contract changes.
+- **Verification** — `cd frontend && pnpm vitest run src/components/PageSelectionThumbEditor.test.tsx src/pages/LearnerPdfAssignmentPage.test.tsx` passed (**2 files / 41 tests**); `npx tsc --noEmit` clean; `npx eslint src/components/PageSelectionThumbEditor.tsx` clean.
+- **Not run / limitations** — no browser pass; a pure reorder of existing buttons in the same flex row.
+- **Next task** — none; pushed directly to main per small-change workflow.
+
+# Unsaved-selections note placed left of Save button (branch `rd/save-note-below-buttons`, user UI request)
 
 - **Task** — on the learner assignment submission page (`PageSelectionThumbEditor`), the "Not saved — use Save selections." dirty-state note rendered between the **Save selections** and **Discard changes** buttons; the user first asked for it below the buttons, then settled on placing it to the **left** of Save selections.
 - **Change** — moved the note `<span>` ahead of the primary button in the action row; the action-row layout is otherwise unchanged. Frontend-only; no backend, API, or contract changes.
