@@ -234,6 +234,7 @@ def test_learner_detail_hides_answers_and_points(course: Course, members: None, 
     resp = _client(user).get(_quiz_url(course, quiz))
     assert resp.status_code == 200
     body = resp.json()
+    assert body["max_file_upload_bytes"] == attempt_services.MAX_FILE_UPLOAD_BYTES
     assert body["questions"], "expected question tree"
     for node in body["questions"]:
         assert node["expected"] is None
@@ -466,6 +467,26 @@ def test_file_upload_and_download(course: Course, members: None, quiz: Quiz) -> 
     assert resp.status_code == 200
     assert resp.json()["has_file"] is False
     assert client.get(url + "download/").status_code == 404
+
+
+def test_file_upload_size_error_is_human_readable_and_actionable(
+    course: Course, members: None, quiz: Quiz
+) -> None:
+    question = _file_question(quiz)
+    services.publish_quiz(quiz=quiz)
+    user, _e = _learner(course)
+    client = _client(user)
+    client.post(_quiz_url(course, quiz, "attempt/"))
+    oversized = b"%PDF" + (b"0" * (attempt_services.MAX_FILE_UPLOAD_BYTES + 1 - 4))
+    resp = client.post(
+        _resp_url(course, quiz, question.pk) + "file/",
+        {"file": SimpleUploadedFile("big.pdf", oversized, "application/pdf")},
+    )
+    assert resp.status_code == 400
+    message = resp.json()["field_errors"]["file"][0]
+    assert "10 MiB" in message
+    assert "Choose a smaller file or compress it." in message
+    assert "byte limit" not in message
 
 
 def test_file_upload_respects_question_allowed_types(

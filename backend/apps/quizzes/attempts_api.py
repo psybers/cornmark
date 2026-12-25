@@ -104,6 +104,7 @@ class QuizLearnerDetailSerializer(serializers.Serializer[dict[str, Any]]):
     late_acceptance_deadline = serializers.DateTimeField(read_only=True, allow_null=True)
     time_limit_minutes = serializers.IntegerField(read_only=True, allow_null=True)
     extra_time_minutes = serializers.IntegerField(read_only=True)
+    max_file_upload_bytes = serializers.IntegerField(read_only=True)
     paginate_by_group = serializers.BooleanField(read_only=True)
     grade_released = serializers.BooleanField(read_only=True)
     time_zone = serializers.CharField(read_only=True, allow_null=True)
@@ -177,7 +178,13 @@ def _reject_oversized_upload_request(request: Request) -> None:
         )
     if total > attempts.MAX_FILE_UPLOAD_BYTES + _UPLOAD_FRAMING_ALLOWANCE:
         raise serializers.ValidationError(
-            {"file": f"Upload exceeds the {attempts.MAX_FILE_UPLOAD_BYTES}-byte limit."}
+            {
+                "file": (
+                    "Upload exceeds the "
+                    f"{attempts.file_size_limit_label(attempts.MAX_FILE_UPLOAD_BYTES)} limit. "
+                    "Choose a smaller file or compress it."
+                )
+            }
         )
 
 
@@ -202,12 +209,16 @@ def _file_response(response: QuizResponse, data: bytes) -> HttpResponse:
 
 def _read_upload_bounded(upload: Any) -> bytes:
     limit = attempts.MAX_FILE_UPLOAD_BYTES
+    message = (
+        f"File exceeds the {attempts.file_size_limit_label(limit)} limit. "
+        "Choose a smaller file or compress it."
+    )
     size = getattr(upload, "size", None)
     if size is not None and size > limit:
-        raise serializers.ValidationError({"file": f"File exceeds the {limit}-byte limit."})
+        raise serializers.ValidationError({"file": message})
     data: bytes = upload.read(limit + 1)
     if len(data) > limit:
-        raise serializers.ValidationError({"file": f"File exceeds the {limit}-byte limit."})
+        raise serializers.ValidationError({"file": message})
     return data
 
 
@@ -308,6 +319,7 @@ def _learner_detail_document(
         "allow_late_submissions": quiz.allow_late_submissions,
         "late_acceptance_deadline": attempts._acceptance_deadline(quiz, due_at),
         "time_limit_minutes": quiz.time_limit_minutes,
+        "max_file_upload_bytes": attempts.MAX_FILE_UPLOAD_BYTES,
         # The learner's current extension-granted extra minutes, exposed
         # pre-start so a timed accommodation is confirmable before the
         # single attempt commits (staff preview passes no enrollment).
