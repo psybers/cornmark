@@ -121,6 +121,7 @@ function stubFetch(opts: StubOptions = {}) {
   const projects = opts.projects ?? [project];
   const files = opts.files ?? FILES;
   let filesCalls = 0;
+  let submissionPosted = false;
   const requests: { url: string; method: string; body: unknown }[] = [];
   const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
     if (url === "/api/v1/auth/csrf/") {
@@ -150,24 +151,43 @@ function stubFetch(opts: StubOptions = {}) {
       return Promise.resolve(jsonResponse(projects));
     }
     if (url === "/api/v1/learner/courses/1/code-projects/7/submissions/" && method === "GET") {
-      return Promise.resolve(jsonResponse(attempts));
+      const newAttempt = {
+        ...ATTEMPT,
+        id: 43,
+        attempt_number: 2,
+        state: "pending",
+      };
+      return Promise.resolve(
+        jsonResponse(submissionPosted ? [...attempts, newAttempt] : attempts),
+      );
     }
     if (url === "/api/v1/learner/courses/1/code-projects/7/submissions/" && method === "POST") {
-      return Promise.resolve(jsonResponse({ ...ATTEMPT, id: 43, state: "pending" }, 201));
+      submissionPosted = true;
+      return Promise.resolve(
+        jsonResponse({ ...ATTEMPT, id: 43, attempt_number: 2, state: "pending" }, 201),
+      );
     }
-    if (url === "/api/v1/learner/courses/1/code-projects/7/submissions/42/results/") {
+    const resultMatch = /^\/api\/v1\/learner\/courses\/1\/code-projects\/7\/submissions\/(\d+)\/results\/$/.exec(url);
+    if (resultMatch) {
+      const resultAttemptId = Number(resultMatch[1]);
+      const baseResults = (opts.results ?? RESULTS) as Record<string, unknown>;
       return Promise.resolve(
         opts.resultsStatus === 404
           ? jsonResponse({ detail: "not released" }, 404)
-          : jsonResponse(opts.results ?? RESULTS),
+          : jsonResponse({
+              ...baseResults,
+              attempt_id: resultAttemptId,
+              selected_attempt_id: resultAttemptId,
+            }),
       );
     }
-    if (url === "/api/v1/learner/courses/1/code-projects/7/submissions/42/annotations/") {
+    const annotationMatch = /^\/api\/v1\/learner\/courses\/1\/code-projects\/7\/submissions\/(\d+)\/annotations\/$/.exec(url);
+    if (annotationMatch) {
       return Promise.resolve(
         jsonResponse([
           {
             id: 5,
-            attempt_id: 42,
+            attempt_id: Number(annotationMatch[1]),
             file_path: "solution.py",
             start_offset: 0,
             end_offset: 3,
@@ -176,7 +196,7 @@ function stubFetch(opts: StubOptions = {}) {
         ]),
       );
     }
-    if (url === "/api/v1/learner/courses/1/code-projects/7/submissions/42/files/") {
+    if (/^\/api\/v1\/learner\/courses\/1\/code-projects\/7\/submissions\/\d+\/files\/$/.test(url)) {
       filesCalls += 1;
       if (opts.filesFailFirst !== undefined && filesCalls === 1) {
         return Promise.resolve(jsonResponse({ detail: "boom" }, opts.filesFailFirst));
@@ -184,8 +204,7 @@ function stubFetch(opts: StubOptions = {}) {
       return Promise.resolve(jsonResponse(files));
     }
     if (
-      url ===
-        "/api/v1/learner/courses/1/code-projects/7/submissions/42/regrade-requests/" &&
+      /^\/api\/v1\/learner\/courses\/1\/code-projects\/7\/submissions\/\d+\/regrade-requests\/$/.test(url) &&
       method === "POST"
     ) {
       const body = JSON.parse(String(init?.body ?? "{}")) as { reason?: string };
@@ -379,6 +398,100 @@ describe("LearnerCodeProjectPage", () => {
     expect(
       screen.getByRole("region", { name: "Source code: solution.py" }),
     ).toHaveAttribute("tabindex", "0");
+  });
+
+  it("keeps multiple attempts expanded with independent results state", async () => {
+    stubFetch({
+      attempts: [
+        ATTEMPT,
+        {
+          ...ATTEMPT,
+          id: 43,
+          attempt_number: 2,
+          submitted_at: "2026-11-21T10:00:00Z",
+          finished_at: "2026-11-21T10:05:00Z",
+        },
+      ],
+    });
+    renderPage();
+
+    const firstButton = await screen.findByRole("button", { name: /Attempt 1/ });
+    const secondButton = screen.getByRole("button", { name: /Attempt 2/ });
+    expect(firstButton).toHaveAttribute("aria-expanded", "false");
+    expect(secondButton).toHaveAttribute("aria-expanded", "false");
+    expect(
+      screen.queryByRole("heading", { name: /Attempt \d+ results/ }),
+    ).not.toBeInTheDocument();
+
+    await userEvent.click(firstButton);
+    expect(
+      await screen.findByRole("heading", { name: "Attempt 1 results" }),
+    ).toBeInTheDocument();
+
+    await userEvent.click(secondButton);
+    expect(
+      await screen.findByRole("heading", { name: "Attempt 2 results" }),
+    ).toBeInTheDocument();
+    expect(firstButton).toHaveAttribute("aria-expanded", "true");
+    expect(secondButton).toHaveAttribute("aria-expanded", "true");
+    expect(
+      screen.getByRole("heading", { name: "Attempt 1 results" }),
+    ).toBeInTheDocument();
+
+    await userEvent.click(firstButton);
+    expect(firstButton).toHaveAttribute("aria-expanded", "false");
+    expect(secondButton).toHaveAttribute("aria-expanded", "true");
+    expect(
+      screen.queryByRole("heading", { name: "Attempt 1 results" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Attempt 2 results" }),
+    ).toBeInTheDocument();
+  });
+
+  it("links a failing-test summary to the expanded, focused test detail", async () => {
+    const baseTest = RESULTS.tests[0];
+    stubFetch({
+      results: {
+        ...RESULTS,
+        tests: [
+          {
+            ...baseTest,
+            id: "passing-test",
+            name: "happy path",
+            passed: true,
+            status: "passed",
+            cases: [],
+          },
+          {
+            ...baseTest,
+            id: "failing-test",
+            name: "edge cases",
+            score: "0.00",
+            passed: false,
+            status: "failed",
+            stdout: "expected value mismatch",
+            cases: [],
+          },
+        ],
+      },
+    });
+    renderPage();
+
+    await userEvent.click(await screen.findByRole("button", { name: /Attempt 1/ }));
+    expect(await screen.findByText("1 of 2 tests not passing")).toBeInTheDocument();
+
+    const detailButton = screen.getByRole("button", { name: /^edge cases/ });
+    expect(detailButton).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(
+      screen.getByRole("link", {
+        name: "edge cases in attempt 1",
+      }),
+    );
+
+    await waitFor(() => expect(detailButton).toHaveFocus());
+    expect(detailButton).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("expected value mismatch")).toBeInTheDocument();
   });
 
   it("shows available totals in the collapsed attempt row", async () => {
@@ -945,6 +1058,13 @@ describe("LearnerCodeProjectPage", () => {
     // The completion is announced in a polite live region (LA-08).
     const notice = await screen.findByText(/Submission received/);
     expect(notice.closest("[role='status']")).not.toBeNull();
+    // Refreshing the list must not implicitly expand the new attempt: row
+    // expansion is always an explicit learner action, including after submit.
+    const newAttemptButton = await screen.findByRole("button", { name: /Attempt 2/ });
+    expect(newAttemptButton).toHaveAttribute("aria-expanded", "false");
+    expect(
+      screen.queryByRole("heading", { name: "Attempt 2 results" }),
+    ).not.toBeInTheDocument();
   });
 
   it("hides the dependencies input when the project disallows them", async () => {
@@ -1562,7 +1682,7 @@ describe("LearnerCodeProjectPage", () => {
     });
     renderPage();
     await userEvent.click(await screen.findByRole("button", { name: /Attempt 1/ }));
-    await screen.findByText(/Automated:/);
+    expect((await screen.findAllByText(/Automated:/)).length).toBeGreaterThan(0);
     expect(
       screen.queryByRole("button", { name: "Request a regrade" }),
     ).not.toBeInTheDocument();
