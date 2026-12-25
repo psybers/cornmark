@@ -337,6 +337,20 @@ CELERY_BEAT_SCHEDULE = {
         "task": "notifications.sweep_outbox_dispatches",
         "schedule": 30.0,
     },
+    # Opt-in learner deadline reminders (ADR 0141): scan for effective
+    # deadlines entering the 24-hour lead window; dedupe keys embed the
+    # exact deadline so overlapping scans never double-mail.
+    "notifications-sweep-deadline-reminders": {
+        "task": "notifications.sweep_deadline_reminders",
+        "schedule": 900.0,
+    },
+    # Opt-in daily/weekly learner deadline digests (ADR 0141): hourly scan;
+    # digests go out at the first run at/after the configured UTC hour
+    # (weekly on Monday), deduped per period.
+    "notifications-send-due-digests": {
+        "task": "notifications.send_due_digests",
+        "schedule": 3600.0,
+    },
     # Recover password-reset email dispatch intents after broker/publication
     # failure; task messages carry only PasswordResetRequest IDs.
     "accounts-sweep-password-reset-dispatches": {

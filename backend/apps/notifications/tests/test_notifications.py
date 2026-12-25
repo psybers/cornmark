@@ -140,7 +140,13 @@ def assignment(course: Course) -> Assignment:
 def test_preferences_default_all_on(db: None, instructor: User) -> None:
     doc = notification_services.preferences_document(instructor)
     assert set(doc) == set(notification_services.PREFERENCE_FIELDS)
-    assert all(doc.values())
+    for field in notification_services.BOOLEAN_PREFERENCE_FIELDS:
+        expected = field not in notification_services.OPT_IN_PREFERENCE_FIELDS
+        assert doc[field] is expected, field
+    # Event notifications default on; deadline reminders and digests are
+    # opt-in (ADR 0141).
+    assert doc["learner_deadline_reminder"] is False
+    assert doc["learner_digest_frequency"] == "off"
 
 
 def test_preferences_update_partial(db: None, instructor: User) -> None:

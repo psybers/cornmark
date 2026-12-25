@@ -158,6 +158,7 @@ This directory records important architectural decisions for CornMark. [PLAN.md]
 | [0138](0138-quiz-extension-extra-time.md) | Quiz extra time in learner extensions | Accepted |
 | [0139](0139-quiz-linking-with-existing-lms-submissions.md) | Quiz linking on assignments with existing LMS submission rows | Accepted |
 | [0140](0140-learner-decision-and-submission-email-outbox.md) | Durable learner decision and submission emails | Accepted |
+| [0141](0141-learner-deadline-reminders-and-digest.md) | Opt-in learner deadline reminders and digests | Accepted |
 
 ## Pending decisions
 
