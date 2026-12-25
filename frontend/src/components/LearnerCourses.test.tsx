@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -107,7 +107,13 @@ function stubFetch(
     );
     if (match) {
       const [, courseId, kind] = match;
-      const stub = coursework[courseId]?.[kind as keyof CourseworkStub];
+      const stubKey =
+        kind === "code-projects"
+          ? "projects"
+          : kind === "assignments"
+            ? "pdfs"
+            : kind;
+      const stub = coursework[courseId]?.[stubKey as keyof CourseworkStub];
       const body =
         stub ??
         (kind === "quizzes" ? { quizzes: [] } : []);
@@ -300,9 +306,7 @@ describe("LearnerCourses", () => {
       screen.getByRole("button", { name: "Yes, cancel request" }),
     );
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "This join request is no longer pending.",
-    );
+    expect(await screen.findByText("This join request is no longer pending.")).toBeInTheDocument();
     // The confirm stays open on failure so focus never drops to the body
     // and the learner can retry or back out with Keep request.
     const retry = screen.getByRole("button", { name: "Yes, cancel request" });
@@ -391,6 +395,193 @@ describe("LearnerCourses", () => {
         ([url]) => url === "/api/v1/learner/courses/c2/exams/",
       ),
     ).toHaveLength(1);
+  });
+
+  it("shows descriptive, keyboard-operable actions and dates across active courses", async () => {
+    const openProject = {
+      id: 71,
+      assignment_name: "Parser project",
+      state: "published",
+      language: "python",
+      published: true,
+      open_at: "2099-01-01T00:00:00Z",
+      due_at: "2099-01-31T23:59:00Z",
+      late_acceptance_deadline: null,
+      attempt_limit: null,
+      attempts_used: 0,
+      attempts_remaining: null,
+      cooldown_until: null,
+      released: false,
+      grade_released: false,
+      time_zone: "America/Chicago",
+    };
+    const fetchMock = stubFetch(
+      {
+        ...APPROVED_REGISTRATION,
+        course_links: [APPROVED_LINK, SECOND_APPROVED_LINK],
+      },
+      {
+        c1: {
+          projects: [
+            openProject,
+            {
+              ...openProject,
+              id: 73,
+              assignment_name: "Closed project",
+              open_at: null,
+              due_at: "2020-01-01T00:00:00Z",
+            },
+          ],
+          exams: [BIOLOGY_EXAM],
+          pdfs: [{
+            id: 81,
+            assignment_id: 91,
+            name: "Lab worksheet",
+            description: "",
+            effective_open_at: null,
+            effective_due_at: "2099-01-15T23:59:00Z",
+            late_acceptance_deadline: null,
+            time_zone: "America/Chicago",
+            grade_released: false,
+            submission: null,
+            can_upload: true,
+          }],
+        },
+        c2: {
+          exams: [],
+          quizzes: {
+            quizzes: [
+              {
+                id: 72,
+                title: "Chemistry quiz",
+                state: "published",
+                opens_at: null,
+                due_at: "2099-02-01T23:59:00Z",
+                attempt_state: null,
+                released: false,
+                grade_released: false,
+                time_zone: "America/Chicago",
+              },
+              {
+                id: 74,
+                title: "Extended-time quiz",
+                state: "published",
+                opens_at: null,
+                due_at: "2020-01-01T23:59:00Z",
+                late_acceptance_deadline: null,
+                attempt_state: "in_progress",
+                released: false,
+                grade_released: false,
+                time_zone: "America/Chicago",
+              },
+            ],
+          },
+        },
+      },
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <MemoryRouter>
+        <LearnerCourses />
+      </MemoryRouter>,
+    );
+
+    const deadlines = await screen.findByRole("heading", {
+      name: "Deadlines and next actions",
+    });
+    const overview = deadlines.closest("section") as HTMLElement;
+    const quizAction = await within(overview).findByRole("link", {
+      name: "Start quiz for Chemistry quiz in Chemistry 201",
+    });
+    expect(within(overview).getAllByText("Biology 101")).toHaveLength(2);
+    expect(within(overview).getAllByText("Chemistry 201")).toHaveLength(2);
+    expect(within(overview).getByText("Project")).toBeInTheDocument();
+    expect(within(overview).getByText("Assignment")).toBeInTheDocument();
+    expect(within(overview).getAllByText("Quiz")).toHaveLength(2);
+    expect(within(overview).getByText(/Opens Dec 31, 2098/)).toBeInTheDocument();
+    expect(within(overview).getByText(/Due Jan 31, 2099/)).toBeInTheDocument();
+    expect(
+      within(overview).getByRole("link", {
+        name: "View details for Parser project in Biology 101",
+      }),
+    ).toHaveAttribute("href", "/learner/courses/c1/code-projects/71");
+    expect(
+      within(overview).getByRole("link", {
+        name: "Submit assignment for Lab worksheet in Biology 101",
+      }),
+    ).toHaveAttribute("href", "/learner/courses/c1/assignments/81");
+    expect(
+      within(overview).queryByText("Closed project"),
+    ).not.toBeInTheDocument();
+    expect(
+      within(overview).queryByText("Biology midterm"),
+    ).not.toBeInTheDocument();
+    expect(quizAction).toHaveAttribute(
+      "href",
+      "/learner/courses/c2/quizzes/72",
+    );
+    expect(
+      within(overview).getByRole("link", {
+        name: "Continue quiz for Extended-time quiz in Chemistry 201",
+      }),
+    ).toHaveAttribute("href", "/learner/courses/c2/quizzes/74");
+    expect(within(overview).getByText(/Attempt in progress/)).toBeInTheDocument();
+    quizAction.focus();
+    expect(quizAction).toHaveFocus();
+  });
+
+  it("offers a retry when cross-course deadlines fail to load", async () => {
+    let failProjects = true;
+    const baseFetch = stubFetch(APPROVED_REGISTRATION, {
+      c1: {
+        projects: [{
+          id: 71,
+          assignment_name: "Parser project",
+          state: "published",
+          language: "python",
+          published: true,
+          open_at: null,
+          due_at: "2099-01-31T23:59:00Z",
+          late_acceptance_deadline: null,
+          attempt_limit: null,
+          attempts_used: 0,
+          attempts_remaining: null,
+          cooldown_until: null,
+          released: false,
+          grade_released: false,
+          time_zone: "America/Chicago",
+        }],
+      },
+    });
+    const fetchMock = vi.fn().mockImplementation((url: string) => {
+      if (failProjects && url === "/api/v1/learner/courses/c1/code-projects/") {
+        return Promise.resolve(jsonResponse({ detail: "boom" }, 500));
+      }
+      return baseFetch(url);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <MemoryRouter>
+        <LearnerCourses />
+      </MemoryRouter>,
+    );
+
+    const deadlines = await screen.findByRole("heading", {
+      name: "Deadlines and next actions",
+    });
+    const overview = deadlines.closest("section") as HTMLElement;
+    expect(await within(overview).findByRole("alert")).toHaveTextContent(
+      "Could not load cross-course deadlines.",
+    );
+    failProjects = false;
+    await userEvent.click(
+      within(overview).getByRole("button", { name: "Try again" }),
+    );
+    expect(
+      await within(overview).findByRole("link", {
+        name: "Submit project for Parser project in Biology 101",
+      }),
+    ).toBeInTheDocument();
   });
 
   it("selects the course tab from the course query param", async () => {

@@ -13,16 +13,18 @@ order: 4
 
 ## Coursework list
 
-Your approved courses appear as tabs on the home page. The selected course is kept in the page URL as `?course=<id>`, so you can reopen or share that course's tab directly.
+Your approved courses appear as tabs on the home page. The selected course is kept in the page URL as `?course=<id>`, so you can reopen or share that course's tab directly. Above the tabs, **Deadlines and next actions** gathers open and upcoming quizzes, projects, and assignments from every active course in one text list. Each row names the course, assessment type, open/due times, and the next action. Submitted work, closed items, released feedback, and matched exam receipt state stay in the complete per-course coursework list below.
 
 The coursework panel groups items into four sections:
 
 - **Currently open** — quizzes, projects, and assignments you can work on now (see [Quizzes for students](quizzes-learner.md) and [Assignments for students](pdf-assignments-learner.md)).
-- **Upcoming** — published items whose open date is still in the future; they are listed but have no **View** link until then.
+- **Upcoming** — published items whose open date is still in the future. Use **View details** to read instructions, availability, and constraints; submission controls stay unavailable until the opening time.
 - **Grades pending** — matched exams, quizzes, assignments, and past-due projects whose grade has not been released yet.
 - **Grades released** — exams, quizzes, assignments, and projects whose grade has been released to you.
 
-Exams appear only after your instructor matches exam work to you — normally a confirmed scanned exam packet. Before grades are released, the exam appears under **Grades pending** with no **View** link. Once your instructor releases its grades, the card moves to **Grades released** and gains a **View** link. If no exam work is matched to you, the exam does not appear.
+Action links are state-specific — for example **Start quiz**, **Continue quiz**, **Submit assignment**, **Resubmit project**, **Review submission**, or **View grade** — rather than a generic View link. When submissions close or grades are released, the card says so explicitly instead of presenting unused attempts as if another submission were currently possible.
+
+Exams appear only after your instructor matches exam work to you — normally a confirmed scanned exam packet. Before grades are released, the exam appears under **Grades pending** with **Submitted — awaiting grade release** receipt text and no feedback link. Once your instructor releases its grades, the card moves to **Grades released** and gains a **View grade** link. If no exam work is matched to you, the exam does not appear.
 
 An item's card shows **Opens** with its open date before it opens and **Opened** with that date once it's open.
 
@@ -42,7 +44,7 @@ Once course staff release project results, submissions close even if the deadlin
 
 - **Before release:** you see per-test outcomes and your automated total in the attempt row. Visible function tests identify the function they call, and revealed cases display compact calls such as `f(2, 3)` with literal expected values shown directly. Revealed CLI arguments display as compact command-line-style text. Hidden tests appear as "Hidden N" — their names, source, and expected output stay private.
 - **After your instructor releases results:** the attempt row also shows available manual and combined totals, and the expanded attempt adds manual criterion scores and comments plus source annotations on your own attempts. The attempt list marks the attempt selected for your grade with a **Selected for grade** badge, so you do not need to expand each attempt to find it.
-- **Released exams:** **View** opens your own scanned exam beside a per-question breakdown — each question's score, the rubric items applied, any adjustment, and instructor comments. If a grade looks wrong, use **Request a regrade** on that question to dispute it; the question's full request history — each request's text, status, and resolution note — appears in the same panel.
+- **Released exams:** **View grade** opens your own scanned exam beside a per-question breakdown — each question's score, the rubric items applied, any adjustment, and instructor comments. If a grade looks wrong, use **Request a regrade** on that question to dispute it; the question's full request history — each request's text, status, and resolution note — appears in the same panel.
 - **Released project results:** each automated test and manual criterion offers a regrade action once results are released. Automated-test disputes can trigger a forced re-run; manual-criterion disputes let the instructor re-score. Each item's full request history — request text, status, and resolution note — appears in the same panel; any resolved request can be disputed again, and a pending one blocks duplicates.
 - Regrade requests on released exams and project results are only accepted during the regrade window your instructor set after release — a number of days, or unlimited.
 - You can review your attempt history and resubmit if the project's retry settings allow it and grades have not been released.
