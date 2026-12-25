@@ -13,7 +13,6 @@ import {
   type Assignment,
   type QuizListItem,
   type QuizSyncPrompt,
-  type ExportableAssessment,
 } from "../api/client";
 import {
   isNewLocalAssignment,
@@ -43,7 +42,6 @@ import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
 import { ModalDialog } from "../components/ModalDialog";
 import { DuplicateQuizDialog } from "../components/DuplicateQuizDialog";
-import { CoursePackageExportDialog } from "../components/CoursePackageDialogs";
 import { DuplicateAction } from "../components/DuplicateAction";
 import { formatPoints } from "../lib/points";
 import { type DuplicationCourseRow } from "../lib/duplication";
@@ -79,7 +77,6 @@ export function QuizzesPage() {
     () => searchParams.get("new") === "1",
   );
   const [showDuplicate, setShowDuplicate] = useState(false);
-  const [exportRef, setExportRef] = useState<ExportableAssessment[] | null>(null);
   const initialAssignmentId = searchParams.get("assignment") ?? undefined;
 
   const load = useCallback(async () => {
@@ -187,13 +184,6 @@ export function QuizzesPage() {
         />
       ) : null}
 
-      {exportRef && courseId ? (
-        <CoursePackageExportDialog
-          courseId={courseId}
-          initialRefs={exportRef}
-          onClose={() => setExportRef(null)}
-        />
-      ) : null}
 
       {showDuplicate && courseId ? (
         <DuplicateQuizDialog
@@ -265,21 +255,6 @@ export function QuizzesPage() {
                       <PhaseLink to={`/courses/${courseId}/quizzes/${q.id}/outline`}>
                         Outline
                       </PhaseLink>
-                      {role === "instructor" ? (
-                        <Button
-                          variant="text"
-                          size="sm"
-                          onClick={() => setExportRef([{
-                            kind: "quiz",
-                            id: Number(q.id),
-                            assignment_id: Number(q.assignment_id),
-                            name: q.assignment_name,
-                            points_possible: q.points_possible,
-                          }])}
-                        >
-                          Export
-                        </Button>
-                      ) : null}
                       <PhaseLink to={`/courses/${courseId}/quizzes/${q.id}/submissions`}>
                         Submissions
                       </PhaseLink>
