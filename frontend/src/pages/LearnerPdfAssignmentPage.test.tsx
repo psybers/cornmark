@@ -56,6 +56,9 @@ const DETAIL = {
     subject: { kind: "group", group_id: 11 },
   },
   can_upload: true,
+  max_file_bytes: 50 * 1024 * 1024,
+  max_file_pages: 200,
+  template_page_count: null,
   submission_detail: {
     id: 41,
     state: "submitted",
@@ -392,6 +395,66 @@ describe("LearnerPdfAssignmentPage", () => {
     expect(notice.closest("[role='status']")).not.toBeNull();
   });
 
+  it("puts submission before secondary configuration and shows server limits before file selection", async () => {
+    const user = userEvent.setup();
+    stubFetch();
+    renderPage();
+    await screen.findByRole("heading", { name: "Lab report" });
+    const submitHeading = screen.getByRole("heading", { name: "Submit your work" });
+    const groupHeading = await screen.findByRole("heading", { name: "Your group" });
+    const selectionsHeading = await screen.findByRole("heading", { name: "Page selections" });
+    const transcriptHeading = await screen.findByText("Text transcript of the PDF");
+
+    for (const laterSection of [groupHeading, selectionsHeading, transcriptHeading]) {
+      expect(
+        Boolean(
+          submitHeading.compareDocumentPosition(laterSection) &
+            Node.DOCUMENT_POSITION_FOLLOWING,
+        ),
+      ).toBe(true);
+    }
+
+    const limitCopy = screen.getByText(/PDF limits: up to 50 MiB and 200 pages/);
+    const filePicker = screen.getByLabelText("Choose PDF file");
+    expect(
+      Boolean(
+        limitCopy.compareDocumentPosition(filePicker) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ),
+    ).toBe(true);
+
+    await user.upload(
+      filePicker,
+      new File(["%PDF-1.4 test"], "small.pdf", { type: "application/pdf" }),
+    );
+    filePicker.focus();
+    await user.tab();
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Upload PDF" }),
+    );
+    await user.tab();
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Remove Sam Roe" }),
+    );
+  });
+
+  it("preflights files above the server-configured byte limit without uploading", async () => {
+    const requests = stubFetch();
+    renderPage();
+    await screen.findByRole("heading", { name: "Lab report" });
+    const file = new File(
+      [new Uint8Array(50 * 1024 * 1024 + 1)],
+      "too-large.pdf",
+      { type: "application/pdf" },
+    );
+    await userEvent.upload(screen.getByLabelText("Choose PDF file"), file);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "This file is 52,428,801 bytes; the maximum is 50 MiB. Choose a smaller PDF.",
+    );
+    expect(screen.getByRole("button", { name: "Upload PDF" })).toBeDisabled();
+    expect(requests.some((request) => request.method === "POST")).toBe(false);
+  });
+
   it("hides the upload form and explains when uploads are closed", async () => {
     stubFetch({
       detail: {
@@ -511,8 +574,8 @@ describe("LearnerPdfAssignmentPage", () => {
     expect(
       await screen.findByRole("heading", { name: "Page selections" }),
     ).toBeInTheDocument();
-    // Q1 starts on "Whole document"; clicking page 1 excludes it, so
-    // the saved subset is pages 2-4 of the 4-page attempt.
+    // Q1 starts on "Whole document"; the first page click selects only
+    // that page for the question.
     await userEvent.click(
       screen.getByRole("button", { name: /^Page 1 —/ }),
     );
@@ -529,7 +592,7 @@ describe("LearnerPdfAssignmentPage", () => {
             r.method === "PUT" &&
             (r.body as { question_id: number; pages: number[] }).question_id ===
               21 &&
-            (r.body as { pages: number[] }).pages.join() === "2,3,4",
+            (r.body as { pages: number[] }).pages.join() === "1",
         ),
       ).toBe(true),
     );
@@ -663,7 +726,12 @@ describe("LearnerPdfAssignmentPage", () => {
 
   it("shows the template download and hides page selections for fixed assignments", async () => {
     stubFetch({
-      detail: { ...DETAIL, submission_format: "fixed", template_available: true },
+      detail: {
+        ...DETAIL,
+        submission_format: "fixed",
+        template_available: true,
+        template_page_count: 2,
+      },
     });
     renderPage();
     await screen.findByRole("heading", { name: "Lab report" });
@@ -675,8 +743,14 @@ describe("LearnerPdfAssignmentPage", () => {
       "/api/v1/learner/courses/1/assignments/7/template/file/",
     );
     // Fixed-length uploads need no per-question page selection.
+    expect(screen.getAllByText(/exactly 2 pages/).length).toBeGreaterThan(0);
     expect(
-      screen.queryByText(/match the template exactly/),
+      screen.getByText(
+        /PDF limits: up to 50 MiB and 200 pages/,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Your upload must have exactly 2 pages and the same page sizes/),
     ).toBeInTheDocument();
     await waitFor(() =>
       expect(
