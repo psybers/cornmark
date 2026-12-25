@@ -1,20 +1,27 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   createMemoryRouter,
   createRoutesFromElements,
   RouterProvider,
 } from "react-router";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { appRoutes } from "../App";
 
 // react-pdf/pdf.js cannot run in jsdom; mock Document/Page so the
-// viewer dialog renders deterministically.
+// viewer dialog renders deterministically. getDocument is controlled
+// separately for upload preflight page-count tests.
+const { getDocumentMock } = vi.hoisted(() => ({
+  getDocumentMock: vi.fn(),
+}));
 vi.mock("react-pdf", async () => {
   const React = await import("react");
   return {
-    pdfjs: { GlobalWorkerOptions: { workerSrc: "" } },
+    pdfjs: {
+      GlobalWorkerOptions: { workerSrc: "" },
+      getDocument: getDocumentMock,
+    },
     Document: ({
       children,
       onLoadSuccess,
@@ -31,6 +38,22 @@ vi.mock("react-pdf", async () => {
       <div data-testid="pdf-page">page {pageNumber}</div>
     ),
   };
+});
+
+beforeEach(() => {
+  Object.defineProperty(URL, "createObjectURL", {
+    configurable: true,
+    value: vi.fn(() => "blob:scan-preflight"),
+  });
+  Object.defineProperty(URL, "revokeObjectURL", {
+    configurable: true,
+    value: vi.fn(() => undefined),
+  });
+  getDocumentMock.mockReset();
+  getDocumentMock.mockReturnValue({
+    promise: Promise.resolve({ numPages: 2 }),
+    destroy: vi.fn(() => Promise.resolve()),
+  });
 });
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -109,7 +132,9 @@ function stubApi({ courseRole = "instructor" }: { courseRole?: string } = {}) {
         return Promise.resolve(jsonResponse(DETAIL));
       }
       if (url === "/api/v1/courses/c1/assignments/7/exam-batches/") {
-        return Promise.resolve(jsonResponse({ results: [BATCH] }));
+        return Promise.resolve(
+          jsonResponse({ results: [BATCH], max_file_bytes: 50 * 1024 * 1024, max_file_pages: 200 }),
+        );
       }
       return Promise.resolve(
         jsonResponse(
@@ -123,8 +148,8 @@ function stubApi({ courseRole = "instructor" }: { courseRole?: string } = {}) {
 
 const BATCHES_URL = "/api/v1/courses/c1/assignments/7/exam-batches/";
 const TEMPLATE_VERSIONS = [
-  { id: 1, label: "A" },
-  { id: 2, label: "B" },
+  { id: 1, label: "A", current_revision: { page_count: 2 } },
+  { id: 2, label: "B", current_revision: { page_count: 2 } },
 ];
 
 function detailFor(batch: Record<string, unknown>) {
@@ -140,11 +165,15 @@ function detailFor(batch: Record<string, unknown>) {
 function stubUploadApi({
   postBatch,
   detail,
+  onPost,
   onPut,
+  limits = { max_file_bytes: 50 * 1024 * 1024, max_file_pages: 200 },
 }: {
   postBatch: unknown;
   detail: () => unknown;
+  onPost?: () => Promise<Response>;
   onPut?: (body: Record<string, unknown>) => unknown;
+  limits?: { max_file_bytes: number; max_file_pages: number };
 }) {
   const calls: { url: string; method: string; body: unknown }[] = [];
   vi.stubGlobal(
@@ -174,10 +203,12 @@ function stubUploadApi({
         return Promise.resolve(jsonResponse(TEMPLATE_VERSIONS));
       }
       if (url === BATCHES_URL && method === "GET") {
-        return Promise.resolve(jsonResponse({ results: [] }));
+        return Promise.resolve(
+            jsonResponse({ results: [], ...limits }),
+          );
       }
       if (url === BATCHES_URL && method === "POST") {
-        return Promise.resolve(jsonResponse(postBatch, 201));
+        return onPost?.() ?? Promise.resolve(jsonResponse(postBatch, 201));
       }
       if (url === `${BATCHES_URL}1/` && method === "GET") {
         return Promise.resolve(jsonResponse(detail()));
@@ -246,6 +277,189 @@ describe("ScanBatchesPage PDF viewer", () => {
 
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+});
+
+describe("ScanBatchesPage upload guidance and preflight", () => {
+  it("shows server limits, fixed packet expectations, and splitting guidance", async () => {
+    stubUploadApi({
+      postBatch: BATCH,
+      detail: () => detailFor(BATCH),
+    });
+    renderApp();
+
+    expect(
+      await screen.findByText(/Server limits: up to 50 MiB and 200 pages per scan PDF/),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Fixed packet size:/)).toHaveTextContent(
+      "version A: 2 pages per packet; version B: 2 pages per packet",
+    );
+    expect(
+      screen.getByText(/split files at packet boundaries before upload or reduce the scan resolution/),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Scanned exam batch PDF")).toHaveAttribute(
+      "aria-describedby",
+      "scan-upload-constraints",
+    );
+  });
+
+  it("rejects an oversize file before upload with remediation guidance", async () => {
+    const calls = stubUploadApi({
+      postBatch: BATCH,
+      detail: () => detailFor(BATCH),
+      limits: { max_file_bytes: 10, max_file_pages: 200 },
+    });
+    const user = userEvent.setup();
+    renderApp();
+
+    await screen.findByText(/Server limits: up to 10 bytes/);
+    await user.upload(
+      screen.getByLabelText("Scanned exam batch PDF"),
+      new File(["12345678901"], "large-scan.pdf", { type: "application/pdf" }),
+    );
+
+    expect(
+      await screen.findByText(
+        /This file is 11 bytes; the maximum is 10 bytes\. Reduce the scan resolution or split/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Upload batch" })).toBeDisabled();
+    expect(calls.some((c) => c.method === "POST")).toBe(false);
+  });
+
+  it("rejects a PDF over the server page limit before upload", async () => {
+    getDocumentMock.mockReturnValue({
+      promise: Promise.resolve({ numPages: 5 }),
+      destroy: vi.fn(() => Promise.resolve()),
+    });
+    const calls = stubUploadApi({
+      postBatch: BATCH,
+      detail: () => detailFor(BATCH),
+      limits: { max_file_bytes: 50 * 1024 * 1024, max_file_pages: 4 },
+    });
+    const user = userEvent.setup();
+    renderApp();
+
+    await user.upload(
+      await screen.findByLabelText("Scanned exam batch PDF"),
+      new File(["pdf"], "scan.pdf", { type: "application/pdf" }),
+    );
+
+    expect(
+      await screen.findByText(
+        /This PDF has 5 pages; the maximum is 4 pages\. Split the scan into smaller files/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Upload batch" })).toBeDisabled();
+    expect(calls.some((c) => c.method === "POST")).toBe(false);
+  });
+
+  it("rejects packet-size violations before upload", async () => {
+    getDocumentMock.mockReturnValue({
+      promise: Promise.resolve({ numPages: 5 }),
+      destroy: vi.fn(() => Promise.resolve()),
+    });
+    const calls = stubUploadApi({
+      postBatch: BATCH,
+      detail: () => detailFor(BATCH),
+      limits: { max_file_bytes: 50 * 1024 * 1024, max_file_pages: 200 },
+    });
+    const user = userEvent.setup();
+    renderApp();
+
+    await user.upload(
+      await screen.findByLabelText("Scanned exam batch PDF"),
+      new File(["pdf"], "scan.pdf", { type: "application/pdf" }),
+    );
+
+    expect(
+      await screen.findByText(
+        /This PDF has 5 pages, which cannot make complete packets for version A: 2 pages per packet/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Upload batch" })).toBeDisabled();
+    expect(calls.some((c) => c.method === "POST")).toBe(false);
+  });
+
+  it("shows a persistent explained indeterminate state while upload is pending", async () => {
+    let resolvePost: ((response: Response) => void) | null = null;
+    const postPromise = new Promise<Response>((resolve) => {
+      resolvePost = resolve;
+    });
+    const batch = {
+      ...BATCH,
+      packet_count: 0,
+      version: 2,
+      version_label: "B",
+      version_detection: { status: "detected", detail: "Detected version B." },
+      status: "queued",
+    };
+    stubUploadApi({
+      postBatch: batch,
+      detail: () => detailFor(batch),
+      onPost: () => postPromise,
+    });
+    const user = userEvent.setup();
+    renderApp();
+
+    await user.upload(
+      await screen.findByLabelText("Scanned exam batch PDF"),
+      new File(["pdf"], "scan.pdf", { type: "application/pdf" }),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Upload batch" })).toBeEnabled(),
+    );
+    await user.click(screen.getByRole("button", { name: "Upload batch" }));
+
+    expect(
+      await screen.findByText(
+        /Large scans can take several minutes; keep this page open\. Validation and packet splitting begin/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("progressbar", { name: "Scan upload progress" })).toBeInTheDocument();
+
+    await act(async () => {
+      resolvePost?.(jsonResponse(batch, 201));
+      await postPromise;
+    });
+    expect(await screen.findByText("Detected version B.")).toBeInTheDocument();
+  });
+
+  it("adds concrete splitting guidance to server byte-limit rejections", async () => {
+    stubUploadApi({
+      postBatch: BATCH,
+      detail: () => detailFor(BATCH),
+      onPost: () =>
+        Promise.resolve(
+          jsonResponse(
+            {
+              code: "validation_error",
+              detail: "Invalid input.",
+              field_errors: { file: ["PDF exceeds the 52428800-byte limit."] },
+              request_id: "t",
+            },
+            400,
+          ),
+        ),
+    });
+    const user = userEvent.setup();
+    renderApp();
+
+    await user.upload(
+      await screen.findByLabelText("Scanned exam batch PDF"),
+      new File(["pdf"], "scan.pdf", { type: "application/pdf" }),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Upload batch" })).toBeEnabled(),
+    );
+    await user.click(screen.getByRole("button", { name: "Upload batch" }));
+
+    expect(
+      await screen.findByText(
+        /Split the scan into complete-packet-aligned files or reduce the scan resolution/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/PDF exceeds the 50 MiB limit/)).toBeInTheDocument();
   });
 });
 

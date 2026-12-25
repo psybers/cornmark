@@ -4133,7 +4133,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/ScanBatch"
+                                    "$ref": "#/components/schemas/ScanBatchList"
                                 }
                             }
                         },
@@ -56969,6 +56969,31 @@
                     "version_detection",
                     "version_hold",
                     "version_label"
+                ]
+            },
+            "ScanBatchList": {
+                "type": "object",
+                "description": "Scan batches plus the server-side upload constraints staff need\nbefore selecting a potentially large PDF.",
+                "properties": {
+                    "results": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ScanBatch"
+                        }
+                    },
+                    "max_file_bytes": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "max_file_pages": {
+                        "type": "integer",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "max_file_bytes",
+                    "max_file_pages",
+                    "results"
                 ]
             },
             "ScorePreview": {

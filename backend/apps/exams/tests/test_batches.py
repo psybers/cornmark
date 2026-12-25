@@ -134,6 +134,32 @@ def _run_split(batch: ScanBatch) -> JobItem:
     return item
 
 
+# --- API: batch list upload constraints ----------------------------------
+
+
+@pytest.mark.django_db
+def test_batch_list_exposes_server_upload_limits(
+    client: Client,
+    settings: Any,
+    instructor: User,
+    course: Course,
+    assignment: Assignment,
+    template: ExamTemplate,
+) -> None:
+    settings.LMS_MAX_FILE_BYTES = 123456
+    settings.LMS_MAX_FILE_PAGES = 42
+    _member(course, instructor, CourseMember.Role.INSTRUCTOR)
+    client.force_login(instructor)
+
+    resp = client.get(_url(course, assignment))
+
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["results"] == []
+    assert body["max_file_bytes"] == 123456
+    assert body["max_file_pages"] == 42
+
+
 # --- service: batch creation --------------------------------------------
 
 

@@ -988,11 +988,15 @@ function batchBase(courseId: string, assignmentId: number): string {
   return `/api/v1/courses/${courseId}/assignments/${assignmentId}/exam-batches`;
 }
 
+export type ScanBatchList = Omit<components["schemas"]["ScanBatchList"], "results"> & {
+  results: ScanBatch[];
+};
+
 export function listScanBatches(
   courseId: string,
   assignmentId: number,
-): Promise<{ results: ScanBatch[] }> {
-  return apiFetch<{ results: ScanBatch[] }>(`${batchBase(courseId, assignmentId)}/`);
+): Promise<ScanBatchList> {
+  return apiFetch<ScanBatchList>(`${batchBase(courseId, assignmentId)}/`);
 }
 
 export function uploadScanBatch(
