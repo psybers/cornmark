@@ -32,6 +32,22 @@ import {
 } from "./formErrors";
 import { Button } from "./Button";
 
+const REGRADE_STATUS_EXPLANATION: Record<string, string> = {
+  pending:
+    "Staff have received your request and have not decided it yet. This request has not changed the grade.",
+  upheld: "Staff reviewed your request and kept the grade as it was.",
+  adjusted:
+    "Staff reviewed your request and recorded an adjusted grading decision. This status does not show the size of any score change.",
+  denied: "Staff reviewed your request and did not approve the requested change.",
+};
+
+export function regradeStatusExplanation(status: string): string {
+  return (
+    REGRADE_STATUS_EXPLANATION[status] ??
+    "Staff recorded an update for this request. Contact course staff if you need help understanding it."
+  );
+}
+
 export interface RegradeRequestSummaryLike {
   id: number;
   reason: string;
@@ -97,6 +113,9 @@ function RegradeRequestEntry({
     <div className="space-y-1">
       <RegradeStatusBadge status={summary.status} />
       <p className="text-xs text-slate-600">
+        {regradeStatusExplanation(summary.status)}
+      </p>
+      <p className="text-xs text-slate-600">
         <span className="font-medium">Your request:</span> {summary.reason}
       </p>
       {summary.resolution_note ? (
@@ -121,6 +140,7 @@ export function RegradeRequestStatus({
   onDispute,
   timeZone = null,
   focusRefs,
+  currentScore,
 }: {
   /** Full request history for the item, oldest first. */
   summaries: RegradeRequestSummaryLike[] | null | undefined;
@@ -131,6 +151,8 @@ export function RegradeRequestStatus({
   /** Focus targets for the trigger ↔ dispute-form swap; see
    * useRegradeDisputeFocus. */
   focusRefs?: RegradeFocusRefs;
+  /** Current persisted score for this item, if the released view has one. */
+  currentScore?: string | null;
 }) {
   const history = summaries ?? [];
   const latest = history.length > 0 ? history[history.length - 1] : null;
@@ -152,6 +174,11 @@ export function RegradeRequestStatus({
           {history.map((summary) => (
             <RegradeRequestEntry key={summary.id} summary={summary} timeZone={timeZone} />
           ))}
+          {currentScore ? (
+            <p className="text-xs font-medium text-slate-700">
+              Current score for this item: {currentScore}
+            </p>
+          ) : null}
         </div>
       ) : null}
       {mayDispute ? (

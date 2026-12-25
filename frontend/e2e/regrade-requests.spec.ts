@@ -155,11 +155,12 @@ test.describe("exam regrade request workflow", () => {
     await expect(
       page.getByRole("heading", { name: "Exam 2 - Written" }),
     ).toBeVisible();
+    const detailPanel = page.locator("#question-detail-panel");
     await expect(
-      page.getByText("Adjusted", { exact: true }).first(),
+      detailPanel.getByText("Adjusted", { exact: true }).first(),
     ).toBeVisible();
     await expect(
-      page.getByText(/Applied the additional setup rubric credit/),
+      detailPanel.getByText(/Applied the additional setup rubric credit/),
     ).toBeVisible();
   });
 });
