@@ -53,10 +53,11 @@ class ActionableItem:
 
     item_kind: str  # "quiz" | "project" | "pdf"
     item_id: int
-    # The id the learner route resolves: the item's own id for quizzes and
-    # projects, the linked LMS assignment id for PDF assignments
-    # (``/assignments/<assignment_id>`` is canonical; ``/pdf-assignments/<id>``
-    # is a legacy redirect).
+    # The id the learner route resolves: the item's own primary key for
+    # quizzes, projects, and PDF assignments alike (the learner route is
+    # ``/learner/courses/<id>/assignments/<pdf pk>``; the staff-side
+    # ``/courses/<id>/assignments/<lms assignment id>`` convention does not
+    # apply to learner links).
     link_id: int
     course_id: int
     course_name: str
@@ -265,6 +266,7 @@ def _pdf_items(now: datetime, horizon: datetime) -> list[ActionableItem]:
     from apps.pdfassignments.models import (
         PdfAssignment,
         PdfAssignmentExtension,
+        PdfAssignmentGradeRelease,
         PdfAssignmentGroupMember,
     )
 
@@ -281,6 +283,8 @@ def _pdf_items(now: datetime, horizon: datetime) -> list[ActionableItem]:
     )
     items: list[ActionableItem] = []
     for pdf in pdfs:
+        if PdfAssignmentGradeRelease.objects.filter(pdf_assignment=pdf).exists():
+            continue  # submissions close at release; nothing left to act on
         open_at, _base_due = pdf.effective_window()
         learners = learner_users_by_enrollment(pdf.course_id)
         if not learners:
@@ -328,7 +332,7 @@ def _pdf_items(now: datetime, horizon: datetime) -> list[ActionableItem]:
                 ActionableItem(
                     item_kind="pdf",
                     item_id=pdf.pk,
-                    link_id=pdf.assignment_id,
+                    link_id=pdf.pk,
                     course_id=pdf.course_id,
                     course_name=pdf.course.name,
                     time_zone=pdf.course.lms_time_zone,
@@ -578,13 +582,78 @@ def _effective_due_now(item_kind: str, item_id: int, enrollment_id: int) -> date
     )
 
 
+def _submission_still_open(item_kind: str, item_id: int, enrollment_id: int) -> bool:
+    """False when the learner's scope already submitted or grading was released.
+
+    Delivery can lag queueing (worker downtime/backlog); a learner who
+    submits in between, or staff releasing grades, must suppress the stale
+    "you have not submitted yet" reminder copy.
+    """
+    if item_kind == "quiz":
+        from apps.quizzes.models import Quiz, QuizAttempt, QuizRelease
+
+        quiz = Quiz.objects.filter(pk=item_id).first()
+        if quiz is None or QuizRelease.objects.filter(quiz=quiz).exists():
+            return False
+        return not QuizAttempt.objects.filter(
+            quiz=quiz, enrollment_id=enrollment_id, state=QuizAttempt.State.SUBMITTED
+        ).exists()
+    if item_kind == "project":
+        from apps.projects import groups as project_groups
+        from apps.projects.models import CodeAttempt, CodeProject, ProjectRelease
+
+        project = CodeProject.objects.filter(pk=item_id).first()
+        if project is None or ProjectRelease.objects.filter(project=project).exists():
+            return False
+        from apps.lms.models import Enrollment
+
+        enrollment = Enrollment.objects.filter(pk=enrollment_id).first()
+        if enrollment is None:
+            return False
+        group = project_groups.group_for(project, enrollment)
+        if group is not None:
+            return not CodeAttempt.objects.filter(project=project, group=group).exists()
+        return not CodeAttempt.objects.filter(
+            project=project, enrollment_id=enrollment_id, group__isnull=True
+        ).exists()
+    from apps.lms.models import Enrollment, Submission
+    from apps.pdfassignments.models import (
+        PdfAssignment,
+        PdfAssignmentGradeRelease,
+        PdfAssignmentGroupMember,
+    )
+
+    pdf = PdfAssignment.objects.filter(pk=item_id).first()
+    if pdf is None or PdfAssignmentGradeRelease.objects.filter(pdf_assignment=pdf).exists():
+        return False
+    enrollment = Enrollment.objects.filter(pk=enrollment_id).first()
+    if enrollment is None:
+        return False
+    closed = (Submission.State.SUBMITTED, Submission.State.EXCLUDED)
+    if pdf.group_submissions:
+        group_id = (
+            PdfAssignmentGroupMember.objects.filter(pdf_assignment=pdf, enrollment_id=enrollment_id)
+            .values_list("group_id", flat=True)
+            .first()
+        )
+        if group_id is not None:
+            return not Submission.objects.filter(
+                assignment=pdf.assignment, submission_group_id=group_id, state__in=closed
+            ).exists()
+    return not Submission.objects.filter(
+        assignment=pdf.assignment, enrollment_id=enrollment_id, state__in=closed
+    ).exists()
+
+
 def recheck_deadline_reminder(message: NotificationOutbox) -> bool:
     """Re-verify a queued reminder immediately before delivery.
 
     Drops the intent when the learner's enrollment ended, the preference
-    was turned off, the deadline passed, or the deadline moved (a moved
+    was turned off, the deadline passed, the deadline moved (a moved
     deadline re-queues fresh under its own dedupe key, so sending the
-    stale copy would misstate the deadline).
+    stale copy would misstate the deadline), or the work is no longer
+    actionable because the learner's scope submitted or grades were
+    released while delivery was delayed.
     """
     context = message.context or {}
     user = message.recipient_user
@@ -603,10 +672,12 @@ def recheck_deadline_reminder(message: NotificationOutbox) -> bool:
     now = timezone.now()
     if queued_due <= now:
         return False
-    current_due = _effective_due_now(
-        str(context.get("item_kind")), int(context.get("item_id") or 0), int(enrollment_id)
-    )
-    return current_due is not None and current_due == queued_due
+    item_kind = str(context.get("item_kind"))
+    item_id = int(context.get("item_id") or 0)
+    current_due = _effective_due_now(item_kind, item_id, int(enrollment_id))
+    if current_due is None or current_due != queued_due:
+        return False
+    return _submission_still_open(item_kind, item_id, int(enrollment_id))
 
 
 def recheck_digest(message: NotificationOutbox) -> bool:

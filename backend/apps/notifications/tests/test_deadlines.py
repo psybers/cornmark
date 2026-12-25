@@ -553,7 +553,7 @@ def test_reminder_pdf_assignment_states(
     from apps.lms.models import Submission
 
     due = timezone.now() + timedelta(hours=23)
-    _make_pdf(course, "Open PDF", due_at=due)
+    open_pdf_obj = _make_pdf(course, "Open PDF", due_at=due)
     submitted_pdf = _make_pdf(course, "Submitted PDF", due_at=due)
     excluded_pdf = _make_pdf(course, "Excluded PDF", due_at=due)
     Submission.objects.create(
@@ -571,7 +571,9 @@ def test_reminder_pdf_assignment_states(
     assert counts["pdf_assignment"] == 1
     body = str(_emails_to("learner@example.com")[0].body)
     assert "Open PDF" in body
-    assert f"/learner/courses/{course.pk}/assignments/" in body
+    # The learner route resolves the PdfAssignment primary key, not the
+    # linked LMS assignment id.
+    assert f"/learner/courses/{course.pk}/assignments/{open_pdf_obj.pk}" in body
 
 
 def test_reminder_pdf_extension_and_lms_inherited_due(
@@ -599,6 +601,30 @@ def test_reminder_pdf_extension_and_lms_inherited_due(
     with django_capture_on_commit_callbacks(execute=True):
         counts = _sweep_reminders()
     assert counts["pdf_assignment"] == 2
+
+
+def test_reminder_pdf_skips_grade_released(
+    db: None,
+    django_capture_on_commit_callbacks: Any,
+    course: Course,
+    members: None,
+    enrollment: Enrollment,
+    opted_in: User,
+    instructor: User,
+) -> None:
+    """Release closes submission intake, so a released assignment is not actionable."""
+    from apps.pdfassignments.models import PdfAssignmentGradeRelease
+
+    released_pdf = _make_pdf(course, "Released PDF", due_at=timezone.now() + timedelta(hours=23))
+    PdfAssignmentGradeRelease.objects.create(
+        pdf_assignment=released_pdf,
+        released_at=timezone.now(),
+        released_by=instructor,
+    )
+    with django_capture_on_commit_callbacks(execute=True):
+        counts = _sweep_reminders()
+    assert counts["pdf_assignment"] == 0
+    assert _emails_to("learner@example.com") == []
 
 
 # --- worker-side re-checks ----------------------------------------------------
@@ -677,6 +703,53 @@ def test_recheck_allows_and_delivers_when_nothing_changed(
     row.refresh_from_db()
     assert row.sent_at is not None
     assert len(_emails_to("learner@example.com")) == 1
+
+
+def test_recheck_suppresses_after_quiz_submission(
+    db: None,
+    course: Course,
+    members: None,
+    enrollment: Enrollment,
+    opted_in: User,
+) -> None:
+    """A learner who submits while delivery is delayed must not get stale copy."""
+    from apps.quizzes.models import QuizAttempt
+
+    row = _queue_one_reminder(course)
+    QuizAttempt.objects.create(
+        quiz_id=int((row.context or {})["item_id"]),
+        enrollment=enrollment,
+        state=QuizAttempt.State.SUBMITTED,
+        submitted_at=timezone.now(),
+    )
+    assert not notification_services.process_outbox_email(row.pk, processing_task_id="t1")
+    row.refresh_from_db()
+    assert row.suppressed_at is not None
+    assert row.sent_at is None
+    assert _outbox() == []
+
+
+def test_recheck_suppresses_after_grade_release(
+    db: None,
+    course: Course,
+    members: None,
+    enrollment: Enrollment,
+    opted_in: User,
+    instructor: User,
+) -> None:
+    from apps.quizzes.models import QuizRelease
+
+    row = _queue_one_reminder(course)
+    QuizRelease.objects.create(
+        quiz_id=int((row.context or {})["item_id"]),
+        released_at=timezone.now(),
+        released_by=instructor,
+    )
+    assert not notification_services.process_outbox_email(row.pk, processing_task_id="t1")
+    row.refresh_from_db()
+    assert row.suppressed_at is not None
+    assert row.sent_at is None
+    assert _outbox() == []
 
 
 def test_suppressed_rows_are_not_redispatched(
