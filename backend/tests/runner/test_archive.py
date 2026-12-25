@@ -95,7 +95,7 @@ def test_too_many_members_rejected() -> None:
             zf.writestr(f"f{i}.py", "x=1")
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(archive, "MAX_ARCHIVE_MEMBERS", 50)
-        with pytest.raises(archive.ArchiveError):
+        with pytest.raises(archive.ArchiveError, match="maximum 50, including folders"):
             archive.validate_archive(buf.getvalue())
 
 
@@ -203,7 +203,7 @@ def test_validate_and_filter_archive_counts_raw_members_before_ignoring() -> Non
             zf.writestr(f"noise/{index}.bin", "x")
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(archive, "MAX_ARCHIVE_MEMBERS", 5)
-        with pytest.raises(archive.ArchiveError, match="too many members"):
+        with pytest.raises(archive.ArchiveError, match="maximum 5, including folders"):
             archive.validate_and_filter_archive(
                 buf.getvalue(),
                 is_ignored_member=_noise_dir,

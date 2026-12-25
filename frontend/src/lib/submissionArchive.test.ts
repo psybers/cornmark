@@ -1,7 +1,10 @@
 import { unzipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 
-import { buildSubmissionArchive } from "./submissionArchive";
+import {
+  buildSubmissionArchive,
+  submissionArchiveEntries,
+} from "./submissionArchive";
 
 async function entriesOf(file: File): Promise<Record<string, Uint8Array>> {
   return unzipSync(new Uint8Array(await file.arrayBuffer()));
@@ -38,5 +41,61 @@ describe("buildSubmissionArchive", () => {
     ]);
     const entries = await entriesOf(result);
     expect(Object.keys(entries).sort()).toEqual(["main (2).py", "main.py"]);
+  });
+
+  it("preserves safe browser-provided directory paths in the ZIP", async () => {
+    const main = new File(["print(1)"], "main.py");
+    const util = new File(["x = 1"], "util.py");
+    Object.defineProperty(main, "webkitRelativePath", {
+      value: "project/src/main.py",
+    });
+    Object.defineProperty(util, "webkitRelativePath", {
+      value: "project/lib/util.py",
+    });
+    const result = await buildSubmissionArchive([main, util]);
+    const entries = await entriesOf(result);
+
+    expect(Object.keys(entries).sort()).toEqual([
+      "project/lib/util.py",
+      "project/src/main.py",
+    ]);
+  });
+
+  it.each([
+    "../escape.py",
+    "/absolute/main.py",
+    "C:/absolute.py",
+    "src/../../escape.py",
+  ])("falls back to a safe basename for unsafe relative paths (%s)", (path) => {
+    const file = new File(["x = 1"], "main.py");
+    Object.defineProperty(file, "webkitRelativePath", { value: path });
+
+    expect(submissionArchiveEntries([file])).toEqual([
+      {
+        file,
+        path: "main.py",
+        hasRelativePath: false,
+        renamedForDuplicate: false,
+      },
+    ]);
+  });
+
+  it("preserves identical basenames in separate folders and renames exact duplicate paths", () => {
+    const makeFile = (name: string, path: string) => {
+      const file = new File(["x"], name);
+      Object.defineProperty(file, "webkitRelativePath", { value: path });
+      return file;
+    };
+    const entries = submissionArchiveEntries([
+      makeFile("main.py", "one/main.py"),
+      makeFile("main.py", "two/main.py"),
+      makeFile("main.py", "one/main.py"),
+    ]);
+
+    expect(entries.map(({ path, renamedForDuplicate }) => [path, renamedForDuplicate])).toEqual([
+      ["one/main.py", false],
+      ["two/main.py", false],
+      ["one/main (2).py", true],
+    ]);
   });
 });

@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router";
 
 import {
   ApiError,
   addLearnerGroupMember,
   createLearnerAttemptRegradeRequest,
+  getAppConfig,
   getLearnerAttemptResults,
   getLearnerProjectGroup,
   listLearnerAttemptAnnotations,
@@ -13,6 +14,7 @@ import {
   removeLearnerGroupMember,
   submitLearnerAttempt,
   type LearnerAttempt,
+  type AppConfig,
   type LearnerGroupDocument,
   type LearnerProject,
   type LearnerProjectRegradeRequestSummary,
@@ -43,7 +45,10 @@ import { AttemptStateBadge } from "../components/StatusBadge";
 import { StatusText } from "../components/StatusText";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { InstructorComment } from "../components/feedback";
-import { buildSubmissionArchive } from "../lib/submissionArchive";
+import {
+  buildSubmissionArchive,
+  submissionArchiveEntries,
+} from "../lib/submissionArchive";
 import { projectSubmissionAvailability } from "../lib/submissionAvailability";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
@@ -99,6 +104,18 @@ const FIELD_LABELS: Record<string, string> = {
 
 /** Keys that are case metadata, not instructor-revealed detail fields. */
 const CASE_META_KEYS = new Set(["index", "name", "status", "error_code"]);
+
+function formatBytes(value: number): string {
+  if (value >= 1024 * 1024) {
+    const mib = value / (1024 * 1024);
+    return `${Number(mib.toFixed(1))} MiB`;
+  }
+  if (value >= 1024) {
+    const kib = value / 1024;
+    return `${Number(kib.toFixed(1))} KiB`;
+  }
+  return `${value} bytes`;
+}
 
 /** Suite-level execution/detail keys. Only unit tests produce these at
  * test level; cli/function execution details belong to individual cases. */
@@ -593,6 +610,15 @@ export function LearnerCodeProjectPage() {
   } = useFormErrors("Submission failed.");
   const [submitting, setSubmitting] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
+  const [submissionLimits, setSubmissionLimits] = useState<
+    AppConfig["code_project_submission_limits"] | null
+  >(null);
+  const archiveEntries = useMemo(
+    () => submissionArchiveEntries(files),
+    [files],
+  );
+  const isSingleZip =
+    files.length === 1 && files[0].name.toLowerCase().endsWith(".zip");
   const [requirements, setRequirements] = useState("");
   const [groupDoc, setGroupDoc] = useState<LearnerGroupDocument | null>(null);
   const [groupLoadError, setGroupLoadError] = useState<string | null>(null);
@@ -647,6 +673,24 @@ export function LearnerCodeProjectPage() {
   useEffect(() => {
     void Promise.resolve().then(load);
   }, [load]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void getAppConfig()
+      .then((config) => {
+        if (!cancelled) {
+          setSubmissionLimits(config.code_project_submission_limits);
+        }
+      })
+      .catch(() => {
+        // Config display is helpful but must not hide a published project.
+        // The upload endpoint remains authoritative if configuration is
+        // temporarily unavailable.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const loadGroup = useCallback(async () => {
     if (!courseId || !Number.isInteger(pid)) return;
@@ -843,7 +887,31 @@ export function LearnerCodeProjectPage() {
     clearSubmissionErrors();
     setSubmitNotice(null);
     try {
+      if (submissionLimits && files.length > submissionLimits.max_archive_members) {
+        throw new ApiError(400, {
+          code: "validation_error",
+          detail: "The selected files exceed the archive entry limit.",
+          field_errors: {
+            file: [
+              `This selection contains ${files.length} entries; the limit is ${submissionLimits.max_archive_members} ${submissionLimits.max_archive_members === 1 ? "entry" : "entries"}, including folders. Remove files/folders or upload a smaller ZIP.`,
+            ],
+          },
+          request_id: "",
+        });
+      }
       const archive = await buildSubmissionArchive(files);
+      if (submissionLimits && archive.size > submissionLimits.max_upload_bytes) {
+        throw new ApiError(400, {
+          code: "validation_error",
+          detail: "The project archive exceeds the upload limit.",
+          field_errors: {
+            file: [
+              `This archive is ${formatBytes(archive.size)}; the limit is ${formatBytes(submissionLimits.max_upload_bytes)}. Remove large files or choose a smaller ZIP.`,
+            ],
+          },
+          request_id: "",
+        });
+      }
       const attempt = await submitLearnerAttempt(
         courseId,
         pid,
@@ -1099,27 +1167,101 @@ export function LearnerCodeProjectPage() {
             <form onSubmit={(e) => void handleSubmit(e)} className="mt-4 space-y-3">
               <FieldErrorSummary errors={submissionErrors} targets={submissionTargets} />
               <FormError message={submissionFormError} className="text-sm text-red-700" />
+              <div className="rounded-md bg-slate-50 p-3 text-sm text-slate-700">
+                {submissionLimits ? (
+                  <>
+                    <p className="font-medium">Submission limits for this server</p>
+                    <p className="mt-1">
+                      Upload up to {formatBytes(submissionLimits.max_upload_bytes)}; at most{" "}
+                      {submissionLimits.max_archive_members} archive entries (folders count),
+                      {` ${formatBytes(submissionLimits.max_file_bytes)} per extracted file, and `}
+                      {`${formatBytes(submissionLimits.max_total_uncompressed_bytes)} total extracted.`}
+                    </p>
+                  </>
+                ) : (
+                  <p>Loading the current submission limits…</p>
+                )}
+              </div>
               <div>
                 <span className="block text-sm font-medium">Source files</span>
-                <FilePicker
-                  multiple
-                  ariaLabel="Source files or zip archive"
-                  label="Choose files or zip archive"
-                  fileName={
-                    files.length === 1
-                      ? files[0].name
-                      : files.length > 1
-                        ? `${files.length} files selected`
-                        : null
-                  }
-                  onChange={(chosen) => {
-                    setFiles(chosen);
-                    clearSubmissionError("file");
-                  }}
-                  ariaDescribedby={submissionErrors.file ? "project-submission-files-error" : undefined}
-                  ariaInvalid={Boolean(submissionErrors.file)}
-                  className="mt-1"
-                />
+                <p className="mt-1 text-sm text-slate-600">
+                  Choose a project folder or ZIP to preserve directories. A normal
+                  multi-file selection adds files at the archive root.
+                </p>
+                <div className="mt-2 flex flex-wrap gap-3">
+                  <FilePicker
+                    multiple
+                    ariaLabel="Source files or zip archive"
+                    label="Choose files or zip archive"
+                    fileName={
+                      files.length === 1
+                        ? files[0].name
+                        : files.length > 1
+                          ? `${files.length} files selected`
+                          : null
+                    }
+                    onChange={(chosen) => {
+                      setFiles(chosen);
+                      clearSubmissionError("file");
+                    }}
+                    ariaDescribedby={submissionErrors.file ? "project-submission-files-error" : undefined}
+                    ariaInvalid={Boolean(submissionErrors.file)}
+                  />
+                  <FilePicker
+                    multiple
+                    directory
+                    ariaLabel="Project folder"
+                    label="Choose project folder"
+                    onChange={(chosen) => {
+                      setFiles(chosen);
+                      clearSubmissionError("file");
+                    }}
+                    ariaDescribedby={submissionErrors.file ? "project-submission-files-error" : undefined}
+                    ariaInvalid={Boolean(submissionErrors.file)}
+                  />
+                </div>
+                {files.length > 0 && isSingleZip ? (
+                  <div className="mt-3 rounded-md border border-slate-200 p-3">
+                    <p className="text-sm font-medium">Archive preview</p>
+                    <p className="mt-1 text-sm text-slate-700">
+                      <code>{files[0].name}</code> is uploaded unchanged, so the folder
+                      structure inside the ZIP is preserved.
+                    </p>
+                  </div>
+                ) : null}
+                {files.length > 0 && !isSingleZip ? (
+                  <div className="mt-3 rounded-md border border-slate-200 p-3">
+                    <p className="text-sm font-medium">
+                      Archive preview ({archiveEntries.length}{" "}
+                      {archiveEntries.length === 1 ? "file" : "files"})
+                    </p>
+                    {archiveEntries.length > 1 &&
+                    archiveEntries.every((entry) => !entry.hasRelativePath) ? (
+                      <p className="mt-1 text-sm text-amber-800">
+                        These files will be placed flat at the archive root. To keep folders,
+                        choose the project folder or upload a ZIP.
+                      </p>
+                    ) : null}
+                    {archiveEntries.some((entry) => entry.renamedForDuplicate) ? (
+                      <p className="mt-1 text-sm text-slate-600">
+                        Repeated archive paths are renamed with a number, such as{" "}
+                        <code>main (2).py</code>, so no selected file is overwritten.
+                      </p>
+                    ) : null}
+                    <ul className="mt-2 list-inside list-disc break-all text-sm text-slate-700">
+                      {archiveEntries.slice(0, 8).map((entry, index) => (
+                        <li key={`${entry.path}-${index}`}>
+                          <code>{entry.path}</code>
+                        </li>
+                      ))}
+                    </ul>
+                    {archiveEntries.length > 8 ? (
+                      <p className="mt-1 text-sm text-slate-600">
+                        And {archiveEntries.length - 8} more files.
+                      </p>
+                    ) : null}
+                  </div>
+                ) : null}
                 <FieldErrors id="project-submission-files" messages={submissionErrors.file} />
               </div>
               {lang.supportsDependencies && project.allow_student_dependencies ? (

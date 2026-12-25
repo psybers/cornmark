@@ -108,6 +108,8 @@ interface StubOptions {
   groupDoc?: unknown;
   /** When set, the first files fetch fails with this status; retries succeed. */
   filesFailFirst?: number;
+  maxUploadBytes?: number;
+  maxArchiveMembers?: number;
 }
 
 function stubFetch(opts: StubOptions = {}) {
@@ -120,6 +122,21 @@ function stubFetch(opts: StubOptions = {}) {
   const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
     if (url === "/api/v1/auth/csrf/") {
       return Promise.resolve(jsonResponse({ csrf_token: "test-csrf" }));
+    }
+    if (url === "/api/v1/config/") {
+      return Promise.resolve(
+        jsonResponse({
+          demo_mode: false,
+          version: "test",
+          lms_providers: [],
+          code_project_submission_limits: {
+            max_upload_bytes: opts.maxUploadBytes ?? 8 * 1024 * 1024,
+            max_archive_members: opts.maxArchiveMembers ?? 500,
+            max_file_bytes: 2 * 1024 * 1024,
+            max_total_uncompressed_bytes: 16 * 1024 * 1024,
+          },
+        }),
+      );
     }
     const method = init?.method ?? "GET";
     requests.push({ url, method, body: init?.body });
@@ -946,6 +963,15 @@ describe("LearnerCodeProjectPage", () => {
       new File(["print(1)\n"], "main.py"),
       new File(["X = 1\n"], "util.py"),
     ]);
+    expect(
+      await screen.findByText(
+        /Upload up to 8 MiB; at most 500 archive entries \(folders count\), 2 MiB per extracted file, and 16 MiB total extracted\./,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/These files will be placed flat at the archive root/),
+    ).toBeInTheDocument();
+    expect(screen.getByText("main.py", { selector: "code" })).toBeInTheDocument();
     fireEvent.submit(fileInput.closest("form")!);
 
     await waitFor(() => {
@@ -963,6 +989,102 @@ describe("LearnerCodeProjectPage", () => {
     const uploaded = (post?.body as FormData).get("file") as File;
     const entries = unzipSync(new Uint8Array(await uploaded.arrayBuffer()));
     expect(Object.keys(entries).sort()).toEqual(["main.py", "util.py"]);
+  });
+
+  it("previews and submits browser-provided folder paths", async () => {
+    const requests = stubFetch({ attempts: [] });
+    renderPage();
+    expect(await screen.findByText("No submissions yet")).toBeInTheDocument();
+
+    const folderPicker = screen.getByLabelText("Project folder");
+    expect(folderPicker).toHaveAttribute("webkitdirectory");
+    const main = new File(["print(1)"], "main.py");
+    const helper = new File(["x = 1"], "helper.py");
+    Object.defineProperty(main, "webkitRelativePath", {
+      value: "project/src/main.py",
+    });
+    Object.defineProperty(helper, "webkitRelativePath", {
+      value: "project/lib/helper.py",
+    });
+    fireEvent.change(folderPicker, { target: { files: [main, helper] } });
+
+    expect(await screen.findByText("project/src/main.py", { selector: "code" })).toBeInTheDocument();
+    expect(screen.getByText("project/lib/helper.py", { selector: "code" })).toBeInTheDocument();
+    expect(
+      screen.queryByText(/These files will be placed flat at the archive root/),
+    ).not.toBeInTheDocument();
+    fireEvent.submit(folderPicker.closest("form")!);
+
+    await waitFor(() => {
+      const post = requests.find(
+        (request) => request.url.endsWith("/submissions/") && request.method === "POST",
+      );
+      expect(post).toBeDefined();
+    });
+    const post = requests.find(
+      (request) => request.url.endsWith("/submissions/") && request.method === "POST",
+    );
+    const uploaded = (post?.body as FormData).get("file") as File;
+    expect(
+      Object.keys(unzipSync(new Uint8Array(await uploaded.arrayBuffer()))).sort(),
+    ).toEqual(["project/lib/helper.py", "project/src/main.py"]);
+  });
+
+  it("explains duplicate archive paths in the preview", async () => {
+    stubFetch({ attempts: [] });
+    renderPage();
+    const fileInput = await screen.findByLabelText("Source files or zip archive");
+    await userEvent.upload(fileInput, [
+      new File(["first"], "main.py"),
+      new File(["second"], "main.py"),
+    ]);
+
+    expect(screen.getAllByText("main (2).py", { selector: "code" })).toHaveLength(2);
+    expect(
+      screen.getByText(/Repeated archive paths are renamed with a number/),
+    ).toBeInTheDocument();
+  });
+
+  it("explains that a zip is uploaded unchanged with its structure preserved", async () => {
+    stubFetch({ attempts: [] });
+    renderPage();
+    const fileInput = await screen.findByLabelText("Source files or zip archive");
+    await userEvent.upload(fileInput, new File(["zip-bytes"], "project.zip"));
+
+    expect(
+      await screen.findByText(/is uploaded unchanged, so the folder structure inside the ZIP is preserved/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/placed flat at the archive root/)).not.toBeInTheDocument();
+  });
+
+  it("shows actionable configured byte-limit errors before sending", async () => {
+    const requests = stubFetch({ attempts: [], maxUploadBytes: 4 });
+    renderPage();
+    const fileInput = await screen.findByLabelText("Source files or zip archive");
+    await userEvent.upload(fileInput, new File(["print(1)"], "main.py"));
+    fireEvent.submit(fileInput.closest("form")!);
+
+    expect(
+      await screen.findByText(/the limit is 4 bytes/i),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Remove large files or choose a smaller ZIP/)).toBeInTheDocument();
+    expect(requests.some((request) => request.method === "POST")).toBe(false);
+  });
+
+  it("shows actionable archive-entry errors for an oversized selection", async () => {
+    const requests = stubFetch({ attempts: [], maxArchiveMembers: 1 });
+    renderPage();
+    const fileInput = await screen.findByLabelText("Source files or zip archive");
+    await userEvent.upload(fileInput, [
+      new File(["a"], "main.py"),
+      new File(["b"], "helper.py"),
+    ]);
+    fireEvent.submit(fileInput.closest("form")!);
+
+    expect(
+      await screen.findByText(/selection contains 2 entries; the limit is 1 entry, including folders/),
+    ).toBeInTheDocument();
+    expect(requests.some((request) => request.method === "POST")).toBe(false);
   });
 
   it("renders nested source paths as a directory tree", async () => {

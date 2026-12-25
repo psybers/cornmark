@@ -9,6 +9,7 @@ interface FilePickerProps {
   disabled?: boolean;
   className?: string;
   multiple?: boolean;
+  directory?: boolean;
   fileName?: string | null;
   onChange: (files: File[]) => void;
 }
@@ -22,6 +23,7 @@ export function FilePicker({
   disabled = false,
   className,
   multiple = false,
+  directory = false,
   fileName,
   onChange,
 }: FilePickerProps) {
@@ -34,6 +36,14 @@ export function FilePicker({
       <input
         id={inputId}
         type="file"
+        ref={(input) => {
+          // React's DOM typings do not expose the non-standard attribute,
+          // but browsers implementing directory selection recognize it.
+          if (input) {
+            if (directory) input.setAttribute("webkitdirectory", "");
+            else input.removeAttribute("webkitdirectory");
+          }
+        }}
         accept={accept}
         multiple={multiple}
         disabled={disabled}

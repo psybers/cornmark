@@ -5721,6 +5721,7 @@ export interface components {
             demo_mode: boolean;
             version: string;
             lms_providers: components["schemas"]["LmsProvider"][];
+            code_project_submission_limits: components["schemas"]["CodeProjectSubmissionLimits"];
         };
         Approval: {
             readonly id: number;
@@ -5916,6 +5917,13 @@ export interface components {
             readonly tests: components["schemas"]["ProjectTest"][];
             readonly manual_criteria: components["schemas"]["ManualCriterion"][];
             readonly totals: components["schemas"]["ProjectTotals"];
+        };
+        /** @description Current server-side learner archive limits, in bytes/counts. */
+        CodeProjectSubmissionLimits: {
+            max_upload_bytes: number;
+            max_archive_members: number;
+            max_file_bytes: number;
+            max_total_uncompressed_bytes: number;
         };
         ConnectionCreate: {
             /**
