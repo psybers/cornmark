@@ -26,13 +26,37 @@ export async function reflowLogin(page: Page, email = "instructor@demo.cornmark.
 
 /** Assert that the document itself does not scroll horizontally. */
 export async function expectNoDocumentOverflow(page: Page, label: string) {
-  const overflow = await page.evaluate(() => ({
-    scrollWidth: document.documentElement.scrollWidth,
-    clientWidth: document.documentElement.clientWidth,
-  }));
+  const overflow = await page.evaluate(() => {
+    const clientWidth = document.documentElement.clientWidth;
+    const offenders: string[] = [];
+    for (const el of Array.from(document.body.querySelectorAll("*"))) {
+      if (!(el instanceof HTMLElement)) continue;
+      const style = getComputedStyle(el);
+      if (style.display === "none" || style.visibility === "hidden") continue;
+      const rect = el.getBoundingClientRect();
+      const overflowXVisible = !["auto", "clip", "hidden", "scroll"].includes(style.overflowX);
+      const scrollExcess = overflowXVisible ? el.scrollWidth - el.clientWidth : 0;
+      if (rect.right <= clientWidth + 1 && scrollExcess <= 1) continue;
+      const text = (el.innerText || el.getAttribute("aria-label") || "")
+        .replace(/\s+/g, " ")
+        .slice(0, 80);
+      offenders.push(
+        `${el.tagName.toLowerCase()}.${String(el.className).replace(/\s+/g, ".")} ` +
+          `right=${rect.right.toFixed(1)} scroll-excess=${scrollExcess} text="${text}"`,
+      );
+    }
+    return {
+      scrollWidth: document.documentElement.scrollWidth,
+      clientWidth,
+      offenders: offenders.slice(0, 12),
+    };
+  });
+  const detail = overflow.offenders.length
+    ? `; possible overflow sources: ${overflow.offenders.join(" | ")}`
+    : "";
   expect(
     overflow.scrollWidth,
-    `${label}: document scrollWidth ${overflow.scrollWidth} exceeds viewport ${overflow.clientWidth}`,
+    `${label}: document scrollWidth ${overflow.scrollWidth} exceeds viewport ${overflow.clientWidth}${detail}`,
   ).toBeLessThanOrEqual(overflow.clientWidth + 1);
 }
 
