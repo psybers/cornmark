@@ -254,6 +254,87 @@ def _dedupe_students_by_enrollment(students: list[dict[str, Any]]) -> list[dict[
     return list(best.values())
 
 
+def selected_attempt_ids_from_project_attempts(
+    project: CodeProject, attempts: list[CodeAttempt]
+) -> set[int]:
+    """Review/export selected attempt ids using an already-loaded attempt list.
+
+    Unlike ``selected_attempt_ids_for`` (the learner-facing per-scope helper),
+    this applies the same enrollment-level deduplication as review approval,
+    the grading matrix, and export: a learner with completed work in multiple
+    scopes has only one row, so only that row's backing attempt is marked.
+    ``attempts`` must include every attempt for ``project`` with runs, manual
+    scores, and group members prefetched.
+    """
+    version = project.active_version
+    if version is None:
+        return set()
+
+    completed = [a for a in attempts if a.state == CodeAttempt.State.COMPLETED]
+    by_scope: dict[tuple[str, int], list[CodeAttempt]] = {}
+    for attempt in completed:
+        key = (
+            ("group", attempt.group_id)
+            if attempt.group_id is not None
+            else ("enrollment", attempt.enrollment_id)
+        )
+        by_scope.setdefault(key, []).append(attempt)
+
+    rows: list[dict[str, Any]] = []
+    for (kind, _scope_id), scope_attempts in by_scope.items():
+        pending = any(regrade.needs_regrade(a, version) for a in scope_attempts)
+        selected_id: int | None = None
+        combined_total: str | None = None
+        state = "regrade_pending"
+        if not pending:
+            selected_id = _selected_from_scope_attempts(scope_attempts, version)
+            selected = next((a for a in scope_attempts if a.id == selected_id), None)
+            if selected is not None:
+                totals = results._totals(
+                    version,
+                    _attempt_runs(selected, version),
+                    results._manual_scores_for(selected),
+                )
+                combined_total = totals["combined_total"]
+                state = "complete" if totals["complete"] else "incomplete"
+
+        if kind == "group":
+            group = next((a.group for a in scope_attempts if a.group is not None), None)
+            enrollment_ids = {a.enrollment_id for a in scope_attempts}
+            if group is not None:
+                enrollment_ids.update(m.enrollment_id for m in group.members.all())
+            group_id: int | None = scope_attempts[0].group_id
+        else:
+            enrollment_ids = {scope_attempts[0].enrollment_id}
+            group_id = None
+        for enrollment_id in enrollment_ids:
+            rows.append(
+                {
+                    "enrollment_id": enrollment_id,
+                    "state": state,
+                    "combined_total": combined_total,
+                    "selected_attempt_id": selected_id,
+                    "group_id": group_id,
+                }
+            )
+
+    return {
+        int(row["selected_attempt_id"])
+        for row in _dedupe_students_by_enrollment(rows)
+        if row.get("selected_attempt_id") is not None
+    }
+
+
+def selected_attempt_ids_for_project(project: CodeProject) -> set[int]:
+    """Load a project's attempts and return review/export-selected ids."""
+    attempts = list(
+        CodeAttempt.objects.filter(project=project)
+        .select_related("group")
+        .prefetch_related("runs", "manual_scores", "group__members")
+    )
+    return selected_attempt_ids_from_project_attempts(project, attempts)
+
+
 def selection_counts(students: list[dict[str, Any]]) -> dict[str, int]:
     counts = {"complete": 0, "incomplete": 0, "regrade_pending": 0}
     for s in students:

@@ -58619,6 +58619,55 @@
                         "readOnly": true,
                         "nullable": true
                     },
+                    "selected_for_grade": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "consumes_attempt": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "needs_regrade": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "automated_complete": {
+                        "type": "boolean",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "manual_complete": {
+                        "type": "boolean",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "grading_state": {
+                        "enum": [
+                            "not_gradable",
+                            "automated_pending",
+                            "manual_needed",
+                            "graded"
+                        ],
+                        "type": "string",
+                        "description": "* `not_gradable` - Not gradable\n* `automated_pending` - Automated pending\n* `manual_needed` - Manual needed\n* `graded` - Graded",
+                        "x-spec-enum-id": "7169d96e92125924",
+                        "readOnly": true
+                    },
+                    "automated_total": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "manual_total": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "combined_total": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
                     "runs": {
                         "type": "array",
                         "items": {
@@ -58631,18 +58680,27 @@
                     "archive_checksum",
                     "archive_size",
                     "attempt_number",
+                    "automated_complete",
+                    "automated_total",
+                    "combined_total",
+                    "consumes_attempt",
                     "failure_detail",
                     "failure_kind",
                     "finished_at",
+                    "grading_state",
                     "group",
                     "id",
                     "job_id",
                     "job_status",
                     "late_penalty_exempt",
+                    "manual_complete",
+                    "manual_total",
+                    "needs_regrade",
                     "project_version",
                     "requirements_text",
                     "resolved_requirements",
                     "runs",
+                    "selected_for_grade",
                     "state",
                     "student_name",
                     "submitted_at",

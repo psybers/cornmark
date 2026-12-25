@@ -24,8 +24,8 @@ const PROJECT = {
   group_submissions: false,
 };
 
-const ATTEMPTS = [
-  {
+function staffAttempt(overrides: Record<string, unknown>) {
+  return {
     id: 7,
     attempt_number: 2,
     student_name: "Ada Learner",
@@ -34,10 +34,35 @@ const ATTEMPTS = [
     project_version: 3,
     submitted_at: "2026-11-20T10:00:00Z",
     finished_at: "2026-11-20T10:05:00Z",
-  },
+    selected_for_grade: false,
+    consumes_attempt: true,
+    needs_regrade: false,
+    automated_complete: true,
+    manual_complete: true,
+    grading_state: "graded",
+    automated_total: "2.00",
+    manual_total: "1.00",
+    combined_total: "3.00",
+    submitted_by_email: null,
+    submitted_on_behalf: false,
+    late_penalty_exempt: false,
+    group: null,
+    ...overrides,
+  };
+}
+
+const ATTEMPTS = [
+  staffAttempt({
+    selected_for_grade: true,
+    grading_state: "manual_needed",
+    automated_total: "7.00",
+    manual_total: null,
+    combined_total: null,
+    submitted_on_behalf: true,
+  }),
 ];
 
-function stubFetch(role = "instructor") {
+function stubFetch(role = "instructor", attempts: unknown[] = ATTEMPTS) {
   const requests: { url: string; method: string; body?: string }[] = [];
   const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
     if (url === "/api/v1/auth/csrf/") {
@@ -52,7 +77,7 @@ function stubFetch(role = "instructor") {
       return Promise.resolve(jsonResponse(PROJECT));
     }
     if (url === "/api/v1/courses/1/code-projects/2/attempts/") {
-      return Promise.resolve(jsonResponse(ATTEMPTS));
+      return Promise.resolve(jsonResponse(attempts));
     }
     if (url === "/api/v1/courses/1/code-projects/2/enrollments/") {
       return Promise.resolve(jsonResponse([]));
@@ -97,6 +122,65 @@ describe("CodeProjectSubmissionsPage", () => {
     expect(screen.queryByRole("button", { name: /Approve results/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Export/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Regrade/ })).not.toBeInTheDocument();
+  });
+
+  it("shows triage details and filters/search the retained attempt history", async () => {
+    const attempts = [
+      staffAttempt({
+        selected_for_grade: true,
+        grading_state: "manual_needed",
+        automated_total: "7.00",
+        manual_complete: false,
+        manual_total: null,
+        combined_total: null,
+        submitted_on_behalf: true,
+      }),
+      staffAttempt({
+        id: 8,
+        attempt_number: 1,
+        student_name: "Ben Learner",
+        consumes_attempt: false,
+      }),
+      staffAttempt({
+        id: 9,
+        attempt_number: 1,
+        student_name: "Cid Learner",
+        state: "failed",
+        failure_kind: "infrastructure",
+        grading_state: "not_gradable",
+        automated_complete: null,
+        manual_complete: null,
+        automated_total: null,
+        manual_total: null,
+        combined_total: null,
+      }),
+    ];
+    stubFetch("instructor", attempts);
+    renderPage();
+
+    expect((await screen.findAllByText("Selected for grading")).length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Manual grading needed").length).toBeGreaterThan(0);
+    expect(screen.getByText("Staff-submitted")).toBeInTheDocument();
+    expect(screen.getByText("Staff-retried: does not consume an attempt")).toBeInTheDocument();
+    expect(screen.getByText("7.00 pts")).toBeInTheDocument();
+    expect(screen.getByText("3.00 pts")).toBeInTheDocument();
+    expect(screen.getByText(/^Showing 3 of 3 attempts\./)).toBeInTheDocument();
+
+    await userEvent.selectOptions(screen.getByLabelText("Grading state"), "selected");
+    expect(screen.getByRole("link", { name: "Attempt 2 for Ada Learner" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Attempt 1 for Ben Learner" })).not.toBeInTheDocument();
+    expect(screen.getByText(/^Showing 1 of 3 attempts\./)).toBeInTheDocument();
+
+    await userEvent.selectOptions(screen.getByLabelText("Grading state"), "all");
+    await userEvent.selectOptions(screen.getByLabelText("Processing state"), "failed");
+    expect(screen.getByRole("link", { name: "Attempt 1 for Cid Learner" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Attempt 2 for Ada Learner" })).not.toBeInTheDocument();
+
+    await userEvent.selectOptions(screen.getByLabelText("Processing state"), "all");
+    await userEvent.type(screen.getByLabelText("Search student or group"), "ben");
+    expect(screen.getByRole("link", { name: "Attempt 1 for Ben Learner" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Attempt 2 for Ada Learner" })).not.toBeInTheDocument();
+    expect(screen.getByText(/^Showing 1 of 3 attempts\./)).toBeInTheDocument();
   });
 
   it("keeps submit-on-behalf available to staff and hidden from students", async () => {

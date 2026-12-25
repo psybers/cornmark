@@ -1992,6 +1992,109 @@ def test_staff_attempt_api(
     assert client.get(_staff_attempts_url(course, project)).status_code == 404
 
 
+def test_staff_attempt_list_includes_grading_triage(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    assignment: Assignment,
+    owner: User,
+    learner: Any,
+    instructor: User,
+    members: None,
+) -> None:
+    """Staff can triage selection, automated/manual state, and provenance
+    without opening every attempt; incomplete components never total as zero."""
+    _user, enrollment = learner
+    project = _published_project(course, assignment, owner)
+    version = project.active_version
+    assert version is not None
+    test = project.tests.get(name="unit")
+    criterion = project.manual_criteria.get()
+    attempts = []
+    for number in (1, 2):
+        attempt = CodeAttempt.objects.create(
+            project=project,
+            project_version=version,
+            enrollment=enrollment,
+            attempt_number=number,
+            state=CodeAttempt.State.COMPLETED,
+            finished_at=timezone.now(),
+        )
+        attempts.append(attempt)
+    for attempt, score in ((attempts[0], Decimal("2.00")), (attempts[1], Decimal("7.00"))):
+        TestRun.objects.create(
+            attempt=attempt,
+            project_version=version,
+            test_ref=str(test.id),
+            name=test.name,
+            kind=test.kind,
+            points=Decimal("7.00"),
+            status=TestRun.Status.PASSED,
+            score=score,
+            details={"exit_code": 0},
+        )
+    ManualScore.objects.create(
+        attempt=attempts[0],
+        criterion_key=criterion.stable_key,
+        criterion_name=criterion.name,
+        max_points=criterion.max_points,
+        score=Decimal("1.00"),
+    )
+    # The higher-scoring attempt is selected even though its manual grade is
+    # still missing; the missing manual score is not silently zero.
+    attempts[1].submitted_on_behalf = True
+    attempts[1].save(update_fields=["submitted_on_behalf"])
+    automated_pending = CodeAttempt.objects.create(
+        project=project,
+        project_version=version,
+        enrollment=enrollment,
+        attempt_number=3,
+        state=CodeAttempt.State.COMPLETED,
+        finished_at=timezone.now(),
+        consumes_attempt=False,
+    )
+
+    client.force_login(instructor)
+    listing = client.get(_staff_attempts_url(course, project))
+    assert listing.status_code == 200
+    rows = {row["id"]: row for row in listing.json()}
+
+    first = rows[attempts[0].id]
+    assert first["selected_for_grade"] is False
+    assert first["grading_state"] == "graded"
+    assert first["automated_total"] == "2.00"
+    assert first["manual_total"] == "1.00"
+    assert first["combined_total"] == "3.00"
+    assert first["submitted_on_behalf"] is False
+
+    selected = rows[attempts[1].id]
+    assert selected["selected_for_grade"] is True
+    assert selected["grading_state"] == "manual_needed"
+    assert selected["automated_complete"] is True
+    assert selected["manual_complete"] is False
+    assert selected["automated_total"] == "7.00"
+    assert selected["manual_total"] is None
+    assert selected["combined_total"] is None
+    assert selected["submitted_on_behalf"] is True
+    assert selected["consumes_attempt"] is True
+
+    pending = rows[automated_pending.id]
+    assert pending["selected_for_grade"] is False
+    assert pending["grading_state"] == "automated_pending"
+    assert pending["automated_complete"] is False
+    assert pending["manual_complete"] is False
+    assert pending["automated_total"] is None
+    assert pending["manual_total"] is None
+    assert pending["combined_total"] is None
+    assert pending["consumes_attempt"] is False
+
+    detail = client.get(f"{_staff_attempts_url(course, project)}{attempts[1].pk}/")
+    assert detail.status_code == 200
+    assert detail.json()["selected_for_grade"] is True
+    assert detail.json()["grading_state"] == "manual_needed"
+    assert detail.json()["automated_total"] == "7.00"
+
+
 def test_staff_attempt_api_hides_submitter_email_when_anonymous(
     client: Client,
     private_root: Path,
