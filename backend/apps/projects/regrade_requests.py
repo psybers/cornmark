@@ -646,9 +646,14 @@ def learner_request_summaries(*, attempt: CodeAttempt) -> dict[str, list[dict[st
             .only("request_id", "payload")
         )
         for event in events:
+            # Staff-resolved events record ``score_before``/``score_after``;
+            # re-execution-settled events (``source: "rerun"``) record the
+            # same pair as ``prior_score``/``new_score``. The audit trail is
+            # append-only, so read the legacy keys as a fallback when the
+            # canonical ones are absent.
             scores[event.request_id] = {
-                "score_before": event.payload.get("score_before"),
-                "score_after": event.payload.get("score_after"),
+                "score_before": event.payload.get("score_before", event.payload.get("prior_score")),
+                "score_after": event.payload.get("score_after", event.payload.get("new_score")),
             }
     for row in rows:
         key = f"{row.target_kind}:{row.target_ref}"

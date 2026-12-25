@@ -701,6 +701,63 @@ def test_instructor_adjusted_criterion_resolution_flows_through_upsert(
 
 
 @pytest.mark.django_db
+def test_adjusted_resolution_clearing_score_exposes_null_after(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    project: CodeProject,
+    attempt: CodeAttempt,
+    learner: tuple[User, Enrollment],
+    instructor: User,
+    released: None,
+    criterion_key: uuid.UUID,
+    members: None,
+) -> None:
+    """UX-13: an adjusted resolution that clears the score back to
+    ungraded records ``score_after`` null; the learner summary exposes
+    exactly that (before set, after null)."""
+    user, _ = learner
+    results.upsert_manual_score(
+        attempt=attempt,
+        actor=instructor,
+        criterion_key=criterion_key,
+        score=Decimal("2.00"),
+        comment="",
+        expected_revision=0,
+    )
+    score = ManualScore.objects.get(attempt=attempt, criterion_key=criterion_key)
+
+    client.force_login(user)
+    request_id = _file(client, course, project, attempt.pk, "criterion", criterion_key).json()["id"]
+
+    client.force_login(instructor)
+    response = _resolve(
+        client,
+        course,
+        project,
+        request_id,
+        outcome="adjusted",
+        note="Should not have been graded.",
+        expected_revision=score.revision,
+        score=None,
+    )
+    assert response.status_code == 200, response.content
+    resolved = ProjectRegradeRequestEvent.objects.get(request_id=request_id, kind="resolved")
+    assert resolved.payload["score_before"] == "2.00"
+    assert resolved.payload["score_after"] is None
+
+    client.force_login(user)
+    results_doc = client.get(
+        f"{LEARNER_BASE.format(course=course.pk)}/{project.pk}/submissions/{attempt.pk}/results/"
+    ).json()
+    entry = next(m for m in results_doc["manual"] if m["stable_key"] == str(criterion_key))
+    summary = entry["regrade_requests"][-1]
+    assert summary["status"] == "adjusted"
+    assert summary["score_before"] == "2.00"
+    assert summary["score_after"] is None
+
+
+@pytest.mark.django_db
 def test_adjusted_requires_cas_and_rejects_stale(
     client: Client,
     private_root: Path,
@@ -1208,6 +1265,19 @@ def test_rerun_item_adjusts_disputed_score_and_audits_incidental_changes(
     assert attempt.state == CodeAttempt.State.COMPLETED
     project.refresh_from_db()
     assert project.results_revision > revision_before
+
+    # UX-13: rerun-settled events record ``prior_score``/``new_score``
+    # rather than the staff-resolution keys; the learner summary still
+    # exposes the delta through the canonical score_before/score_after.
+    client.force_login(user)
+    results_doc = client.get(
+        f"{LEARNER_BASE.format(course=course.pk)}/{project.pk}/submissions/{attempt.pk}/results/"
+    ).json()
+    test_entry = next(t for t in results_doc["tests"] if t["id"] == disputed_ref)
+    summary = test_entry["regrade_requests"][-1]
+    assert summary["status"] == "adjusted"
+    assert summary["score_before"] == "0.00"
+    assert summary["score_after"] == "3.00"
 
 
 @pytest.mark.django_db
