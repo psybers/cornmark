@@ -41,6 +41,26 @@ class NotificationPreference(models.Model):
     learner_submission_receipt = models.BooleanField(
         default=True, help_text=_("Email learners when a submission is received.")
     )
+    learner_deadline_reminder = models.BooleanField(
+        default=False,
+        help_text=_(
+            "Email learners ahead of upcoming deadlines for open work they "
+            "have not completed. Opt-in (ADR 0141)."
+        ),
+    )
+    learner_digest_frequency = models.CharField(
+        max_length=10,
+        choices=(
+            ("off", _("Off")),
+            ("daily", _("Daily")),
+            ("weekly", _("Weekly")),
+        ),
+        default="off",
+        help_text=_(
+            "Digest of upcoming deadlines and needed actions across active "
+            "courses; weekly sends on Monday. Opt-in (ADR 0141)."
+        ),
+    )
 
     class Meta:
         ordering = ("user__email",)
@@ -90,6 +110,12 @@ class NotificationOutbox(models.Model):
     recipient_email = models.EmailField(max_length=254)
     subject = models.CharField(max_length=255)
     body = models.TextField()
+    # Structured worker-side re-check input for scheduled kinds (ADR 0141):
+    # deadline reminders and digests are queued ahead of delivery, so the
+    # delivery worker re-verifies eligibility (enrollment, preference,
+    # unchanged deadline) from these IDs/values before sending. Null for
+    # event-driven kinds whose content cannot go stale.
+    context = models.JSONField(null=True, blank=True)
     dispatch_pending = models.BooleanField(default=True)
     last_dispatch_at = models.DateTimeField(null=True, blank=True)
     processing_started_at = models.DateTimeField(null=True, blank=True)
@@ -98,6 +124,11 @@ class NotificationOutbox(models.Model):
     next_retry_at = models.DateTimeField(null=True, blank=True)
     sent_at = models.DateTimeField(null=True, blank=True)
     failed_at = models.DateTimeField(null=True, blank=True)
+    # Terminal without sending: the worker-side re-check found the intent
+    # no longer eligible (preference turned off, enrollment ended, deadline
+    # moved). Distinct from sent/failed so audits can tell suppression
+    # apart from delivery outcomes.
+    suppressed_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

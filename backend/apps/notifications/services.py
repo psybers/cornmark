@@ -47,8 +47,10 @@ KIND_LEARNER_ASSIGNMENT_OPEN = "learner_assignment_open"
 KIND_LEARNER_GRADE_RELEASE = "learner_grade_release"
 KIND_LEARNER_REGRADE_REQUEST = "learner_regrade_request"
 KIND_LEARNER_SUBMISSION_RECEIPT = "learner_submission_receipt"
+KIND_LEARNER_DEADLINE_REMINDER = "learner_deadline_reminder"
+DIGEST_FREQUENCY_FIELD = "learner_digest_frequency"
 
-PREFERENCE_FIELDS = (
+BOOLEAN_PREFERENCE_FIELDS = (
     KIND_STAFF_JOIN_REQUEST,
     KIND_STAFF_REGRADE_REQUEST,
     KIND_STAFF_GRADE_RELEASE,
@@ -56,7 +58,19 @@ PREFERENCE_FIELDS = (
     KIND_LEARNER_GRADE_RELEASE,
     KIND_LEARNER_REGRADE_REQUEST,
     KIND_LEARNER_SUBMISSION_RECEIPT,
+    KIND_LEARNER_DEADLINE_REMINDER,
 )
+
+PREFERENCE_FIELDS = (
+    *BOOLEAN_PREFERENCE_FIELDS,
+    DIGEST_FREQUENCY_FIELD,
+)
+
+DIGEST_FREQUENCIES = ("off", "daily", "weekly")
+
+# Most kinds default on so a missing preference row means enabled; the
+# deadline reminder is opt-in (ADR 0141), so a missing row means disabled.
+OPT_IN_PREFERENCE_FIELDS = frozenset({KIND_LEARNER_DEADLINE_REMINDER})
 
 # The open-window sweep re-scans this far back each run; the dedupe key
 # (which embeds the effective open timestamp) makes overlap safe.
@@ -72,9 +86,13 @@ def preference_for(user: User) -> NotificationPreference:
     return preference
 
 
-def preferences_document(user: User) -> dict[str, bool]:
+def preferences_document(user: User) -> dict[str, Any]:
     preference = preference_for(user)
-    return {field: bool(getattr(preference, field)) for field in PREFERENCE_FIELDS}
+    document: dict[str, Any] = {
+        field: bool(getattr(preference, field)) for field in BOOLEAN_PREFERENCE_FIELDS
+    }
+    document[DIGEST_FREQUENCY_FIELD] = str(preference.learner_digest_frequency)
+    return document
 
 
 def audience_flags(user: User) -> dict[str, bool]:
@@ -109,11 +127,15 @@ def preferences_payload(user: User) -> dict[str, Any]:
     return {**preferences_document(user), "audiences": audience_flags(user)}
 
 
-def update_preferences(user: User, *, data: dict[str, Any]) -> dict[str, bool]:
+def update_preferences(user: User, *, data: dict[str, Any]) -> dict[str, Any]:
     preference = preference_for(user)
-    for field in PREFERENCE_FIELDS:
+    for field in BOOLEAN_PREFERENCE_FIELDS:
         if field in data:
             setattr(preference, field, bool(data[field]))
+    if DIGEST_FREQUENCY_FIELD in data:
+        frequency = str(data[DIGEST_FREQUENCY_FIELD])
+        if frequency in DIGEST_FREQUENCIES:
+            preference.learner_digest_frequency = frequency
     preference.save(update_fields=[*PREFERENCE_FIELDS])
     return preferences_document(user)
 
@@ -126,6 +148,7 @@ def queue_outbox_email(
     subject: str,
     body: str,
     recipient_user: User | None = None,
+    context: dict[str, Any] | None = None,
 ) -> bool:
     """Persist one email intent and publish it only after its transaction commits."""
     try:
@@ -137,6 +160,7 @@ def queue_outbox_email(
                 recipient_email=recipient_email,
                 subject=subject[:255],
                 body=body,
+                context=context,
             )
     except IntegrityError:
         # The unique key is the durable idempotency claim. In particular,
@@ -157,6 +181,7 @@ def dispatch_outbox_email(outbox_id: int) -> bool:
             or not message.dispatch_pending
             or message.sent_at is not None
             or message.failed_at is not None
+            or message.suppressed_at is not None
             or (message.next_retry_at is not None and message.next_retry_at > now)
         ):
             return False
@@ -174,13 +199,37 @@ def dispatch_outbox_email(outbox_id: int) -> bool:
     return True
 
 
+def _recheck_outbox_eligibility(message: NotificationOutbox) -> bool:
+    """Worker-side re-check for scheduled kinds (ADR 0141).
+
+    Event-driven kinds are not re-checked: their content is fixed by the
+    domain event. Scheduled kinds (deadline reminders, digests) are
+    queued ahead of delivery, so the worker re-verifies enrollment,
+    preference, and deadline currency from the row's ``context``.
+    """
+    if message.kind == "learner_deadline_reminder":
+        from apps.notifications import deadlines
+
+        return deadlines.recheck_deadline_reminder(message)
+    if message.kind == "learner_digest":
+        from apps.notifications import deadlines
+
+        return deadlines.recheck_digest(message)
+    return True
+
+
 def process_outbox_email(outbox_id: int, *, processing_task_id: str | None = None) -> bool:
     """Deliver one queued message with a task-fenced processing lease."""
     now = timezone.now()
     task_id = processing_task_id or f"sync-{uuid.uuid4().hex}"
     with transaction.atomic():
         message = NotificationOutbox.objects.select_for_update().filter(pk=outbox_id).first()
-        if message is None or message.sent_at is not None or message.failed_at is not None:
+        if (
+            message is None
+            or message.sent_at is not None
+            or message.failed_at is not None
+            or message.suppressed_at is not None
+        ):
             return False
         if message.next_retry_at is not None and message.next_retry_at > now:
             return False
@@ -195,6 +244,30 @@ def process_outbox_email(outbox_id: int, *, processing_task_id: str | None = Non
         subject = message.subject
         body = message.body
         recipient_email = message.recipient_email
+
+    # Re-check outside the lease transaction so the eligibility reads see
+    # committed state; suppression is terminal and never retried.
+    if not _recheck_outbox_eligibility(message):
+        logger.info("notification email suppressed as ineligible (outbox_id=%s)", outbox_id)
+        with transaction.atomic():
+            message = NotificationOutbox.objects.select_for_update().filter(pk=outbox_id).first()
+            if message is None or message.processing_task_id != task_id:
+                return False
+            message.suppressed_at = timezone.now()
+            message.dispatch_pending = False
+            message.processing_started_at = None
+            message.processing_task_id = ""
+            message.next_retry_at = None
+            message.save(
+                update_fields=[
+                    "suppressed_at",
+                    "dispatch_pending",
+                    "processing_started_at",
+                    "processing_task_id",
+                    "next_retry_at",
+                ]
+            )
+        return False
 
     try:
         send_mail(subject, body, settings.DEFAULT_FROM_EMAIL, [recipient_email])
@@ -254,6 +327,7 @@ def sweep_outbox_dispatches() -> int:
     NotificationOutbox.objects.filter(
         Q(sent_at__lt=now - OUTBOX_TERMINAL_RETENTION)
         | Q(failed_at__lt=now - OUTBOX_TERMINAL_RETENTION)
+        | Q(suppressed_at__lt=now - OUTBOX_TERMINAL_RETENTION)
     ).delete()
     retry_due = Q(next_retry_at__isnull=True) | Q(next_retry_at__lte=now)
     dispatch_stale = Q(last_dispatch_at__isnull=True) | Q(
@@ -267,6 +341,7 @@ def sweep_outbox_dispatches() -> int:
             dispatch_pending=True,
             sent_at__isnull=True,
             failed_at__isnull=True,
+            suppressed_at__isnull=True,
         )
         .filter(retry_due & dispatch_stale & lease_stale)
         .order_by("created_at", "pk")
@@ -276,14 +351,18 @@ def sweep_outbox_dispatches() -> int:
 
 
 def user_allows(user: User, kind: str) -> bool:
-    """Effective preference for ``kind``; a missing row means enabled.
+    """Effective preference for ``kind``; a missing row means the default.
 
-    Read-only lookup (no ``get_or_create``) so hot paths like the
-    open-window sweep never write preference rows as a side effect.
+    Most kinds default on (missing row = enabled); opt-in kinds in
+    ``OPT_IN_PREFERENCE_FIELDS`` default off (ADR 0141). Read-only lookup
+    (no ``get_or_create``) so hot paths like the open-window sweep never
+    write preference rows as a side effect.
     """
-    preference = NotificationPreference.objects.filter(user=user).only(*PREFERENCE_FIELDS).first()
+    preference = (
+        NotificationPreference.objects.filter(user=user).only(*BOOLEAN_PREFERENCE_FIELDS).first()
+    )
     if preference is None:
-        return True
+        return kind not in OPT_IN_PREFERENCE_FIELDS
     return bool(getattr(preference, kind))
 
 

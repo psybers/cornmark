@@ -26,3 +26,19 @@ def sweep_outbox_dispatches() -> int:
     from apps.notifications import services
 
     return services.sweep_outbox_dispatches()
+
+
+@shared_task(name="notifications.sweep_deadline_reminders")  # type: ignore[untyped-decorator]
+def sweep_deadline_reminders() -> dict[str, int]:
+    """Queue opt-in reminders for deadlines entering the lead window."""
+    from apps.notifications import deadlines
+
+    return deadlines.sweep_deadline_reminders()
+
+
+@shared_task(name="notifications.send_due_digests")  # type: ignore[untyped-decorator]
+def send_due_digests() -> dict[str, int]:
+    """Queue daily/weekly deadline digests for opted-in learners."""
+    from apps.notifications import deadlines
+
+    return deadlines.send_due_digests()
