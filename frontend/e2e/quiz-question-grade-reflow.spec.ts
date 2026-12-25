@@ -4,6 +4,8 @@ import {
   LONG_UNBROKEN_ANSWER,
   LONG_UNBROKEN_FILENAME,
   LONG_UNBROKEN_REGEX,
+  LONG_UNBROKEN_STUDENT_NAME,
+  LONG_UNBROKEN_TITLE,
   mockQuizQuestionGradingApis,
 } from "./mocks/quizGrading";
 import {
@@ -30,19 +32,13 @@ test.describe("quiz question grading reflow", () => {
 
     const nav = page.getByRole("navigation", { name: "Question navigation" });
     await expect(nav).toBeVisible();
-    await expect(
-      page.getByRole("heading", {
-        name: "Compare osmosis and diffusion in a selectively permeable membrane",
-      }),
-    ).toBeVisible();
+    const heading = page.getByRole("heading", { name: LONG_UNBROKEN_TITLE });
+    await expect(heading).toBeVisible();
+    await expectWithinViewport(page, heading, "long unbroken question heading");
     await expect(page.getByText(LONG_UNBROKEN_ANSWER)).toBeVisible();
-    // The correct-answer frame renders the long unbroken regex key, and
-    // the file-upload group renders the long unbroken filename in both
-    // the group label and the member download link.
+    await expect(page.getByText(LONG_UNBROKEN_STUDENT_NAME)).toBeVisible();
+    // The correct-answer frame renders the long unbroken regex key.
     await expect(page.getByText(LONG_UNBROKEN_REGEX)).toBeVisible();
-    await expect(
-      page.getByRole("link", { name: LONG_UNBROKEN_FILENAME }),
-    ).toBeVisible();
 
     const previous = page.getByRole("link", { name: /← Define osmosis/ });
     const nextUngraded = page.getByRole("button", { name: "Next ungraded" });
@@ -102,4 +98,27 @@ test.describe("quiz question grading reflow", () => {
       page.getByRole("button", { name: "Hide grade editor" }),
     ).toBeVisible();
   });
+
+  test("production-shaped file-upload groups wrap long filenames at 320px", async ({
+    page,
+  }) => {
+    await page.setViewportSize(REFLOW_VIEWPORT);
+    await mockQuizQuestionGradingApis(page);
+    await page.goto("/courses/c1/quizzes/7/grading/14");
+
+    await expect(
+      page.getByRole("heading", { name: /File upload/ }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: LONG_UNBROKEN_FILENAME }),
+    ).toBeVisible();
+    await expectNoDocumentOverflow(page, "file-upload quiz grading route");
+
+    await applyTextSpacingOverride(page);
+    await expectNoDocumentOverflow(
+      page,
+      "file-upload quiz grading route with text-spacing override",
+    );
+  });
+
 });

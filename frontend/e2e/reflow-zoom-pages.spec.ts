@@ -132,30 +132,32 @@ test.describe("320px reflow across major surfaces", () => {
         if (quizzes && quizzes.length > 0) {
           const quizId = quizzes[0].id;
           const questionDetailRoutes: string[] = [];
-          const questionsRes = await page.request.get(
-            `/api/v1/courses/${cid}/quizzes/${quizId}/questions/`,
-          );
-          if (questionsRes.status() === 200) {
-            const questionsDoc = (await questionsRes.json()) as {
-              questions: { id: number; kind: string }[];
-            };
-            const firstLeaf = questionsDoc.questions.find((q) => q.kind === "leaf");
-            if (firstLeaf) {
-              questionDetailRoutes.push(
-                `/courses/${cid}/quizzes/${quizId}/grading/${firstLeaf.id}`,
-              );
-              quizLeafDetailRoutes += 1;
+          for (const quiz of quizzes) {
+            const questionsRes = await page.request.get(
+              `/api/v1/courses/${cid}/quizzes/${quiz.id}/questions/`,
+            );
+            if (questionsRes.status() === 200) {
+              const questionsDoc = (await questionsRes.json()) as {
+                questions: { id: number; kind: string }[];
+              };
+              const firstLeaf = questionsDoc.questions.find((q) => q.kind === "leaf");
+              if (firstLeaf) {
+                questionDetailRoutes.push(
+                  `/courses/${cid}/quizzes/${quiz.id}/grading/${firstLeaf.id}`,
+                );
+                quizLeafDetailRoutes += 1;
+                break;
+              }
+              test.info().annotations.push({
+                type: "coverage-gap",
+                description: `quiz ${quiz.id} in course ${cid} has no leaf question; question-level grading reflow not exercised for it`,
+              });
             } else {
               test.info().annotations.push({
                 type: "coverage-gap",
-                description: `quiz ${quizId} in course ${cid} has no leaf question; question-level grading reflow not exercised for it`,
+                description: `questions endpoint for quiz ${quiz.id} in course ${cid} returned ${questionsRes.status()}; question-level grading reflow not exercised`,
               });
             }
-          } else {
-            test.info().annotations.push({
-              type: "coverage-gap",
-              description: `questions endpoint for quiz ${quizId} in course ${cid} returned ${questionsRes.status()}; question-level grading reflow not exercised`,
-            });
           }
           for (const route of [
             `/courses/${cid}/quizzes/${quizId}`,

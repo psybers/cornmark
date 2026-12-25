@@ -29,8 +29,13 @@ describe("QuizResponseValue", () => {
       question_id: 1,
       revision: 1,
       payload: {},
-      file: { url: "/files/x", filename, size: 1024 },
-    } as QuizStaffResponse;
+      file: {
+        url: "/api/v1/courses/c1/quizzes/7/attempts/9/responses/1/file/",
+        filename,
+        content_type: "application/pdf",
+        size: 1024,
+      },
+    };
     render(<QuizResponseValue node={NODE} response={response} />);
 
     const link = screen.getByRole("link", { name: new RegExp("labreportfinaldraft") });

@@ -403,7 +403,7 @@ export function QuizQuestionGradePage() {
       ) : null}
       <div>
         <div className="mt-1 flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-semibold text-slate-900">{question.title}</h1>
+          <h1 className="min-w-0 max-w-full text-2xl font-semibold break-words text-slate-900 [overflow-wrap:anywhere]">{question.title}</h1>
           <HelpLink {...STAFF_HELP.quizQuestionGrading} />
           <span className="text-sm text-slate-600">
             {question.points !== null ? formatPoints(question.points) : "—"} · {TYPE_LABELS[question.question_type ?? ""] ?? question.question_type}
@@ -769,7 +769,7 @@ function GroupMemberRow({
           onChange={onToggle}
           aria-label={`Include ${name} in shared grade`}
         />
-        <span className="font-medium">{name}</span>
+        <span className="min-w-0 max-w-full font-medium [overflow-wrap:anywhere]">{name}</span>
         <span className="text-slate-600">
           {member.attempt_state === "submitted" ? "Submitted" : "In progress"}
           {member.submitted_at
