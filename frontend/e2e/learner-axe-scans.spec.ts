@@ -136,9 +136,16 @@ test.describe("learner axe WCAG A/AA scans", () => {
     await expect(page.getByLabel("Question", { exact: true })).toBeVisible();
     // The real PDF page must finish rendering before scanning: canvas
     // existence alone is transient, and scanning mid-render can make axe
-    // report spurious overlap indeterminacy for the toolbar/transcript. The
-    // question-region overlay is emitted only from the render-success path.
+    // report spurious overlap indeterminacy for the toolbar/transcript.
+    // Selecting the question first renders at 100%, then auto-frames its
+    // region and re-renders at the fitted zoom. Wait for that zoom commit
+    // and then for the region overlay, which is emitted only from the
+    // render-success path for the current zoom.
     await expect(page.locator(".react-pdf__Page canvas").first()).toBeVisible();
+    const zoomPercent = page
+      .getByRole("toolbar", { name: "PDF controls" })
+      .getByText(/^\d+%$/);
+    await expect(zoomPercent).not.toHaveText("100%");
     await expect(page.getByTestId("region-rect").first()).toBeVisible();
     // The text transcript is inside a native details disclosure; open it so
     // both representations are part of the scanned exposed state.
