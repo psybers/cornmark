@@ -242,6 +242,9 @@ describe("LearnerCourses", () => {
       ).not.toBeInTheDocument(),
     );
     expect(await screen.findByText("Cancelled")).toBeInTheDocument();
+    expect(
+      screen.getByText(/To request access again, use a current course invite code/i),
+    ).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Biology 101" })).toHaveAttribute(
       "aria-selected",
       "true",
@@ -539,7 +542,9 @@ describe("LearnerCourses", () => {
     expect(await screen.findByText("Inactive Course")).toBeInTheDocument();
     expect(screen.getByText("Course links")).toBeInTheDocument();
     expect(screen.getByText("Approved")).toBeInTheDocument();
-    expect(screen.getByText("(roster inactive)")).toBeInTheDocument();
+    expect(
+      screen.getByText(/contact the course instructor or TA to restore access/i),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("tab")).not.toBeInTheDocument();
   });
 
@@ -569,6 +574,11 @@ describe("LearnerCourses", () => {
     expect(
       screen.queryByRole("link", { name: "Pending Course" }),
     ).not.toBeInTheDocument();
+    const inviteLinks = screen.getAllByRole("link", { name: "Enter an invite code" });
+    expect(inviteLinks).toHaveLength(2);
+    expect(inviteLinks.every((link) => link.getAttribute("href") === "/join")).toBe(
+      true,
+    );
   });
 
   it("shows only the latest request when a course was rejected then re-approved", async () => {

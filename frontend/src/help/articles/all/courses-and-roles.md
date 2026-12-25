@@ -60,6 +60,8 @@ An instructor or TA may revoke approved access later. Access is never inferred f
 
 Once approved, the course appears as a tab under **Your courses** on the home page; selecting the tab shows that course's coursework and keeps the choice in the page URL (`?course=<id>`). A pending join request also appears as a tab — opening it shows that the request is awaiting course-staff approval, with a **Cancel request** option (confirmed before it takes effect) if you no longer want the course.
 
+When an instructor or TA approves or rejects a manually reviewed request, CornMark emails the decision to the address on the request — including for a first course, where you cannot sign in until approval. The approval email explains how to sign in or reset a forgotten password; a rejection email never creates a login account and does not include staff-only details. If the decision email does not arrive, check your spam folder and contact the course instructor. Rejected, revoked, or cancelled course links on the home page explain the next step and link back to the invite-code form where rejoining is possible.
+
 ![Learner home page](images/learner-home.png)
 
 See [Account and settings](account-settings.md) for profile details.

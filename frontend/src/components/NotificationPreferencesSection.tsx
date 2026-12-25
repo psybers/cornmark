@@ -18,7 +18,7 @@ import { LoadingState } from "./states";
 import { useSavedFeedback } from "../lib/useSavedFeedback";
 import { Button } from "./Button";
 
-/** The six writable toggles, without the read-only audience flags. */
+/** Writable toggles, without the read-only audience flags. */
 type PreferenceValues = Pick<
   NotificationPreferences,
   | "staff_join_request"
@@ -27,6 +27,7 @@ type PreferenceValues = Pick<
   | "learner_assignment_open"
   | "learner_grade_release"
   | "learner_regrade_request"
+  | "learner_submission_receipt"
 >;
 type PreferenceKey = keyof PreferenceValues;
 
@@ -37,6 +38,7 @@ const NOTIFICATION_FIELD_TARGETS: FieldErrorTargets = {
   learner_assignment_open: { id: "pref-learner-assignment-open", label: "New work opens" },
   learner_grade_release: { id: "pref-learner-grade-release", label: "Grades released" },
   learner_regrade_request: { id: "pref-learner-regrade-request", label: "Regrade requests resolved" },
+  learner_submission_receipt: { id: "pref-learner-submission-receipt", label: "Submission receipts" },
 };
 
 const STAFF_FIELDS: { key: PreferenceKey; label: string; hint: string }[] = [
@@ -73,6 +75,11 @@ const LEARNER_FIELDS: { key: PreferenceKey; label: string; hint: string }[] = [
     label: "Regrade requests resolved",
     hint: "Staff resolve a regrade request you filed.",
   },
+  {
+    key: "learner_submission_receipt",
+    label: "Submission receipts",
+    hint: "CornMark receives a PDF, quiz, or code-project submission.",
+  },
 ];
 
 function preferenceValues(prefs: NotificationPreferences): PreferenceValues {
@@ -83,6 +90,7 @@ function preferenceValues(prefs: NotificationPreferences): PreferenceValues {
     learner_assignment_open: prefs.learner_assignment_open,
     learner_grade_release: prefs.learner_grade_release,
     learner_regrade_request: prefs.learner_regrade_request,
+    learner_submission_receipt: prefs.learner_submission_receipt,
   };
 }
 

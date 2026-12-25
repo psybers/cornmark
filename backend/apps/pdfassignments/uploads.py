@@ -266,6 +266,15 @@ def submit_pdf(
         )
         submission.state = Submission.State.SUBMITTED
         submission.save(update_fields=["state"])
+        if actor is not None and not staff_override:
+            from apps.notifications import services as notification_services
+
+            notification_services.learner_submission_received(
+                user=actor,
+                submission_kind="PDF",
+                item_label=locked.assignment.name,
+                source_key=f"pdf-version:{version.pk}",
+            )
         return version, True
 
 

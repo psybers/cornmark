@@ -57,7 +57,30 @@ function CourseLinkCard({ link }: { link: LearnerCourseLink }) {
         <p className="mt-1 text-sm text-slate-600">{link.student_name}</p>
       ) : null}
       {link.status === "approved" && link.enrollment_state !== "active" ? (
-        <p className="mt-1 text-sm text-slate-600">(roster inactive)</p>
+        <p className="mt-1 text-sm text-slate-600">
+          This roster link is inactive. Contact the course instructor or TA to
+          restore access.
+        </p>
+      ) : null}
+      {link.status === "rejected" ? (
+        <p className="mt-1 text-sm text-slate-600">
+          If you still need access, contact the course instructor for guidance
+          and a current invite code.{" "}
+          <InlineRouterLink to="/join">Enter an invite code</InlineRouterLink>.
+        </p>
+      ) : null}
+      {link.status === "cancelled" ? (
+        <p className="mt-1 text-sm text-slate-600">
+          To request access again, use a current course invite code.{" "}
+          <InlineRouterLink to="/join">Enter an invite code</InlineRouterLink>.
+        </p>
+      ) : null}
+      {link.status === "revoked" ? (
+        <p className="mt-1 text-sm text-slate-600">
+          Contact the course instructor or TA for guidance and a current invite
+          code if you still need access.{" "}
+          <InlineRouterLink to="/join">Enter an invite code</InlineRouterLink>.
+        </p>
       ) : null}
     </li>
   );

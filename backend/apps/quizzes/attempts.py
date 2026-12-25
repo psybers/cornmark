@@ -349,6 +349,14 @@ def submit_attempt(*, quiz: Quiz, attempt: QuizAttempt) -> QuizAttempt:
         if locked_attempt.state == QuizAttempt.State.SUBMITTED:
             return locked_attempt
         _close_attempt(locked_quiz, locked_attempt)
+        from apps.notifications import services as notification_services
+
+        notification_services.learner_submission_received(
+            user=notification_services.learner_user_for_enrollment(locked_attempt.enrollment),
+            submission_kind="quiz",
+            item_label=locked_quiz.assignment.name,
+            source_key=f"quiz-attempt:{locked_attempt.pk}",
+        )
     return locked_attempt
 
 
@@ -372,6 +380,14 @@ def auto_submit_attempt(*, quiz: Quiz, attempt: QuizAttempt) -> tuple[QuizAttemp
         if deadline is None or _now() <= deadline:
             return locked_attempt, False
         _close_attempt(locked_quiz, locked_attempt)
+        from apps.notifications import services as notification_services
+
+        notification_services.learner_submission_received(
+            user=notification_services.learner_user_for_enrollment(locked_attempt.enrollment),
+            submission_kind="quiz",
+            item_label=locked_quiz.assignment.name,
+            source_key=f"quiz-attempt:{locked_attempt.pk}",
+        )
     return locked_attempt, True
 
 

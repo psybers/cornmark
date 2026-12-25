@@ -157,6 +157,38 @@ describe("JoinCoursePage", () => {
     expect(screen.queryByText(/code projects/)).not.toBeInTheDocument();
   });
 
+  it("tells pending joiners how the decision reaches them and what to expect", async () => {
+    stubInviteFetch({ approvalMode: "manual", joinStatus: "pending" });
+    renderInvite();
+
+    fireEvent.change(await screen.findByLabelText("Email address"), {
+      target: { value: "student@example.com" },
+    });
+    fireEvent.change(screen.getByLabelText("Name"), {
+      target: { value: "Claimed Student" },
+    });
+    fireEvent.change(screen.getByLabelText("Student ID"), {
+      target: { value: "S001" },
+    });
+    fireEvent.change(screen.getByLabelText("Password", { exact: true }), {
+      target: { value: "a-good-passphrase" },
+    });
+    fireEvent.change(screen.getByLabelText("Confirm password"), {
+      target: { value: "a-good-passphrase" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Submit join request" }));
+
+    expect(
+      await screen.findByText(/waiting for approval by the course instructor or TA/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/email the decision to the address you entered/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/cannot sign in until the request is approved/),
+    ).toBeInTheDocument();
+  });
+
   it("explains how an existing pending registration attaches to a new invite", async () => {
     stubInviteFetch();
     renderInvite();

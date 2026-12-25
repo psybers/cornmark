@@ -35,7 +35,7 @@ class _StrictSerializer(serializers.Serializer[dict[str, Any]]):
 
 
 class NotificationPreferencesSerializer(_StrictSerializer):
-    """All six toggles; PATCH sends ``partial=True`` so subsets validate."""
+    """Email toggles; PATCH sends ``partial=True`` so subsets validate."""
 
     staff_join_request = serializers.BooleanField()
     staff_regrade_request = serializers.BooleanField()
@@ -43,6 +43,7 @@ class NotificationPreferencesSerializer(_StrictSerializer):
     learner_assignment_open = serializers.BooleanField()
     learner_grade_release = serializers.BooleanField()
     learner_regrade_request = serializers.BooleanField()
+    learner_submission_receipt = serializers.BooleanField()
 
 
 class NotificationAudiencesSerializer(serializers.Serializer[dict[str, bool]]):
@@ -61,6 +62,7 @@ class NotificationPreferencesResponseSerializer(_StrictSerializer):
     learner_assignment_open = serializers.BooleanField(read_only=True)
     learner_grade_release = serializers.BooleanField(read_only=True)
     learner_regrade_request = serializers.BooleanField(read_only=True)
+    learner_submission_receipt = serializers.BooleanField(read_only=True)
     audiences = NotificationAudiencesSerializer(read_only=True)
 
 
