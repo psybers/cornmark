@@ -844,10 +844,10 @@ export function AnswerGroupsPage() {
       </div>
 
       <div className="flex flex-wrap items-end gap-3">
-        <label className="text-sm">
+        <label className="min-w-0 max-w-full text-sm">
           <span className="font-medium text-slate-700">Question</span>
           <select
-            className="mt-1 block rounded border border-slate-300 px-2 py-1"
+            className="mt-1 block min-w-0 max-w-full rounded border border-slate-300 px-2 py-1"
             value={effectiveQuestionId ?? ""}
             onChange={(e) => selectQuestion(Number(e.target.value))}
             aria-label="Question"
@@ -860,10 +860,10 @@ export function AnswerGroupsPage() {
           </select>
         </label>
         {runs && runs.length > 0 ? (
-          <label className="text-sm">
+          <label className="min-w-0 max-w-full text-sm">
             <span className="font-medium text-slate-700">Analysis run</span>
             <select
-              className="mt-1 block rounded border border-slate-300 px-2 py-1"
+              className="mt-1 block min-w-0 max-w-full rounded border border-slate-300 px-2 py-1"
               value={run?.id ?? ""}
               onChange={(e) => selectRun(Number(e.target.value))}
               aria-label="Analysis run"

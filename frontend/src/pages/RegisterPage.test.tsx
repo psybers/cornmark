@@ -106,7 +106,7 @@ describe("RegisterPage", () => {
       await screen.findByRole("heading", { name: "Registration received" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/does not grant course access by itself/i),
+      screen.getByText(/cannot sign in until an instructor or TA approves/i),
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Log in" })).toHaveAttribute(
       "href",

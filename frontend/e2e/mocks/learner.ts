@@ -111,6 +111,7 @@ export async function mockBaseLearnerApis(page: Page) {
         learner_assignment_open: true,
         learner_grade_release: true,
         learner_regrade_request: true,
+        learner_submission_receipt: true,
         audiences: { staff: false, learner: true },
       },
     }),
@@ -140,6 +141,7 @@ export const LEARNER_PROJECT = {
   revision: 2,
   active_version: { id: 11, version: 1 },
   grade_released: true,
+  released: true,
   group_submissions: false,
   time_zone: "America/Chicago",
 };

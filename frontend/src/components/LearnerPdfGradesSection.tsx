@@ -27,7 +27,7 @@ import {
 import { EmptyState, ErrorState, LoadingState } from "./states";
 import { InstructorComment, ScoreLine } from "./feedback";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
-import { formatPoints } from "../lib/points";
+import { formatPoints, formatScoreOutOf } from "../lib/points";
 import { useObserverContext } from "../lib/observer";
 
 function errorMessage(e: unknown, fallback: string): string {
@@ -184,6 +184,9 @@ function PdfGradeQuestionResult({
           onDispute={() => setDisputing(true)}
           timeZone={timeZone}
           focusRefs={disputeFocusRefs}
+          currentScore={
+            result ? formatScoreOutOf(result.score, question.points) : null
+          }
         />
       )}
     </div>

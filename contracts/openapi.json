@@ -49268,6 +49268,10 @@
                         "type": "boolean",
                         "readOnly": true
                     },
+                    "learner_submission_receipt": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
                     "audiences": {
                         "allOf": [
                             {
@@ -49282,6 +49286,7 @@
                     "learner_assignment_open",
                     "learner_grade_release",
                     "learner_regrade_request",
+                    "learner_submission_receipt",
                     "staff_grade_release",
                     "staff_join_request",
                     "staff_regrade_request"
@@ -50210,7 +50215,7 @@
             },
             "PatchedNotificationPreferences": {
                 "type": "object",
-                "description": "All six toggles; PATCH sends ``partial=True`` so subsets validate.",
+                "description": "Email toggles; PATCH sends ``partial=True`` so subsets validate.",
                 "properties": {
                     "staff_join_request": {
                         "type": "boolean"
@@ -50228,6 +50233,9 @@
                         "type": "boolean"
                     },
                     "learner_regrade_request": {
+                        "type": "boolean"
+                    },
+                    "learner_submission_receipt": {
                         "type": "boolean"
                     }
                 }

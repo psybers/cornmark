@@ -397,6 +397,18 @@ describe("QuizQuestionGradePage", () => {
       "/courses/1/quizzes/7/grading/14?attempt=7&regrade_request=11",
     );
     expect(screen.getByText("Question 2 of 3")).toBeInTheDocument();
+    const nav = screen.getByRole("navigation", { name: "Question navigation" });
+    // Native DOM order is the keyboard focus order: question context first,
+    // then the student action, next context, and help. The narrow layout
+    // wraps these same nodes rather than reordering or hiding them.
+    expect(
+      Array.from(nav.querySelectorAll("a, button")).map((el) => el.textContent),
+    ).toEqual([
+      "← Define osmosis",
+      "Next ungraded",
+      "Label the cell →",
+      "Shortcuts (?)",
+    ]);
   });
 
   it("shows only the previous link on the last leaf question", async () => {

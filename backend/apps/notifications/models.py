@@ -38,6 +38,9 @@ class NotificationPreference(models.Model):
     learner_regrade_request = models.BooleanField(
         default=True, help_text=_("Email learners when their regrade request is resolved.")
     )
+    learner_submission_receipt = models.BooleanField(
+        default=True, help_text=_("Email learners when a submission is received.")
+    )
 
     class Meta:
         ordering = ("user__email",)
@@ -65,3 +68,46 @@ class NotificationDelivery(models.Model):
 
     def __str__(self) -> str:
         return f"{self.kind} -> {self.user_id} ({self.dedupe_key})"
+
+
+class NotificationOutbox(models.Model):
+    """Durable plain-text email intent, committed with its domain event.
+
+    Celery messages contain only this row's ID. ``dispatch_pending`` and
+    the processing lease allow the periodic sweep to recover broker
+    publication failures and workers that disappear mid-delivery.
+    """
+
+    kind = models.CharField(max_length=50)
+    dedupe_key = models.CharField(max_length=255, unique=True)
+    recipient_user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    recipient_email = models.EmailField(max_length=254)
+    subject = models.CharField(max_length=255)
+    body = models.TextField()
+    dispatch_pending = models.BooleanField(default=True)
+    last_dispatch_at = models.DateTimeField(null=True, blank=True)
+    processing_started_at = models.DateTimeField(null=True, blank=True)
+    processing_task_id = models.CharField(max_length=128, blank=True, default="")
+    send_attempts = models.PositiveIntegerField(default=0)
+    next_retry_at = models.DateTimeField(null=True, blank=True)
+    sent_at = models.DateTimeField(null=True, blank=True)
+    failed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("created_at", "id")
+        indexes = (
+            models.Index(
+                fields=("dispatch_pending", "sent_at", "failed_at", "created_at"),
+                name="notif_outbox_dispatch_idx",
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.kind} -> {self.recipient_email} ({self.dedupe_key})"

@@ -19,7 +19,7 @@ export function QuizResponseValue({
 
   if (response.file) {
     return (
-      <p className="text-sm">
+      <p className="text-sm [overflow-wrap:anywhere]">
         <InlineLink
           href={response.file.url}
           download={response.file.filename ?? true}
@@ -40,13 +40,13 @@ export function QuizResponseValue({
         node.question_type === "essay" ? (
           <AnnotationMarkdown text={payload.text} />
         ) : (
-          <p className="whitespace-pre-wrap">{payload.text}</p>
+          <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{payload.text}</p>
         )
       ) : (
         <p className="text-sm text-slate-600">Empty answer</p>
       );
     case "numeric":
-      return <p>{String(payload.value ?? "—")}</p>;
+      return <p className="[overflow-wrap:anywhere]">{String(payload.value ?? "—")}</p>;
     case "true_false":
       return (
         <p>{payload.answer === true ? "True" : payload.answer === false ? "False" : "—"}</p>
@@ -58,7 +58,7 @@ export function QuizResponseValue({
       if (ids.length === 0) return <p className="text-sm text-slate-600">No selection</p>;
       if (node?.question_type === "ordering") {
         return (
-          <ol className="list-decimal pl-5">
+          <ol className="list-decimal pl-5 [overflow-wrap:anywhere]">
             {ids.map((id) => (
               <li key={id}>{byId.get(id) ?? `#${id}`}</li>
             ))}
@@ -66,7 +66,7 @@ export function QuizResponseValue({
         );
       }
       return (
-        <ul className="list-disc pl-5">
+        <ul className="list-disc pl-5 [overflow-wrap:anywhere]">
           {ids.map((id) => (
             <li key={id}>{byId.get(id) ?? `#${id}`}</li>
           ))}
@@ -80,7 +80,7 @@ export function QuizResponseValue({
       const entries = Object.entries(matches);
       if (entries.length === 0) return <p className="text-sm text-slate-600">No matches</p>;
       return (
-        <ul className="space-y-1">
+        <ul className="space-y-1 [overflow-wrap:anywhere]">
           {entries.map(([leftId, right]) => (
             <li key={leftId}>
               {byId.get(Number(leftId))?.left ?? `#${leftId}`} → {right}

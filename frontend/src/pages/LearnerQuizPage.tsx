@@ -228,6 +228,13 @@ function ReleasedQuestionGrade({
           onDispute={() => setDisputing(true)}
           timeZone={timeZone}
           focusRefs={disputeFocusRefs}
+          currentScore={
+            grade?.state === "excluded"
+              ? "Excluded from grading"
+              : grade?.points !== null && grade?.points !== undefined
+                ? formatScoreOutOf(grade.points, grade.max_points)
+                : null
+          }
         />
       )}
     </div>

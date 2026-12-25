@@ -94,10 +94,12 @@ export function RegisterPage() {
           role="status"
           className="mt-4 rounded border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900"
         >
-          Your student registration was received. It does not grant
-          course access by itself. Use the invite code or link from your course
-          instructor to request access; you can log in after they approve that
-          request.
+          Your student registration was received. It does not grant course
+          access by itself. Use your instructor&apos;s invite code or link to
+          request access. For a first course, you cannot sign in until an
+          instructor or TA approves that request. CornMark will email the
+          decision to the address you entered; check your spam folder if you
+          do not see it.
         </p>
         <p className="mt-4 text-sm text-slate-600">
           <InlineRouterLink to="/join">
