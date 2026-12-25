@@ -106,6 +106,7 @@ interface StubOptions {
   projects?: unknown[];
   files?: unknown;
   groupDoc?: unknown;
+  addResponse?: () => Promise<Response>;
   /** When set, the first files fetch fails with this status; retries succeed. */
   filesFailFirst?: number;
 }
@@ -188,7 +189,7 @@ function stubFetch(opts: StubOptions = {}) {
       );
     }
     if (url === "/api/v1/learner/courses/1/code-projects/7/group/members/" && method === "POST") {
-      return Promise.resolve(
+      return opts.addResponse?.() ?? Promise.resolve(
         jsonResponse({
           enabled: true,
           group_max_size: 3,
@@ -1048,7 +1049,7 @@ describe("LearnerCodeProjectPage", () => {
   });
 
   it("shows the group section and adds a member from the roster dropdown", async () => {
-    stubFetch({
+    const requests = stubFetch({
       project: { ...PROJECT, group_submissions: true, group_max_size: 3 },
       groupDoc: {
         enabled: true,
@@ -1067,12 +1068,55 @@ describe("LearnerCodeProjectPage", () => {
     const select = screen.getByLabelText("Add a classmate");
     await userEvent.selectOptions(select, "10");
     await userEvent.click(screen.getByRole("button", { name: "Start group" }));
+    expect(
+      screen.getByText(/Adding Ben gives them access to this group’s shared attempts/),
+    ).toBeInTheDocument();
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Confirm add" }),
+    );
+    expect(
+      requests.some((request) => request.method === "POST" && request.url.includes("/group/")),
+    ).toBe(false);
+    await userEvent.click(screen.getByRole("button", { name: "Confirm add" }));
     // After the POST the refreshed document lists both members, and the
     // outcome is announced in a polite live region (LA-08).
     expect(await screen.findByText("Ben")).toBeInTheDocument();
     expect(screen.getByText("(you)")).toBeInTheDocument();
     const notice = await screen.findByText("Ben added to your group.");
     expect(notice.closest("[role='status']")).not.toBeNull();
+    expect(document.activeElement).toBe(
+      screen.getByRole("heading", { name: "Your group" }),
+    );
+  });
+
+  it("shows project-group add progress and keeps the confirmation available after an error", async () => {
+    let finishAdd!: (response: Response) => void;
+    stubFetch({
+      project: { ...PROJECT, group_submissions: true, group_max_size: 3 },
+      groupDoc: {
+        enabled: true,
+        group_max_size: 3,
+        enrollment_id: 9,
+        group: null,
+        candidates: [{ enrollment_id: 10, name: "Ben" }],
+      },
+      addResponse: () =>
+        new Promise<Response>((resolve) => {
+          finishAdd = resolve;
+        }),
+    });
+    renderPage();
+    await screen.findByRole("heading", { name: "Your group" });
+    await userEvent.selectOptions(screen.getByLabelText("Add a classmate"), "10");
+    await userEvent.click(screen.getByRole("button", { name: "Start group" }));
+    await userEvent.click(screen.getByRole("button", { name: "Confirm add" }));
+    expect(screen.getByText("Updating group membership…")).toHaveAttribute("role", "status");
+    expect(screen.getByRole("button", { name: "Adding…" })).toBeDisabled();
+    finishAdd(jsonResponse({ detail: "Group membership could not be updated." }, 400));
+    expect(
+      await screen.findByText("Group membership could not be updated."),
+    ).toHaveAttribute("role", "alert");
+    expect(screen.getByRole("button", { name: "Confirm add" })).toBeInTheDocument();
   });
 
   it("hides the group section when group submissions are disabled", async () => {
@@ -1112,7 +1156,11 @@ describe("LearnerCodeProjectPage", () => {
     ).not.toBeInTheDocument();
     const removeTrigger = screen.getByRole("button", { name: /Remove Ben/ });
     await userEvent.click(removeTrigger);
-    expect(screen.getByText("Remove Ben?")).toBeInTheDocument();
+    expect(screen.getByText(/Remove Ben\?/)).toBeInTheDocument();
+    expect(screen.getByText(/They will lose access to shared attempts they didn’t submit/))
+      .toBeInTheDocument();
+    expect(screen.getByText(/To leave yourself, ask a teammate or course staff to remove you/))
+      .toBeInTheDocument();
     // Focus moves into the confirmation when it opens (LA-07).
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Confirm" }));
     await userEvent.click(screen.getByRole("button", { name: "Keep" }));
