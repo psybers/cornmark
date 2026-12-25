@@ -12,6 +12,7 @@ import {
   type CourseObserverGrant,
   type ManualRosterAddResponse,
   type RosterEnrollment,
+  type RosterReviewChange,
   type RosterReviewRequest,
   type StaffEnrollment,
 } from "../api/client";
@@ -37,6 +38,27 @@ function missingIds(e: RosterEnrollment): string[] {
   if (!e.sis_user_id) missing.push("SIS ID");
   if (!e.login_id) missing.push("login ID");
   return missing;
+}
+
+const REVIEW_FIELD_LABELS: Record<RosterReviewChange["field"], string> = {
+  name: "Name",
+  sis_user_id: "SIS ID",
+  login_id: "Login ID",
+  state: "State",
+  section: "Section",
+};
+
+function reviewChangeValue(change: RosterReviewChange, value: string | null): string {
+  if (value === null) return "missing";
+  if (change.field === "state") {
+    if (value === "active") return "Active";
+    if (value === "inactive") return "Inactive";
+  }
+  return value;
+}
+
+function formatReviewChange(change: RosterReviewChange): string {
+  return `${REVIEW_FIELD_LABELS[change.field]}: ${reviewChangeValue(change, change.previous)} → ${reviewChangeValue(change, change.current)}`;
 }
 
 const ROLE_LABELS: Record<string, string> = {
@@ -375,6 +397,7 @@ export function RosterPage() {
               ))}
               {learnerRows.map((r) => {
                 const missing = missingIds(r);
+                const latestReviewChange = r.review_changes.at(-1);
                 return (
                   <tr key={r.id} className="border-b border-slate-100 last:border-0">
                     <td className="px-3 py-2">
@@ -401,6 +424,30 @@ export function RosterPage() {
                         >
                           Mark reviewed
                         </Button>
+                      ) : null}
+                      {r.needs_review && latestReviewChange ? (
+                        <div className="mt-1 max-w-md text-xs font-normal text-slate-600">
+                          <p className="break-words">
+                            <span className="font-medium text-slate-700">
+                              Latest provider change:
+                            </span>{" "}
+                            {formatReviewChange(latestReviewChange)}
+                          </p>
+                          {r.review_changes.length > 1 ? (
+                            <details className="mt-1">
+                              <summary className="cursor-pointer text-sky-700 underline decoration-sky-400 underline-offset-2 focus-visible:outline-2 focus-visible:outline-sky-600">
+                                All {r.review_changes.length} recorded changes
+                              </summary>
+                              <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                                {r.review_changes.map((change, index) => (
+                                  <li key={`${change.field}-${index}`} className="break-words">
+                                    {formatReviewChange(change)}
+                                  </li>
+                                ))}
+                              </ul>
+                            </details>
+                          ) : null}
+                        </div>
                       ) : null}
                     </td>
                     <td className="px-3 py-2">

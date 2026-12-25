@@ -650,14 +650,14 @@ def acknowledge_roster_review(*, course: Course, enrollment_ids: list[int] | Non
     """
     flagged = Enrollment.objects.filter(course=course, needs_review=True)
     if enrollment_ids is None:
-        return flagged.update(needs_review=False)
+        return flagged.update(needs_review=False, review_changes=[])
     ids = list(dict.fromkeys(enrollment_ids))
     if not ids:
         raise exceptions.ValidationError({"enrollment_ids": "No enrollments selected."})
     found = set(Enrollment.objects.filter(course=course, pk__in=ids).values_list("pk", flat=True))
     if found != set(ids):
         raise exceptions.ValidationError({"enrollment_ids": "Unknown enrollment for this course."})
-    return flagged.filter(pk__in=ids).update(needs_review=False)
+    return flagged.filter(pk__in=ids).update(needs_review=False, review_changes=[])
 
 
 def remove_member(*, member: CourseMember) -> None:

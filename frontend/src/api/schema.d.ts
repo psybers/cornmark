@@ -9526,6 +9526,7 @@ export interface components {
              */
             readonly state: "active" | "inactive";
             readonly needs_review: boolean;
+            readonly review_changes: components["schemas"]["RosterReviewChange"][];
             /** Format: date-time */
             readonly last_synced_at: string | null;
         };
@@ -9537,6 +9538,20 @@ export interface components {
         RosterMember: {
             readonly enrollment_id: number;
             readonly name: string;
+        };
+        /** @description One provider-observed roster change awaiting staff acknowledgment. */
+        RosterReviewChange: {
+            /**
+             * @description * `name` - name
+             *     * `sis_user_id` - sis_user_id
+             *     * `login_id` - login_id
+             *     * `state` - state
+             *     * `section` - section
+             * @enum {string}
+             */
+            readonly field: "name" | "sis_user_id" | "login_id" | "state" | "section";
+            readonly previous: string | null;
+            readonly current: string | null;
         };
         /**
          * @description Scope for clearing roster review flags.

@@ -359,6 +359,9 @@ class TestLaunch:
         enrollment.refresh_from_db()
         assert enrollment.section == "Section 9"
         assert enrollment.needs_review is True
+        assert enrollment.review_changes == [
+            {"field": "section", "previous": None, "current": "Section 9"}
+        ]
 
         # A relaunch with the same section does not re-flag review.
         Enrollment.objects.filter(pk=enrollment.pk).update(needs_review=False)
