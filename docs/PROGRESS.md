@@ -2,6 +2,12 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## Package export consolidation to course overview (branch `devin/export-placement`, user UX feedback)
+
+- **Change** — user feedback on PR #628: row-level **Export** actions on the exam (Course detail), PDF assignment, quiz, and code-project list pages sat inconsistently (mid-row in tables whose trailing column is submission progress). Per user direction, single-assessment export shortcuts were removed from all four list surfaces; package export/import now lives only on the course overview, whose multi-select dialog already covers single-assessment export by selecting one row. The now-dead `initialRefs` single-assessment shortcut prop was removed from `CoursePackageExportDialog` along with its disabled-checkbox branch. Import mode in the type-specific duplicate dialogs is unchanged. The staff-permissions help article no longer claims row-level export.
+- **Verification** — `cd frontend && pnpm typecheck` / `pnpm lint` clean; focused `pnpm exec vitest run src/components/CoursePackageDialogs.test.tsx src/pages/CourseDetailPage.test.tsx src/pages/QuizzesPage.test.tsx src/pages/PdfAssignmentsPage.test.tsx src/pages/CodeProjectsPage.test.tsx` passed (**5 files / 63 tests**); full `pnpm test` passed; `pnpm build` succeeded with only the pre-existing large-chunk warning; `git diff --check` clean.
+- **Not applicable / not run** — no backend, API, or contract change; live browser workflows left to CI.
+
 ## Portable assessment export/import packages (branch `devin/assessment-packages`, ADR 0142)
 
 - **Task** — user-requested feature: export exams, direct-upload PDF assignments, quizzes, and code projects as portable shareable `.cornmark.zip` packages and import them into any course the user staffs, including selective multi-assessment course export/import from Course overview. Decision record: [ADR 0142](decisions/0142-portable-assessment-packages.md).

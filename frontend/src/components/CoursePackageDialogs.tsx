@@ -83,26 +83,20 @@ function usePackagePolling(
 
 export function CoursePackageExportDialog({
   courseId,
-  initialRefs,
   onClose,
 }: {
   courseId: string;
-  /** Optional fixed single-assessment export selection. */
-  initialRefs?: ExportableAssessment[];
   onClose: () => void;
 }) {
-  const [rows, setRows] = useState<ExportableAssessment[] | null>(initialRefs ?? null);
-  const [selected, setSelected] = useState<Set<string>>(() =>
-    new Set((initialRefs ?? []).map((row) => `${row.kind}:${row.id}`)),
-  );
+  const [rows, setRows] = useState<ExportableAssessment[] | null>(null);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
   const [includeSettings, setIncludeSettings] = useState(true);
   const [artifact, setArtifact] = useState<PackageArtifact | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(!initialRefs);
+  const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    if (initialRefs) return;
     let cancelled = false;
     listExportableAssessments(courseId)
       .then((result) => {
@@ -120,7 +114,7 @@ export function CoursePackageExportDialog({
     return () => {
       cancelled = true;
     };
-  }, [courseId, initialRefs]);
+  }, [courseId]);
 
   usePackagePolling(
     artifact,
@@ -226,7 +220,6 @@ export function CoursePackageExportDialog({
                               type="checkbox"
                               aria-label={`Export ${row.name}`}
                               checked={selected.has(key)}
-                              disabled={Boolean(initialRefs)}
                               onChange={(event) => {
                                 setSelected((previous) => {
                                   const next = new Set(previous);

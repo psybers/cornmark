@@ -122,7 +122,7 @@ Portable package export/import has a related but distinct split:
 | Apply exported course teaching defaults during import | Yes | No |
 | Create a new CornMark-native target assignment during import | Yes | No |
 
-Export rows are also available on the exam, assignment, quiz, and code-project list pages. Course overview can export or import a selected subset of a mixed multi-assessment package. Imported assessments are unpublished drafts and never include student, roster, submission, attempt, grade, review, extension, credential, or history data.
+Package export and import live on the course overview, which can export or import a selected subset of a mixed multi-assessment package — select just one assessment to export or import it alone. Imported assessments are unpublished drafts and never include student, roster, submission, attempt, grade, review, extension, credential, or history data.
 
 ## LMS connections and sync
 
