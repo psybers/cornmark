@@ -86,6 +86,20 @@ const GRADING_FIELD_TARGETS: FieldErrorTargets = {
   comment: { id: "grading-comment", label: "Comment" },
 };
 
+function appendCommentSuggestion(current: string, suggestion: string): string {
+  if (!current.trim()) return suggestion;
+  return /\s$/.test(current) ? `${current}${suggestion}` : `${current}\n${suggestion}`;
+}
+
+function adjustmentBoundsText(rubric: Rubric | null, maxPoints: string | null): string {
+  const maximum = maxPoints !== null ? formatPoints(maxPoints) : "the question maximum";
+  const lower = rubric?.allow_negative ? "may be negative" : "stay at or above 0";
+  const upper = rubric?.allow_over_max
+    ? `may exceed ${maximum}`
+    : `stay at or below ${maximum}`;
+  return `Final totals ${lower} and ${upper}.`;
+}
+
 // Compact one-line summary of an audit entry's post-save snapshot.
 function historySummary(after: Record<string, unknown>): string {
   const score = after.manual_score ?? after.score ?? null;
@@ -973,8 +987,10 @@ export function GradingControls({
           </label>
         )}
 
-        <label className="block text-sm">
-          <span className="font-medium text-slate-700">Adjustment</span>
+        <div className="text-sm">
+          <label className="block font-medium text-slate-700" htmlFor="grading-adjustment">
+            Adjustment
+          </label>
           <input
             id="grading-adjustment"
             type="text"
@@ -985,11 +1001,19 @@ export function GradingControls({
               clearFieldError("adjustment");
               markDirty();
             }}
-            {...fieldErrorProps("grading-adjustment", fieldErrors.adjustment)}
+            {...fieldErrorProps(
+              "grading-adjustment",
+              fieldErrors.adjustment,
+              "grading-adjustment-help",
+            )}
             className="mt-1 w-full rounded border border-slate-300 px-2 py-1 focus-visible:outline-2 focus-visible:outline-sky-600"
           />
+          <p id="grading-adjustment-help" className="mt-1 text-xs text-slate-600">
+            Signed adjustment in points: positive values add points; negative values
+            subtract them. {adjustmentBoundsText(rubric, maxDisplay)}
+          </p>
           <FieldErrors id="grading-adjustment" messages={fieldErrors.adjustment} />
-        </label>
+        </div>
 
         <div className="text-sm">
           <label className="block font-medium text-slate-700" htmlFor="grading-comment">
@@ -1011,17 +1035,22 @@ export function GradingControls({
           {suggestions.length > 0 && (
             <div className="mt-2">
               <p className="text-xs font-medium text-slate-600">Recent comments</p>
+              <p className="mt-0.5 text-xs text-slate-600">
+                Choose one to append it without replacing the current comment.
+              </p>
               <ul className="mt-1 space-y-1">
                 {suggestions.map((s) => (
                   <li key={s.id}>
                     <button
                       type="button"
                       onClick={() => {
-                        setComment(s.text);
+                        setComment((current) => appendCommentSuggestion(current, s.text));
+                        clearFieldError("comment");
                         markDirty();
                       }}
                       className="w-full rounded border border-slate-200 bg-slate-50 px-2 py-1 text-left text-xs text-slate-700 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-sky-600"
                     >
+                      <span className="sr-only">Append recent comment: </span>
                       {s.text}
                     </button>
                   </li>

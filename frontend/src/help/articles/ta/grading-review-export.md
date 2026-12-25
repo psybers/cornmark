@@ -17,7 +17,7 @@ In the workspace:
 - **Right pane:** question picker, rubric items, manual score/adjustment, comments, and per-leaf status.
 - **Keyboard:** arrows move between submissions, `PageUp`/`PageDown` turn pages, `,`/`.` switch questions, `1`–`9` toggle rubric items, `z` jumps to the next ungraded submission, `?` shows shortcuts. The single-character shortcuts (`,`, `.`, `1`–`9`, `z`, `?`) can be turned off in Settings → Keyboard shortcuts; the arrow/page keys and the visible buttons always work.
 
-Results autosave after a short debounce; every persisted result is graded on save — graded zero, missing, and excluded are distinct.
+Results autosave after a short debounce; every persisted result is graded on save — graded zero, missing, and excluded are distinct. The adjustment field is a signed point value: positive values add points and negative values subtract them after rubric or manual scoring. Inline text beside the field states the question's negative/over-maximum bounds. Choosing a recent comment appends it on a new line instead of replacing text already in the comment box.
 
 ## Multi-grader work
 
