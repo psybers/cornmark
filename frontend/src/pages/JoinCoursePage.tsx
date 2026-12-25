@@ -234,8 +234,13 @@ export function JoinCoursePage() {
             role="status"
             className="mt-4 rounded border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900"
           >
-            Your request to join was submitted and is waiting for course-staff
-            approval.
+            Your request to join was submitted and is waiting for approval by
+            the course instructor or TA. CornMark will email the decision to
+            the address you entered — check your spam folder if it does not
+            arrive. If this is your first course, you cannot sign in until the
+            request is approved; the approval email explains how to sign in or
+            reset a forgotten password. If no decision arrives, contact the
+            course instructor.
           </p>
         ) : result === "approved" ? (
           <p

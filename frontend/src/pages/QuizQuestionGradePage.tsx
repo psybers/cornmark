@@ -356,7 +356,7 @@ export function QuizQuestionGradePage() {
       {questionIndex >= 0 ? (
         <nav
           aria-label="Question navigation"
-          className="flex items-center justify-between gap-3 text-sm"
+          className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 text-sm"
         >
           {prevQuestion ? (
             <InlineRouterLink
@@ -364,7 +364,7 @@ export function QuizQuestionGradePage() {
               onClick={(e) => {
                 if (!confirmDiscardIfDirty()) e.preventDefault();
               }}
-              className="max-w-56 break-words"
+              className="min-w-0 max-w-full break-words sm:max-w-56"
             >
               ← {prevQuestion.title}
             </InlineRouterLink>
@@ -374,7 +374,7 @@ export function QuizQuestionGradePage() {
           <span className="text-slate-600">
             Question {questionIndex + 1} of {leafQuestions.length}
           </span>
-          <span className="flex items-center gap-2">
+          <span className="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2">
             {nextUngradedMember ? (
               <Button variant="text" size="sm"
                 type="button"
@@ -390,7 +390,7 @@ export function QuizQuestionGradePage() {
                 onClick={(e) => {
                   if (!confirmDiscardIfDirty()) e.preventDefault();
                 }}
-                className="max-w-56 break-words"
+                className="min-w-0 max-w-full break-words sm:max-w-56"
               >
                 {nextQuestion.title} →
               </InlineRouterLink>
@@ -403,7 +403,7 @@ export function QuizQuestionGradePage() {
       ) : null}
       <div>
         <div className="mt-1 flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-semibold text-slate-900">{question.title}</h1>
+          <h1 className="min-w-0 max-w-full text-2xl font-semibold break-words text-slate-900 [overflow-wrap:anywhere]">{question.title}</h1>
           <HelpLink {...STAFF_HELP.quizQuestionGrading} />
           <span className="text-sm text-slate-600">
             {question.points !== null ? formatPoints(question.points) : "—"} · {TYPE_LABELS[question.question_type ?? ""] ?? question.question_type}
@@ -605,12 +605,12 @@ function AnswerGroupCard({
     <section className="rounded-lg border border-slate-200 bg-white">
       <div className="border-b border-slate-200 px-4 py-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-slate-800">
+          <h2 className="min-w-0 max-w-full text-sm font-semibold break-words text-slate-800 [overflow-wrap:anywhere]">
             {group.members.length} student{group.members.length === 1 ? "" : "s"}
             {isShared ? " gave this answer" : ` — ${group.label}`}
           </h2>
           {isShared && first ? (
-            <div className="min-w-0 max-w-xl flex-1 text-sm text-slate-700">
+            <div className="min-w-0 w-full max-w-xl text-sm text-slate-700 sm:w-auto sm:flex-1">
               <QuizAutoGradedResponse
                 node={question}
                 response={first.response}
@@ -769,7 +769,7 @@ function GroupMemberRow({
           onChange={onToggle}
           aria-label={`Include ${name} in shared grade`}
         />
-        <span className="font-medium">{name}</span>
+        <span className="min-w-0 max-w-full font-medium [overflow-wrap:anywhere]">{name}</span>
         <span className="text-slate-600">
           {member.attempt_state === "submitted" ? "Submitted" : "In progress"}
           {member.submitted_at

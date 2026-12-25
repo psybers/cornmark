@@ -34,14 +34,21 @@ const VIEWPORT = { width: 320, height: 800 };
  * which is how content-sized controls and unwrapped rows otherwise
  * force the document sideways).
  */
-async function expectReflowed(page: Page, route: string) {
+async function expectReflowed(page: Page, route: string, label = route) {
+  // Labels are assertion metadata only. A raw space in the first argument
+  // almost always means a caller accidentally concatenated metadata into
+  // the URL (the pre-ADA-02 harness defect), which made the browser visit
+  // an invalid course/error route while the assertion labels looked real.
+  if (/\s/.test(route)) {
+    throw new Error(`reflow route must be a URL path without whitespace: ${route}`);
+  }
   await page.goto(route);
   await page.waitForLoadState("networkidle").catch(() => {});
   const main = page.getByRole("main");
-  await expect(main, `${route} missing <main>`).toBeVisible();
-  await expectNoDocumentOverflow(page, route);
+  await expect(main, `${label} missing <main>`).toBeVisible();
+  await expectNoDocumentOverflow(page, label);
   await applyTextSpacingOverride(page);
-  await expectNoDocumentOverflow(page, `${route} with text-spacing override`);
+  await expectNoDocumentOverflow(page, `${label} with text-spacing override`);
 }
 
 test.describe("320px reflow across major surfaces", () => {
@@ -59,6 +66,11 @@ test.describe("320px reflow across major surfaces", () => {
     }).results;
     expect(courses.length, "seeded courses").toBeGreaterThan(0);
 
+    // Question-level quiz grading coverage must not silently vanish: if
+    // no seeded quiz anywhere yields a leaf question, the audit-required
+    // detail route would be skipped without any signal.
+    let quizLeafDetailRoutes = 0;
+
     for (const course of courses) {
       const cid = course.id;
       const label = `[${course.name}]`;
@@ -73,7 +85,7 @@ test.describe("320px reflow across major surfaces", () => {
         `/courses/${cid}/code-projects`,
         `/courses/${cid}/extensions`,
       ]) {
-        await expectReflowed(page, `${route} ${label}`);
+        await expectReflowed(page, route, `${route} ${label}`);
       }
 
       // Exam surfaces for every written-exam assignment in the course.
@@ -94,7 +106,7 @@ test.describe("320px reflow across major surfaces", () => {
           `/courses/${cid}/assignments/${exam.id}/grading-matrix`,
           `/courses/${cid}/assignments/${exam.id}/review`,
         ]) {
-          await expectReflowed(page, `${route} ${label}`);
+          await expectReflowed(page, route, `${route} ${label}`);
         }
       }
 
@@ -106,7 +118,7 @@ test.describe("320px reflow across major surfaces", () => {
           `/courses/${cid}/assignments/${pdfAssignment.id}/outline`,
           `/courses/${cid}/assignments/${pdfAssignment.id}/submissions`,
         ]) {
-          await expectReflowed(page, `${route} ${label}`);
+          await expectReflowed(page, route, `${route} ${label}`);
         }
       }
 
@@ -119,15 +131,44 @@ test.describe("320px reflow across major surfaces", () => {
         const quizzes = Array.isArray(quizBody) ? quizBody : quizBody.results;
         if (quizzes && quizzes.length > 0) {
           const quizId = quizzes[0].id;
+          const questionDetailRoutes: string[] = [];
+          for (const quiz of quizzes) {
+            const questionsRes = await page.request.get(
+              `/api/v1/courses/${cid}/quizzes/${quiz.id}/questions/`,
+            );
+            if (questionsRes.status() === 200) {
+              const questionsDoc = (await questionsRes.json()) as {
+                questions: { id: number; kind: string }[];
+              };
+              const firstLeaf = questionsDoc.questions.find((q) => q.kind === "leaf");
+              if (firstLeaf) {
+                questionDetailRoutes.push(
+                  `/courses/${cid}/quizzes/${quiz.id}/grading/${firstLeaf.id}`,
+                );
+                quizLeafDetailRoutes += 1;
+                break;
+              }
+              test.info().annotations.push({
+                type: "coverage-gap",
+                description: `quiz ${quiz.id} in course ${cid} has no leaf question; question-level grading reflow not exercised for it`,
+              });
+            } else {
+              test.info().annotations.push({
+                type: "coverage-gap",
+                description: `questions endpoint for quiz ${quiz.id} in course ${cid} returned ${questionsRes.status()}; question-level grading reflow not exercised`,
+              });
+            }
+          }
           for (const route of [
             `/courses/${cid}/quizzes/${quizId}`,
             `/courses/${cid}/quizzes/${quizId}/outline`,
             `/courses/${cid}/quizzes/${quizId}/submissions`,
             `/courses/${cid}/quizzes/${quizId}/grading`,
+            ...questionDetailRoutes,
             `/courses/${cid}/quizzes/${quizId}/review`,
             `/courses/${cid}/quizzes/${quizId}/preview`,
           ]) {
-            await expectReflowed(page, `${route} ${label}`);
+            await expectReflowed(page, route, `${route} ${label}`);
           }
         }
       }
@@ -145,7 +186,7 @@ test.describe("320px reflow across major surfaces", () => {
             `/courses/${cid}/code-projects/${projectId}/review`,
             `/courses/${cid}/code-projects/${projectId}/submissions`,
           ]) {
-            await expectReflowed(page, `${route} ${label}`);
+            await expectReflowed(page, route, `${route} ${label}`);
           }
           const attemptsRes = await page.request.get(
             `/api/v1/courses/${cid}/code-projects/${projectId}/attempts/`,
@@ -155,6 +196,7 @@ test.describe("320px reflow across major surfaces", () => {
             if (attempts.length > 0) {
               await expectReflowed(
                 page,
+                `/courses/${cid}/code-projects/${projectId}/submissions/${attempts[0].id}`,
                 `/courses/${cid}/code-projects/${projectId}/submissions/${attempts[0].id} ${label}`,
               );
             }
@@ -162,6 +204,11 @@ test.describe("320px reflow across major surfaces", () => {
         }
       }
     }
+
+    expect(
+      quizLeafDetailRoutes,
+      "at least one seeded quiz must yield a leaf question so the question-level grading reflow route is exercised",
+    ).toBeGreaterThan(0);
 
     // Shared staff surfaces outside any single course.
     for (const route of ["/", "/settings", "/help"]) {

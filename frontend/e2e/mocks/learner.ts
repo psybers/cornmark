@@ -111,6 +111,7 @@ export async function mockBaseLearnerApis(page: Page) {
         learner_assignment_open: true,
         learner_grade_release: true,
         learner_regrade_request: true,
+        learner_submission_receipt: true,
         audiences: { staff: false, learner: true },
       },
     }),
@@ -222,6 +223,9 @@ export const PDF_DETAIL = {
   submission_format: "freeform",
   template_available: false,
   allow_late_submissions: false,
+  max_file_bytes: 50 * 1024 * 1024,
+  max_file_pages: 200,
+  template_page_count: null,
   submission_detail: {
     id: 41,
     state: "submitted",

@@ -105,6 +105,9 @@ class LearnerPdfAssignmentSerializer(serializers.Serializer[dict[str, Any]]):
 
 class LearnerPdfAssignmentDetailSerializer(LearnerPdfAssignmentSerializer):
     submission_detail = serializers.DictField(allow_null=True, read_only=True)
+    max_file_bytes = serializers.IntegerField(read_only=True)
+    max_file_pages = serializers.IntegerField(read_only=True)
+    template_page_count = serializers.IntegerField(allow_null=True, read_only=True)
 
 
 class SubmissionVersionFileSerializer(serializers.Serializer[dict[str, Any]]):
@@ -261,6 +264,11 @@ class LearnerPdfAssignmentDetailView(APIView):
         from apps.pdfassignments import grades as grade_services
         from apps.pdfassignments import templates as template_services
 
+        template_revision = (
+            template_services.current_revision_for(pdf)
+            if pdf.submission_format == SubmissionFormat.FIXED
+            else None
+        )
         return Response(
             uploads.learner_assignment_document(
                 pdf,
@@ -268,15 +276,17 @@ class LearnerPdfAssignmentDetailView(APIView):
                 attempt_count=attempt_count,
                 extension=extensions.extension_for_learner(pdf, enrollment),
                 grade_released=grade_services.pdf_grade_release(pdf=pdf) is not None,
-                template_available=(
-                    pdf.submission_format == SubmissionFormat.FIXED
-                    and template_services.current_revision_for(pdf) is not None
-                ),
+                template_available=template_revision is not None,
             )
             | {
                 "submission_detail": (
                     _learner_submission_doc(submission) if submission is not None else None
-                )
+                ),
+                "max_file_bytes": settings.LMS_MAX_FILE_BYTES,
+                "max_file_pages": settings.LMS_MAX_FILE_PAGES,
+                "template_page_count": (
+                    template_revision.page_count if template_revision is not None else None
+                ),
             }
         )
 

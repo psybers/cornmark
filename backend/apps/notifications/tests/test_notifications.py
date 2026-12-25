@@ -36,7 +36,11 @@ from apps.lms.models import (
     SubmissionVersion,
 )
 from apps.notifications import services as notification_services
-from apps.notifications.models import NotificationDelivery, NotificationPreference
+from apps.notifications.models import (
+    NotificationDelivery,
+    NotificationOutbox,
+    NotificationPreference,
+)
 
 PREFS_URL = "/api/v1/notifications/preferences/"
 CSRF_URL = "/api/v1/auth/csrf/"
@@ -143,6 +147,7 @@ def test_preferences_update_partial(db: None, instructor: User) -> None:
     doc = notification_services.update_preferences(instructor, data={"staff_join_request": False})
     assert doc["staff_join_request"] is False
     assert doc["learner_grade_release"] is True
+    assert doc["learner_submission_receipt"] is True
     preference = NotificationPreference.objects.get(user=instructor)
     assert preference.staff_join_request is False
     assert preference.staff_grade_release is True
@@ -336,6 +341,154 @@ def test_notify_send_failure_releases_claim(
         )
     assert _outbox() == []
     assert not NotificationDelivery.objects.filter(dedupe_key="fail:1").exists()
+
+
+def test_join_decision_email_is_queued_atomically_and_deduped(
+    db: None,
+    course: Course,
+    enrollment: Enrollment,
+    instructor: User,
+) -> None:
+    from django.contrib.auth.hashers import make_password
+
+    registration = StudentRegistration.objects.create(
+        email="first.course@example.com",
+        name="Learner",
+        password_hash=make_password("a-safe-test-password"),
+    )
+    join_request = CourseJoinRequest.objects.create(
+        registration=registration,
+        course=course,
+        enrollment=enrollment,
+        status=CourseJoinRequest.Status.PENDING,
+    )
+    assert not User.objects.filter(email=registration.email).exists()
+
+    registration_services.approve_join_request(
+        join_request=join_request,
+        enrollment=enrollment,
+        actor=instructor,
+    )
+
+    learner = User.objects.get(email=registration.email)
+    message = NotificationOutbox.objects.get(dedupe_key=f"join-decision:{join_request.pk}:approved")
+    assert message.recipient_user_id == learner.pk
+    assert message.recipient_email == learner.email
+    assert "approved" in message.body
+    assert "sign in" in message.body
+    assert not notification_services.queue_outbox_email(
+        kind="learner_join_decision",
+        dedupe_key=message.dedupe_key,
+        recipient_email=learner.email,
+        recipient_user=learner,
+        subject=message.subject,
+        body=message.body,
+    )
+    assert NotificationOutbox.objects.filter(dedupe_key=message.dedupe_key).count() == 1
+
+
+def test_rejection_email_does_not_create_a_login_account(
+    db: None,
+    course: Course,
+    enrollment: Enrollment,
+    instructor: User,
+) -> None:
+    from django.contrib.auth.hashers import make_password
+
+    registration = StudentRegistration.objects.create(
+        email="rejected.learner@example.com",
+        name="Learner",
+        password_hash=make_password("a-safe-test-password"),
+    )
+    join_request = CourseJoinRequest.objects.create(
+        registration=registration,
+        course=course,
+        enrollment=enrollment,
+        status=CourseJoinRequest.Status.PENDING,
+    )
+    registration_services.reject_join_request(join_request=join_request, actor=instructor)
+
+    message = NotificationOutbox.objects.get(dedupe_key=f"join-decision:{join_request.pk}:rejected")
+    assert message.recipient_user_id is None
+    assert message.recipient_email == registration.email
+    assert "not approved" in message.body
+    assert "invite code" in message.body
+    assert not User.objects.filter(email=registration.email).exists()
+
+
+def test_submission_receipt_is_plain_and_deduped_by_source(db: None, learner: User) -> None:
+    assert notification_services.learner_submission_received(
+        user=learner,
+        submission_kind="quiz",
+        item_label="Quiz 1",
+        source_key="quiz-attempt:42",
+    )
+    assert not notification_services.learner_submission_received(
+        user=learner,
+        submission_kind="quiz",
+        item_label="Quiz 1",
+        source_key="quiz-attempt:42",
+    )
+    message = NotificationOutbox.objects.get()
+    assert message.recipient_email == learner.email
+    assert "received your quiz submission" in message.body
+    assert "answers" in message.body
+    assert "grades" in message.body
+    assert "water" not in message.body
+
+
+def test_outbox_delivery_and_failure_retry(
+    db: None, learner: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from unittest.mock import Mock
+
+    message = NotificationOutbox.objects.create(
+        kind="learner_submission_receipt",
+        dedupe_key="receipt:outbox-test",
+        recipient_user=learner,
+        recipient_email=learner.email,
+        subject="Submission received",
+        body="We received your submission.",
+    )
+    send_mail = Mock(side_effect=RuntimeError("mail service unavailable"))
+    monkeypatch.setattr("apps.notifications.services.send_mail", send_mail)
+    assert not notification_services.process_outbox_email(
+        message.pk, processing_task_id="task-failed"
+    )
+    message.refresh_from_db()
+    assert message.dispatch_pending
+    assert message.send_attempts == 1
+    assert message.next_retry_at is not None
+    assert message.sent_at is None
+
+    message.next_retry_at = timezone.now() - timedelta(seconds=1)
+    message.save(update_fields=["next_retry_at"])
+    send_mail.side_effect = None
+    assert notification_services.process_outbox_email(message.pk, processing_task_id="task-retry")
+    message.refresh_from_db()
+    assert message.sent_at is not None
+    assert not message.dispatch_pending
+    assert send_mail.call_count == 2
+
+
+def test_outbox_dispatch_recovery_publishes_only_ids(
+    db: None, learner: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from unittest.mock import Mock
+
+    message = NotificationOutbox.objects.create(
+        kind="learner_submission_receipt",
+        dedupe_key="receipt:dispatch-recovery",
+        recipient_user=learner,
+        recipient_email=learner.email,
+        subject="Submission received",
+        body="Body",
+        last_dispatch_at=timezone.now() - notification_services.OUTBOX_DISPATCH_BACKOFF,
+    )
+    publish = Mock()
+    monkeypatch.setattr("apps.notifications.tasks.deliver_outbox_email.delay", publish)
+    assert notification_services.sweep_outbox_dispatches() == 1
+    publish.assert_called_once_with(message.pk)
 
 
 # --- event wiring ------------------------------------------------------------

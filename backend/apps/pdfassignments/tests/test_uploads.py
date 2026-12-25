@@ -30,6 +30,7 @@ from apps.lms.models import (
     SubmissionFile,
     SubmissionVersion,
 )
+from apps.notifications.models import NotificationOutbox
 from apps.pdfassignments import grades, groups, services, uploads
 from apps.pdfassignments.models import PdfAssignment
 from apps.storage import default_store
@@ -119,9 +120,13 @@ def _staff_submissions_url(course: Course, pdf: PdfAssignment) -> str:
 def test_submit_creates_submission_version_and_file(
     private_root: Path, course: Course, pdf: PdfAssignment, connection: LmsConnection
 ) -> None:
-    _user, enrollment = _learner(course, connection, "a", "Alice")
+    user, enrollment = _learner(course, connection, "a", "Alice")
     version, created = uploads.submit_pdf(
-        pdf=pdf, enrollment=enrollment, data=EXAM_PDF_3PAGE, filename="ps1.pdf"
+        pdf=pdf,
+        enrollment=enrollment,
+        data=EXAM_PDF_3PAGE,
+        filename="ps1.pdf",
+        actor=user,
     )
     assert created is True
     submission = Submission.objects.get(assignment=pdf.assignment, enrollment=enrollment)
@@ -138,6 +143,9 @@ def test_submit_creates_submission_version_and_file(
     assert f.object_key is not None
     assert default_store.open(f.object_key).read() == EXAM_PDF_3PAGE
     assert active_version(submission) == version
+    receipt = NotificationOutbox.objects.get(kind="learner_submission_receipt")
+    assert receipt.recipient_user_id == user.pk
+    assert receipt.dedupe_key == f"submission-receipt:pdf-version:{version.pk}:{user.pk}"
 
 
 def test_resubmit_chains_attempts_and_newest_is_active(
