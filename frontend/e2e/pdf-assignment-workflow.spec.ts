@@ -233,6 +233,17 @@ test.describe("PDF assignment workflow", () => {
     const startGroup = groupSection.getByRole("button", { name: "Start group" });
     await startGroup.focus();
     await page.keyboard.press("Enter");
+    // Starting a group is consequential and immediate once confirmed, so
+    // the first activation only opens the confirmation prompt: focus moves
+    // to the confirm control and the consequences are explained inline.
+    const confirmAdd = groupSection.getByRole("button", { name: "Confirm add" });
+    await expect(confirmAdd).toBeFocused();
+    await expect(
+      groupSection.getByText(/shared submissions and attempts/),
+    ).toBeVisible();
+    // No membership change happens before the explicit confirmation.
+    expect(await groupSection.locator("li", { hasText: /Casey/ }).count()).toBe(0);
+    await page.keyboard.press("Enter");
     // Scope to the member list item: the group-change status announcement
     // also names the added member, and both live inside the section.
     await expect(

@@ -515,6 +515,47 @@ describe("LearnerPdfAssignmentPage", () => {
     expect(screen.getByText(/shared submissions and attempts/)).toBeInTheDocument();
   });
 
+  it("keeps the classmate selector operable after an enrollment_id error and closes the stale confirmation on change", async () => {
+    stubFetch({
+      addResponse: () =>
+        Promise.resolve(
+          jsonResponse(
+            {
+              code: "validation_error",
+              detail: "Validation failed.",
+              field_errors: {
+                enrollment_id: ["This student already belongs to a group in this project."],
+              },
+              request_id: "r1",
+            },
+            400,
+          ),
+        ),
+    });
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByRole("heading", { name: "Your group" });
+    const select = screen.getByLabelText("Add a classmate");
+    await user.selectOptions(select, "53");
+    await user.click(screen.getByRole("button", { name: "Add" }));
+    await user.click(screen.getByRole("button", { name: "Confirm add" }));
+    // The field error renders inline and in the repair summary; the
+    // confirmation stays open but the selector must stay operable so the
+    // repair link can move focus to it.
+    expect(
+      await screen.findByText("This student already belongs to a group in this project."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Confirm add" })).toBeInTheDocument();
+    expect(select).toBeEnabled();
+    await user.click(screen.getByRole("link", { name: "Add a classmate" }));
+    expect(document.activeElement).toBe(select);
+    // Choosing a different candidate invalidates the open confirmation —
+    // its copy names the previous choice — without dropping focus.
+    await user.selectOptions(select, "");
+    expect(screen.queryByRole("button", { name: "Confirm add" })).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(select);
+  });
+
   it("cancels the add prompt with Escape and restores focus without changing membership", async () => {
     const requests = stubFetch();
     const user = userEvent.setup();

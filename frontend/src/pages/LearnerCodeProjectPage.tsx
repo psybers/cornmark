@@ -960,7 +960,7 @@ export function LearnerCodeProjectPage() {
           aria-labelledby="group-heading"
           className="rounded-lg border border-slate-200 bg-white p-6"
         >
-          <h2 id="group-heading" ref={groupHeadingRef} tabIndex={-1} className="text-lg font-semibold outline-none">
+          <h2 id="group-heading" ref={groupHeadingRef} tabIndex={-1} className="text-lg font-semibold focus:outline-2 focus:outline-sky-600">
             Your group
           </h2>
           {/* Persistently mounted live region: text updates in place so
@@ -1074,9 +1074,13 @@ export function LearnerCodeProjectPage() {
                   onChange={(e) => {
                     setCandidateId(e.target.value);
                     clearGroupError("enrollment_id");
+                    // Changing the candidate invalidates an open confirmation
+                    // (its copy names the previous choice). Focus stays in
+                    // the select — no restoration needed.
+                    setConfirmAddId(null);
                   }}
                   {...fieldErrorProps("group-candidate", groupErrors.enrollment_id)}
-                  disabled={groupBusy || groupAtMax || confirmAddId !== null}
+                  disabled={groupBusy || groupAtMax}
                   className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm disabled:opacity-50"
                 >
                   <option value="">Select a student…</option>

@@ -180,7 +180,7 @@ export function LearnerPdfGroupSection({
       aria-labelledby="pdf-group-heading"
       className="rounded-lg border border-slate-200 bg-white p-6"
     >
-      <h2 id="pdf-group-heading" ref={headingRef} tabIndex={-1} className="text-lg font-semibold outline-none">
+      <h2 id="pdf-group-heading" ref={headingRef} tabIndex={-1} className="text-lg font-semibold focus:outline-2 focus:outline-sky-600">
         Your group
       </h2>
       <p className="mt-1 text-sm text-slate-600">
@@ -292,9 +292,13 @@ export function LearnerPdfGroupSection({
               onChange={(e) => {
                 setCandidateId(e.target.value);
                 clearFieldError("enrollment_id");
+                // Changing the candidate invalidates an open confirmation
+                // (its copy names the previous choice). Focus stays in the
+                // select — no restoration needed.
+                setConfirmAddId(null);
               }}
               {...fieldErrorProps("pdf-group-candidate", fieldErrors.enrollment_id)}
-              disabled={busy || groupAtMax || confirmAddId !== null}
+              disabled={busy || groupAtMax}
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm disabled:opacity-50"
             >
               <option value="">Select a student…</option>

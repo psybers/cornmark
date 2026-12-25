@@ -1119,6 +1119,58 @@ describe("LearnerCodeProjectPage", () => {
     expect(screen.getByRole("button", { name: "Confirm add" })).toBeInTheDocument();
   });
 
+  it("keeps the classmate selector operable after an enrollment_id error and closes the stale confirmation on change", async () => {
+    stubFetch({
+      project: { ...PROJECT, group_submissions: true, group_max_size: 3 },
+      groupDoc: {
+        enabled: true,
+        group_max_size: 3,
+        enrollment_id: 9,
+        group: null,
+        candidates: [
+          { enrollment_id: 10, name: "Ben" },
+          { enrollment_id: 11, name: "Cid" },
+        ],
+      },
+      addResponse: () =>
+        Promise.resolve(
+          jsonResponse(
+            {
+              code: "validation_error",
+              detail: "Validation failed.",
+              field_errors: {
+                enrollment_id: ["This student already belongs to a group in this project."],
+              },
+              request_id: "r1",
+            },
+            400,
+          ),
+        ),
+    });
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByRole("heading", { name: "Your group" });
+    const select = screen.getByLabelText("Add a classmate");
+    await user.selectOptions(select, "10");
+    await user.click(screen.getByRole("button", { name: "Start group" }));
+    await user.click(screen.getByRole("button", { name: "Confirm add" }));
+    // The field error renders inline and in the repair summary; the
+    // confirmation stays open but the selector must stay operable so the
+    // repair link can move focus to it.
+    expect(
+      await screen.findByText("This student already belongs to a group in this project."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Confirm add" })).toBeInTheDocument();
+    expect(select).toBeEnabled();
+    await user.click(screen.getByRole("link", { name: "Add a classmate" }));
+    expect(document.activeElement).toBe(select);
+    // Choosing a different candidate invalidates the open confirmation —
+    // its copy names the previous choice — without dropping focus.
+    await user.selectOptions(select, "11");
+    expect(screen.queryByRole("button", { name: "Confirm add" })).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(select);
+  });
+
   it("hides the group section when group submissions are disabled", async () => {
     stubFetch({ project: { ...PROJECT, group_submissions: false, group_max_size: null } });
     renderPage();
