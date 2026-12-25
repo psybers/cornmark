@@ -24,6 +24,7 @@ import {
   type FieldErrorTargets,
 } from "./formErrors";
 import { ModalDialog } from "./ModalDialog";
+import { CoursePackageImportDialog } from "./CoursePackageDialogs";
 import { Button } from "./Button";
 import {
   DuplicateAssignmentTarget,
@@ -62,6 +63,7 @@ interface DuplicateProjectDialogProps {
   courses: DuplicationCourseRow[];
   onCancel: () => void;
   onDuplicated: (project: CodeProject, targetCourseId: string) => void;
+  onImported?: () => void;
 }
 
 /** Inline "Duplicate project" panel: pick an instructor-led source course → one of its code
@@ -72,6 +74,7 @@ export function DuplicateProjectDialog({
   courses,
   onCancel,
   onDuplicated,
+  onImported,
 }: DuplicateProjectDialogProps) {
   const { sourceCourses, targetCourses } = splitDuplicationCourses(courses);
   const [sourceCourseId, setSourceCourseId] = useState(() =>
@@ -87,6 +90,7 @@ export function DuplicateProjectDialog({
   );
   const [newName, setNewName] = useState("");
   const [newPoints, setNewPoints] = useState("");
+  const [mode, setMode] = useState<"copy" | "import">("copy");
   const [submitting, setSubmitting] = useState(false);
   const {
     fieldErrors,
@@ -166,6 +170,21 @@ export function DuplicateProjectDialog({
     sourceProjects !== null &&
     assignments !== null;
 
+
+  if (mode === "import") {
+    return (
+      <CoursePackageImportDialog
+        courseId={currentCourseId}
+        targetCourses={targetCourses}
+        allowedKinds={new Set(["code_project"])}
+        canCreateNew={false}
+        onClose={onCancel}
+        onComplete={onImported ?? (() => undefined)}
+        onSwitchToCopy={() => setMode("copy")}
+      />
+    );
+  }
+
   return (
     <ModalDialog
       ariaLabelledBy="duplicate-project-title"
@@ -185,6 +204,11 @@ export function DuplicateProjectDialog({
           Source courses are limited to courses where you are an instructor. The
           target may be any course where you are staff.
         </p>
+      </div>
+      <div>
+        <Button variant="text" size="sm" type="button" onClick={() => setMode("import")}>
+          Import from a CornMark package file instead
+        </Button>
       </div>
       <FieldErrorSummary errors={fieldErrors} targets={DUPLICATE_PROJECT_FIELD_TARGETS} />
       <FormError message={formError} className="text-sm text-red-700" />

@@ -28,6 +28,7 @@ import {
   type SyncPrompt,
 } from "../api/client";
 import { CopyIconButton } from "../components/CopyIconButton";
+import { CoursePackageExportDialog, CoursePackageImportDialog } from "../components/CoursePackageDialogs";
 import { PageHeader, PageState } from "../components/PageHeader";
 import { StatusBadge } from "../components/StatusBadge";
 import { StatusText } from "../components/StatusText";
@@ -259,6 +260,8 @@ export function CourseOverviewPage() {
   const [newAssignmentName, setNewAssignmentName] = useState("");
   const [newAssignmentPoints, setNewAssignmentPoints] = useState("100");
   const [creatingAssignmentPending, setCreatingAssignmentPending] = useState(false);
+  const [showPackageExport, setShowPackageExport] = useState(false);
+  const [showPackageImport, setShowPackageImport] = useState(false);
 
   const load = useCallback(async () => {
     if (!courseId) return;
@@ -514,12 +517,24 @@ export function CourseOverviewPage() {
           <h2 id="course-assignments-heading" className="text-lg font-semibold">
             {course.has_lms ? "LMS assignments" : "Assignments"}
           </h2>
-          {isInstructor && (course.lms_provider === "lti" || !course.has_lms) ? (
-            <Button variant="primary" size="lg"
-              onClick={() => setCreatingAssignment((v) => !v)}
-            >
-              New assignment
-            </Button>
+          {isStaff ? (
+            <div className="flex flex-wrap gap-2">
+              {isInstructor ? (
+                <Button variant="secondary" size="lg" onClick={() => setShowPackageExport(true)}>
+                  Export
+                </Button>
+              ) : null}
+              <Button variant="secondary" size="lg" onClick={() => setShowPackageImport(true)}>
+                Import
+              </Button>
+              {isInstructor && (course.lms_provider === "lti" || !course.has_lms) ? (
+                <Button variant="primary" size="lg"
+                  onClick={() => setCreatingAssignment((v) => !v)}
+                >
+                  New assignment
+                </Button>
+              ) : null}
+            </div>
           ) : null}
         </div>
         {creatingAssignment ? (
@@ -705,6 +720,21 @@ export function CourseOverviewPage() {
           </ScrollRegion>
         )}
       </section>
+      {showPackageExport && courseId ? (
+        <CoursePackageExportDialog
+          courseId={courseId}
+          onClose={() => setShowPackageExport(false)}
+        />
+      ) : null}
+      {showPackageImport && courseId ? (
+        <CoursePackageImportDialog
+          courseId={courseId}
+          canCreateNew={isInstructor && (course.lms_provider === "lti" || !course.has_lms)}
+          onClose={() => setShowPackageImport(false)}
+          onComplete={load}
+        />
+      ) : null}
+
       {invite?.token ? (
         <section aria-labelledby="course-invite-heading" className="space-y-3">
           <h2 id="course-invite-heading" className="text-lg font-semibold">

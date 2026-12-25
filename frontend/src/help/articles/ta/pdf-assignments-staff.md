@@ -13,7 +13,7 @@ TAs have the same assignment configuration rights as instructors on this domain.
 
 New assignments start as drafts hidden from students. You can publish and unpublish them, although unpublish is blocked once submissions exist. You can delete an assignment while it has no submission work.
 
-You can use **Duplicate** to copy an assignment's configuration, outline, rubrics, and fixed-length template chain into this course when the source belongs to another course where you are an instructor. Courses where you are only a TA do not appear as sources, and duplication is disabled if you have no instructor role anywhere. Submissions, groups, grades, and history never carry over. When the target is an LTI-linked or disconnected course you instruct, the target picker also offers **+ New CornMark assignment…**; otherwise choose an existing unmapped assignment.
+You can use **Duplicate / import** to copy an assignment's configuration, outline, rubrics, and fixed-length template chain into this course when the source belongs to another course where you are an instructor. Courses where you are only a TA do not appear as sources, and no copy source is available if you have no instructor role anywhere, but package import remains available. Submissions, groups, grades, and history never carry over. When the target is an LTI-linked or disconnected course you instruct, the target picker also offers **+ New CornMark assignment…**; otherwise choose an existing unmapped assignment.
 
 ## Outline and template
 

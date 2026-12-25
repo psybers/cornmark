@@ -7,6 +7,7 @@ import {
   listAllAssignments,
   listAllCourses,
   type Assignment,
+  type ExportableAssessment,
 } from "../api/client";
 import {
   isNewLocalAssignment,
@@ -22,6 +23,7 @@ import {
   type FieldErrorTargets,
 } from "../components/formErrors";
 import { DuplicateExamDialog } from "../components/DuplicateExamDialog";
+import { CoursePackageExportDialog } from "../components/CoursePackageDialogs";
 import { PageHeader, PageState } from "../components/PageHeader";
 import { PhaseLink } from "../components/PhaseLink";
 import { StatusBadge } from "../components/StatusBadge";
@@ -74,6 +76,7 @@ export function CourseDetailPage() {
   const [error, setError] = useState<string | null>(null);
   const [showNewExam, setShowNewExam] = useState(false);
   const [showDuplicate, setShowDuplicate] = useState(false);
+  const [exportRef, setExportRef] = useState<ExportableAssessment[] | null>(null);
 
   const load = useCallback(async () => {
     if (!courseId) return;
@@ -102,7 +105,6 @@ export function CourseDetailPage() {
     void Promise.resolve().then(load);
   }, [load]);
 
-  const canDuplicate = (courses ?? []).some((c) => c.role === "instructor");
 
   if (error && !assignments) {
     return (
@@ -133,7 +135,7 @@ export function CourseDetailPage() {
         actions={
           isStaff ? (
             <>
-              <DuplicateAction enabled={canDuplicate} onClick={() => setShowDuplicate(true)} />
+              <DuplicateAction onClick={() => setShowDuplicate(true)} />
               <Button variant="primary" size="lg"
                 onClick={() => setShowNewExam(true)}
               >
@@ -144,11 +146,20 @@ export function CourseDetailPage() {
         }
       />
 
+      {exportRef && courseId ? (
+        <CoursePackageExportDialog
+          courseId={courseId}
+          initialRefs={exportRef}
+          onClose={() => setExportRef(null)}
+        />
+      ) : null}
+
       {showDuplicate && courseId ? (
         <DuplicateExamDialog
           currentCourseId={courseId}
           courses={courses ?? []}
           onCancel={() => setShowDuplicate(false)}
+          onImported={load}
           onDuplicated={(result, targetCourseId) => {
             void navigate(
               result.template_copied
@@ -268,6 +279,21 @@ export function CourseDetailPage() {
                       >
                         Review
                       </PhaseLink>
+                      {isInstructor ? (
+                        <Button
+                          variant="text"
+                          size="sm"
+                          onClick={() => setExportRef([{
+                            kind: "exam",
+                            id: Number(a.id),
+                            assignment_id: Number(a.id),
+                            name: a.name,
+                            points_possible: a.points_possible,
+                          }])}
+                        >
+                          Export
+                        </Button>
+                      ) : null}
                     </span>
                   </td>
                 </tr>

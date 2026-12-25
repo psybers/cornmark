@@ -417,7 +417,7 @@ describe("QuizzesPage", () => {
     const requests = stubFetch();
     renderPage();
     await screen.findByText("Chapter 3 quiz");
-    const duplicate = screen.getByRole("button", { name: "Duplicate" });
+    const duplicate = screen.getByRole("button", { name: "Duplicate / import" });
     const create = screen.getByRole("button", { name: "New quiz" });
     expect(duplicate.compareDocumentPosition(create) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
@@ -443,15 +443,15 @@ describe("QuizzesPage", () => {
     expect(await screen.findByText("Quiz detail")).toBeInTheDocument();
   });
 
-  it("disables quiz duplication for a TA with no instructor roles", async () => {
+  it("keeps quiz package import available to a TA with no instructor roles", async () => {
     stubFetch(undefined, [QUIZ_LIST_ITEM], [], { ...COURSE, role: "ta" }, {
       results: [{ ...COURSE, id: "1", role: "ta" }],
       next: null,
     });
     renderPage();
     await screen.findByText("Chapter 3 quiz");
-    expect(screen.getByRole("button", { name: "Duplicate" })).toBeDisabled();
-    expect(screen.getByText("Requires an instructor role in at least one course.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate / import" }));
+    expect(screen.getByText("Import from a CornMark package file instead")).toBeInTheDocument();
   });
 
   it("lets a TA duplicate from another course they instruct", async () => {
@@ -464,7 +464,7 @@ describe("QuizzesPage", () => {
     });
     renderPage();
     await screen.findByText("Chapter 3 quiz");
-    fireEvent.click(screen.getByRole("button", { name: "Duplicate" }));
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate / import" }));
 
     const sourceCourse = screen.getByLabelText("Source course") as HTMLSelectElement;
     expect(sourceCourse.value).toBe("2");
@@ -501,7 +501,7 @@ describe("QuizzesPage", () => {
     });
     renderPage();
     await screen.findByText("Chapter 3 quiz");
-    fireEvent.click(screen.getByRole("button", { name: "Duplicate" }));
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate / import" }));
 
     const sourceSelect = (await screen.findByLabelText(/Quiz to copy/)) as HTMLSelectElement;
     await waitFor(() =>
@@ -566,7 +566,7 @@ describe("QuizzesPage", () => {
     });
     renderPage();
     await screen.findByText("Chapter 3 quiz");
-    fireEvent.click(screen.getByRole("button", { name: "Duplicate" }));
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate / import" }));
 
     const targetSelect = (await screen.findByLabelText("Assignment")) as HTMLSelectElement;
     await waitFor(() =>
@@ -586,7 +586,7 @@ describe("QuizzesPage", () => {
     });
     renderPage();
     await screen.findByText("Chapter 3 quiz");
-    fireEvent.click(screen.getByRole("button", { name: "Duplicate" }));
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate / import" }));
 
     const targetSelect = (await screen.findByLabelText("LMS assignment")) as HTMLSelectElement;
     await waitFor(() =>
