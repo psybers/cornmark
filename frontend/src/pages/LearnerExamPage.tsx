@@ -538,12 +538,13 @@ export function LearnerExamPage() {
     );
   }
 
-  // The fixed viewport-height split only applies at lg: narrower
-  // viewports flow vertically in normal document order, and the lg
-  // minimum height (which overrides the fixed height in CSS) keeps even
-  // wide-but-short viewports from squeezing panes below usable size.
+  // The viewport-height split only applies at lg: narrower viewports
+  // flow vertically in normal document order. This is a minimum rather
+  // than a fixed height so the opened transcript and the PDF workspace's
+  // own minimum can extend the page instead of overlapping the footer or
+  // squeezing the viewer away in wide-but-short viewports.
   return (
-    <div className="flex min-h-0 flex-col gap-3 p-4 lg:h-[calc(100vh-4rem)] lg:min-h-[42rem]">
+    <div className="flex min-h-0 flex-col gap-3 p-4 lg:min-h-[calc(100vh-4rem)]">
       <header className="flex flex-wrap items-center gap-3">
         <div>
           <h1 className="text-lg font-semibold text-slate-900">{exam.name}</h1>
@@ -708,7 +709,7 @@ export function LearnerExamPage() {
             </ul>
           </section>
 
-          <div className="flex min-h-0 flex-1 flex-col gap-3 lg:flex-row">
+          <div className="flex min-h-0 flex-1 flex-col gap-3 lg:min-h-[34rem] lg:flex-row">
             {/* Left pane: the learner's own exam PDF. */}
             <section
               aria-label="Exam PDF"
@@ -820,9 +821,12 @@ export function LearnerExamPage() {
                 )}
               </div>
               {fileId !== null && currentFile ? (
-                <div className="border-t border-slate-200 px-3 py-2">
+                <ScrollRegion
+                  label="Text transcript of the PDF"
+                  className="max-h-56 overflow-y-auto border-t border-slate-200 px-3 py-2"
+                >
                   <PageTextTranscript doc={pageTextDoc} error={pageTextError} />
-                </div>
+                </ScrollRegion>
               ) : null}
             </section>
 

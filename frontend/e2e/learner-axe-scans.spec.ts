@@ -54,7 +54,21 @@ test.describe("learner axe WCAG A/AA scans", () => {
     await expect(page.locator(".react-pdf__Page canvas").first()).toBeVisible();
     await expect(page.getByRole("heading", { name: "Your grades" })).toBeVisible();
     await expect(page.getByText("Pending").first()).toBeVisible();
-    await scanAxeWcagAA(page, "learner-assignment-selection-review", info);
+    await scanAxeWcagAA(page, "learner-assignment-selection-review", info, {
+      suppressions: [
+        {
+          rule: "color-contrast",
+          selector: "span[data-thumb-page-badge]",
+          reason:
+            "Page-number badges sit on a semi-transparent slate-900 overlay directly above " +
+            "arbitrary learner-scanned PDF thumbnail content, so no programmatic contrast " +
+            "ratio is determinable — this is the audit's documented inherently indeterminate " +
+            "document-content case, not a product colour token. The badge text is white on a " +
+            "70%-opaque near-black scrim, which the audit visually verified as the correct " +
+            "treatment for legibility over unknown document scans.",
+        },
+      ],
+    });
   });
 
   test("quiz start screen", async ({ page }, info) => {
@@ -74,6 +88,22 @@ test.describe("learner axe WCAG A/AA scans", () => {
     await expect(page.getByText("Page 1 of 3")).toBeVisible();
     await expect(page.getByRole("textbox", { name: "Define osmosis" })).toBeVisible();
     await scanAxeWcagAA(page, "learner-quiz-in-progress", info);
+  });
+
+  test("timed quiz in progress", async ({ page }, info) => {
+    await mockLearnerQuizApis(page, {
+      timed: true,
+      attempt: quizAttempt({
+        started_at: new Date(Date.now() - 5 * 60_000).toISOString(),
+        auto_submit_at: new Date(Date.now() + 25 * 60_000).toISOString(),
+      }),
+    });
+    await page.goto("/learner/courses/c1/quizzes/5");
+    // The genuinely timed state: the countdown is running and answer
+    // controls are editable.
+    await expect(page.getByText(/time remaining/i).first()).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "Define osmosis" })).toBeVisible();
+    await scanAxeWcagAA(page, "learner-quiz-timed", info);
   });
 
   test("quiz submitted review", async ({ page }, info) => {
@@ -104,17 +134,32 @@ test.describe("learner axe WCAG A/AA scans", () => {
     await page.goto("/learner/courses/c1/exams/11");
     await expect(page.getByRole("heading", { name: "Midterm" })).toBeVisible();
     await expect(page.getByLabel("Question", { exact: true })).toBeVisible();
-    // The real PDF canvas is mounted before scanning. The text transcript is
-    // inside a native details disclosure; open it so both representations are
-    // part of the scanned exposed state.
+    // The real PDF page must finish rendering before scanning: canvas
+    // existence alone is transient, and scanning mid-render can make axe
+    // report spurious overlap indeterminacy for the toolbar/transcript.
+    // Selecting the question first renders at 100%, then auto-frames its
+    // region and re-renders at the fitted zoom. Wait for that zoom commit
+    // and then for the region overlay, which is emitted only from the
+    // render-success path for the current zoom.
     await expect(page.locator(".react-pdf__Page canvas").first()).toBeVisible();
+    const zoomPercent = page
+      .getByRole("toolbar", { name: "PDF controls" })
+      .getByText(/^\d+%$/);
+    await expect(zoomPercent).not.toHaveText("100%");
+    await expect(page.getByTestId("region-rect").first()).toBeVisible();
+    // The text transcript is inside a native details disclosure; open it so
+    // both representations are part of the scanned exposed state.
     await page.locator("summary", { hasText: "Text transcript of the PDF" }).click();
     await expect(page.getByText(/Question one handwritten answer/)).toBeVisible();
-    await scanAxeWcagAA(page, "learner-exam-review", info, (builder) =>
-      // Same verified pdf.js transparent-selection-layer false positive as
-      // the staff grading workspace; scoped only to that layer.
-      builder.exclude(".react-pdf__Page__textContent"),
-    );
+    await scanAxeWcagAA(page, "learner-exam-review", info, {
+      configure: (builder) =>
+        // Same verified pdf.js transparent-selection-layer false positive as
+        // the staff grading workspace; scoped only to that layer. The
+        // canvas-adjacent glyph zoom/navigation controls are covered by the
+        // shared harness's exact-button suppressions; no broader section-level
+        // suppression is needed here.
+        builder.exclude(".react-pdf__Page__textContent"),
+    });
   });
 
   test("code project attempt review", async ({ page }, info) => {
@@ -124,6 +169,11 @@ test.describe("learner axe WCAG A/AA scans", () => {
     await page.getByRole("button", { name: /Attempt 1/ }).click();
     await expect(page.getByRole("heading", { name: "Source & annotations" })).toBeVisible();
     await expect(page.getByText("Nice start.")).toBeVisible();
+    // Prism highlighting is asynchronous; wait for real token markup so the
+    // scan cannot race it and scan only unhighlighted plaintext.
+    await expect(
+      page.locator(".source-viewer .token.keyword", { hasText: "def" }).first(),
+    ).toBeVisible();
     await scanAxeWcagAA(page, "learner-project-attempt", info);
   });
 
@@ -136,6 +186,12 @@ test.describe("learner axe WCAG A/AA scans", () => {
     await expect(
       page.getByRole("checkbox", { name: /Enable single-character keyboard shortcuts/i }),
     ).toBeVisible();
+    // Reach the current notification-preference surface, including the
+    // opt-in deadline reminder/digest controls merged into main.
+    await expect(
+      page.getByRole("checkbox", { name: /Deadline reminders/ }),
+    ).toBeVisible();
+    await expect(page.getByRole("radio", { name: /Off/ })).toBeChecked();
     await scanAxeWcagAA(page, "learner-settings", info);
   });
 

@@ -10,7 +10,7 @@ import {
 import { AnnotationMarkdown } from "./AnnotationMarkdown";
 import { MarkdownEditingHint } from "./MarkdownEditingHint";
 import { MarkdownModeToggle } from "./MarkdownModeToggle";
-import { applyMdTool, MD_TOOLS, type MdTool } from "../lib/mdTools";
+import { applyMdTool, MD_TOOLS, mdToolName, type MdTool } from "../lib/mdTools";
 import { Button } from "./Button";
 
 const MAX_EDITOR_HEIGHT = 240;
@@ -142,7 +142,8 @@ export function MarkdownEditor({
           <button
             key={tool.title}
             type="button"
-            aria-label={tool.title}
+            data-md-tool
+            aria-label={mdToolName(tool)}
             title={tool.title}
             disabled={showPreview}
             onClick={() => runMdTool(tool)}

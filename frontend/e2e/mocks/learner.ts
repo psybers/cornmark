@@ -112,6 +112,9 @@ export async function mockBaseLearnerApis(page: Page) {
         learner_grade_release: true,
         learner_regrade_request: true,
         learner_submission_receipt: true,
+        // Opt-in deadline features default off in production.
+        learner_deadline_reminder: false,
+        learner_digest_frequency: "off",
         audiences: { staff: false, learner: true },
       },
     }),
@@ -548,11 +551,15 @@ export async function mockLearnerQuizApis(
   opts: {
     attempt?: Record<string, unknown> | null;
     paginated?: boolean;
+    /** Timed quiz: 30-minute limit; combine with an attempt whose
+     * auto_submit_at is in the future for the live countdown state. */
+    timed?: boolean;
   } = {},
 ) {
   await mockBaseLearnerApis(page);
   let attempt = opts.attempt === undefined ? null : opts.attempt;
-  const detail = opts.paginated ? PAGINATED_QUIZ_DETAIL : QUIZ_DETAIL;
+  const baseDetail = opts.paginated ? PAGINATED_QUIZ_DETAIL : QUIZ_DETAIL;
+  const detail = opts.timed ? { ...baseDetail, time_limit_minutes: 30 } : baseDetail;
   await page.route(/\/api\/v1\/learner\/courses\/c1\/quizzes\/5\/$/, (route) =>
     route.fulfill({ json: detail }),
   );

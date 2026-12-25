@@ -382,7 +382,7 @@ function VersionCard({
               : ""}
           </span>
         </span>
-        <span aria-hidden="true" className="text-3xl leading-none text-slate-600">
+        <span aria-hidden="true" data-disclosure-glyph="" className="text-3xl leading-none text-slate-600">
           {open ? "▾" : "▸"}
         </span>
       </button>
