@@ -47714,6 +47714,19 @@
                         "additionalProperties": {},
                         "readOnly": true,
                         "nullable": true
+                    },
+                    "max_file_bytes": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "max_file_pages": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "template_page_count": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true
                     }
                 },
                 "required": [
@@ -47728,12 +47741,15 @@
                     "group_submissions",
                     "id",
                     "late_acceptance_deadline",
+                    "max_file_bytes",
+                    "max_file_pages",
                     "name",
                     "points_possible",
                     "submission",
                     "submission_detail",
                     "submission_format",
                     "template_available",
+                    "template_page_count",
                     "time_zone"
                 ]
             },

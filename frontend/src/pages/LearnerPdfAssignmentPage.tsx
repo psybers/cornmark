@@ -52,6 +52,14 @@ function errorDetail(e: unknown, fallback: string): string {
   return e instanceof Error ? e.message : fallback;
 }
 
+function formatFileSizeLimit(bytes: number): string {
+  const mebibytes = bytes / (1024 * 1024);
+  if (Number.isInteger(mebibytes)) {
+    return `${mebibytes.toLocaleString()} MiB`;
+  }
+  return `${bytes.toLocaleString()} bytes`;
+}
+
 /** submission_detail is a loosely-typed dict in the contract; the backend
  * shape is the learner submission document (versions newest-first). */
 function asSubmissionDetail(raw: unknown): LearnerPdfSubmission | null {
@@ -99,6 +107,7 @@ export function LearnerPdfAssignmentPage() {
     fieldErrors,
     formError,
     clearFieldError,
+    setLocalFieldError,
     clearErrors,
     applyApiError,
   } = useFormErrors("Upload failed.");
@@ -121,7 +130,14 @@ export function LearnerPdfAssignmentPage() {
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
-    if (!file || !courseId || !Number.isInteger(pid)) return;
+    if (!pdf || !file || !courseId || !Number.isInteger(pid)) return;
+    if (file.size > pdf.max_file_bytes) {
+      setLocalFieldError(
+        "file",
+        `This file is ${formatFileSizeLimit(file.size)}; the maximum is ${formatFileSizeLimit(pdf.max_file_bytes)}. Choose a smaller PDF.`,
+      );
+      return;
+    }
     setSubmitting(true);
     clearErrors();
     setUploadNotice(null);
@@ -197,8 +213,10 @@ export function LearnerPdfAssignmentPage() {
                 blank template PDF
               </InlineLink>
               , fill in your answers in the marked areas, and upload the
-              completed PDF. Your upload must have the same number of
-              pages and page sizes as the template.
+              completed PDF. Your upload must have exactly{" "}
+              {pdf.template_page_count ?? "the template's"} page
+              {pdf.template_page_count === 1 ? "" : "s"} and the same page sizes
+              as the template.
             </p>
           ) : (
             <p className="mt-1 text-amber-700">
@@ -208,6 +226,76 @@ export function LearnerPdfAssignmentPage() {
           )}
         </section>
       ) : null}
+
+      <section
+        aria-labelledby="pdf-submit-heading"
+        className="rounded-lg border border-slate-200 bg-white p-6"
+      >
+        <h2 id="pdf-submit-heading" className="text-lg font-semibold">
+          Submit your work
+        </h2>
+        {availability.canSubmit && !observer ? (
+          <>
+            <p className="mt-1 text-sm text-slate-600">
+              Upload a single PDF. Choosing a file does not upload it — use Upload
+              PDF to save it as your latest submission.
+              {pdf.submission_format === "fixed"
+                ? " It must match the template exactly — same page count and page sizes. "
+                : " "}
+              You can resubmit as often as you like until the
+              deadline — the newest upload is the one that gets graded, and every
+              attempt is kept in your history.
+            </p>
+            <p className="mt-2 text-sm text-slate-600">
+              PDF limits: up to {formatFileSizeLimit(pdf.max_file_bytes)} and{" "}
+              {pdf.max_file_pages.toLocaleString()} pages.
+            </p>
+            <form onSubmit={(e) => void handleSubmit(e)} className="mt-4 space-y-3">
+              <FieldErrorSummary errors={fieldErrors} targets={fieldTargets} />
+              <FormError message={formError} className="text-sm text-red-700" />
+              <FilePicker
+                accept=".pdf,application/pdf"
+                ariaLabel="Choose PDF file"
+                label="Choose PDF"
+                disabled={submitting}
+                fileName={fileName}
+                onChange={(files) => {
+                  const nextFile = files[0] ?? null;
+                  setFile(nextFile);
+                  setFileName(nextFile?.name ?? "");
+                  clearFieldError("file");
+                  if (nextFile && nextFile.size > pdf.max_file_bytes) {
+                    setLocalFieldError(
+                      "file",
+                      `This file is ${formatFileSizeLimit(nextFile.size)}; the maximum is ${formatFileSizeLimit(pdf.max_file_bytes)}. Choose a smaller PDF.`,
+                    );
+                  }
+                }}
+                ariaDescribedby={fieldErrors.file ? "pdf-submission-file-error" : undefined}
+                ariaInvalid={Boolean(fieldErrors.file)}
+              />
+              <FieldErrors id="pdf-submission-file" messages={fieldErrors.file} />
+              <Button
+                variant="primary"
+                size="lg"
+                type="submit"
+                disabled={submitting || !file || file.size > pdf.max_file_bytes}
+              >
+                {submitting ? "Uploading…" : "Upload PDF"}
+              </Button>
+              {/* Persistently mounted live region: text updates in place so
+                  screen readers reliably announce the completion. */}
+              <StatusText tone="polite" className="text-sm font-medium text-emerald-700 empty:m-0">
+                {uploadNotice ?? ""}
+              </StatusText>
+            </form>
+          </>
+        ) : (
+          <p className="mt-1 text-sm text-slate-600">
+            {observer ? "Observer mode is read-only — uploads are unavailable." : availability.reason ?? "Uploads are currently closed."}
+          </p>
+        )}
+      </section>
 
       <LearnerPdfGroupSection
         courseId={courseId}
@@ -235,65 +323,6 @@ export function LearnerPdfAssignmentPage() {
           />
         </section>
       ) : null}
-
-      <section
-        aria-labelledby="pdf-submit-heading"
-        className="rounded-lg border border-slate-200 bg-white p-6"
-      >
-        <h2 id="pdf-submit-heading" className="text-lg font-semibold">
-          Submit your work
-        </h2>
-        {availability.canSubmit && !observer ? (
-          <>
-            <p className="mt-1 text-sm text-slate-600">
-              Upload a single PDF. Choosing a file does not upload it — use Upload
-              PDF to save it as your latest submission.
-              {pdf.submission_format === "fixed"
-                ? " It must match the template exactly — same page count and page sizes. "
-                : " "}
-              You can resubmit as often as you like until the
-              deadline — the newest upload is the one that gets graded, and every
-              attempt is kept in your history.
-            </p>
-            <form onSubmit={(e) => void handleSubmit(e)} className="mt-4 space-y-3">
-              <FieldErrorSummary errors={fieldErrors} targets={fieldTargets} />
-              <FormError message={formError} className="text-sm text-red-700" />
-              <FilePicker
-                accept=".pdf,application/pdf"
-                ariaLabel="Choose PDF file"
-                label="Choose PDF"
-                disabled={submitting}
-                fileName={fileName}
-                onChange={(files) => {
-                  setFile(files[0] ?? null);
-                  setFileName(files[0]?.name ?? "");
-                  clearFieldError("file");
-                }}
-                ariaDescribedby={fieldErrors.file ? "pdf-submission-file-error" : undefined}
-                ariaInvalid={Boolean(fieldErrors.file)}
-              />
-              <FieldErrors id="pdf-submission-file" messages={fieldErrors.file} />
-              <Button
-                variant="primary"
-                size="lg"
-                type="submit"
-                disabled={submitting || !file}
-              >
-                {submitting ? "Uploading…" : "Upload PDF"}
-              </Button>
-              {/* Persistently mounted live region: text updates in place so
-                  screen readers reliably announce the completion. */}
-              <StatusText tone="polite" className="text-sm font-medium text-emerald-700 empty:m-0">
-                {uploadNotice ?? ""}
-              </StatusText>
-            </form>
-          </>
-        ) : (
-          <p className="mt-1 text-sm text-slate-600">
-            {observer ? "Observer mode is read-only — uploads are unavailable." : availability.reason ?? "Uploads are currently closed."}
-          </p>
-        )}
-      </section>
 
       <section aria-labelledby="pdf-attempts-heading">
         <h2 id="pdf-attempts-heading" className="text-lg font-semibold">

@@ -7019,6 +7019,9 @@ export interface components {
             readonly submission_detail: {
                 [key: string]: unknown;
             } | null;
+            readonly max_file_bytes: number;
+            readonly max_file_pages: number;
+            readonly template_page_count: number | null;
         };
         /** @description One leaf question on the learner's PDF assignment with its result. */
         LearnerPdfGradeQuestion: {
