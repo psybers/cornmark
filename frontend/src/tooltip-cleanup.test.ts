@@ -52,7 +52,7 @@ describe("A11Y-26 residual tooltip/truncation cleanup", () => {
       "Grade changed after acceptance.",
     );
     expect(readSource("pages/CourseOverviewPage.tsx")).toContain(
-      "Created in CornMark; link through LTI before grade export",
+      "through LTI before grade export or submission import.",
     );
     expect(readSource("pages/ReviewPage.tsx")).toContain(
       "The gradebook CSV uses the Canvas import format",

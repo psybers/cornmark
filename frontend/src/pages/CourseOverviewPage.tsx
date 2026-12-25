@@ -554,6 +554,13 @@ export function CourseOverviewPage() {
             }
           />
         ) : (
+          <>
+          {assignments.some((a) => a.lms_linked === false) ? (
+            <p className="text-xs text-amber-800">
+              Assignments marked Unlinked were created in CornMark; link them
+              through LTI before grade export or submission import.
+            </p>
+          ) : null}
           <ScrollRegion label="Coursework overview table" className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
             <table className="w-full text-left text-sm tabular-nums">
               <thead className="border-b border-slate-200 bg-slate-50">
@@ -589,17 +596,9 @@ export function CourseOverviewPage() {
                           {chip.label}
                         </StatusBadge>{" "}
                         {a.lms_linked === false ? (
-                          <>
-                            <span
-                              className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-800"
-                            >
-                              Unlinked
-                            </span>
-                            <div className="mt-1 text-xs text-amber-800">
-                              Created in CornMark; link through LTI before grade export
-                              or submission import.
-                            </div>
-                          </>
+                          <span className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-800">
+                            Unlinked
+                          </span>
                         ) : null}
                       </td>
                       <td className="px-3 py-2">{formatPoints(a.points_possible)}</td>
@@ -682,6 +681,7 @@ export function CourseOverviewPage() {
               </tbody>
             </table>
           </ScrollRegion>
+          </>
         )}
       </section>
       {showPackageExport && courseId ? (

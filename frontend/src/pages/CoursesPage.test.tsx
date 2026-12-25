@@ -1360,42 +1360,41 @@ describe("CourseOverviewPage", () => {
     expect(screen.queryByText("Not linked to an LMS")).not.toBeInTheDocument();
   });
 
-  it("explains unlinked CornMark-native assignments in persistent text", async () => {
+  it("explains unlinked CornMark-native assignments once in persistent text", async () => {
+    const unlinked = {
+      points_possible: "10.00",
+      published: true,
+      external_assignment_id: null,
+      has_template: false,
+      has_batches: false,
+      has_confirmed_matches: false,
+      has_grades: false,
+      has_code_project: false,
+      lms_linked: false,
+    };
     stubApi({
       "/api/v1/courses/c1/assignments/": {
-        count: 1,
+        count: 2,
         next: null,
         previous: null,
         results: [
-          {
-            id: "a1",
-            name: "Native quiz",
-            points_possible: "10.00",
-            published: true,
-            external_assignment_id: null,
-            has_template: false,
-            has_batches: false,
-            has_confirmed_matches: false,
-            has_grades: false,
-            has_code_project: false,
-            lms_linked: false,
-          },
+          { ...unlinked, id: "a1", name: "Native quiz" },
+          { ...unlinked, id: "a2", name: "Second native quiz" },
         ],
       },
     });
     renderApp("/courses/c1");
 
-    const stateBadge = await screen.findByText("Open");
-    const unlinkedBadge = screen.getByText("Unlinked");
-    const unlinkedDescription = screen.getByText(
-      "Created in CornMark; link through LTI before grade export or submission import.",
+    const stateBadge = (await screen.findAllByText("Open"))[0];
+    // Each row keeps its compact badge, but the explanation is stated once
+    // for the whole table rather than repeating in every row.
+    expect(screen.getAllByText("Unlinked")).toHaveLength(2);
+    const notes = screen.getAllByText(
+      "Assignments marked Unlinked were created in CornMark; link them through LTI before grade export or submission import.",
     );
+    expect(notes).toHaveLength(1);
     expect(
-      stateBadge.compareDocumentPosition(unlinkedBadge) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(
-      stateBadge.compareDocumentPosition(unlinkedDescription) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
+      notes[0].compareDocumentPosition(stateBadge) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
   });
 

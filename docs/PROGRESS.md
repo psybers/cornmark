@@ -10,6 +10,15 @@ Tracks implementation state per PLAN.md phases and GitHub issues. Commands below
 - **Not run / limitations** — no browser pass; the change only reorders existing inline elements in the same flex row, preserving reading order (note announced before the action it refers to).
 - **Next task** — none; pushed directly to main per small-change workflow.
 
+## Unlinked explanation: single persistent note instead of per-row repetition (branch `fix/unlinked-note-once`, user UX feedback)
+
+- **Task** — user feedback on the prior change: on courses with many unlinked assignments the "Created in CornMark; link through LTI…" explanation repeated in every row and looked horrible; shortening alone was not sufficient.
+- **Change** — the per-row explanation `<div>` under each `Unlinked` badge is removed; rows keep only the compact badge. The guidance is now stated once per table as a persistent visible note rendered directly above the coursework table whenever at least one assignment is unlinked: "Assignments marked Unlinked were created in CornMark; link them through LTI before grade export or submission import." Because the note precedes the table in normal reading order, sighted, keyboard, and screen-reader users all receive the guidance exactly once without hover dependency — consistent with the repo rule against `title`/hover-only essential information. Frontend-only; no backend, API, or contract changes.
+- **Tests** — `CoursesPage.test.tsx` now seeds two unlinked assignments and asserts exactly one note exists (no per-row repetition), both rows keep their `Unlinked` badge, and the note precedes the table content in document order. The `tooltip-cleanup` persistent-explanation pin was updated to the new wording.
+- **Verification** — `cd frontend && pnpm vitest run src/pages/CoursesPage.test.tsx src/tooltip-cleanup.test.ts` passed (**2 files / 32 tests**); `pnpm exec tsc --noEmit` clean; `pnpm lint` clean.
+- **Not run / limitations** — no browser or assistive-technology pass; jsdom verifies document order and uniqueness but not visual spacing.
+- **Next task** — none; merged behavior is live after redeploy.
+
 ## Unlinked badge: drop redundant hover-only `title` tooltip (branch `fix/unlinked-badge-title`, user accessibility request)
 
 - **Task** — user asked whether the "Created in CornMark; link through LTI before grade export or submission import." explanation on the course overview was screen-reader-only text that could be hidden visually. Investigation showed the opposite: the `<div>` is visible persistent text for all users (correct per PLAN.md §4 and the repo rule against hover/`title`-only essential information), while the `Unlinked` badge's `title` attribute was a redundant hover-only tooltip keyboard and touch users cannot reach.
