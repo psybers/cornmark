@@ -41,12 +41,14 @@ function renderEditor({
   items = ITEMS,
   pageCount = 3,
   editable = true,
+  wholeDocumentClickBehavior = "select-only",
   onSaveAll,
   pageTexts,
 }: {
   items?: SelectionItem[];
   pageCount?: number;
   editable?: boolean;
+  wholeDocumentClickBehavior?: "select-only" | "exclude";
   onSaveAll?: (changes: PageSelectionChange[]) => Promise<SelectionItem[]>;
   pageTexts?: { page: number; text: string; source: string }[];
 } = {}) {
@@ -56,6 +58,7 @@ function renderEditor({
       items={items}
       pageCount={pageCount}
       editable={editable}
+      wholeDocumentClickBehavior={wholeDocumentClickBehavior}
       pdfUrl="/api/v1/learner/courses/1/assignments/7/submission/files/71/"
       onSaveAll={saveMock}
       pageTexts={pageTexts}
@@ -89,25 +92,53 @@ describe("PageSelectionThumbEditor", () => {
     ).toBeInTheDocument();
   });
 
-  it("clicking a thumb in whole-document mode excludes just that page", async () => {
+  it("clicking a thumb in whole-document mode selects only that page", async () => {
     const user = userEvent.setup();
     const onSaveAll = renderEditor();
     // Q1 is active by default and on Whole document: every page pressed.
     const page2 = screen.getByRole("button", { name: /^Page 2 —/ });
     expect(page2).toHaveAttribute("aria-pressed", "true");
     await user.click(page2);
-    // Now pages 1 and 3 stay selected for Q1; page 2 is excluded.
-    expect(page2).toHaveAttribute("aria-pressed", "false");
+    // The first click starts an explicit one-page selection.
+    expect(page2).toHaveAttribute("aria-pressed", "true");
+    expect(
+      screen.getByRole("checkbox", { name: "Whole document" }),
+    ).not.toBeChecked();
+    expect(
+      screen.getByText(
+        "Click pages to add or remove them for this question.",
+      ),
+    ).toBeInTheDocument();
     expect(screen.getByText("Not saved — use Save selections.")).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: /^Page 1 —/ }),
-    ).toHaveAttribute("aria-pressed", "true");
+    ).toHaveAttribute("aria-pressed", "false");
     expect(
       screen.getByRole("button", { name: /^Page 3 —/ }),
+    ).toHaveAttribute("aria-pressed", "false");
+    expect(page2).toHaveAccessibleName(/selected for Problem 1; activate to remove/);
+    // Save persists the explicit one-page selection for Q1 only.
+    await user.click(screen.getByRole("button", { name: "Save selections" }));
+    await waitFor(() => expect(onSaveAll).toHaveBeenCalledTimes(1));
+    expect(onSaveAll).toHaveBeenCalledWith([
+      { question_id: 21, pages: [2] },
+    ]);
+  });
+
+  it("keeps staff whole-document clicks as single-page exclusions", async () => {
+    const user = userEvent.setup();
+    const onSaveAll = renderEditor({ wholeDocumentClickBehavior: "exclude" });
+    const page2 = screen.getByRole("button", { name: /^Page 2 —/ });
+
+    expect(
+      screen.getByText("Every page is shown to graders — click a page to exclude it."),
+    ).toBeInTheDocument();
+    await user.click(page2);
+
+    expect(page2).toHaveAttribute("aria-pressed", "false");
+    expect(
+      screen.getByRole("button", { name: /^Page 1 —/ }),
     ).toHaveAttribute("aria-pressed", "true");
-    // Q1's chip appears on the still-included pages.
-    expect(screen.getAllByText("Q1").length).toBeGreaterThan(0);
-    // Save persists the explicit subset for Q1 only.
     await user.click(screen.getByRole("button", { name: "Save selections" }));
     await waitFor(() => expect(onSaveAll).toHaveBeenCalledTimes(1));
     expect(onSaveAll).toHaveBeenCalledWith([
@@ -163,14 +194,14 @@ describe("PageSelectionThumbEditor", () => {
   it("saves changes for multiple questions in one click", async () => {
     const user = userEvent.setup();
     const onSaveAll = renderEditor();
-    // Q1 (whole): exclude page 1 -> [2,3]. Q2 already has [2]; add page 1.
+    // Q1 (whole): select page 1. Q2 already has [2]; add page 1.
     await user.click(screen.getByRole("button", { name: /^Page 1 —/ }));
     await user.click(screen.getByRole("button", { name: /Q2 Problem 2/ }));
     await user.click(screen.getByRole("button", { name: /^Page 1 —/ }));
     await user.click(screen.getByRole("button", { name: "Save selections" }));
     await waitFor(() => expect(onSaveAll).toHaveBeenCalledTimes(1));
     expect(onSaveAll).toHaveBeenCalledWith([
-      { question_id: 21, pages: [2, 3] },
+      { question_id: 21, pages: [1] },
       { question_id: 22, pages: [1, 2] },
     ]);
   });
@@ -203,6 +234,7 @@ describe("PageSelectionThumbEditor", () => {
         items={items}
         pageCount={2}
         editable
+        wholeDocumentClickBehavior="select-only"
         pdfUrl="/api/v1/learner/courses/1/assignments/7/submission/files/71/"
         onSaveAll={vi.fn(async () => items)}
       />,
@@ -217,6 +249,7 @@ describe("PageSelectionThumbEditor", () => {
         items={nextItems}
         pageCount={2}
         editable
+        wholeDocumentClickBehavior="select-only"
         pdfUrl="/api/v1/learner/courses/1/assignments/7/submission/files/71/"
         onSaveAll={vi.fn(async () => nextItems)}
       />,

@@ -103,6 +103,7 @@ export function LearnerPdfSelectionsSection({
           items={doc.selections}
           pageCount={pageCount ?? 0}
           editable={doc.editable && !observer}
+          wholeDocumentClickBehavior="select-only"
           pageTexts={
             pageTextDoc?.status === "complete" ? pageTextDoc.pages : undefined
           }
