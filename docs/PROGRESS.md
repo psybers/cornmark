@@ -2,6 +2,14 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## Unlinked badge: drop redundant hover-only `title` tooltip (branch `fix/unlinked-badge-title`, user accessibility request)
+
+- **Task** — user asked whether the "Created in CornMark; link through LTI before grade export or submission import." explanation on the course overview was screen-reader-only text that could be hidden visually. Investigation showed the opposite: the `<div>` is visible persistent text for all users (correct per PLAN.md §4 and the repo rule against hover/`title`-only essential information), while the `Unlinked` badge's `title` attribute was a redundant hover-only tooltip keyboard and touch users cannot reach.
+- **Change** — removed the `title` attribute from the `Unlinked` badge on `CourseOverviewPage.tsx`; the visible persistent explanation remains the single source of the guidance, so nothing is lost for screen-reader or keyboard users. Frontend-only; no backend, API, or contract changes.
+- **Verification** — `cd frontend && pnpm vitest run src/pages/CoursesPage.test.tsx src/tooltip-cleanup.test.ts` passed (**2 files / 32 tests**); `pnpm lint` clean; `tsc --noEmit` clean. The `tooltip-cleanup` meta-test already pins the persistent visible explanation and remains green.
+- **Not run / limitations** — no browser or assistive-technology pass; the change removes a hover-only attribute and does not alter visible rendering or reading order.
+- **Next task** — none; merged behavior is live after redeploy.
+
 ## Package export consolidation to course overview (branch `devin/export-placement`, user UX feedback)
 
 - **Change** — user feedback on PR #628: row-level **Export** actions on the exam (Course detail), PDF assignment, quiz, and code-project list pages sat inconsistently (mid-row in tables whose trailing column is submission progress). Per user direction, single-assessment export shortcuts were removed from all four list surfaces; package export/import now lives only on the course overview, whose multi-select dialog already covers single-assessment export by selecting one row. The now-dead `initialRefs` single-assessment shortcut prop was removed from `CoursePackageExportDialog` along with its disabled-checkbox branch. Import mode in the type-specific duplicate dialogs is unchanged. The staff-permissions help article no longer claims row-level export.

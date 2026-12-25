@@ -592,7 +592,6 @@ export function CourseOverviewPage() {
                           <>
                             <span
                               className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-800"
-                              title="Not linked to an LMS assignment yet — created in CornMark. Grade export and submission import are disabled until it is linked via LTI."
                             >
                               Unlinked
                             </span>
