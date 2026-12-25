@@ -8,6 +8,8 @@ import {
   getCourse,
   getExamTemplate,
   listAllAssignments,
+  listCodeProjects,
+  listQuizzes,
   updateAssignmentRegradeWindow,
   type Assignment,
   type AssignmentRegradeWindow,
@@ -44,22 +46,80 @@ function isExamMapped(a: Assignment): boolean {
   );
 }
 
+type WorkflowKind = "exam" | "pdf" | "quiz" | "project";
+
+function mappedWorkflow(a: Assignment): WorkflowKind | null {
+  if (a.has_pdf_assignment || a.ingestion_mode === "student_uploads") return "pdf";
+  if (a.has_quiz) return "quiz";
+  if (a.has_code_project) return "project";
+  if (isExamMapped(a) || a.ingestion_mode === "uploaded_scans") return "exam";
+  return null;
+}
+
+const WORKFLOW_LABELS: Record<WorkflowKind, string> = {
+  exam: "Exam",
+  pdf: "Assignment",
+  quiz: "Quiz",
+  project: "Code project",
+};
+
+const WORKFLOW_CARD_NOUNS: Record<WorkflowKind, string> = {
+  exam: "exam",
+  pdf: "assignment",
+  quiz: "quiz",
+  project: "project",
+};
+
+const WORKFLOW_NOUNS: Record<WorkflowKind, string> = {
+  exam: "an exam",
+  pdf: "a direct-upload assignment",
+  quiz: "a quiz",
+  project: "a code project",
+};
+
+function incompatibleWorkflowReason(
+  option: WorkflowKind,
+  current: WorkflowKind | null,
+): string | undefined {
+  if (!current || current === option) return undefined;
+  return `Unavailable — this assignment is already set up as ${WORKFLOW_NOUNS[current]}; one assignment uses only one CornMark workflow.`;
+}
+
 function SetupOption({
   title,
   description,
   to,
   linkLabel,
   disabledReason,
+  current = false,
 }: {
   title: string;
   description: string;
   to: string;
   linkLabel: string;
   disabledReason?: string;
+  current?: boolean;
 }) {
+  const unavailable = Boolean(disabledReason);
   return (
-    <div className="flex flex-col rounded-lg border border-slate-200 bg-white p-5">
-      <h2 className="font-semibold text-slate-900">{title}</h2>
+    <div
+      className={`flex flex-col rounded-lg border p-5 ${
+        unavailable ? "border-slate-200 bg-slate-50" : "border-slate-200 bg-white"
+      }`}
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="font-semibold text-slate-900">{title}</h2>
+        {current ? (
+          <span className="rounded bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800">
+            Current workflow
+          </span>
+        ) : null}
+        {unavailable ? (
+          <span className="rounded bg-slate-200 px-2 py-0.5 text-xs font-medium text-slate-700">
+            Unavailable
+          </span>
+        ) : null}
+      </div>
       <p className="mt-2 flex-1 text-sm text-slate-600">{description}</p>
       <div className="mt-4">
         {disabledReason ? (
@@ -103,6 +163,10 @@ export function AssignmentSetupPage({
   const [assignment, setAssignment] = useState<Assignment | null>(null);
   const [windowDoc, setWindowDoc] = useState<AssignmentRegradeWindow | null>(null);
   const [examTemplate, setExamTemplate] = useState<ExamTemplate | null>(null);
+  const [workflowEntities, setWorkflowEntities] = useState<{
+    quizId: number | null;
+    projectId: number | null;
+  }>({ quizId: null, projectId: null });
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -132,6 +196,21 @@ export function AssignmentSetupPage({
       const found = all.find((a) => a.id === assignmentId) ?? null;
       setCourse(courseDetail);
       setAssignment(found);
+      const staff = courseDetail.role === "instructor" || courseDetail.role === "ta";
+      if (found && staff && (found.has_quiz || found.has_code_project)) {
+        const [quizzes, projects] = await Promise.all([
+          found.has_quiz ? listQuizzes(courseId).catch(() => []) : Promise.resolve([]),
+          found.has_code_project ? listCodeProjects(courseId).catch(() => []) : Promise.resolve([]),
+        ]);
+        const quiz = quizzes.find((q) => String(q.assignment_id) === String(found.id));
+        const project = projects.find((p) => String(p.assignment_id) === String(found.id));
+        setWorkflowEntities({
+          quizId: quiz?.id ?? null,
+          projectId: project?.id ?? null,
+        });
+      } else {
+        setWorkflowEntities({ quizId: null, projectId: null });
+      }
       if (found) {
         const doc = await getAssignmentRegradeWindow(courseId, Number(found.id));
         setWindowDoc(doc);
@@ -240,11 +319,18 @@ export function AssignmentSetupPage({
 
   const isInstructor = course.role === "instructor";
   const isStaff = isInstructor || course.role === "ta";
-  const alreadyMapped =
-    isExamMapped(assignment) ||
-    assignment.has_pdf_assignment ||
-    assignment.has_code_project ||
-    assignment.has_quiz;
+  const workflow = mappedWorkflow(assignment);
+  const alreadyMapped = workflow !== null;
+  const reviewTargets: Record<WorkflowKind, string> = {
+    exam: `/courses/${courseId}/exams/${assignmentId}/exam-template`,
+    pdf: `/courses/${courseId}/assignments/${assignmentId}`,
+    quiz: workflowEntities.quizId
+      ? `/courses/${courseId}/quizzes/${workflowEntities.quizId}`
+      : `/courses/${courseId}/quizzes`,
+    project: workflowEntities.projectId
+      ? `/courses/${courseId}/code-projects/${workflowEntities.projectId}`
+      : `/courses/${courseId}/code-projects`,
+  };
 
   return (
     <div className="space-y-6">
@@ -269,10 +355,11 @@ export function AssignmentSetupPage({
               ? "This CornMark assignment is not linked to the LMS yet — grade export and submission import stay disabled until it is linked via LTI."
               : "Choose how students submit work for this LMS assignment. CornMark links to the existing LMS assignment; it never creates one."}
         </p>
-        {variant === "setup" && alreadyMapped ? (
+        {variant === "setup" && alreadyMapped && workflow ? (
           <p role="status" className="mt-2 text-sm text-amber-700">
-            This assignment already has CornMark grading set up — pick an option
-            below only to review or change it.
+            Current workflow: {WORKFLOW_LABELS[workflow]}. Use the{" "}
+            {WORKFLOW_CARD_NOUNS[workflow]} card to review it; the other setup choices
+            are unavailable.
           </p>
         ) : null}
       </div>
@@ -355,38 +442,62 @@ export function AssignmentSetupPage({
           <SetupOption
             title="Exam"
             description="For in-person paper exams. Upload a blank template, split scanned packets, verify student matches, grade against a rubric matrix, and export scores."
-            to={`/courses/${courseId}/exams/${assignmentId}/exam-template`}
-            linkLabel="Set up exam"
+            to={reviewTargets.exam}
+            linkLabel={workflow === "exam" ? "Review exam setup" : "Set up exam"}
             disabledReason={
-              isStaff ? undefined : "Exam setup requires staff access."
+              isStaff
+                ? incompatibleWorkflowReason("exam", workflow)
+                : "Exam setup requires staff access."
             }
+            current={workflow === "exam"}
           />
           <SetupOption
             title="Assignment"
             description="Students upload a single PDF per attempt (worksheets, problem sets). Optional group submissions; instructors grade each submission against an outline and rubric."
-            to={`/courses/${courseId}/assignments?new=1&assignment=${assignmentId}`}
-            linkLabel="Set up assignment"
-            disabledReason={
-              isStaff ? undefined : "Assignment setup requires staff access."
+            to={
+              workflow === "pdf"
+                ? reviewTargets.pdf
+                : `/courses/${courseId}/assignments?new=1&assignment=${assignmentId}`
             }
+            linkLabel={workflow === "pdf" ? "Review assignment" : "Set up assignment"}
+            disabledReason={
+              isStaff
+                ? incompatibleWorkflowReason("pdf", workflow)
+                : "Assignment setup requires staff access."
+            }
+            current={workflow === "pdf"}
           />
           <SetupOption
             title="Quiz"
             description="Auto-graded quizzes with manual grading fallback, attempts, and LMS grade export once linked."
-            to={`/courses/${courseId}/quizzes?new=1&assignment=${assignmentId}`}
-            linkLabel="Set up quiz"
-            disabledReason={
-              isStaff ? undefined : "Quiz setup requires staff access."
+            to={
+              workflow === "quiz"
+                ? reviewTargets.quiz
+                : `/courses/${courseId}/quizzes?new=1&assignment=${assignmentId}`
             }
+            linkLabel={workflow === "quiz" ? "Review quiz" : "Set up quiz"}
+            disabledReason={
+              isStaff
+                ? incompatibleWorkflowReason("quiz", workflow)
+                : "Quiz setup requires staff access."
+            }
+            current={workflow === "quiz"}
           />
           <SetupOption
             title="Code project"
             description="Students write and submit code in a chosen language. Automated tests plus manual rubric criteria, with attempt limits and cooldowns."
-            to={`/courses/${courseId}/code-projects?new=1&assignment=${assignmentId}`}
-            linkLabel="Set up project"
-            disabledReason={
-              isStaff ? undefined : "Project setup requires staff access."
+            to={
+              workflow === "project"
+                ? reviewTargets.project
+                : `/courses/${courseId}/code-projects?new=1&assignment=${assignmentId}`
             }
+            linkLabel={workflow === "project" ? "Review project" : "Set up project"}
+            disabledReason={
+              isStaff
+                ? incompatibleWorkflowReason("project", workflow)
+                : "Project setup requires staff access."
+            }
+            current={workflow === "project"}
           />
         </div>
       ) : null}
