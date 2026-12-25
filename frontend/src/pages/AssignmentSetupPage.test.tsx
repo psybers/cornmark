@@ -37,6 +37,7 @@ const ASSIGNMENT = {
   has_grades: false,
   has_code_project: false,
   has_pdf_assignment: false,
+  has_quiz: false,
 };
 
 function stubApi(overrides: Record<string, unknown> = {}) {
@@ -129,6 +130,121 @@ describe("AssignmentSetupPage", () => {
       "href",
       "/courses/c1/code-projects?new=1&assignment=13",
     );
+  });
+
+  it("keeps only the current quiz workflow prominent after mapping", async () => {
+    const mapped = { ...ASSIGNMENT, has_quiz: true };
+    stubApi({
+      "/api/v1/courses/c1/assignments/": {
+        count: 1,
+        next: null,
+        previous: null,
+        results: [mapped],
+      },
+      "/api/v1/courses/c1/assignments/13/": mapped,
+      "/api/v1/courses/c1/quizzes/": [
+        { id: 41, assignment_id: 13, assignment_name: "Quiz 1" },
+      ],
+    });
+    renderApp("/courses/c1/assignments/13/setup");
+
+    expect(
+      await screen.findByText(
+        "Current workflow: Quiz. Use the quiz card to review it; the other setup choices are unavailable.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Current workflow")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Review quiz" })).toHaveAttribute(
+      "href",
+      "/courses/c1/quizzes/41",
+    );
+    expect(screen.queryByRole("link", { name: "Set up exam" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Set up assignment" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Set up quiz" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Set up project" })).not.toBeInTheDocument();
+    expect(
+      screen.getAllByText(/Unavailable — this assignment is already set up as a quiz/),
+    ).toHaveLength(3);
+  });
+
+  it("offers a safe exam review path and disables other workflow choices", async () => {
+    const mapped = { ...ASSIGNMENT, has_template: true };
+    stubApi({
+      "/api/v1/courses/c1/assignments/": {
+        count: 1,
+        next: null,
+        previous: null,
+        results: [mapped],
+      },
+      "/api/v1/courses/c1/assignments/13/": mapped,
+    });
+    renderApp("/courses/c1/assignments/13/setup");
+
+    expect(
+      await screen.findByText(
+        "Current workflow: Exam. Use the exam card to review it; the other setup choices are unavailable.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Review exam setup" })).toHaveAttribute(
+      "href",
+      "/courses/c1/exams/13/exam-template",
+    );
+    expect(screen.queryByRole("link", { name: "Set up assignment" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Set up quiz" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Set up project" })).not.toBeInTheDocument();
+  });
+
+  it("links a mapped direct-upload assignment to its existing workflow", async () => {
+    const mapped = { ...ASSIGNMENT, has_pdf_assignment: true };
+    stubApi({
+      "/api/v1/courses/c1/assignments/": {
+        count: 1,
+        next: null,
+        previous: null,
+        results: [mapped],
+      },
+      "/api/v1/courses/c1/assignments/13/": mapped,
+    });
+    renderApp("/courses/c1/assignments/13/setup");
+
+    expect(
+      await screen.findByText(
+        "Current workflow: Assignment. Use the assignment card to review it; the other setup choices are unavailable.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Review assignment" })).toHaveAttribute(
+      "href",
+      "/courses/c1/assignments/13",
+    );
+    expect(screen.queryByRole("link", { name: "Set up assignment" })).not.toBeInTheDocument();
+  });
+
+  it("resolves a mapped code project review link without reopening creation", async () => {
+    const mapped = { ...ASSIGNMENT, has_code_project: true };
+    stubApi({
+      "/api/v1/courses/c1/assignments/": {
+        count: 1,
+        next: null,
+        previous: null,
+        results: [mapped],
+      },
+      "/api/v1/courses/c1/assignments/13/": mapped,
+      "/api/v1/courses/c1/code-projects/": [
+        { id: 51, assignment_id: 13, assignment_name: "Quiz 1" },
+      ],
+    });
+    renderApp("/courses/c1/assignments/13/setup");
+
+    expect(
+      await screen.findByText(
+        "Current workflow: Code project. Use the project card to review it; the other setup choices are unavailable.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Review project" })).toHaveAttribute(
+      "href",
+      "/courses/c1/code-projects/51",
+    );
+    expect(screen.queryByRole("link", { name: "Set up project" })).not.toBeInTheDocument();
   });
 
   it("shows the regrade window and saves an override", async () => {
