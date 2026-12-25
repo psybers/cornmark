@@ -260,7 +260,7 @@ export function VerifyMatchesPage() {
       ) : null}
 
       <div className="flex flex-wrap items-center gap-3">
-        <div className="flex gap-1" role="group" aria-label="Status filter">
+        <div className="flex flex-wrap gap-1" role="group" aria-label="Status filter">
           {STATUS_FILTERS.map((f) => (
             <button
               key={f.value}
@@ -698,7 +698,7 @@ function PacketCard({
   };
 
   return (
-    <section className="rounded-lg border border-slate-200 bg-white p-3">
+    <section className="min-w-0 rounded-lg border border-slate-200 bg-white p-3">
       <header className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <input
