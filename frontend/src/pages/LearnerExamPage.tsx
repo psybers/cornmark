@@ -298,10 +298,25 @@ export function LearnerExamPage() {
     if (!focusQuestionAfterNavigationRef.current || !selectedQuestion) return;
     const frame = window.requestAnimationFrame(() => {
       focusQuestionAfterNavigationRef.current = false;
-      selectedQuestionHeadingRef.current?.focus({ preventScroll: true });
+      // No preventScroll: in the narrow/stacked layout the detail panel sits
+      // below the full-height PDF pane, so the focus movement must scroll the
+      // panel (and the heading inside its scroll region) into view or keyboard
+      // users activating "View details for Question N" see nothing happen.
+      selectedQuestionHeadingRef.current?.focus();
     });
     return () => window.cancelAnimationFrame(frame);
   }, [selectedQuestion]);
+
+  // The detail panel's scroll region is a persistent element whose scrollTop
+  // survives question switches; the remounted content is a *different*
+  // question, so a stale mid-scroll position would hide the new question's
+  // heading and score. Reset it on every switch — including switches that do
+  // not move focus (question strip, select, previous/next).
+  useEffect(() => {
+    const heading = selectedQuestionHeadingRef.current;
+    const scroller = heading?.closest("[data-scroll-region]");
+    if (scroller instanceof HTMLElement) scroller.scrollTop = 0;
+  }, [questionId]);
 
   const onRequestFiled = useCallback(
     (qid: number, summary: LearnerExamRegradeRequestSummary) => {

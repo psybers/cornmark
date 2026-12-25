@@ -305,6 +305,23 @@ describe("LearnerExamPage", () => {
     ).toContainElement(screen.getByRole("heading", { level: 2, name: "Question 2" }));
   });
 
+  it("resets the detail panel scroll position when the question changes", async () => {
+    stubFetch();
+    renderPage();
+    await screen.findByRole("heading", { name: "Midterm" });
+
+    const scroller = screen.getByRole("region", { name: "Question panel" });
+    // jsdom performs no layout, so scrollTop is a plain property — enough to
+    // pin that a stale mid-scroll position is cleared on question switch.
+    scroller.scrollTop = 120;
+
+    await userEvent.click(screen.getByRole("button", { name: /Question 2: 5\.00/ }));
+    await waitFor(() => {
+      expect(screen.getByLabelText("Question")).toHaveValue("2");
+    });
+    expect(scroller.scrollTop).toBe(0);
+  });
+
   it("shows an empty state when no acknowledged exam version is available", async () => {
     stubFetch({ ...EXAM_DETAIL, version: null, files: [], total: null });
     renderPage();

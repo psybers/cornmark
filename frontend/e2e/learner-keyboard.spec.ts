@@ -107,6 +107,24 @@ test.describe("learner keyboard walkthroughs", () => {
     await expect(page.getByText("Good work overall.", { exact: true })).toBeVisible();
   });
 
+  test("overview navigation scrolls the focused question into view in the stacked layout", async ({
+    page,
+  }) => {
+    // Below the lg breakpoint the detail panel stacks below the full-height
+    // PDF pane; the focus movement must be visible, not land off-screen.
+    await page.setViewportSize({ width: 400, height: 800 });
+    await mockLearnerExamApis(page);
+    await page.goto("/learner/courses/c1/exams/11");
+    await expect(page.getByRole("heading", { name: "Midterm" })).toBeVisible();
+
+    const heading = page.getByRole("heading", { level: 2, name: "Question 2" });
+    await page
+      .getByRole("button", { name: "View details for Question 2" })
+      .press("Enter");
+    await expect(heading).toBeFocused();
+    await expect(heading).toBeInViewport();
+  });
+
   test("project attempt accordion, annotation jump, and regrade dispute", async ({ page }) => {
     await mockLearnerProjectApis(page);
     await page.goto("/learner/courses/c1/code-projects/7");
