@@ -134,10 +134,14 @@ test.describe("learner axe WCAG A/AA scans", () => {
     await page.goto("/learner/courses/c1/exams/11");
     await expect(page.getByRole("heading", { name: "Midterm" })).toBeVisible();
     await expect(page.getByLabel("Question", { exact: true })).toBeVisible();
-    // The real PDF canvas is mounted before scanning. The text transcript is
-    // inside a native details disclosure; open it so both representations are
-    // part of the scanned exposed state.
+    // The real PDF page must finish rendering before scanning: canvas
+    // existence alone is transient, and scanning mid-render can make axe
+    // report spurious overlap indeterminacy for the toolbar/transcript. The
+    // question-region overlay is emitted only from the render-success path.
     await expect(page.locator(".react-pdf__Page canvas").first()).toBeVisible();
+    await expect(page.getByTestId("region-rect").first()).toBeVisible();
+    // The text transcript is inside a native details disclosure; open it so
+    // both representations are part of the scanned exposed state.
     await page.locator("summary", { hasText: "Text transcript of the PDF" }).click();
     await expect(page.getByText(/Question one handwritten answer/)).toBeVisible();
     await scanAxeWcagAA(page, "learner-exam-review", info, {
