@@ -1894,7 +1894,14 @@ def _flagged_enrollment(
         provider_user_id=provider_user_id,
         name=f"Student {provider_user_id}",
     )
-    return Enrollment.objects.create(course=course, student=student, needs_review=flagged)
+    return Enrollment.objects.create(
+        course=course,
+        student=student,
+        needs_review=flagged,
+        review_changes=(
+            [{"field": "state", "previous": "inactive", "current": "active"}] if flagged else []
+        ),
+    )
 
 
 def _roster_review_url(course: Course) -> str:
@@ -1921,7 +1928,11 @@ def test_roster_review_clears_named_enrollments_only(
     second.refresh_from_db()
     foreign.refresh_from_db()
     assert first.needs_review is False
+    assert first.review_changes == []
     assert second.needs_review is True
+    assert second.review_changes == [
+        {"field": "state", "previous": "inactive", "current": "active"}
+    ]
     assert foreign.needs_review is True
 
 

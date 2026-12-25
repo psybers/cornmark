@@ -438,6 +438,7 @@ export async function listAllCourseJobs(courseId: string): Promise<Job[]> {
 // --- Course roster (P02-04) -------------------------------------------------
 
 export type RosterEnrollment = components["schemas"]["RosterEnrollment"];
+export type RosterReviewChange = components["schemas"]["RosterReviewChange"];
 
 export type RosterListResponse =
   paths["/api/v1/courses/{course_id}/roster/"]["get"]["responses"][200]["content"]["application/json"];
