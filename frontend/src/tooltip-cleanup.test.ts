@@ -26,13 +26,7 @@ describe("A11Y-26 residual tooltip/truncation cleanup", () => {
     // The remaining uses are deliberate compact hierarchical/navigation
     // presentations, not sole-tooltip values. Their complete values are
     // programmatically available as asserted below.
-    expect(offenders).toEqual([
-      "components/CourseContextChip.tsx",
-      "components/FileTree.tsx",
-    ]);
-    expect(readSource("components/CourseContextChip.tsx")).toContain(
-      "aria-label={`Back to ${destination}`}",
-    );
+    expect(offenders).toEqual(["components/FileTree.tsx"]);
     expect(readSource("components/FileTree.tsx")).toContain(
       '<span className="sr-only">{item.path}</span>',
     );

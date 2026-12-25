@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -58,6 +58,37 @@ describe("CourseContextChip", () => {
     const link = await screen.findByRole("link", { name: "Back to CS 201" });
     expect(link).toHaveAttribute("href", "/?course=c1");
     expect(link).toHaveAttribute("title", "Back to CS 201");
+  });
+
+  it("wraps long course names instead of truncating them", async () => {
+    const longName = "Biology 303 - Advanced Physiology and Cellular Mechanisms";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        jsonResponse({
+          course_links: [
+            {
+              id: "l1",
+              course_id: "c1",
+              course_name: longName,
+              status: "approved",
+              auto_approved: false,
+              enrollment_id: "e1",
+              student_name: "Alex Doe",
+              enrollment_state: "active",
+              decided_at: null,
+              created_at: "2026-01-01T00:00:00Z",
+            },
+          ],
+        }),
+      ),
+    );
+    renderAt("/learner/courses/c1/assignments/p1");
+    const link = await screen.findByRole("link", { name: `Back to ${longName}` });
+    // jsdom cannot measure layout, so assert the truncation utility is gone:
+    // the full destination stays visible by wrapping instead of clipping.
+    const destinationSpan = within(link).getByText(longName);
+    expect(destinationSpan).not.toHaveClass("truncate");
   });
 
   it("is hidden on staff course pages", () => {
