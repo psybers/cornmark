@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
+import { pdfjs } from "react-pdf";
+import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 
 import {
   ApiError,
@@ -33,6 +35,83 @@ import { STAFF_HELP } from "../lib/helpTargets";
 import { usePageTitle } from "../lib/usePageTitle";
 import { InlineError } from "../components/states";
 import { Button } from "../components/Button";
+
+pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
+
+function formatFileSizeLimit(bytes: number): string {
+  const mebibytes = bytes / (1024 * 1024);
+  if (Number.isInteger(mebibytes)) {
+    return `${mebibytes.toLocaleString()} MiB`;
+  }
+  if (bytes >= 1024 * 1024) {
+    return `${mebibytes.toFixed(1)} MiB`;
+  }
+  return `${bytes.toLocaleString()} bytes`;
+}
+
+function pluralPages(count: number): string {
+  return `${count.toLocaleString()} page${count === 1 ? "" : "s"}`;
+}
+
+async function countPdfPages(file: File): Promise<number | null> {
+  // pdf.js is already part of the scan-review bundle. Counting client-side
+  // is a preflight convenience only; corrupt/unreadable files remain the
+  // server's authoritative validation path. jsdom tests may not provide
+  // either object URLs or the real getDocument implementation.
+  if (
+    typeof pdfjs.getDocument !== "function" ||
+    typeof URL.createObjectURL !== "function"
+  ) {
+    return null;
+  }
+  const url = URL.createObjectURL(file);
+  let loadingTask: ReturnType<typeof pdfjs.getDocument> | null = null;
+  try {
+    loadingTask = pdfjs.getDocument({ url });
+    const document = await loadingTask.promise;
+    return document.numPages;
+  } catch {
+    return null;
+  } finally {
+    URL.revokeObjectURL(url);
+    if (loadingTask) {
+      void loadingTask.destroy().catch(() => undefined);
+    }
+  }
+}
+
+function errorDetail(err: unknown, fallback: string): string {
+  if (err instanceof ApiError) {
+    const fieldErrors = err.fieldErrors
+      ? Object.entries(err.fieldErrors)
+          .map(([field, messages]) => `${field}: ${messages.join(" ")}`)
+          .join("; ")
+      : "";
+    return fieldErrors ? `${err.message} (${fieldErrors})` : err.message;
+  }
+  return err instanceof Error ? err.message : fallback;
+}
+
+function scanUploadErrorMessage(err: unknown): string {
+  const rawDetail = errorDetail(err, "Upload failed.");
+  const detail = rawDetail.replace(
+    /(\d[\d,]*)-byte limit/g,
+    (_match, digits: string) =>
+      `${formatFileSizeLimit(Number(digits.replace(/,/g, "")))} limit`,
+  );
+  const lower = detail.toLowerCase();
+  const rawLower = rawDetail.toLowerCase();
+  if (lower.includes("byte limit") || rawLower.includes("byte limit")) {
+    return `${detail} Split the scan into complete-packet-aligned files or reduce the scan resolution, then upload the smaller files.`;
+  }
+  if (lower.includes("page limit")) {
+    return `${detail} Split the scan into smaller files, ending every file at a complete-packet boundary.`;
+  }
+  if (lower.includes("not a multiple")) {
+    return `${detail} Split or rescan the batch so every upload contains only complete fixed-size packets; incomplete packets are rejected.`;
+  }
+  return detail;
+}
 
 export function ScanBatchesPage() {
   usePageTitle("Scan batches");
@@ -111,6 +190,13 @@ function ScanBatchesPanel({
   const [detail, setDetail] = useState<ScanBatchDetail | null>(null);
   const [versions, setVersions] = useState<TemplateVersion[]>([]);
   const [file, setFile] = useState<File | null>(null);
+  const [filePageCount, setFilePageCount] = useState<number | null>(null);
+  const [filePageCounting, setFilePageCounting] = useState(false);
+  const fileSelectionRef = useRef(0);
+  const [limits, setLimits] = useState<{
+    maxFileBytes: number;
+    maxFilePages: number;
+  } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -122,6 +208,11 @@ function ScanBatchesPanel({
       ]);
       setBatches(res.results);
       setVersions(tpl);
+      setLimits(
+        Number.isFinite(res.max_file_bytes) && Number.isFinite(res.max_file_pages)
+          ? { maxFileBytes: res.max_file_bytes, maxFilePages: res.max_file_pages }
+          : null,
+      );
       setError(null);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Failed to load batches.");
@@ -162,17 +253,66 @@ function ScanBatchesPanel({
     return () => clearInterval(timer);
   }, [unresolved, detailId, refresh, openBatch]);
 
+  const packetVersions = versions
+    .map((version) => ({
+      label: version.label,
+      pages: version.current_revision?.page_count ?? null,
+    }))
+    .filter(
+      (version): version is { label: string; pages: number } =>
+        typeof version.pages === "number" && version.pages > 0,
+    );
+  const packetSizes = Array.from(new Set(packetVersions.map((v) => v.pages)));
+  const packetRequirementText = packetVersions.length
+    ? packetVersions
+        .map((v) => `version ${v.label}: ${pluralPages(v.pages)} per packet`)
+        .join("; ")
+    : "";
+
+  let fileValidationError: string | null = null;
+  if (file && limits && file.size > limits.maxFileBytes) {
+    fileValidationError = `This file is ${formatFileSizeLimit(file.size)}; the maximum is ${formatFileSizeLimit(limits.maxFileBytes)}. Reduce the scan resolution or split the scan into complete-packet-aligned files.`;
+  } else if (file && limits && filePageCount !== null && filePageCount > limits.maxFilePages) {
+    fileValidationError = `This PDF has ${pluralPages(filePageCount)}; the maximum is ${pluralPages(limits.maxFilePages)}. Split the scan into smaller files, ending every file at a complete-packet boundary.`;
+  } else if (
+    file &&
+    filePageCount !== null &&
+    packetSizes.length > 0 &&
+    !packetSizes.some((size) => filePageCount % size === 0)
+  ) {
+    fileValidationError = `This PDF has ${pluralPages(filePageCount)}, which cannot make complete packets for ${packetRequirementText}. Split or rescan the batch so every upload ends at a packet boundary.`;
+  }
+
+  const chooseFile = (nextFile: File | null) => {
+    const selection = fileSelectionRef.current + 1;
+    fileSelectionRef.current = selection;
+    setFile(nextFile);
+    setFilePageCount(null);
+    setFilePageCounting(Boolean(nextFile));
+    setError(null);
+    if (!nextFile) return;
+    void countPdfPages(nextFile).then((count) => {
+      if (fileSelectionRef.current === selection) {
+        setFilePageCount(count);
+        setFilePageCounting(false);
+      }
+    });
+  };
+
   const upload = async () => {
-    if (!file) return;
+    if (!file || fileValidationError || filePageCounting) return;
     setBusy(true);
     setError(null);
     try {
       const batch = await uploadScanBatch(courseId, aid, file);
+      fileSelectionRef.current += 1;
       setFile(null);
+      setFilePageCount(null);
+      setFilePageCounting(false);
       await refresh();
       await openBatch(batch.id);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Upload failed.");
+      setError(scanUploadErrorMessage(err));
     } finally {
       setBusy(false);
     }
@@ -184,25 +324,78 @@ function ScanBatchesPanel({
         <InlineError className="mt-2">{error}</InlineError>
       ) : null}
       {canEdit ? (
-        <div className="mt-3 space-y-2">
+        <div className="mt-3 space-y-3">
+          <div
+            id="scan-upload-constraints"
+            className="max-w-3xl rounded border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700"
+          >
+            <p>
+              {limits
+                ? `Server limits: up to ${formatFileSizeLimit(limits.maxFileBytes)} and ${pluralPages(limits.maxFilePages)} per scan PDF.`
+                : "Server upload limits are still loading; the server remains the final validation check."}
+            </p>
+            {packetRequirementText ? (
+              <p className="mt-1">
+                Fixed packet size: {packetRequirementText}. Every upload must contain
+                complete packets; incomplete packets are rejected.
+              </p>
+            ) : null}
+            <p className="mt-1">
+              For large scans, split files at packet boundaries before upload or reduce
+              the scan resolution.
+            </p>
+          </div>
           <div className="flex flex-wrap items-center gap-2">
             <FilePicker
               accept="application/pdf"
               ariaLabel="Scanned exam batch PDF"
+              ariaDescribedby={
+                fileValidationError
+                  ? "scan-upload-constraints scan-upload-file-error"
+                  : "scan-upload-constraints"
+              }
+              ariaInvalid={Boolean(fileValidationError)}
               label="Choose scan PDF"
+              disabled={busy}
               fileName={file?.name}
-              onChange={(files) => setFile(files[0] ?? null)}
+              onChange={(files) => chooseFile(files[0] ?? null)}
             />
             <Button
               variant="primary"
               size="sm"
               type="button"
-              disabled={!file || busy}
+              disabled={!file || busy || filePageCounting || Boolean(fileValidationError)}
               onClick={() => void upload()}
             >
               {busy ? "Uploading…" : "Upload batch"}
             </Button>
           </div>
+          {fileValidationError ? (
+            <p id="scan-upload-file-error" role="alert" className="text-sm text-red-700">
+              {fileValidationError}
+            </p>
+          ) : null}
+          {file && filePageCount !== null && !fileValidationError ? (
+            <p className="text-sm text-slate-600">
+              Selected PDF has {pluralPages(filePageCount)}.
+            </p>
+          ) : null}
+          <StatusText tone="polite" className="text-sm text-slate-700 empty:m-0">
+            {filePageCounting
+              ? "Checking the PDF page count before upload…"
+              : busy
+                ? `Uploading ${file?.name ?? "the scan"}. Large scans can take several minutes; keep this page open. Validation and packet splitting begin after the upload completes.`
+                : ""}
+          </StatusText>
+          {busy ? (
+            <div
+              role="progressbar"
+              aria-label="Scan upload progress"
+              className="h-2 w-full max-w-md overflow-hidden rounded bg-slate-200"
+            >
+              <div className="h-full w-1/3 animate-pulse rounded bg-sky-700" />
+            </div>
+          ) : null}
         </div>
       ) : null}
       <ul className="mt-3 space-y-1 text-sm">

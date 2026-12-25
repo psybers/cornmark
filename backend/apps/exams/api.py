@@ -805,6 +805,15 @@ class ScanBatchSerializer(serializers.ModelSerializer[ScanBatch]):
         return instance.packets.count()
 
 
+class ScanBatchListSerializer(serializers.Serializer[dict[str, Any]]):
+    """Scan batches plus the server-side upload constraints staff need
+    before selecting a potentially large PDF."""
+
+    results = ScanBatchSerializer(many=True)
+    max_file_bytes = serializers.IntegerField(read_only=True)
+    max_file_pages = serializers.IntegerField(read_only=True)
+
+
 class ExamPacketSerializer(serializers.ModelSerializer[ExamPacket]):
     student_name = serializers.CharField(
         source="enrollment.display_name", read_only=True, default=None
@@ -873,12 +882,18 @@ class ScanBatchListCreateView(APIView):
 
     serializer_class = ScanBatchSerializer
 
-    @extend_schema(operation_id="exam_batch_list")
+    @extend_schema(operation_id="exam_batch_list", responses={200: ScanBatchListSerializer})
     def get(self, request: Request, course_id: str, assignment_id: int) -> Response:
         _course, assignment = _course_assignment_staff(request, course_id, assignment_id)
         template = _template_for_assignment_strict(assignment)
         batches = ScanBatch.objects.filter(template=template).prefetch_related("packets", "version")
-        return Response({"results": ScanBatchSerializer(batches, many=True).data})
+        return Response(
+            {
+                "results": ScanBatchSerializer(batches, many=True).data,
+                "max_file_bytes": settings.LMS_MAX_FILE_BYTES,
+                "max_file_pages": settings.LMS_MAX_FILE_PAGES,
+            }
+        )
 
     @extend_schema(
         request={

@@ -9871,6 +9871,15 @@ export interface components {
             readonly created_at: string;
             readonly packets: components["schemas"]["ExamPacket"][];
         };
+        /**
+         * @description Scan batches plus the server-side upload constraints staff need
+         *     before selecting a potentially large PDF.
+         */
+        ScanBatchList: {
+            results: components["schemas"]["ScanBatch"][];
+            readonly max_file_bytes: number;
+            readonly max_file_pages: number;
+        };
         /** @description Authoritative computation; decimal values serialize as strings. */
         ScorePreview: {
             readonly score: string;
@@ -13964,7 +13973,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ScanBatch"];
+                    "application/json": components["schemas"]["ScanBatchList"];
                 };
             };
             /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
