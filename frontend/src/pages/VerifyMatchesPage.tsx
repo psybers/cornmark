@@ -198,7 +198,7 @@ export function VerifyMatchesPage() {
   return (
     <div className="space-y-6">
       <div>
-        <div className="flex items-start justify-between gap-4">
+        <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="mt-2 text-2xl font-bold">Verify matches</h1>
@@ -560,7 +560,7 @@ function RosterPicker({
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && void search()}
-          className="flex-1 rounded border border-slate-300 px-2 py-1 text-sm"
+          className="min-w-0 flex-1 rounded border border-slate-300 px-2 py-1 text-sm"
           aria-label="Search roster"
         />
         <Button variant="secondary" size="sm"
@@ -699,7 +699,7 @@ function PacketCard({
 
   return (
     <section className="rounded-lg border border-slate-200 bg-white p-3">
-      <header className="flex items-center justify-between">
+      <header className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <input
             type="checkbox"
