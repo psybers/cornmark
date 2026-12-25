@@ -154,7 +154,12 @@ def _wrap_single_file(lang: ProjectLanguage, filename: str, data: bytes) -> byte
         raise exceptions.ValidationError({"file": lang.upload_error()})
     if len(data) > runner_archive.MAX_FILE_BYTES:
         raise exceptions.ValidationError(
-            {"file": f"File exceeds the {runner_archive.MAX_FILE_BYTES}-byte limit."}
+            {
+                "file": (
+                    f"File exceeds the per-file limit of "
+                    f"{runner_archive.human_size(runner_archive.MAX_FILE_BYTES)}."
+                )
+            }
         )
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as zf:

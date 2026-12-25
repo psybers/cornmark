@@ -23,6 +23,17 @@ MAX_TOTAL_BYTES = 16 * 1024 * 1024
 _CHUNK = 64 * 1024
 
 
+def human_size(value: int) -> str:
+    """Render an archive byte limit compactly for validation messages."""
+    amount = float(value)
+    for unit in ("bytes", "KiB", "MiB", "GiB"):
+        if amount < 1024 or unit == "GiB":
+            rendered = f"{amount:g}" if amount.is_integer() else f"{amount:.1f}"
+            return f"{rendered} {unit}"
+        amount /= 1024
+    return f"{value} bytes"
+
+
 class ArchiveError(ValueError):
     """The submitted archive failed validation."""
 
@@ -80,7 +91,10 @@ def _validate_archive(
         # would be ignored; otherwise a tiny archive could still impose an
         # unbounded member-processing cost.
         if len(infos) > MAX_ARCHIVE_MEMBERS:
-            _fail("archive has too many members.")
+            _fail(
+                f"archive has too many entries (maximum {MAX_ARCHIVE_MEMBERS}, "
+                "including folders). Remove files/folders or split the project."
+            )
         files: list[zipfile.ZipInfo] = []
         ignored_member = False
         # POSIX path comparison: case variants and Windows trailing-dot
@@ -118,10 +132,16 @@ def _validate_archive(
             if mode not in (0, stat.S_IFREG):
                 _fail(f"archive member {name!r} is not a regular file.")
             if info.file_size > MAX_FILE_BYTES:
-                _fail(f"archive member {name!r} exceeds the per-file size limit.")
+                _fail(
+                    f"archive member {name!r} exceeds the per-file limit of "
+                    f"{human_size(MAX_FILE_BYTES)}."
+                )
             total += info.file_size
             if total > MAX_TOTAL_BYTES:
-                _fail("archive exceeds the total uncompressed size limit.")
+                _fail(
+                    "archive exceeds the total uncompressed size limit of "
+                    f"{human_size(MAX_TOTAL_BYTES)}."
+                )
             if source_match(name):
                 has_source = True
             files.append(info)
@@ -209,7 +229,10 @@ def validate_and_filter_archive(
                         if written > info.file_size or written > MAX_FILE_BYTES:
                             _fail(f"archive member {info.filename!r} size mismatch.")
                         if total > MAX_TOTAL_BYTES:
-                            _fail("archive exceeds the total uncompressed size limit.")
+                            _fail(
+                                "archive exceeds the total uncompressed size limit of "
+                                f"{human_size(MAX_TOTAL_BYTES)}."
+                            )
                         out.write(chunk)
             except ArchiveError:
                 raise
@@ -268,7 +291,10 @@ def extract_archive(
                         if written > info.file_size or written > MAX_FILE_BYTES:
                             _fail(f"archive member {info.filename!r} size mismatch.")
                         if total > MAX_TOTAL_BYTES:
-                            _fail("archive exceeds the total uncompressed size limit.")
+                            _fail(
+                                "archive exceeds the total uncompressed size limit of "
+                                f"{human_size(MAX_TOTAL_BYTES)}."
+                            )
                         out.write(chunk)
                     # Read-only for the unprivileged sandbox user; the
                     # runner host user keeps ownership for cleanup.
