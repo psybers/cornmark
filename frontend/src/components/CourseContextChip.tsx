@@ -63,14 +63,15 @@ export function CourseContextChip() {
 
   // The action is visible text — not tooltip-only — because this chip is
   // the always-present way back from learner detail pages. The course name
-  // truncates first so "Back to" stays visible in a narrow header.
+  // wraps rather than truncating so the full destination is always readable;
+  // the chip widens on larger viewports where header space allows.
   const destination = name ?? (context.learner ? "coursework" : "course overview");
   return (
     <Link
       to={context.target}
       aria-label={`Back to ${destination}`}
       title={`Back to ${destination}`}
-      className="inline-flex max-w-56 items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-sm font-medium text-slate-700 hover:border-slate-300 hover:bg-slate-100 hover:text-slate-900"
+      className="inline-flex max-w-56 items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-sm font-medium text-slate-700 hover:border-slate-300 hover:bg-slate-100 hover:text-slate-900 sm:max-w-72 lg:max-w-96"
     >
       <svg
         aria-hidden="true"
@@ -89,7 +90,7 @@ export function CourseContextChip() {
           visible text concatenates as "Back toX", failing WCAG 2.5.3
           label-in-name against the aria-label. */}
       <span className="shrink-0">Back to&nbsp;</span>
-      <span className="truncate">{destination}</span>
+      <span>{destination}</span>
     </Link>
   );
 }

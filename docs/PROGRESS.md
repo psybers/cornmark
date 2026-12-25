@@ -2,6 +2,13 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## Learner course-context chip: wrap long course names instead of truncating (branch `devin/ux-chip`, UX issue 16)
+
+- **Task** — UX review issue 16 (low priority): `CourseContextChip` truncated long course names heavily inside the header pill.
+- **Change** — the destination text no longer carries the `truncate` utility, so the full course name stays visible by wrapping within the pill; the chip widens responsively (`max-w-56` base, `sm:max-w-72`, `lg:max-w-96`) where header space allows. The full course name remains in the accessible name; the visible text now matches it exactly, so the `title` attribute is purely redundant rather than load-bearing. No short course code exists in the learner registration contract, so wrapping is the available remedy the issue recommended.
+- **Verification** — `cd frontend && pnpm exec vitest run src/components/CourseContextChip.test.tsx` passed (**7 tests**, incl. the new no-truncation regression test); `pnpm typecheck` clean; `pnpm lint` clean.
+- **Limitations** — jsdom cannot measure layout; the regression test asserts the truncation utility is absent. No visual/browser review of the wrapped pill at narrow widths.
+
 ## ADA-04: source-viewer syntax-token contrast on every rendered background (branch `devin/ada04-syntax-contrast`, 2026-12-24)
 
 - **Task** — fix WCAG 2.1 AA 1.4.3 failures for normal-size (`text-xs`) Prism syntax tokens in the staff code-project attempt viewer and the shared learner source-review viewer. Frontend-only; no backend, API, or contract changes.
