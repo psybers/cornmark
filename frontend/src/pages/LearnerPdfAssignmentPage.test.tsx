@@ -574,8 +574,8 @@ describe("LearnerPdfAssignmentPage", () => {
     expect(
       await screen.findByRole("heading", { name: "Page selections" }),
     ).toBeInTheDocument();
-    // Q1 starts on "Whole document"; clicking page 1 excludes it, so
-    // the saved subset is pages 2-4 of the 4-page attempt.
+    // Q1 starts on "Whole document"; the first page click selects only
+    // that page for the question.
     await userEvent.click(
       screen.getByRole("button", { name: /^Page 1 —/ }),
     );
@@ -592,7 +592,7 @@ describe("LearnerPdfAssignmentPage", () => {
             r.method === "PUT" &&
             (r.body as { question_id: number; pages: number[] }).question_id ===
               21 &&
-            (r.body as { pages: number[] }).pages.join() === "2,3,4",
+            (r.body as { pages: number[] }).pages.join() === "1",
         ),
       ).toBe(true),
     );
