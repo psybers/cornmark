@@ -303,19 +303,31 @@ jobs:
             CORNMARK_E2E_LIVE=1 pnpm exec playwright test "$spec" --workers=1 --output="test-results/$slug" || FAILED=1
           done
           exit $FAILED
-      - name: Upload Playwright evidence (route-level axe JSON reports)
-        if: always()
+      - name: Upload route-level axe JSON reports
+        # Only matrix group a runs the axe specs; requiring these files in
+        # groups b/c would make otherwise-passing jobs fail.
+        if: always() && matrix.group == 'a'
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-evidence-${{ matrix.group }}
+          name: axe-reports-${{ matrix.group }}
           # axe-reports/ is written directly by the scan harness and
           # survives across the per-spec runs (passing tests delete their
           # Playwright output dirs, so attachments alone never reach the
-          # artifact); test-results/<spec>/ retains failure context.
-          path: |
-            frontend/axe-reports/
-            frontend/test-results/
-          # Loud failure if the layout ever regresses (wiped output,
-          # moved paths) instead of the default silent warning.
+          # artifact).
+          path: frontend/axe-reports/
+          # Loud failure if the axe-evidence layout ever regresses (wiped
+          # output, moved paths) instead of the default silent warning.
+          if-no-files-found: error
+          retention-days: 30
+      - name: Upload Playwright failure context
+        # Passing specs delete their output directories, so these artifacts
+        # are meaningful only after a test failure. Conditional execution
+        # also lets groups without axe scans retain useful failure context
+        # without requiring evidence files on every green run.
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-failure-context-${{ matrix.group }}
+          path: frontend/test-results/
           if-no-files-found: error
           retention-days: 30

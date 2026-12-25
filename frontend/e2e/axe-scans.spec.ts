@@ -94,8 +94,15 @@ test.describe("axe WCAG A/AA scans", () => {
     await page.goto("/courses/c1/assignments/7/grading-matrix");
     await expect(page.getByRole("table").first()).toBeVisible();
     // Dense fixture: fifty rows on page one of a sixty-learner matrix
-    // across eight leaf questions, with the pagination controls rendered.
+    // across eight leaf questions. Assert the progress and pagination
+    // chrome explicitly so the scan cannot silently cover a degenerate
+    // table-only render.
     await expect(page.getByText("Learner 50").first()).toBeVisible();
+    await expect(
+      page.getByRole("progressbar", { name: "Part A graded progress" }),
+    ).toBeVisible();
+    await expect(page.getByText("Page 1 of 2 (60 submissions)")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Next →" })).toBeEnabled();
     await scanAxeWcagAA(page, "grading-matrix-dense", info);
   });
 
@@ -139,6 +146,11 @@ test.describe("axe WCAG A/AA scans", () => {
       page.getByRole("heading", { name: /Ada Learner — attempt 2/ }),
     ).toBeVisible();
     await expect(page.getByText("Nice start.")).toBeVisible();
+    // Prism highlighting is asynchronous; wait for real token markup so the
+    // scan cannot race it and scan only unhighlighted plaintext.
+    await expect(
+      page.locator(".source-viewer .token.keyword", { hasText: "def" }).first(),
+    ).toBeVisible();
     await scanAxeWcagAA(page, "code-project-attempt", info);
   });
 

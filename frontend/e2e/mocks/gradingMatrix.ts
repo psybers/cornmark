@@ -75,11 +75,18 @@ function denseRows(questions: { id: number; title: string; points: string }[]) {
     const missing = i % 17 === 4;
     const excluded = i % 23 === 6;
     const cells: Record<string, string> = {};
-    if (!missing && !excluded) {
+    // Missing rows have no display version and therefore no cells. Excluded
+    // rows do have a preserved display version/attempt in this fixture, and
+    // the backend renders their preserved cells even though new saves are
+    // no longer accepted.
+    if (!missing) {
       for (const q of questions) {
         cells[String(q.id)] = (i + q.id) % 3 === 0 ? "ungraded" : "graded";
       }
     }
+    const firstUngraded = missing
+      ? null
+      : (questions.find((q) => cells[String(q.id)] !== "graded")?.id ?? null);
     return {
       submission_id: 100 + i,
       student_name: `Learner ${String(i + 1).padStart(2, "0")}`,
@@ -93,7 +100,7 @@ function denseRows(questions: { id: number; title: string; points: string }[]) {
       excluded_reason: excluded ? "Withdrew" : "",
       excluded_by_email: excluded ? "instructor@example.com" : null,
       excluded_at: excluded ? "2026-01-02T00:00:00Z" : null,
-      first_ungraded_question_id: missing || excluded ? null : 11,
+      first_ungraded_question_id: firstUngraded,
       cells,
     };
   });
@@ -102,8 +109,9 @@ function denseRows(questions: { id: number; title: string; points: string }[]) {
 /** Grading-progress payload derived from a matrix row set, mirroring the
  * backend contract (``grading_progress`` in services.py): every leaf
  * question applies to every eligible version in this uploaded-scans
- * fixture, so applicable == eligible row count per question and cell
- * counts come straight from the rows' graded/ungraded cell states. */
+ * fixture, so cell counts come straight from the rows' graded/ungraded
+ * cell states; the exposed serializer does not include the service-internal
+ * applicable denominator. */
 function progressFor(
   rows: ReturnType<typeof denseRows>,
   questions: { id: number; title: string; points: string }[],
@@ -116,7 +124,6 @@ function progressFor(
       title: q.title,
       draft: 0,
       graded,
-      applicable: eligible.length,
       first_grader_emails: graded > 0 ? ["instructor@example.com"] : [],
       last_grader_emails: graded > 0 ? ["instructor@example.com"] : [],
     };
@@ -139,6 +146,8 @@ function progressFor(
       eligible: eligible.length,
       missing: rows.filter((r) => r.state === "missing").length,
       excluded: rows.filter((r) => r.state === "excluded").length,
+      import_failed: 0,
+      pending_replacement: 0,
     },
   };
 }

@@ -169,6 +169,11 @@ test.describe("learner axe WCAG A/AA scans", () => {
     await page.getByRole("button", { name: /Attempt 1/ }).click();
     await expect(page.getByRole("heading", { name: "Source & annotations" })).toBeVisible();
     await expect(page.getByText("Nice start.")).toBeVisible();
+    // Prism highlighting is asynchronous; wait for real token markup so the
+    // scan cannot race it and scan only unhighlighted plaintext.
+    await expect(
+      page.locator(".source-viewer .token.keyword", { hasText: "def" }).first(),
+    ).toBeVisible();
     await scanAxeWcagAA(page, "learner-project-attempt", info);
   });
 
