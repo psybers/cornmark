@@ -8,6 +8,7 @@ Tracks implementation state per PLAN.md phases and GitHub issues. Commands below
 - **Change** — the destination text no longer carries the `truncate` utility, so the full course name stays visible by wrapping within the pill; the chip widens responsively (`max-w-56` base, `sm:max-w-72`, `lg:max-w-96`) where header space allows. The full course name remains in the accessible name; the visible text now matches it exactly, so the `title` attribute is purely redundant rather than load-bearing. No short course code exists in the learner registration contract, so wrapping is the available remedy the issue recommended.
 - **Verification** — `cd frontend && pnpm exec vitest run src/components/CourseContextChip.test.tsx` passed (**7 tests**, incl. the new no-truncation regression test); `pnpm typecheck` clean; `pnpm lint` clean.
 - **Limitations** — jsdom cannot measure layout; the regression test asserts the truncation utility is absent. No visual/browser review of the wrapped pill at narrow widths.
+- **CI follow-up** — the first PR run failed `src/tooltip-cleanup.test.ts`, a meta-test asserting the reviewed allowlist of `truncate` usages; removing the chip's truncation shrank the offender list to `components/FileTree.tsx` only, and the stale CourseContextChip compensation assertion was removed. Focused vitest rerun: **11/11 passed** (both files).
 
 ## ADA-04: source-viewer syntax-token contrast on every rendered background (branch `devin/ada04-syntax-contrast`, 2026-12-24)
 
