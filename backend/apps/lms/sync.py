@@ -68,6 +68,11 @@ from apps.lms.models import (
 )
 from apps.lms.pdf import PdfValidationError, validate_pdf_bytes
 from apps.lms.registry import adapter_for_connection
+from apps.lms.roster_review import (
+    append_review_changes_to_enrollments,
+    review_change,
+    update_enrollment_review_state,
+)
 from apps.projects.sync_prompts import record_assignment_changes
 from apps.quizzes.sync_prompts import (
     record_assignment_changes as record_quiz_assignment_changes,
@@ -549,24 +554,26 @@ def sync_course_roster(item: JobItem, job: Job) -> None:
             provider_user = roster[provider_user_id]
             student = students_by_provider_id[provider_user_id]
             created = provider_user_id in created_provider_ids
-            identity_changed = False
+            identity_changes = []
             if not created:
-                identity_changed = (
-                    student.name != provider_user.name[:255]
-                    or (student.sis_user_id or "")
-                    != ((provider_user.sis_user_id or "")[:255] or "")
-                    or (student.login_id or "") != ((provider_user.login_id or "")[:255] or "")
-                )
-                if identity_changed:
-                    Student.objects.filter(pk=student.pk).update(
-                        name=provider_user.name[:255],
-                        sis_user_id=(provider_user.sis_user_id or "")[:255] or None,
-                        login_id=(provider_user.login_id or "")[:255] or None,
+                new_name = provider_user.name[:255]
+                new_sis_user_id = (provider_user.sis_user_id or "")[:255] or None
+                new_login_id = (provider_user.login_id or "")[:255] or None
+                identity_changes = [
+                    change
+                    for change in (
+                        review_change("name", student.name, new_name),
+                        review_change("sis_user_id", student.sis_user_id, new_sis_user_id),
+                        review_change("login_id", student.login_id, new_login_id),
                     )
-                    # Student identity is shared across this connection's
-                    # courses; flag every enrollment so other courses' rosters
-                    # surface the change even though their sync already ran.
-                    Enrollment.objects.filter(student=student).update(needs_review=True)
+                    if change is not None
+                ]
+                if identity_changes:
+                    Student.objects.filter(pk=student.pk).update(
+                        name=new_name,
+                        sis_user_id=new_sis_user_id,
+                        login_id=new_login_id,
+                    )
             # ``sections is None`` means the provider doesn't report
             # sections (e.g. LTI/NRPS) — never clear a section an LTI
             # launch claim may have set (ADR 0103).
@@ -585,24 +592,47 @@ def sync_course_roster(item: JobItem, job: Job) -> None:
                 },
             )
             updates: dict[str, Any] = {"last_synced_at": now}
+            changes = list(identity_changes)
             if enrollment.state != Enrollment.State.ACTIVE:
                 updates["state"] = Enrollment.State.ACTIVE
-                updates["needs_review"] = True
-            if identity_changed:
-                updates["needs_review"] = True
+                state_change = review_change("state", enrollment.state, Enrollment.State.ACTIVE)
+                if state_change is not None:
+                    changes.append(state_change)
             if section_text is not None and enrollment.section != section_text:
                 updates["section"] = section_text
-                updates["needs_review"] = True
-            Enrollment.objects.filter(pk=enrollment.pk).update(**updates)
+                section_change = review_change("section", enrollment.section, section_text)
+                if section_change is not None:
+                    changes.append(section_change)
+            update_enrollment_review_state(
+                enrollment_id=enrollment.pk,
+                updates=updates,
+                changes=changes,
+            )
+            if identity_changes:
+                # Student identity is shared across this connection's
+                # courses; flag every other enrollment so other courses'
+                # rosters surface the change even though their sync already ran.
+                other_ids = list(
+                    Enrollment.objects.filter(student=student)
+                    .exclude(pk=enrollment.pk)
+                    .order_by("course_id", "pk")
+                    .values_list("pk", flat=True)
+                )
+                append_review_changes_to_enrollments(
+                    enrollment_ids=other_ids,
+                    changes=identity_changes,
+                )
         # Reconcile only this connection's students: active enrollments
-        # absent from the full roster become inactive and flagged.
-        Enrollment.objects.filter(
-            course=course,
-            state=Enrollment.State.ACTIVE,
-            student__connection=connection,
-        ).exclude(student__provider_user_id__in=roster.keys()).update(
-            state=Enrollment.State.INACTIVE, needs_review=True
-        )
+        # absent from the full roster become inactive and flagged. Rows are
+        # updated in the deterministic order fetched above so each can carry
+        # its accumulated review evidence without a bulk overwrite.
+        for enrollment in absent_enrollments:
+            state_change = review_change("state", enrollment.state, Enrollment.State.INACTIVE)
+            update_enrollment_review_state(
+                enrollment_id=enrollment.pk,
+                updates={"state": Enrollment.State.INACTIVE},
+                changes=[state_change] if state_change is not None else [],
+            )
         # Provider staff rows mirror the same full-fetch-then-write
         # discipline: upsert every reported instructor/TA, then mark
         # active rows absent from the roster inactive.

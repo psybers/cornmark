@@ -24,6 +24,7 @@ const STUDENTS: RosterEnrollment[] = [
     section: "",
     state: "active",
     needs_review: false,
+    review_changes: [],
     last_synced_at: null,
   },
   {
@@ -36,6 +37,7 @@ const STUDENTS: RosterEnrollment[] = [
     section: "",
     state: "active",
     needs_review: false,
+    review_changes: [],
     last_synced_at: null,
   },
 ];

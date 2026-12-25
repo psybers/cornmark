@@ -56504,6 +56504,13 @@
                         "type": "boolean",
                         "readOnly": true
                     },
+                    "review_changes": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/RosterReviewChange"
+                        },
+                        "readOnly": true
+                    },
                     "last_synced_at": {
                         "type": "string",
                         "format": "date-time",
@@ -56518,6 +56525,7 @@
                     "manually_added",
                     "needs_review",
                     "provider_user_id",
+                    "review_changes",
                     "section",
                     "sis_user_id",
                     "state",
@@ -56566,6 +56574,40 @@
                 "required": [
                     "enrollment_id",
                     "name"
+                ]
+            },
+            "RosterReviewChange": {
+                "type": "object",
+                "description": "One provider-observed roster change awaiting staff acknowledgment.",
+                "properties": {
+                    "field": {
+                        "enum": [
+                            "name",
+                            "sis_user_id",
+                            "login_id",
+                            "state",
+                            "section"
+                        ],
+                        "type": "string",
+                        "description": "* `name` - name\n* `sis_user_id` - sis_user_id\n* `login_id` - login_id\n* `state` - state\n* `section` - section",
+                        "x-spec-enum-id": "4eaeaa4a8b2710cf",
+                        "readOnly": true
+                    },
+                    "previous": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "current": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "current",
+                    "field",
+                    "previous"
                 ]
             },
             "RosterReviewRequest": {
