@@ -143,22 +143,11 @@ test.describe("learner axe WCAG A/AA scans", () => {
     await scanAxeWcagAA(page, "learner-exam-review", info, {
       configure: (builder) =>
         // Same verified pdf.js transparent-selection-layer false positive as
-        // the staff grading workspace; scoped only to that layer.
+        // the staff grading workspace; scoped only to that layer. The
+        // canvas-adjacent glyph zoom/navigation controls are covered by the
+        // shared harness's exact-button suppressions; no broader section-level
+        // suppression is needed here.
         builder.exclude(".react-pdf__Page__textContent"),
-      suppressions: [
-        {
-          rule: "color-contrast",
-          selector: 'section[aria-label="Exam PDF"] *',
-          reason:
-            "Chrome of the exam PDF viewer section (toolbar, ink toggle, transcript " +
-            "disclosure) is layered over or immediately adjacent to the zoomed canvas-rendered " +
-            "PDF page, so axe cannot programmatically determine the effective background — the " +
-            "audit documented exactly these canvas-layered cases as inconclusive in axe and " +
-            "manually verified the token contrast (slate-600/700 and sky-700 on white, all " +
-            "well above 4.5:1). Scoped to the viewer section only; any measurable contrast " +
-            "violation there still fails the scan.",
-        },
-      ],
     });
   });
 
