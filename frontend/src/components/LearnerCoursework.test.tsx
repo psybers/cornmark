@@ -189,12 +189,15 @@ describe("LearnerCoursework", () => {
     expect(
       within(examCard).queryByRole("link"),
     ).not.toBeInTheDocument();
+    expect(examCard).toHaveTextContent("Submitted — awaiting grade release.");
+    expect(examCard).toHaveTextContent("Your matched exam has been received.");
+    expect(examCard).toHaveTextContent("after course staff release grades");
 
     const projectLink = within(projectCard).getByRole("link", {
-      name: "View",
+      name: "Resubmit project for Build a parser",
     });
     expect(projectLink).toHaveAttribute("href", "/learner/courses/1/code-projects/7");
-    // Unreleased exams show no exam action at all (ADR 0070).
+    // Unreleased exams show receipt/release status only (ADR 0070).
     expect(within(examCard).queryByRole("button")).not.toBeInTheDocument();
   });
 
@@ -203,7 +206,9 @@ describe("LearnerCoursework", () => {
     renderCoursework();
     expect(await screen.findByRole("heading", { name: "Build a parser" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Draft project" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "View" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Resubmit project for Build a parser" }),
+    ).toBeInTheDocument();
   });
 
   it("groups past-due items into released and pending sections", async () => {
@@ -222,7 +227,7 @@ describe("LearnerCoursework", () => {
       .getByRole("heading", { name: "Released exam" })
       .closest("li") as HTMLElement;
     const viewExam = within(releasedExamCard).getByRole("link", {
-      name: "View",
+      name: "View grade for Released exam",
     });
     expect(viewExam).toHaveAttribute(
       "href",
@@ -240,6 +245,12 @@ describe("LearnerCoursework", () => {
     expect(
       within(pendingSection).getByRole("heading", { name: "Pending project" }),
     ).toBeInTheDocument();
+    const pendingProjectCard = within(pendingSection)
+      .getByRole("heading", { name: "Pending project" })
+      .closest("li") as HTMLElement;
+    expect(
+      within(pendingProjectCard).queryByText(/attempts remaining/),
+    ).not.toBeInTheDocument();
     const pendingCard = within(pendingSection)
       .getByRole("heading", { name: "Pending exam" })
       .closest("li") as HTMLElement;
@@ -248,7 +259,7 @@ describe("LearnerCoursework", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("lists assignments with attempt status and a View link", async () => {
+  it("lists assignments with attempt status and a resubmit link", async () => {
     stubFetch({ pdfs: [PDF_ASSIGNMENT] });
     renderCoursework();
     const card = (await screen.findByRole("heading", { name: "Lab report" })).closest(
@@ -258,7 +269,7 @@ describe("LearnerCoursework", () => {
     expect(within(card).getByText(/25\.00 pts/)).toBeInTheDocument();
     expect(within(card).getByText(/2 attempts submitted/)).toBeInTheDocument();
     expect(
-      within(card).getByRole("link", { name: "View" }),
+      within(card).getByRole("link", { name: "Resubmit assignment for Lab report" }),
     ).toHaveAttribute("href", "/learner/courses/1/assignments/21");
   });
 
@@ -312,13 +323,13 @@ describe("LearnerCoursework", () => {
     const status = within(card).getByText("In progress");
     expect(status).toHaveClass("font-semibold", "text-emerald-700");
     expect(
-      within(card).getByRole("link", { name: "View" }),
+      within(card).getByRole("link", { name: "Continue quiz for Cell biology quiz" }),
     ).toHaveAttribute("href", "/learner/courses/1/quizzes/31");
     const untouched = screen
       .getByRole("heading", { name: "Untouched quiz" })
       .closest("li") as HTMLElement;
     expect(
-      within(untouched).getByRole("link", { name: "View" }),
+      within(untouched).getByRole("link", { name: "Start quiz for Untouched quiz" }),
     ).toHaveAttribute("href", "/learner/courses/1/quizzes/32");
   });
 
@@ -426,10 +437,14 @@ describe("LearnerCoursework", () => {
     expect(screen.queryByRole("heading", { name: "Currently open" })).not.toBeInTheDocument();
   });
 
-  it("lists not-yet-open items under Upcoming without an open action", async () => {
+  it("links not-yet-open items to read-only preparation details", async () => {
     const future = "2099-01-01T00:00:00Z";
     stubFetch({
-      projects: [{ ...PROJECT, open_at: future }],
+      projects: [{
+        ...PROJECT,
+        open_at: future,
+        description: "Read the parser design before submissions open.",
+      }],
       pdfs: [{ ...PDF_ASSIGNMENT, effective_open_at: future }],
       quizzes: {
         quizzes: [
@@ -455,10 +470,22 @@ describe("LearnerCoursework", () => {
         .getByRole("heading", { name: title })
         .closest("li") as HTMLElement;
       expect(
-        within(card).queryByRole("link"),
-      ).not.toBeInTheDocument();
+        within(card).getByRole("link", { name: `View details for ${title}` }),
+      ).toBeInTheDocument();
       expect(within(card).getByText(/Opens /)).toBeInTheDocument();
+      expect(within(card).getByText(/Submission controls stay unavailable/)).toBeInTheDocument();
     }
+    const projectCard = within(upcoming)
+      .getByRole("heading", { name: "Build a parser" })
+      .closest("li") as HTMLElement;
+    expect(
+      within(projectCard).getByText(/Open the details to review instructions and constraints/),
+    ).toBeInTheDocument();
+    expect(
+      within(projectCard).queryByText(
+        "Read the parser design before submissions open.",
+      ),
+    ).not.toBeInTheDocument();
   });
 
   it("keeps late-accepted work open after its nominal due date", async () => {
@@ -543,7 +570,14 @@ describe("LearnerCoursework", () => {
         .closest("li") as HTMLElement;
       expect(within(card).getByText(/Opened /)).toBeInTheDocument();
       expect(
-        within(card).getByRole("link", { name: "View" }),
+        within(card).getByRole("link", {
+          name:
+            title === "Build a parser"
+              ? "Resubmit project for Build a parser"
+              : title === "Lab report"
+                ? "Resubmit assignment for Lab report"
+                : "Continue quiz for Cell biology quiz",
+        }),
       ).toBeInTheDocument();
     }
   });

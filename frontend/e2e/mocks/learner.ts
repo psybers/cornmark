@@ -140,6 +140,7 @@ export const LEARNER_PROJECT = {
   revision: 2,
   active_version: { id: 11, version: 1 },
   grade_released: true,
+  released: true,
   group_submissions: false,
   time_zone: "America/Chicago",
 };

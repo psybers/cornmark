@@ -209,9 +209,12 @@ test.describe("PDF assignment workflow", () => {
     // tab; selecting Biology 101 lists its open coursework inline.
     await page.getByRole("tab", { name: /Biology 101/ }).click();
     await expect(page).toHaveURL(/\?course=\d+$/);
-    const card = page.locator("li", { hasText: "Problem Set 1 - PDF" }).first();
+    const openSection = page.locator("section", {
+      has: page.getByRole("heading", { name: "Currently open" }),
+    });
+    const card = openSection.locator("li", { hasText: "Problem Set 1 - PDF" }).first();
     await expect(card.getByText(/25\.00 pts/)).toBeVisible();
-    await card.getByRole("link", { name: "View" }).click();
+    await card.getByRole("link", { name: "Submit assignment" }).click();
 
     await expect(
       page.getByRole("heading", { name: "Problem Set 1 - PDF" }),

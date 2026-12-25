@@ -404,8 +404,9 @@ export function HomePage() {
             <HelpLink slug="welcome" />
           </div>
           <p className="text-slate-600">
-            Open a course below to see upcoming deadlines, submit work, and
-            check released grades and regrade requests.
+            Review deadlines and next actions across your courses, then open a
+            course below to submit work and check released grades and regrade
+            requests.
           </p>
         </section>
       ) : (

@@ -58,7 +58,7 @@ Students self-register for course access with one reusable account per email:
 
 An instructor or TA may revoke approved access later. Access is never inferred from a claimed email or name alone except under the exact auto-approve rule above.
 
-Once approved, the course appears as a tab under **Your courses** on the home page; selecting the tab shows that course's coursework and keeps the choice in the page URL (`?course=<id>`). A pending join request also appears as a tab — opening it shows that the request is awaiting course-staff approval, with a **Cancel request** option (confirmed before it takes effect) if you no longer want the course.
+Once approved, the course appears as a tab under **Your courses** on the home page; selecting the tab shows that course's coursework and keeps the choice in the page URL (`?course=<id>`). The **Deadlines and next actions** list above the tabs gathers open and upcoming work across every active course so a learner does not need to inspect each tab to find the next deadline. A pending join request also appears as a tab — opening it shows that the request is awaiting course-staff approval, with a **Cancel request** option (confirmed before it takes effect) if you no longer want the course.
 
 ![Learner home page](images/learner-home.png)
 
