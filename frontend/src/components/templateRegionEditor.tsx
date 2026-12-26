@@ -303,8 +303,11 @@ export function RegionBox<R extends { id: number; kind: string; rect: Rect }>({
       }}
     >
       {displayLabel ? (
-        <div aria-hidden="true" className="absolute inset-0 overflow-hidden">
-          <span className="absolute left-0 top-0 max-w-full overflow-hidden text-ellipsis whitespace-nowrap bg-white/80 px-1 text-[10px] font-medium leading-4 text-sky-950">
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 flex items-center justify-center overflow-hidden p-0.5"
+        >
+          <span className="max-w-full overflow-hidden text-ellipsis whitespace-nowrap bg-white/80 px-1 text-sm font-medium leading-5 text-sky-950">
             {displayLabel}
           </span>
         </div>

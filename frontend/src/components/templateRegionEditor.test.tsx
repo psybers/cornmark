@@ -229,12 +229,26 @@ describe("RegionBox adaptive resize handles", () => {
     );
     expect(container.firstElementChild).toHaveClass("bg-sky-300/20");
     const label = screen.getByText("Name");
-    expect(label).toHaveClass("max-w-full", "overflow-hidden", "bg-white/80");
+    expect(label).toHaveClass(
+      "max-w-full",
+      "overflow-hidden",
+      "bg-white/80",
+      "text-sm",
+      "leading-5",
+    );
     // The editable box's accessible name and the template image text
     // equivalent already carry the region identity; the visual chip is
-    // hidden from AT to avoid duplicate announcement. It is clipped by
-    // an inner overlay so even a shallow region cannot overflow its box.
+    // hidden from AT to avoid duplicate announcement. It is centered and
+    // clipped by an inner overlay so even a shallow region cannot overflow
+    // its box.
     expect(label.parentElement).toHaveAttribute("aria-hidden", "true");
-    expect(label.parentElement).toHaveClass("absolute", "inset-0", "overflow-hidden");
+    expect(label.parentElement).toHaveClass(
+      "absolute",
+      "inset-0",
+      "flex",
+      "items-center",
+      "justify-center",
+      "overflow-hidden",
+    );
   });
 });

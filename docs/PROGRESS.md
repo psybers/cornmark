@@ -2,6 +2,14 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## Centered template region labels (branch `devin/template-region-label-center`, 2026-12-25)
+
+- **Task** — user-requested small visual follow-up to template region overlays: center the concise labels within their shaded regions and increase their font size.
+- **Change** — the shared `RegionBox` label clipping layer is now a centered flex overlay, placing the visible chip horizontally and vertically in the middle of the region. The label uses `text-sm`/`leading-5` instead of the prior 10px/16px styling while retaining width clipping and ellipsis for narrow regions.
+- **Tests** — the shared component test now pins the centered clipping layout and larger label typography; existing exam/PDF integration assertions continue to verify the visible region labels.
+- **Verification** — focused `cd frontend && pnpm exec vitest run src/components/templateRegionEditor.test.tsx src/pages/ExamTemplatePage.test.tsx src/pages/PdfTemplatePage.test.tsx` passed (**3 files / 55 tests**); `pnpm typecheck` clean; `pnpm lint` clean; `git diff --check` clean; full `pnpm test` passed (**140 files / 1501 tests**); `pnpm build` succeeded with only the pre-existing large-chunk warning; API-mocked `pnpm exec playwright test e2e/axe-scans.spec.ts -g "exam template editor" --workers=1` passed (**1/1**, with only the route's previously documented axe suppressions reported).
+- **Not applicable / not run** — backend checks and API drift checks: frontend-only overlay presentation/test changes with no backend, serializer, URL, application-state, or contract artifact change. Live browser workflows were not run because interaction semantics, geometry, and routes are unchanged.
+
 ## Template region shading and labels (branch `devin/template-region-labels`, 2026-12-25)
 
 - **Task** — user-requested template-editor usability improvement: after regions are drawn in the exam template or fixed-length PDF assignment template editor, make each overlay visually distinguishable by lightly shading it and labeling it inside the region (for example `Name` or a question label such as `P2`).
