@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { useParams } from "react-router";
+import { useLocation, useParams, useSearchParams } from "react-router";
 
 import {
   getCourse,
@@ -31,8 +31,10 @@ import { StudentRegistrationQueue } from "../components/StudentRegistrationQueue
 import { ObserverRosterPanel } from "../components/ObserverRosterPanel";
 import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
+import { InlineRouterLink } from "../components/InlineLink";
 import { ScrollRegion } from "../components/ScrollRegion";
 import { MATRIX_PAGE_SIZE, MatrixPagination, totalMatrixPages } from "../components/MatrixPagination";
+import { visibleLearnerEnrollments } from "../lib/rosterVisibility";
 
 function missingIds(e: RosterEnrollment): string[] {
   const missing: string[] = [];
@@ -83,6 +85,23 @@ function memberHasName(member: CourseMember): boolean {
 
 type StaffRow = RosterStaffRow;
 
+const ROSTER_FILTERS = ["all", "active", "inactive", "needs-review", "missing-ids"] as const;
+type RosterFilter = (typeof ROSTER_FILTERS)[number];
+
+function parseRosterFilter(value: string | null): RosterFilter {
+  return ROSTER_FILTERS.includes(value as RosterFilter) ? (value as RosterFilter) : "all";
+}
+
+function rosterFilterPath(courseId: string, filter: RosterFilter): string {
+  return `/courses/${courseId}/roster?filter=${filter}`;
+}
+
+function stateFilterForRosterFilter(filter: RosterFilter): string {
+  if (filter === "needs-review") return "needs_review";
+  if (filter === "missing-ids") return "missing_ids";
+  return filter;
+}
+
 /**
  * Merge provider-reported staff (instructor/TA roster rows cached by
  * roster sync — works for every LMS adapter and LTI NRPS) with CornMark
@@ -100,12 +119,7 @@ function buildStaffRows(
   enrollments: RosterEnrollment[],
 ): { staffRows: StaffRow[]; visibleEnrollments: RosterEnrollment[] } {
   const enrollmentIds = new Set(enrollments.map((e) => e.provider_user_id));
-  const activeStaffIds = new Set(
-    staff.filter((s) => s.state === "active").map((s) => s.provider_user_id),
-  );
-  const visibleEnrollments = enrollments.filter(
-    (e) => !activeStaffIds.has(e.provider_user_id),
-  );
+  const visibleEnrollments = visibleLearnerEnrollments(enrollments, staff);
   const memberByEmail = new Map(members.map((m) => [m.user.email.toLowerCase(), m]));
   const matched = new Set<string>();
   const rows: StaffRow[] = staff
@@ -158,6 +172,13 @@ function buildStaffRows(
 export function RosterPage() {
   usePageTitle("Course roster");
   const { courseId } = useParams<{ courseId: string }>();
+  const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const rosterFilterParam = searchParams.get("filter");
+  const activeFilter = parseRosterFilter(rosterFilterParam);
+  const hasValidRosterFilter =
+    rosterFilterParam !== null &&
+    ROSTER_FILTERS.includes(rosterFilterParam as RosterFilter);
   const [rows, setRows] = useState<RosterEnrollment[] | null>(null);
   const [learnerRows, setLearnerRows] = useState<RosterEnrollment[] | null>(null);
   const [staffRows, setStaffRows] = useState<StaffRow[] | null>(null);
@@ -176,14 +197,44 @@ export function RosterPage() {
   const [editingStaffRow, setEditingStaffRow] = useState<StaffRow | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<DeleteRosterTarget | null>(null);
   const [rosterQuery, setRosterQuery] = useState("");
-  const [roleFilter, setRoleFilter] = useState("all");
-  const [stateFilter, setStateFilter] = useState("all");
+  const presetStateFilter = hasValidRosterFilter
+    ? stateFilterForRosterFilter(activeFilter)
+    : null;
+  const roleParam = searchParams.get("role");
+  const stateParam = searchParams.get("state");
+  const roleFilter =
+    presetStateFilter === null
+      ? ["all", "student", "instructor", "ta"].includes(roleParam ?? "")
+        ? (roleParam as string)
+        : "all"
+      : "student";
+  const stateFilter =
+    presetStateFilter ??
+    (["all", "active", "inactive", "needs_review", "missing_ids"].includes(stateParam ?? "")
+      ? (stateParam as string)
+      : "all");
   const [rosterSort, setRosterSort] = useState("name_asc");
   const [learnerPage, setLearnerPage] = useState(1);
 
   function updateRosterFilters(action: () => void) {
     action();
     setLearnerPage(1);
+  }
+
+  function updateRosterAccessFilter(key: "role" | "state", value: string) {
+    const next = new URLSearchParams(searchParams);
+    // The simple ?filter=… attention links are entry-point presets. As soon
+    // as staff choose a role/state control, the explicit control values become
+    // the shareable URL state instead of silently diverging from that preset.
+    const currentValues = { role: roleFilter, state: stateFilter };
+    currentValues[key] = value;
+    next.delete("filter");
+    for (const [name, currentValue] of Object.entries(currentValues)) {
+      if (currentValue === "all") next.delete(name);
+      else next.set(name, currentValue);
+    }
+    setLearnerPage(1);
+    setSearchParams(next);
   }
 
   const load = useCallback(async () => {
@@ -211,7 +262,19 @@ export function RosterPage() {
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load roster.");
     }
-  }, [courseId]);
+  }, [
+    courseId,
+    setRows,
+    setObserverGrants,
+    setLearnerRows,
+    setStaffRows,
+    setIsInstructor,
+    setCanUpdateRoster,
+    setCanManageStudentJoins,
+    setHasLms,
+    setTimeZone,
+    setError,
+  ]);
 
   useEffect(() => {
     void Promise.resolve().then(load);
@@ -233,7 +296,7 @@ export function RosterPage() {
         setReviewPending(false);
       }
     },
-    [courseId, reviewPending, load],
+    [courseId, reviewPending, load, setReviewPending, setActionError],
   );
 
 
@@ -245,7 +308,7 @@ export function RosterPage() {
     .filter((row) => {
       if (roleFilter === "student") return false;
       if (roleFilter !== "all" && row.role !== roleFilter) return false;
-      if (stateFilter === "needs_review") return false;
+      if (stateFilter === "needs_review" || stateFilter === "missing_ids") return false;
       if (stateFilter === "active" && row.state === "inactive") return false;
       if (stateFilter === "inactive" && row.state !== "inactive") return false;
       return matchesRosterQuery([
@@ -263,6 +326,7 @@ export function RosterPage() {
     .filter((row) => {
       if (roleFilter !== "all" && roleFilter !== "student") return false;
       if (stateFilter === "needs_review" && !row.needs_review) return false;
+      if (stateFilter === "missing_ids" && missingIds(row).length === 0) return false;
       if ((stateFilter === "active" || stateFilter === "inactive") && row.state !== stateFilter) {
         return false;
       }
@@ -304,6 +368,14 @@ export function RosterPage() {
   const inactive = learnerRows.filter((r) => r.state === "inactive");
   const needsReview = learnerRows.filter((r) => r.needs_review);
   const missingCount = learnerRows.filter((r) => missingIds(r).length > 0).length;
+  const filterLinks: { filter: RosterFilter; label: string; count: number }[] = [
+    { filter: "all", label: "All learners", count: learnerRows.length },
+    { filter: "active", label: "Active", count: active.length },
+    { filter: "inactive", label: "Inactive", count: inactive.length },
+    { filter: "needs-review", label: "Needs review", count: needsReview.length },
+    { filter: "missing-ids", label: "Missing IDs", count: missingCount },
+  ];
+  const tableColumnCount = isInstructor || canUpdateRoster ? 8 : 7;
 
   return (
     <div className="space-y-6">
@@ -355,8 +427,36 @@ export function RosterPage() {
       {missingCount > 0 ? (
         <p role="status" className="text-sm text-amber-700">
           {missingCount} learner{missingCount === 1 ? "" : "s"} missing institutional
-          identifiers — manual matching may be needed.
+          identifiers — manual matching may be needed.{" "}
+          {courseId ? (
+            <InlineRouterLink to={rosterFilterPath(courseId, "missing-ids")}>
+              Show rows missing IDs
+            </InlineRouterLink>
+          ) : null}
         </p>
+      ) : null}
+
+      {learnerRows.length > 0 && courseId ? (
+        <nav aria-label="Learner roster filters" className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
+          {filterLinks.map(({ filter, label, count }) => {
+            const current =
+              hasValidRosterFilter &&
+              filter === activeFilter &&
+              roleFilter === "student" &&
+              stateFilter === stateFilterForRosterFilter(filter);
+            return (
+              <InlineRouterLink
+                key={filter}
+                to={rosterFilterPath(courseId, filter)}
+                aria-current={current ? "true" : undefined}
+                className={current ? "font-semibold" : undefined}
+              >
+                {label} ({count})
+                {current ? <span aria-hidden="true"> — current filter</span> : null}
+              </InlineRouterLink>
+            );
+          })}
+        </nav>
       ) : null}
 
       {learnerRows.length === 0 && staffRows.length === 0 ? (
@@ -385,7 +485,7 @@ export function RosterPage() {
               <select
                 className="mt-1 block rounded border border-slate-300 px-2 py-1"
                 value={roleFilter}
-                onChange={(e) => updateRosterFilters(() => setRoleFilter(e.target.value))}
+                onChange={(e) => updateRosterAccessFilter("role", e.target.value)}
               >
                 <option value="all">All roles</option>
                 <option value="student">Students</option>
@@ -398,12 +498,13 @@ export function RosterPage() {
               <select
                 className="mt-1 block rounded border border-slate-300 px-2 py-1"
                 value={stateFilter}
-                onChange={(e) => updateRosterFilters(() => setStateFilter(e.target.value))}
+                onChange={(e) => updateRosterAccessFilter("state", e.target.value)}
               >
                 <option value="all">Any state</option>
                 <option value="active">Active</option>
                 <option value="inactive">Inactive</option>
                 <option value="needs_review">Needs review</option>
+                <option value="missing_ids">Missing IDs</option>
               </select>
             </label>
             <label className="text-sm">
@@ -515,6 +616,18 @@ export function RosterPage() {
                   ) : null}
                 </tr>
               ))}
+              {filteredLearnerRows.length === 0 && learnerRows.length > 0 ? (
+                <tr className="border-b border-slate-100 last:border-0">
+                  <td colSpan={tableColumnCount} className="px-3 py-2 text-sm text-slate-600">
+                    No learners match this filter.{" "}
+                    {courseId ? (
+                      <InlineRouterLink to={rosterFilterPath(courseId, "all")}>
+                        Show all learners
+                      </InlineRouterLink>
+                    ) : null}
+                  </td>
+                </tr>
+              ) : null}
               {pageLearnerRows.map((r) => {
                 const missing = missingIds(r);
                 const latestReviewChange = r.review_changes.at(-1);
@@ -727,6 +840,8 @@ export function RosterPage() {
           timeZone={timeZone}
           hasLms={hasLms}
           onChanged={load}
+          locationHash={location.hash}
+          locationKey={location.key}
         />
       ) : null}
     </div>

@@ -22,6 +22,7 @@ const COURSE = {
   last_sync_error: "",
   last_roster_sync_at: null,
   sync_stale: false,
+  can_export_grades: true,
 };
 
 const ASSIGNMENT_BASE = {
@@ -34,6 +35,8 @@ const ASSIGNMENT_BASE = {
   has_outline: false,
   has_grades: false,
   has_code_project: false,
+  has_pdf_assignment: false,
+  has_quiz: false,
   unlock_at: null,
   due_at: null,
 };
@@ -49,7 +52,20 @@ const ASSIGNMENTS = {
       has_batches: true,
     },
     { ...ASSIGNMENT_BASE, id: "6", name: "Quiz 1" },
-    { ...ASSIGNMENT_BASE, id: "7", name: "Lab report", has_code_project: true },
+    {
+      ...ASSIGNMENT_BASE,
+      id: "7",
+      name: "Lab report",
+      has_code_project: true,
+      has_grades: true,
+    },
+    {
+      ...ASSIGNMENT_BASE,
+      id: "8",
+      name: "Graded quiz",
+      has_quiz: true,
+      has_grades: true,
+    },
   ],
   next: null,
 };
@@ -61,6 +77,21 @@ const COURSES = {
   ],
   next: null,
 };
+
+const EMPTY_EXAM_ATTENTION = [
+  {
+    assignment_id: 5,
+    unresolved_batch_count: 0,
+    unverified_packet_count: 0,
+    eligible_count: 0,
+    complete_count: 0,
+    incomplete_count: 0,
+    approval_state: "missing",
+    export_failed_count: 0,
+    export_uncertain_count: 0,
+    needs_reexport_count: 0,
+  },
+];
 
 const OTHER_COURSE_ASSIGNMENTS = {
   results: [
@@ -87,6 +118,8 @@ function stubFetch(
   courseRole = "instructor",
   course: unknown = COURSE,
   courseRows: unknown = COURSES,
+  examAttention: unknown = EMPTY_EXAM_ATTENTION,
+  assignmentRows: unknown = ASSIGNMENTS,
 ) {
   const requests: { url: string; method: string; body: unknown }[] = [];
   const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
@@ -116,8 +149,11 @@ function stubFetch(
     if (url === "/api/v1/courses/1/assignments/local/" && method === "POST") {
       return Promise.resolve(jsonResponse({ id: "42", name: "Final" }, 201));
     }
+    if (url === "/api/v1/courses/1/exam-attention/" && method === "GET") {
+      return Promise.resolve(jsonResponse(examAttention));
+    }
     if (url === "/api/v1/courses/1/assignments/" && method === "GET") {
-      return Promise.resolve(jsonResponse(ASSIGNMENTS));
+      return Promise.resolve(jsonResponse(assignmentRows));
     }
     return Promise.resolve(jsonResponse({ code: "nf", detail: "nf", request_id: "" }, 404));
   });
@@ -158,9 +194,10 @@ describe("CourseDetailPage exams", () => {
     expect(screen.getByRole("columnheader", { name: "Actions" })).toBeInTheDocument();
     expect(screen.getByText("Midterm").closest("td")).toHaveClass("whitespace-nowrap");
     expect(screen.getByText("20.00 pts").closest("td")).toHaveClass("whitespace-nowrap");
-    // Non-exam assignments and code projects are not listed as exams.
+    // Graded quizzes and code projects are not listed as zero-row exams.
     expect(screen.queryByText("Quiz 1")).not.toBeInTheDocument();
     expect(screen.queryByText("Lab report")).not.toBeInTheDocument();
+    expect(screen.queryByText("Graded quiz")).not.toBeInTheDocument();
     const duplicate = screen.getByRole("button", { name: "Duplicate / import" });
     const create = screen.getByRole("button", { name: "New exam" });
     expect(duplicate.compareDocumentPosition(create) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -174,6 +211,129 @@ describe("CourseDetailPage exams", () => {
       "href",
       "/courses/1/exams/5/verify-matches",
     );
+  });
+
+  it("shows textual exam attention counts and a next-step action", async () => {
+    stubFetch(undefined, "instructor", COURSE, COURSES, [
+      {
+        assignment_id: 5,
+        unresolved_batch_count: 1,
+        unverified_packet_count: 2,
+        eligible_count: 5,
+        complete_count: 3,
+        incomplete_count: 2,
+        approval_state: "stale",
+        export_failed_count: 1,
+        export_uncertain_count: 1,
+        needs_reexport_count: 2,
+      },
+    ]);
+    renderPage();
+
+    expect(
+      await screen.findByRole("link", { name: "1 scan batch awaiting processing or failed" }),
+    ).toHaveAttribute("href", "/courses/1/exams/5/scan-batches");
+    expect(
+      screen.getByRole("link", { name: "2 unverified packet matches" }),
+    ).toHaveAttribute("href", "/courses/1/exams/5/verify-matches");
+    expect(
+      screen.getByRole("link", { name: "3 of 5 eligible submissions fully graded" }),
+    ).toHaveAttribute("href", "/courses/1/assignments/5/grading-matrix");
+    expect(
+      screen.getByRole("link", { name: "1 export write needs reconciliation" }),
+    ).toHaveAttribute("href", "/courses/1/assignments/5/review");
+    expect(screen.getByText("1 export write failed")).toBeInTheDocument();
+    expect(screen.getByText("2 exported grades changed")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Next: resolve scan batch blockers" }),
+    ).toHaveAttribute("href", "/courses/1/exams/5/scan-batches");
+  });
+
+  it("uses instructor-only approval wording for instructors and neutral wording for TAs", async () => {
+    const attention = [
+      {
+        assignment_id: 5,
+        unresolved_batch_count: 0,
+        unverified_packet_count: 0,
+        eligible_count: 2,
+        complete_count: 2,
+        incomplete_count: 0,
+        approval_state: "missing",
+        export_failed_count: 0,
+        export_uncertain_count: 0,
+        needs_reexport_count: 0,
+      },
+    ];
+    const gradedAssignments = {
+      ...ASSIGNMENTS,
+      results: ASSIGNMENTS.results.map((a) =>
+        a.id === "5" ? { ...a, has_grades: true } : a,
+      ),
+    };
+
+    stubFetch(undefined, "instructor", COURSE, COURSES, attention, gradedAssignments);
+    const { unmount } = renderPage();
+    expect(
+      await screen.findByRole("link", { name: "Next: review and approve grades" }),
+    ).toBeInTheDocument();
+    unmount();
+
+    stubFetch(
+      undefined,
+      "ta",
+      { ...COURSE, can_export_grades: false },
+      { results: [{ ...COURSE, id: "1", role: "ta" }], next: null },
+      attention,
+      gradedAssignments,
+    );
+    renderPage();
+    expect(
+      await screen.findByRole("link", { name: "Next: instructor review approval is needed" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Next: review and approve grades" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("uses export-capability wording for failed export follow-up", async () => {
+    const attention = [
+      {
+        assignment_id: 5,
+        unresolved_batch_count: 0,
+        unverified_packet_count: 0,
+        eligible_count: 2,
+        complete_count: 2,
+        incomplete_count: 0,
+        approval_state: "current",
+        export_failed_count: 1,
+        export_uncertain_count: 0,
+        needs_reexport_count: 0,
+      },
+    ];
+
+    stubFetch(undefined, "instructor", COURSE, COURSES, attention);
+    const { unmount } = renderPage();
+    expect(
+      await screen.findByRole("link", { name: "Next: retry failed exports" }),
+    ).toBeInTheDocument();
+    unmount();
+
+    stubFetch(
+      undefined,
+      "ta",
+      { ...COURSE, can_export_grades: false },
+      { results: [{ ...COURSE, id: "1", role: "ta" }], next: null },
+      attention,
+    );
+    renderPage();
+    expect(
+      await screen.findByRole("link", {
+        name: "Next: failed exports await export-permitted staff",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Next: retry failed exports" }),
+    ).not.toBeInTheDocument();
   });
 
   it("shows exam creation and template links and keeps package import available to a TA", async () => {
@@ -390,6 +550,8 @@ describe("CourseDetailPage exams", () => {
     await waitFor(() =>
       expect(Array.from(sourceSelect.options).some((o) => o.value === "5")).toBe(true),
     );
+    expect(Array.from(sourceSelect.options).some((o) => o.value === "7")).toBe(false);
+    expect(Array.from(sourceSelect.options).some((o) => o.value === "8")).toBe(false);
     fireEvent.change(sourceSelect, { target: { value: "5" } });
     const targetSelect = screen.getByLabelText("LMS assignment") as HTMLSelectElement;
     await waitFor(() =>

@@ -6,6 +6,7 @@ from apps.courses.api import (
     CourseAssignmentDetailView,
     CourseAssignmentListView,
     CourseDetailView,
+    CourseExamAttentionView,
     CourseInviteDetailView,
     CourseInviteRotateView,
     CourseListView,
@@ -48,6 +49,11 @@ urlpatterns = [
         "courses/<str:course_id>/assignments/<int:assignment_id>/",
         CourseAssignmentDetailView.as_view(),
         name="course-assignment-detail",
+    ),
+    path(
+        "courses/<str:course_id>/exam-attention/",
+        CourseExamAttentionView.as_view(),
+        name="course-exam-attention",
     ),
     path(
         "courses/<str:course_id>/roster/",
