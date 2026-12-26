@@ -292,7 +292,8 @@ export function GradingMatrixPage() {
         </p>
         <p className="mt-1 text-xs text-slate-600">
           Next-ungraded skips questions with another grader’s active soft
-          claim. Claims are advisory and never lock direct grading.
+          claim. Cells show who holds an unexpired claim; claims are advisory
+          and never lock direct grading.
         </p>
       </div>
 
@@ -641,6 +642,9 @@ function MatrixRowView({
       </td>
       {questions.map((q) => {
         const cell = row.cells[String(q.id)];
+        const claimantEmails = row.active_claimant_emails[String(q.id)] ?? [];
+        const claimantsText =
+          claimantEmails.length > 0 ? ` — claimed by ${claimantEmails.join(", ")}` : "";
         // "n/a" marks a question absent from this student's exam version
         // (ADR 0058): rendered read-only, never linked into the workspace.
         const isNA = cell === "n/a";
@@ -662,7 +666,7 @@ function MatrixRowView({
             ) : linked ? (
               <Link
                 to={gradingHref(courseId, aid, row, q.id)}
-                aria-label={`Grade ${row.student_name}, ${q.title} — currently ${CELL_LABELS[cell ?? "ungraded"] ?? cell}`}
+                aria-label={`Grade ${row.student_name}, ${q.title} — currently ${CELL_LABELS[cell ?? "ungraded"] ?? cell}${claimantsText}`}
                 className={`inline-block rounded px-2 py-0.5 text-xs font-medium underline underline-offset-2 ${tint || "text-sky-800"}`}
                 data-cell-status={cell}
               >
@@ -682,6 +686,18 @@ function MatrixRowView({
                 </div>
               </>
             )}
+            {claimantEmails.length > 0 ? (
+              <span className="mt-1 block max-w-40 space-y-0.5">
+                {claimantEmails.map((email) => (
+                  <span
+                    key={email}
+                    className="block break-all rounded border border-amber-300 bg-amber-100 px-1.5 py-0.5 text-xs font-medium leading-4 text-amber-950"
+                  >
+                    Claimed by {email}
+                  </span>
+                ))}
+              </span>
+            ) : null}
           </td>
         );
       })}

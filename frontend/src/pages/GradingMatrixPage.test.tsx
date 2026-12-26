@@ -64,6 +64,7 @@ const MATRIX = {
       excluded_at: null,
       first_ungraded_question_id: 12,
       cells: { "11": "graded", "12": "ungraded" },
+      active_claimant_emails: {},
     },
     {
       submission_id: 6,
@@ -80,6 +81,7 @@ const MATRIX = {
       excluded_at: null,
       first_ungraded_question_id: null,
       cells: {},
+      active_claimant_emails: {},
     },
     {
       submission_id: 7,
@@ -96,6 +98,7 @@ const MATRIX = {
       excluded_at: "2026-01-02T00:00:00Z",
       first_ungraded_question_id: null,
       cells: { "11": "graded", "12": "graded" },
+      active_claimant_emails: {},
     },
   ],
 };
@@ -326,6 +329,29 @@ describe("GradingMatrixPage", () => {
       expect(cell).not.toHaveAttribute("aria-label");
       expect(cell).toHaveClass("text-slate-600");
     }
+  });
+
+  it("shows who holds active soft claims with accessible cell context", async () => {
+    stubApi({
+      matrix: {
+        ...MATRIX,
+        results: [
+          {
+            ...MATRIX.results[0],
+            active_claimant_emails: { "12": ["ta@example.com", "other@example.com"] },
+          },
+        ],
+      },
+    });
+    renderApp();
+    const amyRow = (await screen.findByText("Amy First")).closest("tr")!;
+    expect(within(amyRow).getByText("Claimed by ta@example.com")).toBeInTheDocument();
+    expect(within(amyRow).getByText("Claimed by other@example.com")).toBeInTheDocument();
+    expect(
+      within(amyRow).getByRole("link", {
+        name: "Grade Amy First, Part B — currently Ungraded — claimed by ta@example.com, other@example.com",
+      }),
+    ).toBeInTheDocument();
   });
 
   it("renders version-inapplicable questions as visible text without prohibited ARIA", async () => {

@@ -1,6 +1,6 @@
 # ADR 0144: Time-limited soft grading claims
 
-- Status: Accepted.
+- Status: Accepted; matrix claimant visibility amended by [0145](0145-matrix-soft-claim-claimant-visibility.md).
 - Source: User-approved staff UX issue 5 remediation: a grader working a
   question should hold a time-limited soft claim, and another grader using
   next-ungraded should be sent to different unclaimed ungraded work.
