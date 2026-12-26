@@ -1,4 +1,5 @@
 import { InlineRouterLink } from "./InlineLink";
+import { LockGlyph } from "./StepStateIcons";
 
 export interface PhaseStep {
   to: string;
@@ -11,19 +12,6 @@ export interface PhaseStep {
    * transitively behind it, which the ordered pipeline already conveys.
    */
   hint?: string;
-}
-
-function LockGlyph() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 16 16"
-      className="mr-0.5 inline-block h-3 w-3 align-[-0.1em]"
-      fill="currentColor"
-    >
-      <path d="M8 1a3 3 0 0 0-3 3v2H4a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V7a1 1 0 0 0-1-1h-1V4a3 3 0 0 0-3-3Zm-1.5 3a1.5 1.5 0 1 1 3 0v2h-3V4Z" />
-    </svg>
-  );
 }
 
 /**
@@ -76,10 +64,11 @@ export function PhaseStepper({
                 >
                   <LockGlyph />
                   {step.label}
+                  {" "}
                   <span className="sr-only">
                     {isBlocker && step.hint
-                      ? ` (locked: ${step.hint})`
-                      : " (locked: complete the earlier phases first)"}
+                      ? `(locked: ${step.hint})`
+                      : "(locked: complete the earlier phases first)"}
                   </span>
                 </span>
               )}
