@@ -34,6 +34,8 @@ const ASSIGNMENT_BASE = {
   has_outline: false,
   has_grades: false,
   has_code_project: false,
+  has_pdf_assignment: false,
+  has_quiz: false,
   unlock_at: null,
   due_at: null,
 };
@@ -49,7 +51,20 @@ const ASSIGNMENTS = {
       has_batches: true,
     },
     { ...ASSIGNMENT_BASE, id: "6", name: "Quiz 1" },
-    { ...ASSIGNMENT_BASE, id: "7", name: "Lab report", has_code_project: true },
+    {
+      ...ASSIGNMENT_BASE,
+      id: "7",
+      name: "Lab report",
+      has_code_project: true,
+      has_grades: true,
+    },
+    {
+      ...ASSIGNMENT_BASE,
+      id: "8",
+      name: "Graded quiz",
+      has_quiz: true,
+      has_grades: true,
+    },
   ],
   next: null,
 };
@@ -177,9 +192,10 @@ describe("CourseDetailPage exams", () => {
     expect(screen.getByRole("columnheader", { name: "Actions" })).toBeInTheDocument();
     expect(screen.getByText("Midterm").closest("td")).toHaveClass("whitespace-nowrap");
     expect(screen.getByText("20.00 pts").closest("td")).toHaveClass("whitespace-nowrap");
-    // Non-exam assignments and code projects are not listed as exams.
+    // Graded quizzes and code projects are not listed as zero-row exams.
     expect(screen.queryByText("Quiz 1")).not.toBeInTheDocument();
     expect(screen.queryByText("Lab report")).not.toBeInTheDocument();
+    expect(screen.queryByText("Graded quiz")).not.toBeInTheDocument();
     const duplicate = screen.getByRole("button", { name: "Duplicate / import" });
     const create = screen.getByRole("button", { name: "New exam" });
     expect(duplicate.compareDocumentPosition(create) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -445,6 +461,8 @@ describe("CourseDetailPage exams", () => {
     await waitFor(() =>
       expect(Array.from(sourceSelect.options).some((o) => o.value === "5")).toBe(true),
     );
+    expect(Array.from(sourceSelect.options).some((o) => o.value === "7")).toBe(false);
+    expect(Array.from(sourceSelect.options).some((o) => o.value === "8")).toBe(false);
     fireEvent.change(sourceSelect, { target: { value: "5" } });
     const targetSelect = screen.getByLabelText("LMS assignment") as HTMLSelectElement;
     await waitFor(() =>

@@ -142,7 +142,7 @@ export function DuplicateExamDialog({
   }, [targetCourseId, setFormError]);
 
   const sourceExams = (sourceAssignments ?? []).filter(
-    (a) => isExamMapped(a) && !a.has_pdf_assignment,
+    (a) => isExamMapped(a) && !a.has_pdf_assignment && !a.has_quiz && !a.has_code_project,
   );
 
   async function handleSubmit(event: FormEvent) {
@@ -342,14 +342,14 @@ export function DuplicateExamDialog({
             const project = a.has_code_project;
             const pdf = a.has_pdf_assignment;
             const quiz = a.has_quiz;
-            return mapped
-              ? "already an exam"
-              : project
-                ? "already a project"
-                : pdf
-                  ? "already a direct-upload assignment"
-                  : quiz
-                    ? "already a quiz"
+            return project
+              ? "already a project"
+              : pdf
+                ? "already a direct-upload assignment"
+                : quiz
+                  ? "already a quiz"
+                  : mapped
+                    ? "already an exam"
                     : null;
           }}
           linkSubject="The copied exam"

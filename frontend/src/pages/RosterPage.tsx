@@ -180,6 +180,9 @@ export function RosterPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const rosterFilterParam = searchParams.get("filter");
   const activeFilter = parseRosterFilter(rosterFilterParam);
+  const hasValidRosterFilter =
+    rosterFilterParam !== null &&
+    ROSTER_FILTERS.includes(rosterFilterParam as RosterFilter);
   const [rows, setRows] = useState<RosterEnrollment[] | null>(null);
   const [learnerRows, setLearnerRows] = useState<RosterEnrollment[] | null>(null);
   const [staffRows, setStaffRows] = useState<StaffRow[] | null>(null);
@@ -198,8 +201,9 @@ export function RosterPage() {
   const [editingStaffRow, setEditingStaffRow] = useState<StaffRow | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<DeleteRosterTarget | null>(null);
   const [rosterQuery, setRosterQuery] = useState("");
-  const presetStateFilter =
-    rosterFilterParam === null ? null : stateFilterForRosterFilter(activeFilter);
+  const presetStateFilter = hasValidRosterFilter
+    ? stateFilterForRosterFilter(activeFilter)
+    : null;
   const roleParam = searchParams.get("role");
   const stateParam = searchParams.get("state");
   const roleFilter =
@@ -448,7 +452,7 @@ export function RosterPage() {
         <nav aria-label="Learner roster filters" className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
           {filterLinks.map(({ filter, label, count }) => {
             const current =
-              rosterFilterParam !== null &&
+              hasValidRosterFilter &&
               filter === activeFilter &&
               roleFilter === "student" &&
               stateFilter === stateFilterForRosterFilter(filter);

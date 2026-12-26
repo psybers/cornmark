@@ -246,9 +246,10 @@ export function CourseDetailPage() {
     );
   }
 
-  // assignments (M7) can carry an outline but are never exams.
+  // Graded PDF assignments, quizzes, and code projects can satisfy generic
+  // outline/grade signals, but their workflows are never exams.
   const examAssignments = assignments.filter(
-    (a) => isExamMapped(a) && !a.has_pdf_assignment,
+    (a) => isExamMapped(a) && !a.has_pdf_assignment && !a.has_quiz && !a.has_code_project,
   );
   const attentionByAssignmentId = new Map(
     attention.map((row) => [String(row.assignment_id), row]),

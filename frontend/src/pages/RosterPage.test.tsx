@@ -448,6 +448,19 @@ describe("RosterPage", () => {
     expect(screen.getByLabelText("State")).toHaveValue("all");
   });
 
+  it("ignores an invalid roster filter preset", async () => {
+    stubApi({ "/api/v1/courses/c1/roster/staff/": paginated([STAFF]) });
+    renderApp("/courses/c1/roster?filter=bogus");
+
+    expect(await screen.findByText("Ada Lovelace")).toBeInTheDocument();
+    expect(screen.getByText("Prof Canvas")).toBeInTheDocument();
+    expect(screen.getByLabelText("Role")).toHaveValue("all");
+    expect(screen.getByLabelText("State")).toHaveValue("all");
+    expect(screen.getByRole("link", { name: "All learners (1)" })).not.toHaveAttribute(
+      "aria-current",
+    );
+  });
+
   it("searches and filters roster rows", async () => {
     const inactive = {
       ...ENROLLMENT,

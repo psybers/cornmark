@@ -4,6 +4,7 @@ from decimal import Decimal
 
 import pytest
 from django.test import Client
+from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.assignments.models import Question
@@ -18,6 +19,10 @@ from apps.lms.models import (
     Submission,
     SubmissionVersion,
 )
+from apps.projects import services as project_services
+from apps.projects.models import CodeAttempt, ProjectVersion, TestRun
+from apps.quizzes import services as quiz_services
+from apps.quizzes.models import QuizAnswerGrade, QuizAttempt
 
 
 def attention_url(course: Course) -> str:
@@ -187,3 +192,79 @@ def test_exam_attention_hides_course_from_nonmember(client: Client, course: Cour
     client.force_login(outsider)
     response = client.get(attention_url(course))
     assert response.status_code == 404
+
+
+@pytest.mark.django_db
+def test_exam_attention_excludes_graded_quizzes_and_code_projects(
+    client: Client, course: Course, instructor: User
+) -> None:
+    """Quiz/project grade signals must not create zero-row exam attention."""
+    enrollment = _student(course, suffix="one")
+
+    quiz_assignment = Assignment.objects.create(
+        course=course,
+        external_assignment_id="attention-quiz",
+        name="Attention quiz",
+        points_possible=Decimal("4.00"),
+    )
+    quiz = quiz_services.create_quiz(course=course, assignment=quiz_assignment)
+    quiz_question = quiz_services.create_question(
+        quiz=quiz,
+        title="Quiz question",
+        points="4",
+        question_type="short_answer",
+        expected={"accepted": ["x"]},
+    )
+    quiz_attempt = QuizAttempt.objects.create(
+        quiz=quiz,
+        enrollment=enrollment,
+        state=QuizAttempt.State.SUBMITTED,
+    )
+    QuizAnswerGrade.objects.create(
+        attempt=quiz_attempt,
+        question=quiz_question,
+        state=QuizAnswerGrade.State.GRADED,
+        points=Decimal("4.00"),
+        max_points=Decimal("4.00"),
+        source=QuizAnswerGrade.Source.AUTO,
+    )
+
+    project_assignment = Assignment.objects.create(
+        course=course,
+        external_assignment_id="attention-project",
+        name="Attention project",
+        points_possible=Decimal("2.00"),
+    )
+    project = project_services.create_project(course=course, assignment=project_assignment)
+    project_version = ProjectVersion.objects.create(
+        project=project,
+        version=1,
+        snapshot={},
+        checksum="0" * 64,
+        published_at=timezone.now(),
+    )
+    code_attempt = CodeAttempt.objects.create(
+        project=project,
+        enrollment=enrollment,
+        submitted_by=instructor,
+        project_version=project_version,
+        attempt_number=1,
+    )
+    TestRun.objects.create(
+        attempt=code_attempt,
+        project_version=project_version,
+        test_ref="test-one",
+        status=TestRun.Status.PASSED,
+        score=Decimal("2.00"),
+    )
+
+    client.force_login(instructor)
+    assignments_response = client.get(f"/api/v1/courses/{course.pk}/assignments/")
+    assert assignments_response.status_code == 200, assignments_response.content
+    assignment_rows = {row["name"]: row for row in assignments_response.json()["results"]}
+    assert assignment_rows["Attention quiz"]["has_grades"] is True
+    assert assignment_rows["Attention project"]["has_grades"] is True
+
+    response = client.get(attention_url(course))
+    assert response.status_code == 200, response.content
+    assert response.json() == []

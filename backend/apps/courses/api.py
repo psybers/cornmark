@@ -1140,7 +1140,16 @@ class CourseExamAttentionView(APIView):
                 or getattr(assignment, "has_outline", False)
                 or getattr(assignment, "has_grades", False)
             )
-            if exam_mapped and not getattr(assignment, "has_pdf_assignment", False):
+            # Quiz/project grade signals intentionally reuse the broad
+            # assignment annotation for their own workflow gates. They are
+            # not unified-pipeline exam work, so the concrete profile type
+            # must win over those generic signals here (the same exclusion
+            # order as exam grade-release mapping).
+            if exam_mapped and not (
+                getattr(assignment, "has_pdf_assignment", False)
+                or getattr(assignment, "has_quiz", False)
+                or getattr(assignment, "has_code_project", False)
+            ):
                 rows.append(_exam_attention_payload(assignment))
         return Response(ExamAttentionSerializer(rows, many=True).data)
 
