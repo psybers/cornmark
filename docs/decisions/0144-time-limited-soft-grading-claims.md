@@ -42,7 +42,10 @@ after its last renewal. Claims are scoped to gradable active versions and
 scored leaf questions applicable to that version.
 
 Next-ungraded first prefers unfinished cells with unexpired claims held by the
-requester, so interrupted work can be resumed rather than abandoned. It then
+requester, so interrupted work can be resumed rather than abandoned. This
+resume priority applies even when another grader also holds a soft claim on
+the same cell: because claims are advisory rather than locks, completing
+already-started work takes precedence over redistributing it. It then
 uses the ordinary queue scan and skips ungraded cells with unexpired claims
 held by users other than the requester. Its response reports the number of
 ungraded cells skipped for that reason. The workspace passes its current

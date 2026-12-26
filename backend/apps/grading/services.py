@@ -1295,17 +1295,21 @@ def next_ungraded(
     question_id: int | None = None,
     after_version_id: int | None = None,
 ) -> dict[str, Any]:
-    """Advisory next-ungraded, unclaimed target in queue order.
+    """Advisory next-ungraded target, prioritizing the actor's active claims.
 
     ``question_id`` scopes the search to one scored leaf; without it the
-    first submission with any ungraded, unclaimed leaf and that leaf's
-    first ungraded question are returned. Cells with active claims by
-    other users are skipped but never locked: direct navigation and
-    result saves remain allowed. ``exhausted`` means no unclaimed target
-    remains; ``claimed_ungraded_count`` reports ungraded cells skipped
-    because another grader holds an active claim. ``after_version_id``
-    starts the cyclic search after that queue position when it is still
-    gradable, preserving workspace "next" semantics while allowing wrap.
+    actor's first unfinished actively claimed cell in queue order is
+    preferred, even when another grader also claims it, so interrupted work
+    can be finished. Without such a cell, the ordinary scan returns the
+    first submission with any ungraded leaf not actively claimed by another
+    grader. Other users' claims skip cells but never lock them: direct
+    navigation and result saves remain allowed. ``exhausted`` means no
+    unclaimed target remains; ``claimed_ungraded_count`` reports ungraded
+    cells skipped because another grader holds an active claim.
+    ``after_version_id`` starts the cyclic search after that queue position
+    when it is still gradable, preserving workspace "next" semantics while
+    allowing wrap; the current cell's own claim does not pre-empt that
+    forward movement.
     """
     leaves = _scored_leaves(assignment)
     leaf_ids = [pk for pk, _t, _p in leaves]

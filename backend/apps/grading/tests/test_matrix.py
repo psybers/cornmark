@@ -813,17 +813,19 @@ def test_next_ungraded_prefers_own_active_claim_over_new_unclaimed_work(
     assignment: Assignment,
     leaf_a: Question,
     instructor: User,
+    ta: User,
     members: None,
     published: None,
 ) -> None:
     _s1, v1 = _submission(assignment, course, instructor, name="Anna")
     _s2, v2 = _submission(assignment, course, instructor, name="Bob")
-    GradingClaim.objects.create(
-        user=instructor,
-        version=v2,
-        question=leaf_a,
-        expires_at=timezone.now() + services.GRADING_CLAIM_TTL,
-    )
+    for user in (instructor, ta):
+        GradingClaim.objects.create(
+            user=user,
+            version=v2,
+            question=leaf_a,
+            expires_at=timezone.now() + services.GRADING_CLAIM_TTL,
+        )
 
     client.force_login(instructor)
     resp = client.get(_next(course, assignment))
