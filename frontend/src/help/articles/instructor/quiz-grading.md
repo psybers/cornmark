@@ -25,6 +25,8 @@ Selecting a question opens its **answer groups**: students with identical answer
 - **Regrade requests** lists learner disputes filed after release; instructors can resolve any request as upheld, adjusted, or denied — an adjusted resolution re-saves the grade through the normal path. TAs can resolve only items where they saved the latest grade. New requests are accepted only within the regrade-request window set in the quiz's settings (inheriting the course default unless overridden).
 - **LMS export** follows the course grade-export policy (all staff by default): it writes each released, fully-graded learner total to the linked LMS assignment, with batch history, per-student outcomes, and reconcile/retry for partial or uncertain results. Export requires grades to be released first. **Download responses CSV** is available to all course staff.
 
+On a disconnected course, the review page omits LMS export actions and batch history; grade release, regrade requests, and the responses CSV download remain available.
+
 ![Quiz review and export](images/quiz-review.png)
 
 See [Quizzes for staff](quizzes-staff.md) for the overall quiz workflow.
