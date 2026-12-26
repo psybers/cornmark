@@ -44,6 +44,7 @@ import { ModalDialog } from "../components/ModalDialog";
 import { DuplicateQuizDialog } from "../components/DuplicateQuizDialog";
 import { DuplicateAction } from "../components/DuplicateAction";
 import { formatPoints } from "../lib/points";
+import { quizWorkflowSteps } from "../lib/assessmentWorkflows";
 import { type DuplicationCourseRow } from "../lib/duplication";
 import { ScrollRegion } from "../components/ScrollRegion";
 
@@ -253,32 +254,13 @@ export function QuizzesPage() {
                   </td>
                   <td className="px-3 py-2">
                     <PhaseStepper
-                      steps={(() => {
-                        const assignment = assignmentById.get(q.assignment_id);
-                        const published = q.state === "published";
-                        const hasSubmissions = assignment?.has_submissions === true;
-                        return [
-                          { label: "Outline", to: `/courses/${courseId}/quizzes/${q.id}/outline` },
-                          {
-                            label: "Submissions",
-                            to: `/courses/${courseId}/quizzes/${q.id}/submissions`,
-                            enabled: published || hasSubmissions,
-                            hint: "Publish the quiz",
-                          },
-                          {
-                            label: "Grading",
-                            to: `/courses/${courseId}/quizzes/${q.id}/grading`,
-                            enabled: hasSubmissions,
-                            hint: published ? "Receive a submission" : "Publish the quiz",
-                          },
-                          {
-                            label: "Review",
-                            to: `/courses/${courseId}/quizzes/${q.id}/review`,
-                            enabled: assignment?.has_grades === true,
-                            hint: "Save at least one grade",
-                          },
-                        ];
-                      })()}
+                      steps={quizWorkflowSteps(courseId ?? "", q.id, {
+                        published: q.state === "published",
+                        hasSubmissions:
+                          assignmentById.get(q.assignment_id)?.has_submissions === true,
+                        hasGrades:
+                          assignmentById.get(q.assignment_id)?.has_grades === true,
+                      })}
                     />
                   </td>
                   <td className="px-3 py-2 whitespace-nowrap">

@@ -42,6 +42,7 @@ import { ModalDialog } from "../components/ModalDialog";
 import { DuplicatePdfAssignmentDialog } from "../components/DuplicatePdfAssignmentDialog";
 import { DuplicateAction } from "../components/DuplicateAction";
 import { formatPoints } from "../lib/points";
+import { pdfAssignmentWorkflowSteps } from "../lib/assessmentWorkflows";
 import { type DuplicationCourseRow } from "../lib/duplication";
 import { ScrollRegion } from "../components/ScrollRegion";
 
@@ -233,33 +234,15 @@ export function PdfAssignmentsPage() {
                     </td>
                     <td className="px-3 py-2">
                       <PhaseStepper
-                        steps={[
+                        steps={pdfAssignmentWorkflowSteps(
+                          courseId ?? "",
+                          p.assignment_id,
                           {
-                            label: "Outline",
-                            to: `/courses/${courseId}/assignments/${p.assignment_id}/outline`,
+                            hasOutline: lmsAssignment?.has_outline === true,
+                            hasSubmissions: lmsAssignment?.has_submissions === true,
+                            hasGrades: lmsAssignment?.has_grades === true,
                           },
-                          {
-                            label: "Submissions",
-                            to: `/courses/${courseId}/assignments/${p.assignment_id}/submissions`,
-                          },
-                          {
-                            label: "Grading",
-                            to: `/courses/${courseId}/assignments/${p.assignment_id}/grading-matrix`,
-                            enabled:
-                              lmsAssignment?.has_outline === true &&
-                              lmsAssignment?.has_submissions === true,
-                            hint:
-                              lmsAssignment?.has_outline === true
-                                ? "Receive a submission"
-                                : "Set up the outline",
-                          },
-                          {
-                            label: "Review",
-                            to: `/courses/${courseId}/assignments/${p.assignment_id}/review`,
-                            enabled: lmsAssignment?.has_grades === true,
-                            hint: "Save at least one grade",
-                          },
-                        ]}
+                        )}
                       />
                     </td>
                     <td className="px-3 py-2 whitespace-nowrap">

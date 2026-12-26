@@ -852,7 +852,7 @@ describe("CourseExamsPage", () => {
 });
 
 describe("CourseOverviewPage", () => {
-  it("shows roster/join stats and assignment mapping badges with grade links", async () => {
+  it("shows roster/join stats, mapping badges, and assignment workflows", async () => {
     stubApi({
       "/api/v1/courses/c1/": {
         ...COURSE,
@@ -873,6 +873,7 @@ describe("CourseOverviewPage", () => {
             has_batches: true,
             has_confirmed_matches: false,
             has_grades: false,
+            has_submissions: false,
             has_code_project: false,
           },
           {
@@ -885,6 +886,7 @@ describe("CourseOverviewPage", () => {
             has_batches: false,
             has_confirmed_matches: false,
             has_grades: false,
+            has_submissions: false,
             has_code_project: true,
           },
           {
@@ -897,6 +899,7 @@ describe("CourseOverviewPage", () => {
             has_batches: false,
             has_confirmed_matches: false,
             has_grades: false,
+            has_submissions: false,
             has_code_project: false,
             has_quiz: true,
           },
@@ -910,6 +913,7 @@ describe("CourseOverviewPage", () => {
             has_batches: false,
             has_confirmed_matches: false,
             has_grades: false,
+            has_submissions: false,
             has_code_project: false,
           },
           {
@@ -921,7 +925,9 @@ describe("CourseOverviewPage", () => {
             has_template: false,
             has_batches: false,
             has_confirmed_matches: false,
+            has_outline: true,
             has_grades: false,
+            has_submissions: true,
             has_code_project: false,
             has_pdf_assignment: true,
           },
@@ -934,7 +940,8 @@ describe("CourseOverviewPage", () => {
             has_template: false,
             has_batches: false,
             has_confirmed_matches: false,
-            has_grades: false,
+            has_grades: true,
+            has_submissions: true,
             has_code_project: true,
           },
         ],
@@ -1136,27 +1143,94 @@ describe("CourseOverviewPage", () => {
       screen.getByRole("cell", { name: "Capstone Open Code project" }),
     ).toBeInTheDocument();
 
-    // Grade shows only for the published code project with submissions;
-    // the draft project gets View alone. The exam's action is the last
-    // enabled pipeline stage (Matches: batches uploaded, no confirmed
-    // matches yet).
-    const gradeLinks = screen
-      .getAllByRole("link", { name: "Grade" })
-      .map((link) => link.getAttribute("href"));
-    expect(gradeLinks).toEqual(["/courses/c1/code-projects/8/submissions"]);
-    expect(screen.getByRole("link", { name: "Matches" })).toHaveAttribute(
+    expect(screen.getByRole("columnheader", { name: "Actions" })).toBeInTheDocument();
+    const rowFor = (cell: HTMLElement) => {
+      const row = cell.closest("tr");
+      if (!row) throw new Error("Expected assignment row");
+      return row;
+    };
+
+    const examRow = rowFor(midtermNameCell);
+    expect(within(examRow).getByRole("link", { name: "Outline" })).toHaveAttribute(
+      "href",
+      "/courses/c1/exams/11/outline",
+    );
+    expect(within(examRow).getByRole("link", { name: "Template" })).toHaveAttribute(
+      "href",
+      "/courses/c1/exams/11/exam-template",
+    );
+    expect(within(examRow).getByRole("link", { name: "Batches" })).toHaveAttribute(
+      "href",
+      "/courses/c1/exams/11/scan-batches",
+    );
+    expect(within(examRow).getByRole("link", { name: "Matches" })).toHaveAttribute(
       "href",
       "/courses/c1/exams/11/verify-matches",
     );
-    const viewLinks = screen
-      .getAllByRole("link", { name: "View" })
-      .map((link) => link.getAttribute("href"));
-    expect(viewLinks).toEqual([
-      "/courses/c1/code-projects/7",
-      "/courses/c1/quizzes/9",
-      "/courses/c1/assignments/15",
-      "/courses/c1/code-projects/8",
-    ]);
+    expect(within(examRow).queryByRole("link", { name: "Grading" })).not.toBeInTheDocument();
+    expect(within(examRow).getByText("Grading")).toHaveAttribute("aria-disabled", "true");
+    expect(within(examRow).getByText("Review")).toHaveAttribute("aria-disabled", "true");
+    expect(within(examRow).getByText("Confirm at least one packet match")).toBeInTheDocument();
+
+    const draftProjectRow = rowFor(
+      screen.getByRole("cell", { name: "Build a parser Draft Code project" }),
+    );
+    expect(within(draftProjectRow).getByRole("link", { name: "Tests" })).toHaveAttribute(
+      "href",
+      "/courses/c1/code-projects/7/tests",
+    );
+    for (const step of ["Submissions", "Grading", "Review"]) {
+      expect(within(draftProjectRow).queryByRole("link", { name: step })).not.toBeInTheDocument();
+      expect(within(draftProjectRow).getByText(step)).toHaveAttribute("aria-disabled", "true");
+    }
+    expect(within(draftProjectRow).getByText("Publish the project")).toBeInTheDocument();
+
+    const publishedProjectRow = rowFor(
+      screen.getByRole("cell", { name: "Capstone Open Code project" }),
+    );
+    expect(
+      within(publishedProjectRow).getByRole("link", { name: "Tests" }),
+    ).toHaveAttribute("href", "/courses/c1/code-projects/8/tests");
+    expect(
+      within(publishedProjectRow).getByRole("link", { name: "Submissions" }),
+    ).toHaveAttribute("href", "/courses/c1/code-projects/8/submissions");
+    expect(
+      within(publishedProjectRow).getByRole("link", { name: "Grading" }),
+    ).toHaveAttribute("href", "/courses/c1/code-projects/8/grading");
+    expect(
+      within(publishedProjectRow).getByRole("link", { name: "Review" }),
+    ).toHaveAttribute("href", "/courses/c1/code-projects/8/review");
+
+    const quizRow = rowFor(screen.getByRole("cell", { name: "Quiz 1 Draft Quiz" }));
+    expect(within(quizRow).getByRole("link", { name: "Outline" })).toHaveAttribute(
+      "href",
+      "/courses/c1/quizzes/9/outline",
+    );
+    for (const step of ["Submissions", "Grading", "Review"]) {
+      expect(within(quizRow).queryByRole("link", { name: step })).not.toBeInTheDocument();
+      expect(within(quizRow).getByText(step)).toHaveAttribute("aria-disabled", "true");
+    }
+    expect(within(quizRow).getByText("Publish the quiz")).toBeInTheDocument();
+
+    const pdfRow = rowFor(
+      screen.getByRole("cell", { name: "Lab report Open Assignment" }),
+    );
+    expect(within(pdfRow).getByRole("link", { name: "Outline" })).toHaveAttribute(
+      "href",
+      "/courses/c1/assignments/15/outline",
+    );
+    expect(within(pdfRow).getByRole("link", { name: "Submissions" })).toHaveAttribute(
+      "href",
+      "/courses/c1/assignments/15/submissions",
+    );
+    expect(within(pdfRow).getByRole("link", { name: "Grading" })).toHaveAttribute(
+      "href",
+      "/courses/c1/assignments/15/grading-matrix",
+    );
+    expect(within(pdfRow).queryByRole("link", { name: "Review" })).not.toBeInTheDocument();
+    expect(within(pdfRow).getByText("Review")).toHaveAttribute("aria-disabled", "true");
+    expect(within(pdfRow).getByText("Save at least one grade")).toBeInTheDocument();
+
     expect(screen.getByRole("link", { name: "Set up" })).toHaveAttribute(
       "href",
       "/courses/c1/assignments/14/setup",

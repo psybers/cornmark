@@ -47,6 +47,7 @@ import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
 import { ModalDialog } from "../components/ModalDialog";
 import { formatPoints } from "../lib/points";
+import { codeProjectWorkflowSteps } from "../lib/assessmentWorkflows";
 import { type DuplicationCourseRow } from "../lib/duplication";
 import { ScrollRegion } from "../components/ScrollRegion";
 
@@ -271,32 +272,13 @@ export function CodeProjectsPage() {
                   </td>
                   <td className="px-3 py-2">
                     <PhaseStepper
-                      steps={(() => {
-                        const assignment = assignmentById.get(p.assignment_id);
-                        const published = p.state === "published";
-                        const hasSubmissions = assignment?.has_submissions === true;
-                        return [
-                          { label: "Tests", to: `/courses/${courseId}/code-projects/${p.id}/tests` },
-                          {
-                            label: "Submissions",
-                            to: `/courses/${courseId}/code-projects/${p.id}/submissions`,
-                            enabled: published || hasSubmissions,
-                            hint: "Publish the project",
-                          },
-                          {
-                            label: "Grading",
-                            to: `/courses/${courseId}/code-projects/${p.id}/grading`,
-                            enabled: hasSubmissions,
-                            hint: published ? "Receive a submission" : "Publish the project",
-                          },
-                          {
-                            label: "Review",
-                            to: `/courses/${courseId}/code-projects/${p.id}/review`,
-                            enabled: assignment?.has_grades === true,
-                            hint: "Save at least one grade",
-                          },
-                        ];
-                      })()}
+                      steps={codeProjectWorkflowSteps(courseId ?? "", p.id, {
+                        published: p.state === "published",
+                        hasSubmissions:
+                          assignmentById.get(p.assignment_id)?.has_submissions === true,
+                        hasGrades:
+                          assignmentById.get(p.assignment_id)?.has_grades === true,
+                      })}
                     />
                   </td>
                   <td className="px-3 py-2 whitespace-nowrap">
