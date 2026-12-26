@@ -305,12 +305,17 @@ def test_reimport_is_idempotent(
         SubmissionVersion.objects.count(),
         SubmissionFile.objects.count(),
     )
+    assignment.refresh_from_db()
+    revision_after_import = assignment.grading_revision
+    assert revision_after_import == 1
     _run_import(linked_course, assignment, adapter, monkeypatch)
     assert (
         Submission.objects.count(),
         SubmissionVersion.objects.count(),
         SubmissionFile.objects.count(),
     ) == counts
+    assignment.refresh_from_db()
+    assert assignment.grading_revision == revision_after_import
 
 
 @pytest.mark.django_db
@@ -337,6 +342,8 @@ def test_resubmission_preserves_history_and_flags_pending_replacement(
     _run_import(linked_course, assignment, adapter, monkeypatch)
     sub1 = Submission.objects.get(enrollment__student=s1)
     assert sub1.pending_replacement is False
+    assignment.refresh_from_db()
+    revision_after_first_import = assignment.grading_revision
 
     # Provider now reports attempt 2 for u1; u2 is unchanged.
     adapter.set_pages(
@@ -358,6 +365,8 @@ def test_resubmission_preserves_history_and_flags_pending_replacement(
     _run_import(linked_course, assignment, adapter, monkeypatch)
 
     sub1.refresh_from_db()
+    assignment.refresh_from_db()
+    assert assignment.grading_revision == revision_after_first_import + 1
     assert sub1.pending_replacement is True
     versions = {v.attempt: v for v in sub1.versions.all()}
     assert set(versions) == {1, 2}
@@ -366,6 +375,48 @@ def test_resubmission_preserves_history_and_flags_pending_replacement(
     assert versions[2].files.get().provider_file_id == "f-v2"
     # Single-attempt submissions are not flagged.
     assert Submission.objects.get(enrollment__student=s2).pending_replacement is False
+
+
+@pytest.mark.django_db
+def test_reimport_after_acknowledgment_does_not_reflag_same_replacement(
+    linked_course: Course,
+    connection: LmsConnection,
+    assignment: Assignment,
+    owner: User,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Acknowledgment — not merely the presence of two attempts — is the
+    baseline for later re-imports. Only a provider attempt created after
+    that decision may flag pending replacement again."""
+    from apps.grading import services as grading_services
+
+    s1 = _student(connection, "u1")
+    _enrollment(linked_course, s1)
+    adapter = _FakeSubmissionAdapter([[_provider_submission("ps-1a", "u1", attempt=1)]])
+    _run_import(linked_course, assignment, adapter, monkeypatch)
+    adapter.set_pages(
+        [
+            [
+                _provider_submission("ps-1a", "u1", attempt=1),
+                _provider_submission("ps-1b", "u1", attempt=2),
+            ]
+        ]
+    )
+    _run_import(linked_course, assignment, adapter, monkeypatch)
+    submission = Submission.objects.get()
+    assert submission.pending_replacement is True
+
+    grading_services.acknowledge_attempt(submission=submission, actor=owner)
+    submission.refresh_from_db()
+    assert submission.pending_replacement is False
+    assignment.refresh_from_db()
+    acknowledged_revision = assignment.grading_revision
+
+    _run_import(linked_course, assignment, adapter, monkeypatch)
+    submission.refresh_from_db()
+    assignment.refresh_from_db()
+    assert submission.pending_replacement is False
+    assert assignment.grading_revision == acknowledged_revision
 
 
 @pytest.mark.django_db
@@ -389,6 +440,63 @@ def test_late_arriving_score_updates_existing_version(
     version.refresh_from_db()
     assert version.score == Decimal("8.5")
     assert SubmissionVersion.objects.count() == 1
+
+
+@pytest.mark.django_db
+def test_excused_reimport_bumps_grading_revision_once(
+    linked_course: Course,
+    connection: LmsConnection,
+    assignment: Assignment,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Excused state controls grading/export eligibility, so a provider
+    re-import that changes it invalidates review approval exactly like a
+    grading mutation; repeating the same excused state does not."""
+    s1 = _student(connection, "u1")
+    _enrollment(linked_course, s1)
+    adapter = _FakeSubmissionAdapter([[_provider_submission("ps-1", "u1")]])
+    _run_import(linked_course, assignment, adapter, monkeypatch)
+    assignment.refresh_from_db()
+    revision_after_import = assignment.grading_revision
+
+    adapter.set_pages(
+        [[_provider_submission("ps-1", "u1", workflow_state="excused", excused=True)]]
+    )
+    _run_import(linked_course, assignment, adapter, monkeypatch)
+    assignment.refresh_from_db()
+    assert SubmissionVersion.objects.get().excused is True
+    assert assignment.grading_revision == revision_after_import + 1
+
+    _run_import(linked_course, assignment, adapter, monkeypatch)
+    assignment.refresh_from_db()
+    assert assignment.grading_revision == revision_after_import + 1
+
+
+@pytest.mark.django_db
+def test_import_error_transition_bumps_and_recovery_bumps_grading_revision(
+    linked_course: Course,
+    connection: LmsConnection,
+    assignment: Assignment,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Review/import-failed counts are bound into approval snapshots, so
+    entering and leaving that state must invalidate export freshness."""
+    s1 = _student(connection, "u1")
+    _enrollment(linked_course, s1)
+    adapter = _FakeSubmissionAdapter(
+        [[_provider_submission("ps-bad", "u1", score=Decimal("10.005"))]]
+    )
+    _run_import(linked_course, assignment, adapter, monkeypatch)
+    assignment.refresh_from_db()
+    failed_revision = assignment.grading_revision
+    assert failed_revision == 1
+    assert Submission.objects.get().import_error is not None
+
+    adapter.set_pages([[_provider_submission("ps-bad", "u1", score=Decimal("10.00"))]])
+    _run_import(linked_course, assignment, adapter, monkeypatch)
+    assignment.refresh_from_db()
+    assert Submission.objects.get().import_error is None
+    assert assignment.grading_revision == failed_revision + 1
 
 
 @pytest.mark.django_db

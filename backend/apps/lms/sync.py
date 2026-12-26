@@ -32,7 +32,7 @@ from typing import Any
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
-from django.db.models import Count
+from django.db.models import Count, F, Max
 from django.utils import timezone
 
 from apps.courses import services as course_services
@@ -774,12 +774,19 @@ def _mark_import_error(
     exc: BaseException,
     errors: list[str],
     failed_submissions: set[int],
-) -> None:
-    """Record a sanitized per-submission failure without touching history."""
+) -> bool:
+    """Record a sanitized per-submission failure without touching history.
+
+    Returns True when the row transitions into the import-failed state;
+    rewriting the details of an existing failure does not change review
+    counts and therefore does not require a grading-revision bump.
+    """
     message = sanitize_error(exc)[:500]
     errors.append(message)
     failed_submissions.add(submission.pk)
+    had_error = Submission.objects.filter(pk=submission.pk, import_error__isnull=False).exists()
     Submission.objects.filter(pk=submission.pk).update(import_error=message)
+    return not had_error
 
 
 def _import_provider_submission(
@@ -790,8 +797,14 @@ def _import_provider_submission(
     enrollments: dict[int, Enrollment],
     errors: list[str],
     failed_submissions: set[int],
-) -> None:
+) -> bool:
     """Upsert one provider attempt record into Submission/Version/File.
+
+    Returns True when the import changed review/export-visible grading
+    state: a new submission or attempt, excused eligibility, submission
+    state, or a transition into import failure. Provider score/receipt
+    metadata refreshes and file metadata upserts do not by themselves
+    alter the authoritative grading results snapshot.
 
     Expected per-record problems (unknown roster user, point precision,
     attempt-number conflict) are recorded as data errors; unexpected
@@ -805,18 +818,19 @@ def _import_provider_submission(
             f"{provider_submission.provider_submission_id[:64]}: "
             "no course enrollment for provider user."
         )
-        return
-    submission, _created = Submission.objects.get_or_create(
+        return False
+    submission, submission_created = Submission.objects.get_or_create(
         assignment=assignment,
         enrollment=enrollment,
         defaults={"state": Submission.State.MISSING},
     )
+    grading_state_changed = submission_created
     excused = provider_submission.excused or provider_submission.workflow_state == "excused"
     has_attempt = provider_submission.workflow_state in _SUBMITTED_STATES or excused
     if not has_attempt:
         # pending/unsubmitted/missing: no attempt to store; the missing
         # reconciliation below owns the logical state.
-        return
+        return grading_state_changed
     try:
         score = (
             ensure_point_precision(provider_submission.score)
@@ -824,8 +838,8 @@ def _import_provider_submission(
             else None
         )
     except LMSProviderError as exc:
-        _mark_import_error(submission, exc, errors, failed_submissions)
-        return
+        grading_state_changed |= _mark_import_error(submission, exc, errors, failed_submissions)
+        return grading_state_changed
     provider_submission_id = provider_submission.provider_submission_id[:255]
     version = SubmissionVersion.objects.filter(
         submission=submission, provider_submission_id=provider_submission_id
@@ -833,7 +847,7 @@ def _import_provider_submission(
     if version is None:
         conflicting = submission.versions.filter(attempt=provider_submission.attempt).exists()
         if conflicting:
-            _mark_import_error(
+            grading_state_changed |= _mark_import_error(
                 submission,
                 LMSProviderError(
                     f"Attempt {provider_submission.attempt} conflicts with a "
@@ -842,7 +856,7 @@ def _import_provider_submission(
                 errors,
                 failed_submissions,
             )
-            return
+            return grading_state_changed
         try:
             version = SubmissionVersion.objects.create(
                 submission=submission,
@@ -853,6 +867,7 @@ def _import_provider_submission(
                 score=score,
                 excused=excused,
             )
+            grading_state_changed = True
         except IntegrityError:
             # A concurrent import won the race; re-read the winner.
             version = SubmissionVersion.objects.get(
@@ -863,7 +878,7 @@ def _import_provider_submission(
         # attempts are immutable history, so a changed attempt is a
         # per-record conflict, not an update.
         if version.attempt != provider_submission.attempt:
-            _mark_import_error(
+            grading_state_changed |= _mark_import_error(
                 submission,
                 LMSProviderError(
                     f"Provider submission {provider_submission_id[:64]} changed "
@@ -872,7 +887,7 @@ def _import_provider_submission(
                 errors,
                 failed_submissions,
             )
-            return
+            return grading_state_changed
         # Attempts are immutable, but provider metadata can arrive late
         # (e.g. score appears when the submission is graded). Refresh
         # mutable fields only — files and history are never rewritten.
@@ -885,12 +900,19 @@ def _import_provider_submission(
             updates["submitted_at"] = provider_submission.submitted_at
         if updates:
             SubmissionVersion.objects.filter(pk=version.pk).update(**updates)
+            # ``excused`` controls whether the active attempt is eligible
+            # for grading/export. Provider score and submitted-at refreshes
+            # are preserved metadata but do not alter CornMark's review
+            # totals for LMS-imported work.
+            grading_state_changed |= "excused" in updates
     for position, provider_file in enumerate(provider_submission.files):
         _import_provider_file(version, provider_file, position)
     # Only upgrade missing → submitted; an instructor EXCLUDED record is
     # never silently reopened by an import.
     if submission.state == Submission.State.MISSING:
         Submission.objects.filter(pk=submission.pk).update(state=Submission.State.SUBMITTED)
+        grading_state_changed = True
+    return grading_state_changed
 
 
 def sync_submission_import(item: JobItem, job: Job) -> None:
@@ -943,6 +965,7 @@ def sync_submission_import(item: JobItem, job: Job) -> None:
     }
     errors: list[str] = []
     failed_submissions: set[int] = set()
+    grading_state_changed = False
     with transaction.atomic():
         # Re-check eligibility under the assignment lock: a quiz profile
         # may have been created after the job's item keys were computed.
@@ -957,7 +980,7 @@ def sync_submission_import(item: JobItem, job: Job) -> None:
             return
         for provider_submission in provider_submissions:
             _ensure_not_cancelled(job)
-            _import_provider_submission(
+            grading_state_changed |= _import_provider_submission(
                 provider_submission,
                 assignment=assignment,
                 students=students,
@@ -978,20 +1001,52 @@ def sync_submission_import(item: JobItem, job: Job) -> None:
                     enrollment=enrollment,
                     state=Submission.State.MISSING,
                 )
+                grading_state_changed = True
         # A newer attempt alongside preserved history means the active
         # attempt change awaits instructor acknowledgment (P06 owns the
-        # clearing flow); flag it once and never auto-clear.
-        (
+        # clearing flow). Once an instructor has acknowledged, only an
+        # attempt created after that acknowledgment is a new replacement;
+        # otherwise every idempotent re-import would incorrectly reflag
+        # the same already-acknowledged history.
+        replacement_rows = (
             Submission.objects.filter(assignment=assignment)
-            .annotate(version_count=Count("versions"))
+            .annotate(
+                version_count=Count("versions"),
+                newest_version_at=Max("versions__created_at"),
+            )
             .filter(version_count__gt=1, pending_replacement=False)
-            .update(pending_replacement=True)
+            .values("pk", "attempt_acknowledged_at", "newest_version_at")
         )
+        replacement_ids = [
+            row["pk"]
+            for row in replacement_rows
+            if row["attempt_acknowledged_at"] is None
+            or (
+                row["newest_version_at"] is not None
+                and row["newest_version_at"] > row["attempt_acknowledged_at"]
+            )
+        ]
+        pending_updates = Submission.objects.filter(
+            pk__in=replacement_ids, pending_replacement=False
+        ).update(pending_replacement=True)
+        grading_state_changed |= pending_updates > 0
         # Clear stale import errors only for submissions that had no
         # failure in this complete run — a partial failure stays visible.
-        Submission.objects.filter(assignment=assignment, import_error__isnull=False).exclude(
-            pk__in=failed_submissions
-        ).update(import_error=None)
+        cleared_import_errors = (
+            Submission.objects.filter(assignment=assignment, import_error__isnull=False)
+            .exclude(pk__in=failed_submissions)
+            .update(import_error=None)
+        )
+        grading_state_changed |= cleared_import_errors > 0
+        if grading_state_changed:
+            # The assignment row is already locked above. A single bump
+            # invalidates review approval/export freshness whenever this
+            # complete re-import changed the attempt set, eligibility,
+            # or review-visible submission state; idempotent re-imports
+            # leave the revision untouched.
+            Assignment.objects.filter(pk=assignment.pk).update(
+                grading_revision=F("grading_revision") + 1
+            )
     if errors:
         JobItem.objects.filter(pk=item.pk).update(error="; ".join(errors)[:500])
     # Newly pending files get their own download job so cached PDFs are

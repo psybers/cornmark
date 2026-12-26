@@ -323,9 +323,10 @@ class Assignment(models.Model):
     )
     # Monotonic results revision (PLAN.md §3 "active grading revision";
     # P06-04). Bumped by every grading-relevant mutation — result saves,
-    # attempt acknowledgment/exclusion, and identity corrections — so
-    # Phase 9 review acknowledgment can bind to the exact results state
-    # the instructor reviewed and detect any later invalidation.
+    # attempt acknowledgment/exclusion, identity corrections, accepted
+    # student-upload attempts, and LMS re-import changes to attempts or
+    # eligibility — so Phase 9 review acknowledgment can bind to the exact
+    # results state the instructor reviewed and detect any later invalidation.
     grading_revision = models.PositiveIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
 
