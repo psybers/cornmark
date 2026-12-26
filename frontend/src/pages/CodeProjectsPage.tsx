@@ -234,10 +234,10 @@ export function CodeProjectsPage() {
           <table className="w-full text-left text-sm tabular-nums">
             <thead className="border-b border-slate-200 bg-slate-50">
               <tr>
-                <th scope="col" className="px-3 py-2 text-left font-semibold">
+                <th scope="col" className="px-3 py-2 text-left font-semibold whitespace-nowrap">
                   Code Project
                 </th>
-                <th scope="col" className="px-3 py-2 text-left font-semibold">
+                <th scope="col" className="px-3 py-2 text-left font-semibold whitespace-nowrap">
                   Points
                 </th>
                 <th scope="col" className="px-3 py-2 text-left font-semibold">
@@ -254,7 +254,7 @@ export function CodeProjectsPage() {
             <tbody>
               {projects.map((p) => (
                 <tr key={p.id} className="border-b border-slate-100 last:border-0">
-                  <td className="px-3 py-2">
+                  <td className="px-3 py-2 whitespace-nowrap">
                     <InlineRouterLink
                       to={`/courses/${courseId}/code-projects/${p.id}`}
                     >
@@ -262,7 +262,7 @@ export function CodeProjectsPage() {
                     </InlineRouterLink>
                     <ProjectStateCell project={p} />
                   </td>
-                  <td className="px-3 py-2">{formatPoints(p.points_possible)}</td>
+                  <td className="px-3 py-2 whitespace-nowrap">{formatPoints(p.points_possible)}</td>
                   <td className="px-3 py-2 text-slate-600">
                     {p.open_at ? formatDateTimeInTimeZone(p.open_at, lmsTimeZone) : "—"}
                     {" / "}

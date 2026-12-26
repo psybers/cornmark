@@ -226,7 +226,11 @@ describe("PdfAssignmentsPage", () => {
     expect(await screen.findByText("Lab report")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Assignments", level: 1 })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "Actions" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Assignment" })).toHaveClass("whitespace-nowrap");
+    expect(screen.getByRole("columnheader", { name: "Points" })).toHaveClass("whitespace-nowrap");
+    expect(screen.getByText("Lab report").closest("td")).toHaveClass("whitespace-nowrap");
     expect(screen.getByText("25.00 pts")).toBeInTheDocument();
+    expect(screen.getByText("25.00 pts").closest("td")).toHaveClass("whitespace-nowrap");
     // Fixture's effective due date is in the past, so the badge shows Closed.
     expect(screen.getByText("Closed")).toBeInTheDocument();
     expect(screen.getByText("2 / 5")).toBeInTheDocument();

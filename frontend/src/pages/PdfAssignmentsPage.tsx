@@ -192,10 +192,10 @@ export function PdfAssignmentsPage() {
           <table className="w-full text-left text-sm tabular-nums">
             <thead className="border-b border-slate-200 bg-slate-50">
               <tr>
-                <th scope="col" className="px-3 py-2 text-left font-semibold">
+                <th scope="col" className="px-3 py-2 text-left font-semibold whitespace-nowrap">
                   Assignment
                 </th>
-                <th scope="col" className="px-3 py-2 text-left font-semibold">
+                <th scope="col" className="px-3 py-2 text-left font-semibold whitespace-nowrap">
                   Points
                 </th>
                 <th scope="col" className="px-3 py-2 text-left font-semibold">
@@ -217,7 +217,7 @@ export function PdfAssignmentsPage() {
                 const ds = deriveDisplayState(p.state === "published", open, due);
                 return (
                   <tr key={p.id} className="border-b border-slate-100 last:border-0">
-                    <td className="px-3 py-2">
+                    <td className="px-3 py-2 whitespace-nowrap">
                       <InlineRouterLink
                         to={`/courses/${courseId}/assignments/${p.assignment_id}`}
                       >
@@ -227,7 +227,7 @@ export function PdfAssignmentsPage() {
                         {displayStateLabel(ds)}
                       </StatusBadge>
                     </td>
-                    <td className="px-3 py-2">{formatPoints(p.points_possible)}</td>
+                    <td className="px-3 py-2 whitespace-nowrap">{formatPoints(p.points_possible)}</td>
                     <td className="px-3 py-2 text-slate-600">
                       {`${open ? formatDateTimeInTimeZone(open, lmsTimeZone) : "—"} / ${due ? formatDateTimeInTimeZone(due, lmsTimeZone) : "—"}`}
                     </td>
