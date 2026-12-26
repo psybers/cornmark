@@ -294,6 +294,36 @@ describe("StudentRegistrationQueue", () => {
     ).toBeInTheDocument();
   });
 
+  it("shows partial identifier evidence but ignores substrings shorter than three characters", async () => {
+    const user = userEvent.setup();
+    stubFetch();
+    renderQueue(true, undefined, [
+      {
+        ...ENROLLMENTS[0],
+        login_id: "prefix-student@example.com",
+        sis_user_id: "S0",
+      },
+    ]);
+
+    expect(
+      await screen.findByRole("option", {
+        name: /evidence: email partial in login ID/,
+      }),
+    ).toBeInTheDocument();
+    await user.selectOptions(
+      screen.getByRole("combobox", {
+        name: "Roster enrollment for Claimed Student (student@example.com)",
+      }),
+      "11",
+    );
+    expect(
+      screen.getByText(/claim student@example\.com; roster login ID prefix-student@example\.com; roster SIS ID S0 — partial match in login ID/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/claim S00001; roster login ID prefix-student@example\.com; roster SIS ID S0 — different values/),
+    ).toBeInTheDocument();
+  });
+
   it("marks comparison fields missing when either side has no value", async () => {
     const user = userEvent.setup();
     stubFetch();
