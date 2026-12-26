@@ -2006,8 +2006,12 @@ def test_staff_attempt_list_includes_grading_triage(
     without opening every attempt; incomplete components never total as zero."""
     _user, enrollment = learner
     project = _published_project(course, assignment, owner)
+    superseded_version = project.active_version
+    assert superseded_version is not None
+    services.publish_project(project=project, actor=owner)
+    project.refresh_from_db()
     version = project.active_version
-    assert version is not None
+    assert version is not None and version.id != superseded_version.id
     test = project.tests.get(name="unit")
     criterion = project.manual_criteria.get()
     attempts = []
@@ -2044,14 +2048,21 @@ def test_staff_attempt_list_includes_grading_triage(
     # still missing; the missing manual score is not silently zero.
     attempts[1].submitted_on_behalf = True
     attempts[1].save(update_fields=["submitted_on_behalf"])
+    other_student = Student.objects.create(
+        connection=enrollment.student.connection,
+        provider_user_id="s2",
+        name="Other Learner",
+    )
+    other_enrollment = Enrollment.objects.create(course=course, student=other_student)
     automated_pending = CodeAttempt.objects.create(
         project=project,
-        project_version=version,
-        enrollment=enrollment,
-        attempt_number=3,
+        project_version=superseded_version,
+        enrollment=other_enrollment,
+        attempt_number=1,
         state=CodeAttempt.State.COMPLETED,
         finished_at=timezone.now(),
         consumes_attempt=False,
+        archive_object_key="attempts/superseded.zip",
     )
 
     client.force_login(instructor)
@@ -2081,6 +2092,7 @@ def test_staff_attempt_list_includes_grading_triage(
     pending = rows[automated_pending.id]
     assert pending["selected_for_grade"] is False
     assert pending["grading_state"] == "automated_pending"
+    assert pending["needs_regrade"] is True
     assert pending["automated_complete"] is False
     assert pending["manual_complete"] is False
     assert pending["automated_total"] is None
@@ -2093,6 +2105,45 @@ def test_staff_attempt_list_includes_grading_triage(
     assert detail.json()["selected_for_grade"] is True
     assert detail.json()["grading_state"] == "manual_incomplete"
     assert detail.json()["automated_total"] == "7.00"
+
+
+def test_runs_cover_version_reuses_prefetched_runs(
+    private_root: Path,
+    course: Course,
+    assignment: Assignment,
+    owner: User,
+    learner: Any,
+    django_assert_num_queries: Any,
+) -> None:
+    """Attempt-list regrade checks must not issue one coverage query per row."""
+    _user, enrollment = learner
+    project = _published_project(course, assignment, owner)
+    version = project.active_version
+    assert version is not None
+    test = project.tests.get(name="unit")
+    attempt = CodeAttempt.objects.create(
+        project=project,
+        project_version=version,
+        enrollment=enrollment,
+        attempt_number=1,
+        state=CodeAttempt.State.COMPLETED,
+        finished_at=timezone.now(),
+        archive_object_key="attempts/current.zip",
+    )
+    TestRun.objects.create(
+        attempt=attempt,
+        project_version=version,
+        test_ref=str(test.id),
+        name=test.name,
+        kind=test.kind,
+        points=Decimal("7.00"),
+        status=TestRun.Status.PASSED,
+        score=Decimal("7.00"),
+        details={"exit_code": 0},
+    )
+    loaded = CodeAttempt.objects.prefetch_related("runs").get(pk=attempt.pk)
+    with django_assert_num_queries(0):
+        assert submissions._runs_cover_version(loaded, version) is True
 
 
 def test_staff_attempt_api_hides_submitter_email_when_anonymous(
