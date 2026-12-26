@@ -1562,7 +1562,9 @@ def review_completion_counts(*, assignment: Assignment) -> dict[str, int]:
             _submission_versions_prefetch()
         )
     )
-    pairs = _sorted_gradable_pairs(submissions)
+    # Ordering is irrelevant for counts; avoiding the queue's display-name
+    # sort also avoids loading student identities for this aggregate path.
+    pairs = _gradable_versions(submissions)
     version_ids = [version.pk for _submission, version in pairs]
     graded: set[tuple[int, int]] = set()
     if version_ids and leaf_ids:
