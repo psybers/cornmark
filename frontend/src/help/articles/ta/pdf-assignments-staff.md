@@ -5,7 +5,7 @@ category: Assignments
 order: 10
 ---
 
-Assignments let students upload a PDF for staff grading — the take-home counterpart to scanned exams and code projects. Unlike exams, there is no scan ingestion or packet matching: submissions arrive directly from learners, and the newest attempt is graded automatically.
+Assignments let students upload a PDF for staff grading — the take-home counterpart to scanned exams and code projects. Unlike exams, there is no scan ingestion or packet matching: submissions arrive directly from learners, and the newest attempt is graded automatically. In the section navigation, a filled green check marks completed workflow steps and an empty circle the current one; **Grading** stays locked until the outline is set up and **Review & export** until at least one grade is saved.
 
 ## Creating and configuring
 

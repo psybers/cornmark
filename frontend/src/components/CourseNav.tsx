@@ -15,6 +15,7 @@ import {
 } from "../api/client";
 import { onCourseRenamed } from "../lib/courseUpdates";
 import { HelpLink } from "./HelpLink";
+import { CurrentGlyph, DoneGlyph, LockGlyph } from "./StepStateIcons";
 
 export type CourseTab =
   | "overview"
@@ -96,6 +97,31 @@ function isExamMapped(a: Assignment): boolean {
 
 type SectionKind = "pdf" | "quiz" | "project" | "exam";
 
+/** Assignment workflow-progression flags backing step done/locked state. */
+type WorkflowFlags = {
+  has_template: boolean;
+  has_batches: boolean;
+  has_confirmed_matches: boolean;
+  has_outline: boolean;
+  has_grades: boolean;
+};
+
+function workflowFlags(a: {
+  has_template: boolean;
+  has_batches: boolean;
+  has_confirmed_matches: boolean;
+  has_outline: boolean;
+  has_grades: boolean;
+}): WorkflowFlags {
+  return {
+    has_template: a.has_template,
+    has_batches: a.has_batches,
+    has_confirmed_matches: a.has_confirmed_matches,
+    has_outline: a.has_outline,
+    has_grades: a.has_grades,
+  };
+}
+
 type ResolvedSection = {
   kind: SectionKind;
   /** Entity id used in the section's own path prefix. */
@@ -106,6 +132,8 @@ type ResolvedSection = {
   entityName?: string;
   /** PDF submission format; fixed-length assignments have a template step. */
   submissionFormat?: "variable" | "fixed";
+  /** Workflow progression flags, when the section kind gates steps. */
+  flags?: WorkflowFlags;
 };
 
 const SECTION_COURSE_TAB: Record<SectionKind, CourseTab> = {
@@ -122,7 +150,44 @@ const SECTION_HELP_SLUG: Record<SectionKind, string> = {
   exam: "exam-grading-workflow",
 };
 
-type SectionTab = { label: string; to: string; active: boolean };
+type SectionTab = {
+  label: string;
+  to: string;
+  active: boolean;
+  /**
+   * Workflow state for progression-gated steps: "done" shows a filled
+   * check, "current" an empty circle, and "locked" renders the tab as a
+   * disabled non-link with a lock glyph. Undefined steps render plain.
+   */
+  state?: "done" | "current" | "locked";
+  /** How to unlock a locked step, used for its screen-reader reason. */
+  hint?: string;
+};
+
+/**
+ * Assign workflow states to an ordered chain of progression-gated steps.
+ * The first available-but-incomplete step is the current one; later steps
+ * in a monotonic pipeline are locked until their prerequisite is done, so
+ * at most one step is ever current. Non-monotonic data (e.g. grades exist
+ * while scans are missing) still renders each step independently.
+ */
+function chainStates(
+  steps: { label: string; done: boolean; available: boolean }[],
+): Map<string, "done" | "current" | "locked"> {
+  const states = new Map<string, "done" | "current" | "locked">();
+  let currentAssigned = false;
+  for (const step of steps) {
+    if (!step.available) {
+      states.set(step.label, "locked");
+    } else if (step.done) {
+      states.set(step.label, "done");
+    } else if (!currentAssigned) {
+      states.set(step.label, "current");
+      currentAssigned = true;
+    }
+  }
+  return states;
+}
 
 function pathMatches(pathname: string, to: string, exact = false): boolean {
   return exact
@@ -183,6 +248,27 @@ function sectionTabs(
           to: reviewTo,
           active: pathMatches(pathname, reviewTo),
         });
+      }
+      // Grading needs the outline; review needs grades. Submissions and the
+      // fixed-length Template are parallel always-available workspaces with
+      // no completion signal, so they carry no state icon.
+      if (section.flags) {
+        const states = chainStates([
+          { label: "Outline", done: section.flags.has_outline, available: true },
+          { label: "Grading", done: section.flags.has_grades, available: section.flags.has_outline },
+          { label: "Review & export", done: false, available: section.flags.has_grades },
+        ]);
+        const hints: Record<string, string> = {
+          Grading: "Set up the outline",
+          "Review & export": "Save at least one grade",
+        };
+        for (const tab of tabs) {
+          const state = states.get(tab.label);
+          if (state) {
+            tab.state = state;
+            if (state === "locked") tab.hint = hints[tab.label];
+          }
+        }
       }
       return { label: "Assignment sections", tabs };
     }
@@ -267,6 +353,32 @@ function sectionTabs(
           (sub === "settings" && pathMatches(pathname, `${sharedBase}/setup`));
         return { label, to, active };
       });
+      // The scan pipeline gates progression exactly like the exams overview
+      // stepper: each step unlocks once its prerequisite output exists.
+      if (section.flags) {
+        const f = section.flags;
+        const states = chainStates([
+          { label: "Outline", done: f.has_outline, available: true },
+          { label: "Exam template", done: f.has_template, available: true },
+          { label: "Scan batches", done: f.has_batches, available: f.has_template },
+          { label: "Verify matches", done: f.has_confirmed_matches, available: f.has_batches },
+          { label: "Grading", done: f.has_grades, available: f.has_confirmed_matches },
+          { label: "Review & export", done: false, available: f.has_grades },
+        ]);
+        const hints: Record<string, string> = {
+          "Scan batches": "Upload an exam template",
+          "Verify matches": "Upload and split a scan batch",
+          Grading: "Confirm at least one packet match",
+          "Review & export": "Save at least one grade",
+        };
+        for (const tab of tabs) {
+          const state = states.get(tab.label);
+          if (state) {
+            tab.state = state;
+            if (state === "locked") tab.hint = hints[tab.label];
+          }
+        }
+      }
       return { label: "Exam sections", tabs };
     }
   }
@@ -365,12 +477,19 @@ async function resolveSection(
       head === "pdf-assignments"
         ? await getPdfAssignment(courseId, routeId)
         : await getPdfAssignmentByAssignmentId(courseId, routeId);
+    // Workflow flags gate the grading/review tabs; resolution must still
+    // succeed (without state icons) when the assignment list fails.
+    const assignments = await listAllAssignments(courseId).catch(() => []);
+    const assignment = assignments.find(
+      (a) => String(a.id) === String(pdf.assignment_id),
+    );
     return {
       kind: "pdf",
       entityId: String(pdf.assignment_id),
       assignmentId: String(pdf.assignment_id),
       entityName: pdf.assignment_name,
       submissionFormat: pdf.submission_format,
+      flags: assignment ? workflowFlags(assignment) : undefined,
     };
   }
 
@@ -387,7 +506,12 @@ async function resolveSection(
     ) {
       return null;
     }
-    return { kind: "exam", entityId: entity, entityName: assignment.name };
+    return {
+      kind: "exam",
+      entityId: entity,
+      entityName: assignment.name,
+      flags: workflowFlags(assignment),
+    };
   }
 
   if (head === "quizzes" && entity) {
@@ -424,7 +548,12 @@ async function resolveSection(
 
     if (!assignment) return null;
     if (examOnly) {
-      return { kind: "exam", entityId: entity, entityName: assignment.name };
+      return {
+        kind: "exam",
+        entityId: entity,
+        entityName: assignment.name,
+        flags: workflowFlags(assignment),
+      };
     }
 
     const mapped =
@@ -445,6 +574,7 @@ async function resolveSection(
           assignmentId: String(assignment.id),
           entityName: pdf.assignment_name,
           submissionFormat: detail?.submission_format,
+          flags: workflowFlags(assignment),
         };
       }
     }
@@ -473,7 +603,12 @@ async function resolveSection(
       }
     }
     if (isExamMapped(assignment) || SHARED_SUBS.has(sub ?? "")) {
-      return { kind: "exam", entityId: entity, entityName: assignment.name };
+      return {
+        kind: "exam",
+        entityId: entity,
+        entityName: assignment.name,
+        flags: workflowFlags(assignment),
+      };
     }
     return null;
   }
@@ -608,20 +743,63 @@ export function CourseNav() {
           aria-label={sectionNav.label}
           className="mt-2 flex flex-wrap gap-1 border-b border-slate-200 pb-2"
         >
-          {sectionNav.tabs.map((tab) => (
-            <Link
-              key={tab.to}
-              to={tab.to}
-              aria-current={tab.active ? "page" : undefined}
-              className={`rounded px-2.5 py-1 text-sm ${
-                tab.active
-                  ? "bg-sky-50 font-medium text-sky-700"
-                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-              }`}
-            >
-              {tab.label}
-            </Link>
-          ))}
+          {sectionNav.tabs.map((tab) => {
+            const icon =
+              tab.state === "done" ? (
+                <DoneGlyph />
+              ) : tab.state === "current" ? (
+                <CurrentGlyph />
+              ) : tab.state === "locked" ? (
+                <LockGlyph />
+              ) : null;
+            // The glyph is decoration; the state is always text for screen
+            // readers, so color/shape never carries meaning on its own.
+            // The separating space lives outside the visually-hidden span:
+            // accessible-name computation trims whitespace at element
+            // boundaries, so a leading space inside the span would vanish.
+            const srState =
+              tab.state === "done" ? (
+                <> <span className="sr-only">(completed)</span></>
+              ) : tab.state === "current" ? (
+                <> <span className="sr-only">(current step)</span></>
+              ) : tab.state === "locked" ? (
+                <>
+                  {" "}
+                  <span className="sr-only">
+                    {`(locked: ${tab.hint ?? "complete the earlier phases first"})`}
+                  </span>
+                </>
+              ) : null;
+            if (tab.state === "locked") {
+              return (
+                <span
+                  key={tab.to}
+                  aria-disabled="true"
+                  className="cursor-not-allowed rounded px-2.5 py-1 text-sm text-slate-600"
+                >
+                  {icon}
+                  {tab.label}
+                  {srState}
+                </span>
+              );
+            }
+            return (
+              <Link
+                key={tab.to}
+                to={tab.to}
+                aria-current={tab.active ? "page" : undefined}
+                className={`rounded px-2.5 py-1 text-sm ${
+                  tab.active
+                    ? "bg-sky-50 font-medium text-sky-700"
+                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                }`}
+              >
+                {icon}
+                {tab.label}
+                {srState}
+              </Link>
+            );
+          })}
         </nav>
       ) : null}
     </div>
