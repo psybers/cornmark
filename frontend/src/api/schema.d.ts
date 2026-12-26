@@ -9974,11 +9974,11 @@ export interface components {
             /**
              * @description * `not_gradable` - Not gradable
              *     * `automated_pending` - Automated pending
-             *     * `manual_needed` - Manual needed
+             *     * `manual_incomplete` - Manual incomplete
              *     * `graded` - Graded
              * @enum {string}
              */
-            readonly grading_state: "not_gradable" | "automated_pending" | "manual_needed" | "graded";
+            readonly grading_state: "not_gradable" | "automated_pending" | "manual_incomplete" | "graded";
             readonly automated_total: string | null;
             readonly manual_total: string | null;
             readonly combined_total: string | null;

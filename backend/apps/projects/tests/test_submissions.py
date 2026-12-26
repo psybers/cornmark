@@ -2069,7 +2069,7 @@ def test_staff_attempt_list_includes_grading_triage(
 
     selected = rows[attempts[1].id]
     assert selected["selected_for_grade"] is True
-    assert selected["grading_state"] == "manual_needed"
+    assert selected["grading_state"] == "manual_incomplete"
     assert selected["automated_complete"] is True
     assert selected["manual_complete"] is False
     assert selected["automated_total"] == "7.00"
@@ -2091,7 +2091,7 @@ def test_staff_attempt_list_includes_grading_triage(
     detail = client.get(f"{_staff_attempts_url(course, project)}{attempts[1].pk}/")
     assert detail.status_code == 200
     assert detail.json()["selected_for_grade"] is True
-    assert detail.json()["grading_state"] == "manual_needed"
+    assert detail.json()["grading_state"] == "manual_incomplete"
     assert detail.json()["automated_total"] == "7.00"
 
 

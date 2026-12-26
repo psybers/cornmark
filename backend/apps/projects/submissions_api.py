@@ -258,7 +258,7 @@ class StaffAttemptSerializer(serializers.Serializer[dict[str, Any]]):
         choices=(
             ("not_gradable", "Not gradable"),
             ("automated_pending", "Automated pending"),
-            ("manual_needed", "Manual needed"),
+            ("manual_incomplete", "Manual incomplete"),
             ("graded", "Graded"),
         ),
         read_only=True,
@@ -467,7 +467,7 @@ def _staff_grading_summary(attempt: CodeAttempt, version: Any) -> dict[str, Any]
     if automated_pending:
         grading_state = "automated_pending"
     elif not totals["manual_complete"]:
-        grading_state = "manual_needed"
+        grading_state = "manual_incomplete"
     elif totals["complete"]:
         grading_state = "graded"
     else:

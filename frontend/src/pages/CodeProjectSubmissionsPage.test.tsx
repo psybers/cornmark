@@ -54,8 +54,9 @@ function staffAttempt(overrides: Record<string, unknown>) {
 const ATTEMPTS = [
   staffAttempt({
     selected_for_grade: true,
-    grading_state: "manual_needed",
+    grading_state: "manual_incomplete",
     automated_total: "7.00",
+    manual_complete: false,
     manual_total: null,
     combined_total: null,
     submitted_on_behalf: true,
@@ -128,7 +129,7 @@ describe("CodeProjectSubmissionsPage", () => {
     const attempts = [
       staffAttempt({
         selected_for_grade: true,
-        grading_state: "manual_needed",
+        grading_state: "manual_incomplete",
         automated_total: "7.00",
         manual_complete: false,
         manual_total: null,
@@ -154,6 +155,15 @@ describe("CodeProjectSubmissionsPage", () => {
         manual_total: null,
         combined_total: null,
       }),
+      staffAttempt({
+        id: 10,
+        attempt_number: 3,
+        student_name: "Dee Learner",
+        grading_state: "manual_incomplete",
+        manual_complete: false,
+        manual_total: null,
+        combined_total: null,
+      }),
     ];
     stubFetch("instructor", attempts);
     renderPage();
@@ -164,12 +174,21 @@ describe("CodeProjectSubmissionsPage", () => {
     expect(screen.getByText("Staff-retried: does not consume an attempt")).toBeInTheDocument();
     expect(screen.getByText("7.00 pts")).toBeInTheDocument();
     expect(screen.getByText("3.00 pts")).toBeInTheDocument();
-    expect(screen.getByText(/^Showing 3 of 3 attempts\./)).toBeInTheDocument();
+    expect(screen.getByText(/^Showing 4 of 4 attempts\./)).toBeInTheDocument();
 
-    await userEvent.selectOptions(screen.getByLabelText("Grading state"), "selected");
+    expect(screen.getByText("Manual component incomplete (not selected)")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByLabelText("Selected for grading only"));
     expect(screen.getByRole("link", { name: "Attempt 2 for Ada Learner" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Attempt 1 for Ben Learner" })).not.toBeInTheDocument();
-    expect(screen.getByText(/^Showing 1 of 3 attempts\./)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Attempt 3 for Dee Learner" })).not.toBeInTheDocument();
+    expect(screen.getByText(/^Showing 1 of 4 attempts\./)).toBeInTheDocument();
+    await userEvent.click(screen.getByLabelText("Selected for grading only"));
+
+    await userEvent.selectOptions(screen.getByLabelText("Grading state"), "selected_manual_needed");
+    expect(screen.getByRole("link", { name: "Attempt 2 for Ada Learner" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Attempt 3 for Dee Learner" })).not.toBeInTheDocument();
+    expect(screen.getByText(/^Showing 1 of 4 attempts\./)).toBeInTheDocument();
 
     await userEvent.selectOptions(screen.getByLabelText("Grading state"), "all");
     await userEvent.selectOptions(screen.getByLabelText("Processing state"), "failed");
@@ -180,7 +199,7 @@ describe("CodeProjectSubmissionsPage", () => {
     await userEvent.type(screen.getByLabelText("Search student or group"), "ben");
     expect(screen.getByRole("link", { name: "Attempt 1 for Ben Learner" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Attempt 2 for Ada Learner" })).not.toBeInTheDocument();
-    expect(screen.getByText(/^Showing 1 of 3 attempts\./)).toBeInTheDocument();
+    expect(screen.getByText(/^Showing 1 of 4 attempts\./)).toBeInTheDocument();
   });
 
   it("keeps submit-on-behalf available to staff and hidden from students", async () => {

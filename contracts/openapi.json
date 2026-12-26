@@ -58645,12 +58645,12 @@
                         "enum": [
                             "not_gradable",
                             "automated_pending",
-                            "manual_needed",
+                            "manual_incomplete",
                             "graded"
                         ],
                         "type": "string",
-                        "description": "* `not_gradable` - Not gradable\n* `automated_pending` - Automated pending\n* `manual_needed` - Manual needed\n* `graded` - Graded",
-                        "x-spec-enum-id": "7169d96e92125924",
+                        "description": "* `not_gradable` - Not gradable\n* `automated_pending` - Automated pending\n* `manual_incomplete` - Manual incomplete\n* `graded` - Graded",
+                        "x-spec-enum-id": "cef385b8779282b1",
                         "readOnly": true
                     },
                     "automated_total": {

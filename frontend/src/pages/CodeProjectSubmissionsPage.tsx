@@ -43,13 +43,20 @@ function attemptStateLabel(attempt: StaffAttempt): string {
   return attempt.state;
 }
 
+function manualGradingNeeded(attempt: StaffAttempt): boolean {
+  return attempt.selected_for_grade && attempt.manual_complete === false;
+}
+
 function gradingStateLabel(attempt: StaffAttempt): string {
-  const manualNeeded = attempt.manual_complete === false;
+  const manualIncomplete = attempt.manual_complete === false;
+  const manualNeeded = manualGradingNeeded(attempt);
   if (attempt.grading_state === "automated_pending") {
     const automated = attempt.needs_regrade ? "Regrade pending" : "Automated results incomplete";
-    return manualNeeded ? `${automated}; manual grading also needed` : automated;
+    if (manualNeeded) return `${automated}; manual grading also needed`;
+    return manualIncomplete ? `${automated}; manual component also incomplete` : automated;
   }
   if (manualNeeded) return "Manual grading needed";
+  if (manualIncomplete) return "Manual component incomplete (not selected)";
   if (attempt.grading_state === "graded") return "Fully graded";
   return attempt.state === "completed" ? "Not gradable" : "No gradable result";
 }
@@ -68,8 +75,7 @@ const PROCESSING_FILTERS = [
 
 const GRADING_FILTERS = [
   { value: "all", label: "Any grading state" },
-  { value: "selected", label: "Selected for grading" },
-  { value: "manual_needed", label: "Manual grading needed" },
+  { value: "selected_manual_needed", label: "Selected: manual grading needed" },
   { value: "automated_pending", label: "Automated/regrade pending" },
   { value: "graded", label: "Fully graded" },
   { value: "not_gradable", label: "Not gradable" },
@@ -92,6 +98,7 @@ export function CodeProjectSubmissionsPage() {
   const [query, setQuery] = useState("");
   const [processingFilter, setProcessingFilter] = useState("all");
   const [gradingFilter, setGradingFilter] = useState("all");
+  const [selectedOnly, setSelectedOnly] = useState(false);
 
   const load = useCallback(async () => {
     if (!courseId || !Number.isInteger(pid)) return;
@@ -119,12 +126,11 @@ export function CodeProjectSubmissionsPage() {
     const normalizedQuery = query.trim().toLowerCase();
     return (attempts ?? []).filter((attempt) => {
       if (processingFilter !== "all" && attempt.state !== processingFilter) return false;
-      if (gradingFilter === "selected" && !attempt.selected_for_grade) return false;
+      if (selectedOnly && !attempt.selected_for_grade) return false;
       if (
         gradingFilter !== "all" &&
-        gradingFilter !== "selected" &&
-        (gradingFilter === "manual_needed"
-          ? attempt.manual_complete !== false
+        (gradingFilter === "selected_manual_needed"
+          ? !manualGradingNeeded(attempt)
           : attempt.grading_state !== gradingFilter)
       ) {
         return false;
@@ -133,7 +139,7 @@ export function CodeProjectSubmissionsPage() {
       const groupNames = (attempt.group?.members ?? []).map((m) => m.name).join(" ");
       return `${attempt.student_name} ${groupNames}`.toLowerCase().includes(normalizedQuery);
     });
-  }, [attempts, gradingFilter, processingFilter, query]);
+  }, [attempts, gradingFilter, processingFilter, query, selectedOnly]);
 
   const hasActiveAttempts = (attempts ?? []).some((a) => a.state === "pending");
   useEffect(() => {
@@ -264,6 +270,14 @@ export function CodeProjectSubmissionsPage() {
                   </option>
                 ))}
               </select>
+            </label>
+            <label className="flex items-center gap-2 pb-1 text-sm font-medium text-slate-700">
+              <input
+                type="checkbox"
+                checked={selectedOnly}
+                onChange={(e) => setSelectedOnly(e.target.checked)}
+              />
+              Selected for grading only
             </label>
             <label className="text-sm">
               <span className="font-medium text-slate-700">Grading state</span>
