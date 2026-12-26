@@ -2,6 +2,14 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## Course settings heading cleanup (branch `devin/course-settings-heading`, 2026-12-25)
+
+- **Task** — user-requested follow-up to the course-settings tab layout: remove the redundant visible **Course settings** page header between the primary course navigation and the section sub-navigation.
+- **Change** — the duplicate page header no longer renders on the settings page. Each section panel heading is now a level-1 heading (`Course settings`, `Course permissions`, `Grading settings`, or `Rubric defaults`); because inactive tab panels remain hidden, only the active section heading is exposed at a time. Visual heading styling is unchanged.
+- **Tests** — course-settings coverage now asserts level-1 section headings on the Course, Permissions, and Grading panels while retaining the tab relationship, visibility, keyboard, TA, and save-payload checks.
+- **Verification** — focused `cd frontend && pnpm exec vitest run src/pages/CourseSettingsPage.test.tsx` passed (**14/14**); `pnpm typecheck` clean; `pnpm lint` clean; `git diff --check` clean; `pnpm build` succeeded with only the pre-existing large-chunk warning. Full `pnpm test` initially hit three unrelated jsdom timeout flakes in `AnswerGroupsPage`/`ReviewPage`; those two files passed when rerun (**57/57**), and a full `pnpm test` rerun passed (**140 files / 1484 tests**).
+- **Not applicable / not run** — backend checks and API drift checks: frontend-only heading/presentation/test changes with no backend, serializer, URL, or contract artifact change. Live browser workflows were not run because this scoped accessibility-structure change is covered by jsdom assertions and does not alter backend integration.
+
 ## Course settings section tabs (branch `devin/course-settings-tabs`, 2026-12-25)
 
 - **Task** — user-requested course-settings information-architecture cleanup: replace the single long page of four simultaneous forms with a four-tab sub-navigation.

@@ -142,9 +142,6 @@ describe("CourseSettingsPage", () => {
     expect(coursePanel).toHaveAttribute("id", courseTab.getAttribute("aria-controls"));
     expect(coursePanel).toHaveAttribute("tabindex", "0");
     expect(
-      screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent),
-    ).toEqual(["Course settings"]);
-    expect(
       screen.queryByRole("button", { name: "Save course permissions" }),
     ).not.toBeInTheDocument();
     expect(
@@ -280,6 +277,9 @@ describe("CourseSettingsPage", () => {
     renderApp("/courses/c1/settings");
     await screen.findByRole("tab", { name: "Permissions" });
     selectSettingsSection("Permissions");
+    expect(
+      screen.getByRole("heading", { name: "Course permissions", level: 1 }),
+    ).toBeInTheDocument();
     const select = await screen.findByLabelText(
       /who can create and edit outlines and rubrics/i,
     );
@@ -479,6 +479,9 @@ describe("CourseSettingsPage", () => {
     selectSettingsSection("Grading");
     const gradingTab = screen.getByRole("tab", { name: "Grading" });
     expect(gradingTab).toHaveAttribute("aria-selected", "true");
+    expect(
+      screen.getByRole("heading", { name: "Grading settings", level: 1 }),
+    ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Save grading settings" }),
     ).toBeInTheDocument();
