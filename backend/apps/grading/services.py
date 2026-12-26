@@ -968,6 +968,8 @@ MATRIX_STATE_FILTERS = {
 # ``result`` filters match rows that have at least one eligible leaf cell
 # in that state; ``complete`` requires every scored leaf graded.
 MATRIX_RESULT_FILTERS = {"all", "draft", "graded", "ungraded", "complete"}
+MATRIX_SORTS = {"name_asc", "name_desc"}
+MATRIX_SEARCH_MAX_LENGTH = 100
 
 
 def _cell_status_map(version_ids: list[int], leaf_ids: list[int]) -> dict[int, dict[int, str]]:
@@ -1081,6 +1083,8 @@ def grading_matrix(
     assignment: Assignment,
     state: str = "all",
     result_status: str = "all",
+    search: str = "",
+    sort: str = "name_asc",
     page: int = 1,
     page_size: int = MATRIX_PAGE_SIZE,
 ) -> dict[str, Any]:
@@ -1098,6 +1102,13 @@ def grading_matrix(
         raise exceptions.ValidationError({"state": "Unsupported status filter."})
     if result_status not in MATRIX_RESULT_FILTERS:
         raise exceptions.ValidationError({"result_status": "Unsupported result filter."})
+    if sort not in MATRIX_SORTS:
+        raise exceptions.ValidationError({"sort": "Unsupported student sort."})
+    search = search.strip()
+    if len(search) > MATRIX_SEARCH_MAX_LENGTH:
+        raise exceptions.ValidationError(
+            {"search": f"Must be at most {MATRIX_SEARCH_MAX_LENGTH} characters."}
+        )
 
     leaves = _scored_leaves(assignment)
     leaf_ids = [pk for pk, _t, _p in leaves]
@@ -1107,9 +1118,10 @@ def grading_matrix(
         .select_related("enrollment__student", "enrollment__course", "excluded_by")
         .prefetch_related(_submission_versions_prefetch())
     )
-    submissions = sorted(
-        submissions_qs,
-        key=lambda s: (s.display_name.casefold(), s.pk),
+    submissions = sorted(submissions_qs, key=lambda s: s.pk)
+    submissions.sort(
+        key=lambda s: s.display_name.casefold(),
+        reverse=sort == "name_desc",
     )
 
     # Eligibility/display info and summary counts cover the FULL
@@ -1160,7 +1172,10 @@ def grading_matrix(
         return True
 
     rows: list[dict[str, Any]] = []
+    search_folded = search.casefold()
     for submission in submissions:
+        if search_folded and search_folded not in submission.display_name.casefold():
+            continue
         if not _state_match(submission):
             continue
         gradable_version, reason, display_version = info[submission.pk]

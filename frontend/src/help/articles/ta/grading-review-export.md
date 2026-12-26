@@ -9,7 +9,7 @@ order: 13
 
 This pipeline also grades **direct-upload assignments** — same matrix, workspace, review results, learner grade release/regrade requests, and LMS export, minus packet matching. See [Assignments as a TA](pdf-assignments-staff.md).
 
-Open a submission from the grading matrix to grade leaf-by-leaf. The matrix can filter by submission state (submitted, missing, excluded, import-failed, pending replacement, and so on) and grading result, and its cells distinguish graded, draft, ungraded, and not-applicable answers.
+Open a submission from the grading matrix to grade leaf-by-leaf. The matrix can filter by submission state (submitted, missing, excluded, import-failed, pending replacement, and so on) and grading result, and its cells distinguish graded, draft, ungraded, and not-applicable answers. The student column stays visible while wide matrices scroll horizontally. **Student search** looks across all matrix pages using only the visible student, group, or anonymous label; **Student sort** reverses the predictable alphabetical order; and **Jump to question** scrolls directly to a question column without scanning sideways.
 
 In the workspace:
 
@@ -23,7 +23,7 @@ Results autosave after a short debounce; every persisted result is graded on sav
 
 Several staff can grade the same assignment at once:
 
-- The matrix's **Next ungraded →** button and each question column's next-ungraded link jump to the first unfinished cell without another grader’s active claim; in the workspace, `z` or the **Next ungraded** button does the same for the current question. While you have a question open, CornMark holds a five-minute soft claim that is renewed automatically. Next-ungraded skips ungraded cells currently claimed by other graders and reports when only claimed ungraded work remains. Claims are advisory coordination only — they never lock direct grading, and revision conflicts still protect simultaneous saves.
+- The matrix's **Next ungraded →** button and each question column's explicit **Next ungraded** button jump to the first unfinished cell without another grader’s active claim; in the workspace, `z` or the **Next ungraded** button does the same for the current question. While you have a question open, CornMark holds a five-minute soft claim that is renewed automatically. Next-ungraded skips ungraded cells currently claimed by other graders and reports when only claimed ungraded work remains. Claims are advisory coordination only — they never lock direct grading, and revision conflicts still protect simultaneous saves.
 - Each saved result shows who graded it last. If a teammate saves the same result while you have unsaved edits, a conflict panel compares your edits field-by-field against the server version — choose **Use server version**, **Reapply my edits**, or **Keep editing**. Nothing is silently overwritten and your local edits are preserved.
 - Every result keeps an append-only save history (who saved what, when) that course staff can open from the grading controls.
 
