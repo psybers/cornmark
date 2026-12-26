@@ -156,6 +156,7 @@ function stubFetch(
   pdfs: unknown[] = [PDF_LIST_ITEM],
   course: unknown = COURSE,
   courseRows: unknown = COURSES,
+  assignments: unknown = ASSIGNMENTS,
 ) {
   const requests: { url: string; method: string; body: unknown }[] = [];
   const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
@@ -193,7 +194,7 @@ function stubFetch(
       );
     }
     if (url === "/api/v1/courses/1/assignments/" && method === "GET") {
-      return Promise.resolve(jsonResponse(ASSIGNMENTS));
+      return Promise.resolve(jsonResponse(assignments));
     }
     return Promise.resolve(jsonResponse({ code: "nf", detail: "nf", request_id: "" }, 404));
   });
@@ -253,6 +254,25 @@ describe("PdfAssignmentsPage", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("Grading")).not.toHaveAttribute("title");
     expect(screen.getByText("Review")).not.toHaveAttribute("title");
+  });
+
+  it("locks grading until a submission exists even with the outline set", async () => {
+    const outlinedAssignments = {
+      results: (ASSIGNMENTS.results as Record<string, unknown>[]).map((a) => ({
+        ...a,
+        has_outline: true,
+        has_submissions: false,
+        has_grades: false,
+      })),
+      next: null,
+    };
+    stubFetch(undefined, [PDF_LIST_ITEM], COURSE, COURSES, outlinedAssignments);
+    renderPage();
+    expect(await screen.findByText("Lab report")).toBeInTheDocument();
+    expect(screen.getByText("Grading")).toHaveAttribute("aria-disabled", "true");
+    // With setup complete, the blocker is the missing learner work.
+    expect(screen.getByText("Receive a submission")).toBeInTheDocument();
+    expect(screen.queryByText("Set up the outline")).not.toBeInTheDocument();
   });
 
   it("creates an assignment linked to an existing LMS assignment", async () => {

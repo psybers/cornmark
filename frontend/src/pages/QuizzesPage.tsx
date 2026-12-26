@@ -118,6 +118,7 @@ export function QuizzesPage() {
 
   const isStaff = role === "instructor" || role === "ta";
   const linkedAssignmentIds = new Set(quizzes?.map((q) => q.assignment_id) ?? []);
+  const assignmentById = new Map(lmsAssignments.map((a) => [Number(a.id), a]));
 
   if (error && !quizzes) {
     return (
@@ -252,12 +253,32 @@ export function QuizzesPage() {
                   </td>
                   <td className="px-3 py-2">
                     <PhaseStepper
-                      steps={[
-                        { label: "Outline", to: `/courses/${courseId}/quizzes/${q.id}/outline` },
-                        { label: "Submissions", to: `/courses/${courseId}/quizzes/${q.id}/submissions` },
-                        { label: "Grading", to: `/courses/${courseId}/quizzes/${q.id}/grading` },
-                        { label: "Review", to: `/courses/${courseId}/quizzes/${q.id}/review` },
-                      ]}
+                      steps={(() => {
+                        const assignment = assignmentById.get(q.assignment_id);
+                        const published = q.state === "published";
+                        const hasSubmissions = assignment?.has_submissions === true;
+                        return [
+                          { label: "Outline", to: `/courses/${courseId}/quizzes/${q.id}/outline` },
+                          {
+                            label: "Submissions",
+                            to: `/courses/${courseId}/quizzes/${q.id}/submissions`,
+                            enabled: published || hasSubmissions,
+                            hint: "Publish the quiz",
+                          },
+                          {
+                            label: "Grading",
+                            to: `/courses/${courseId}/quizzes/${q.id}/grading`,
+                            enabled: hasSubmissions,
+                            hint: published ? "Receive a submission" : "Publish the quiz",
+                          },
+                          {
+                            label: "Review",
+                            to: `/courses/${courseId}/quizzes/${q.id}/review`,
+                            enabled: assignment?.has_grades === true,
+                            hint: "Save at least one grade",
+                          },
+                        ];
+                      })()}
                     />
                   </td>
                   <td className="px-3 py-2 whitespace-nowrap">

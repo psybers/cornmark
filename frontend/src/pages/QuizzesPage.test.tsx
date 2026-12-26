@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -33,7 +33,7 @@ const QUIZ_LIST_ITEM = {
   due_at: null,
   effective_open_at: null,
   effective_due_at: "2026-03-01T06:59:00Z",
-  state: "draft",
+  state: "published",
   revision: 2,
   submitted_count: 3,
   enrolled_count: 10,
@@ -54,7 +54,8 @@ const ASSIGNMENTS = {
       has_quiz: true,
       has_batches: false,
       has_confirmed_matches: false,
-      has_grades: false,
+      has_grades: true,
+      has_submissions: true,
       unlock_at: "2026-02-01T10:00:00Z",
       due_at: "2026-02-10T23:59:00Z",
     },
@@ -173,6 +174,7 @@ function stubFetch(
   prompts: unknown[] = [],
   course: unknown = COURSE,
   courseRows: unknown = COURSES,
+  assignments: unknown = ASSIGNMENTS,
 ) {
   const requests: { url: string; method: string; body: unknown }[] = [];
   const resolvedPromptIds = new Set<number>();
@@ -222,7 +224,7 @@ function stubFetch(
       return Promise.resolve(jsonResponse(SYNC_PROMPT));
     }
     if (url === "/api/v1/courses/1/assignments/" && method === "GET") {
-      return Promise.resolve(jsonResponse(ASSIGNMENTS));
+      return Promise.resolve(jsonResponse(assignments));
     }
     return Promise.resolve(jsonResponse({ code: "nf", detail: "nf", request_id: "" }, 404));
   });
@@ -275,6 +277,35 @@ describe("QuizzesPage", () => {
     expect(screen.getByText("3 / 10")).toBeInTheDocument();
     const link = screen.getByRole("link", { name: "Chapter 3 quiz" });
     expect(link).toHaveAttribute("href", "/courses/1/quizzes/7");
+  });
+
+  it("locks downstream steps for a draft quiz with no submissions", async () => {
+    const quietAssignments = {
+      results: (ASSIGNMENTS.results as Record<string, unknown>[]).map((a) => ({
+        ...a,
+        has_grades: false,
+        has_submissions: false,
+      })),
+    };
+    stubFetch(
+      undefined,
+      [{ ...QUIZ_LIST_ITEM, state: "draft", submitted_count: 0 }],
+      [],
+      COURSE,
+      COURSES,
+      quietAssignments,
+    );
+    renderPage();
+    expect(await screen.findByText("Chapter 3 quiz")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Outline" })).toBeInTheDocument();
+    const row = screen.getByText("Chapter 3 quiz").closest("tr");
+    expect(row).not.toBeNull();
+    for (const step of ["Submissions", "Grading", "Review"]) {
+      expect(screen.queryByRole("link", { name: step })).not.toBeInTheDocument();
+      expect(within(row as HTMLElement).getByText(step)).toBeInTheDocument();
+    }
+    // The first locked step names the remedy as persistent visible text.
+    expect(screen.getByText("Publish the quiz")).toBeInTheDocument();
   });
 
   it("shows the empty state when no quizzes exist", async () => {

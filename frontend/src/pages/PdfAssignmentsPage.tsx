@@ -245,8 +245,13 @@ export function PdfAssignmentsPage() {
                           {
                             label: "Grading",
                             to: `/courses/${courseId}/assignments/${p.assignment_id}/grading-matrix`,
-                            enabled: lmsAssignment?.has_outline === true,
-                            hint: "Set up the outline",
+                            enabled:
+                              lmsAssignment?.has_outline === true &&
+                              lmsAssignment?.has_submissions === true,
+                            hint:
+                              lmsAssignment?.has_outline === true
+                                ? "Receive a submission"
+                                : "Set up the outline",
                           },
                           {
                             label: "Review",

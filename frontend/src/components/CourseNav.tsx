@@ -105,6 +105,7 @@ type WorkflowFlags = {
   has_confirmed_matches: boolean;
   has_outline: boolean;
   has_grades: boolean;
+  has_submissions: boolean;
 };
 
 function workflowFlags(a: {
@@ -113,6 +114,7 @@ function workflowFlags(a: {
   has_confirmed_matches: boolean;
   has_outline: boolean;
   has_grades: boolean;
+  has_submissions: boolean;
 }): WorkflowFlags {
   return {
     has_template: a.has_template,
@@ -120,6 +122,7 @@ function workflowFlags(a: {
     has_confirmed_matches: a.has_confirmed_matches,
     has_outline: a.has_outline,
     has_grades: a.has_grades,
+    has_submissions: a.has_submissions,
   };
 }
 
@@ -133,6 +136,8 @@ type ResolvedSection = {
   entityName?: string;
   /** PDF submission format; fixed-length assignments have a template step. */
   submissionFormat?: "variable" | "fixed";
+  /** Quiz/project publication state; downstream steps gate on "published". */
+  entityState?: string;
   /** Workflow progression flags, when the section kind gates steps. */
   flags?: WorkflowFlags;
 };
@@ -258,11 +263,17 @@ function sectionTabs(
       if (section.flags) {
         const states = chainStates([
           { label: "Outline", done: section.flags.has_outline, available: true },
-          { label: "Grading", done: section.flags.has_grades, available: section.flags.has_outline },
+          {
+            label: "Grading",
+            done: section.flags.has_grades,
+            available: section.flags.has_outline && section.flags.has_submissions,
+          },
           { label: "Review & export", done: false, available: section.flags.has_grades },
         ]);
         const hints: Record<string, string> = {
-          Grading: "Set up the outline",
+          Grading: section.flags.has_outline
+            ? "Receive a submission"
+            : "Set up the outline",
           "Review & export": "Save at least one grade",
         };
         for (const tab of tabs) {
@@ -296,6 +307,32 @@ function sectionTabs(
         { label: "Grading", to: `${base}/grading`, active: pathMatches(pathname, `${base}/grading`) },
         { label: "Review & export", to: `${base}/review`, active: pathMatches(pathname, `${base}/review`) },
       ];
+      // Publication is the quiz's setup-completion signal: submissions
+      // cannot exist before it, grading needs submitted attempts, and
+      // review needs grades. Settings is a parallel workspace with no
+      // completion signal, so it carries no state icon.
+      if (section.flags) {
+        const f = section.flags;
+        const published = section.entityState === "published";
+        const states = chainStates([
+          { label: "Outline", done: published, available: true },
+          { label: "Submissions", done: false, available: published || f.has_submissions },
+          { label: "Grading", done: f.has_grades, available: f.has_submissions },
+          { label: "Review & export", done: false, available: f.has_grades },
+        ]);
+        const hints: Record<string, string> = {
+          Submissions: "Publish the quiz",
+          Grading: published ? "Receive a submission" : "Publish the quiz",
+          "Review & export": "Save at least one grade",
+        };
+        for (const tab of tabs) {
+          const state = states.get(tab.label);
+          if (state) {
+            tab.state = state;
+            if (state === "locked") tab.hint = hints[tab.label];
+          }
+        }
+      }
       return { label: "Quiz sections", tabs };
     }
     case "project": {
@@ -327,6 +364,31 @@ function sectionTabs(
           active: pathMatches(pathname, `${base}/review`),
         },
       ];
+      // Same chain shape as quizzes: tests are the setup workspace,
+      // publication completes setup, and grading/review gate on the
+      // assignment-level submission and grade signals.
+      if (section.flags) {
+        const f = section.flags;
+        const published = section.entityState === "published";
+        const states = chainStates([
+          { label: "Tests", done: published, available: true },
+          { label: "Submissions", done: false, available: published || f.has_submissions },
+          { label: "Grading", done: f.has_grades, available: f.has_submissions },
+          { label: "Review & export", done: false, available: f.has_grades },
+        ]);
+        const hints: Record<string, string> = {
+          Submissions: "Publish the project",
+          Grading: published ? "Receive a submission" : "Publish the project",
+          "Review & export": "Save at least one grade",
+        };
+        for (const tab of tabs) {
+          const state = states.get(tab.label);
+          if (state) {
+            tab.state = state;
+            if (state === "locked") tab.hint = hints[tab.label];
+          }
+        }
+      }
       return { label: "Code project sections", tabs };
     }
     case "exam": {
@@ -521,10 +583,19 @@ async function resolveSection(
     const quizId = Number(entity);
     if (Number.isNaN(quizId)) return null;
     const quiz = await getQuiz(courseId, quizId).catch(() => null);
+    // Workflow flags gate the grading/review tabs; resolution must still
+    // succeed (without state icons) when the assignment list fails.
+    const assignments = await listAllAssignments(courseId).catch(() => []);
+    const assignment = quiz
+      ? assignments.find((a) => String(a.id) === String(quiz.assignment_id))
+      : undefined;
     return {
       kind: "quiz",
       entityId: String(quizId),
+      assignmentId: quiz ? String(quiz.assignment_id) : undefined,
       entityName: quiz?.assignment_name,
+      entityState: quiz?.state,
+      flags: assignment ? workflowFlags(assignment) : undefined,
     };
   }
 
@@ -532,10 +603,17 @@ async function resolveSection(
     const projectId = Number(entity);
     if (Number.isNaN(projectId)) return null;
     const project = await getCodeProject(courseId, projectId).catch(() => null);
+    const assignments = await listAllAssignments(courseId).catch(() => []);
+    const assignment = project
+      ? assignments.find((a) => String(a.id) === String(project.assignment_id))
+      : undefined;
     return {
       kind: "project",
       entityId: String(projectId),
+      assignmentId: project ? String(project.assignment_id) : undefined,
       entityName: project?.assignment_name,
+      entityState: project?.state,
+      flags: assignment ? workflowFlags(assignment) : undefined,
     };
   }
 
@@ -588,7 +666,10 @@ async function resolveSection(
         return {
           kind: "quiz",
           entityId: String(quiz.id),
+          assignmentId: String(assignment.id),
           entityName: quiz.assignment_name,
+          entityState: quiz.state,
+          flags: workflowFlags(assignment),
         };
       }
     }
@@ -601,7 +682,10 @@ async function resolveSection(
         return {
           kind: "project",
           entityId: String(project.id),
+          assignmentId: String(assignment.id),
           entityName: project.assignment_name,
+          entityState: project.state,
+          flags: workflowFlags(assignment),
         };
       }
     }
@@ -676,6 +760,7 @@ export function CourseNav() {
   const [liveFlags, setLiveFlags] = useState<{
     key: string;
     flags: WorkflowFlags;
+    entityState?: string;
   } | null>(null);
 
   useEffect(() => {
@@ -698,15 +783,34 @@ export function CourseNav() {
     if (!courseId || !sectionKey) return;
     const section =
       resolved && resolved.key === sectionKey ? resolved.section : null;
-    if (!section || (section.kind !== "exam" && section.kind !== "pdf")) return;
-    const aid = section.kind === "pdf" ? section.assignmentId : section.entityId;
+    if (!section) return;
+    const aid =
+      section.kind === "exam" ? section.entityId : section.assignmentId;
     const numericAid = Number(aid);
     if (!aid || Number.isNaN(numericAid)) return;
     let cancelled = false;
-    void getAssignment(courseId, numericAid)
-      .then((assignment) => {
+    // Quiz/project publication state lives on the entity, not the
+    // assignment, and is the unlock signal for their downstream steps —
+    // refresh it alongside the flags so publishing takes effect in the
+    // nav without a full reload.
+    const entityStatePromise: Promise<string | undefined> =
+      section.kind === "quiz"
+        ? getQuiz(courseId, Number(section.entityId))
+            .then((q) => q.state)
+            .catch(() => undefined)
+        : section.kind === "project"
+          ? getCodeProject(courseId, Number(section.entityId))
+              .then((proj) => proj.state)
+              .catch(() => undefined)
+          : Promise.resolve(undefined);
+    void Promise.all([getAssignment(courseId, numericAid), entityStatePromise])
+      .then(([assignment, entityState]) => {
         if (!cancelled) {
-          setLiveFlags({ key: sectionKey, flags: workflowFlags(assignment) });
+          setLiveFlags({
+            key: sectionKey,
+            flags: workflowFlags(assignment),
+            entityState,
+          });
         }
       })
       .catch(() => {});
@@ -735,7 +839,11 @@ export function CourseNav() {
           section.kind,
           context.courseId,
           liveFlags && liveFlags.key === sectionKey
-            ? { ...section, flags: liveFlags.flags }
+            ? {
+                ...section,
+                flags: liveFlags.flags,
+                entityState: liveFlags.entityState ?? section.entityState,
+              }
             : section,
           pathname,
           includeExamTemplate,
