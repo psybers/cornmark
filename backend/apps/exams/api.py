@@ -1270,11 +1270,28 @@ class BulkMatchSerializer(serializers.Serializer[Any]):
     items = BulkMatchItemSerializer(many=True)
 
 
+@extend_schema(
+    parameters=[
+        OpenApiParameter("status", str, OpenApiParameter.QUERY, required=False),
+        OpenApiParameter("batch", int, OpenApiParameter.QUERY, required=False),
+        OpenApiParameter(
+            "packet_number",
+            int,
+            OpenApiParameter.QUERY,
+            required=False,
+            description="One-based packet number within its scan batch.",
+        ),
+        OpenApiParameter("q", str, OpenApiParameter.QUERY, required=False),
+        OpenApiParameter("suggestion", str, OpenApiParameter.QUERY, required=False),
+    ]
+)
 class ExamPacketListView(generics.ListAPIView[ExamPacket]):
     """All candidate packets for an assignment's uploaded exams.
 
-    Filters: ``status`` (candidate/confirmed), ``batch`` (id),
-    ``q`` (confirmed student name search). Paginated via DRF defaults.
+    Filters: ``status`` (candidate/confirmed), ``batch`` (database id),
+    ``packet_number`` (one-based number within the batch), ``q``
+    (confirmed student name search), and OCR ``suggestion`` state.
+    Paginated via DRF defaults.
     """
 
     serializer_class = ExamPacketMatchSerializer
@@ -1304,8 +1321,23 @@ class ExamPacketListView(generics.ListAPIView[ExamPacket]):
         if status_filter in PacketStatus.values:
             qs = qs.filter(status=status_filter)
         batch_id = self.request.query_params.get("batch")
-        if batch_id and batch_id.isdigit():
+        if batch_id and batch_id.isascii() and batch_id.isdigit():
             qs = qs.filter(batch_id=int(batch_id))
+        packet_number = self.request.query_params.get("packet_number")
+        if packet_number is not None:
+            if (
+                not packet_number.isascii()
+                or not packet_number.isdigit()
+                or len(packet_number) > 10
+                or int(packet_number) < 1
+            ):
+                raise exceptions.ValidationError({"packet_number": "Enter a positive integer."})
+            value = int(packet_number)
+            # Packet numbers are one-based in staff workflows; packet_index is
+            # the zero-based storage field used for page-order calculations.
+            # The largest storable positive index is 2_147_483_647, so the
+            # largest meaningful one-based packet number is one greater.
+            qs = qs.none() if value > 2_147_483_648 else qs.filter(packet_index=value - 1)
         q = (self.request.query_params.get("q") or "").strip()
         if q:
             # See CourseRosterView: with anonymous grading on, only the

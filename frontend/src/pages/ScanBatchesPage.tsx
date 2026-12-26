@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useParams, useSearchParams } from "react-router";
 import { pdfjs } from "react-pdf";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 
@@ -188,6 +188,14 @@ function ScanBatchesPanel({
 }) {
   const [batches, setBatches] = useState<ScanBatch[]>([]);
   const [detail, setDetail] = useState<ScanBatchDetail | null>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const batchParam = searchParams.get("batch");
+  const requestedBatchId =
+    batchParam && /^\d+$/.test(batchParam) && Number(batchParam) > 0
+      ? Number(batchParam)
+      : null;
+  const lastRequestedBatchRef = useRef<string | null>(null);
+  const detailRequestRef = useRef(0);
   const [versions, setVersions] = useState<TemplateVersion[]>([]);
   const [file, setFile] = useState<File | null>(null);
   const [filePageCount, setFilePageCount] = useState<number | null>(null);
@@ -199,6 +207,7 @@ function ScanBatchesPanel({
   } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [detailError, setDetailError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -225,33 +234,96 @@ function ScanBatchesPanel({
 
   const openBatch = useCallback(
     async (batchId: number) => {
+      const requestId = detailRequestRef.current + 1;
+      detailRequestRef.current = requestId;
       try {
-        setDetail(await getScanBatch(courseId, aid, batchId));
+        const nextDetail = await getScanBatch(courseId, aid, batchId);
+        if (detailRequestRef.current === requestId) {
+          setDetail(nextDetail);
+          setDetailError(null);
+        }
       } catch (err) {
-        setError(err instanceof ApiError ? err.message : "Failed to load batch.");
+        if (detailRequestRef.current === requestId) {
+          setDetailError(err instanceof ApiError ? err.message : "Failed to load batch.");
+        }
       }
     },
     [courseId, aid],
   );
 
+  // Batch details are addressable as ?batch=<database id> so review blockers
+  // can link directly to the batch staff need to inspect. Only react when the
+  // parameter itself changes; closing the detail removes the parameter and
+  // therefore does not immediately reopen it.
+  useEffect(() => {
+    const raw = batchParam;
+    if (raw === lastRequestedBatchRef.current) return;
+    lastRequestedBatchRef.current = raw;
+    if (raw && /^\d+$/.test(raw) && Number(raw) > 0) {
+      // The detail request itself is external synchronization; deferring it
+      // keeps the effect from synchronously cascading a detail state update.
+      void Promise.resolve().then(() => openBatch(Number(raw)));
+    } else {
+      // Browser back/forward navigation that removes or invalidates the
+      // parameter closes the detail as well as manual close controls.
+      detailRequestRef.current += 1;
+      void Promise.resolve().then(() => {
+        setDetail(null);
+        setDetailError(null);
+      });
+    }
+  }, [batchParam, openBatch]);
+
+  const showBatch = (batchId: number) => {
+    if (requestedBatchId === batchId) {
+      // When a deep-linked detail load failed, the visible URL already names
+      // the intended batch. Clicking that row must still issue a real retry.
+      void openBatch(batchId);
+      return;
+    }
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current);
+      next.set("batch", String(batchId));
+      return next;
+    });
+  };
+
+  const closeBatch = useCallback(() => {
+    detailRequestRef.current += 1;
+    setDetail(null);
+    setDetailError(null);
+    setSearchParams((current) => {
+      if (!current.has("batch")) return current;
+      const next = new URLSearchParams(current);
+      next.delete("batch");
+      return next;
+    }, { replace: true });
+  }, [setSearchParams]);
+
+  // Only the detail named by the current URL is visible/actionable. A stale
+  // previously loaded detail must not remain interactive while its replacement
+  // is in flight, because its refresh actions would otherwise invalidate the
+  // URL-targeted request.
+  const visibleDetail =
+    requestedBatchId !== null && detail?.id === requestedBatchId ? detail : null;
+
   // Poll while any batch is queued/processing so packets appear as the
   // splitter discovers them and the list counts stay current.
-  const detailId = detail?.id ?? null;
   const unresolved =
     batches.some(
       (b) =>
         !b.version_hold && (b.status === "queued" || b.status === "processing"),
     ) ||
-    (!detail?.version_hold &&
-      (detail?.status === "queued" || detail?.status === "processing"));
+    (!visibleDetail?.version_hold &&
+      (visibleDetail?.status === "queued" || visibleDetail?.status === "processing"));
   useEffect(() => {
     if (!unresolved) return;
     const timer = setInterval(() => {
       void refresh();
-      if (detailId !== null) void openBatch(detailId);
+      if (requestedBatchId !== null) void openBatch(requestedBatchId);
     }, 2000);
     return () => clearInterval(timer);
-  }, [unresolved, detailId, refresh, openBatch]);
+  }, [unresolved, requestedBatchId, refresh, openBatch]);
 
   const packetVersions = versions
     .map((version) => ({
@@ -310,7 +382,7 @@ function ScanBatchesPanel({
       setFilePageCount(null);
       setFilePageCounting(false);
       await refresh();
-      await openBatch(batch.id);
+      showBatch(batch.id);
     } catch (err) {
       setError(scanUploadErrorMessage(err));
     } finally {
@@ -322,6 +394,9 @@ function ScanBatchesPanel({
     <section className="rounded-lg border border-slate-200 bg-white p-4">
       {error ? (
         <InlineError className="mt-2">{error}</InlineError>
+      ) : null}
+      {detailError ? (
+        <InlineError className="mt-2">{detailError}</InlineError>
       ) : null}
       {canEdit ? (
         <div className="mt-3 space-y-3">
@@ -404,9 +479,9 @@ function ScanBatchesPanel({
             <Button variant="text" size="sm"
               type="button"
               onClick={() =>
-                detail?.id === b.id ? setDetail(null) : void openBatch(b.id)
+                visibleDetail?.id === b.id ? closeBatch() : showBatch(b.id)
               }
-              aria-expanded={detail?.id === b.id}
+              aria-expanded={visibleDetail?.id === b.id}
             >
               {b.original_filename || `Batch ${b.id}`}
             </Button>{" "}
@@ -429,22 +504,22 @@ function ScanBatchesPanel({
           <li className="text-slate-600">No batches uploaded yet.</li>
         ) : null}
       </ul>
-      {detail ? (
+      {visibleDetail ? (
         <BatchDetail
-          key={detail.id}
+          key={visibleDetail.id}
           courseId={courseId}
           aid={aid}
-          detail={detail}
+          detail={visibleDetail}
           versions={versions}
           canEdit={canEdit}
           canDelete={canDelete}
-          onClose={() => setDetail(null)}
+          onClose={closeBatch}
           onDeleted={() => {
-            setDetail(null);
+            closeBatch();
             void refresh();
           }}
           onChanged={() => {
-            void openBatch(detail.id);
+            void openBatch(visibleDetail.id);
             void refresh();
           }}
         />
@@ -487,12 +562,20 @@ function BatchDetail({
   onChanged: () => void;
 }) {
   const [busy, setBusy] = useState<number | null>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [ink, setInk] = useState<InkVariant>("");
   const [versionPick, setVersionPick] = useState<number | null>(null);
   const [versionBusy, setVersionBusy] = useState(false);
+
+  useEffect(() => {
+    const target = headingRef.current;
+    if (!target) return;
+    if (typeof target.scrollIntoView === "function") target.scrollIntoView();
+    target.focus({ preventScroll: true });
+  }, []);
 
   // Version may change only while the batch has produced no packets.
   const versionLocked = detail.packets.length > 0;
@@ -546,7 +629,11 @@ function BatchDetail({
   return (
     <div className="mt-4 rounded border border-slate-200 p-3">
       <div className="flex items-start justify-between gap-2">
-        <h3 className="font-medium">
+        <h3
+          ref={headingRef}
+          tabIndex={-1}
+          className="font-medium focus-visible:outline-2 focus-visible:outline-sky-600"
+        >
           Batch {detail.id}
           {detail.original_filename ? ` — ${detail.original_filename}` : ""}
           {detail.version_hold ? (

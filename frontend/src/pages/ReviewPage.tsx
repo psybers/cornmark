@@ -91,6 +91,44 @@ function outcomeSummary(counts: Record<string, unknown>): string {
   return parts.join(" · ") || "no items";
 }
 
+type ReviewBlocker = ReviewApprovalState["blockers"][number];
+
+function blockerPresentation(
+  blocker: ReviewBlocker,
+  courseId: string,
+  assignmentId: number,
+): { to: string; linkLabel: string; summary: string; nextStep: string } {
+  const examBase = `/courses/${courseId}/exams/${assignmentId}`;
+  if (blocker.packet_id !== null && blocker.packet_index !== null) {
+    const packetNumber = blocker.packet_index + 1;
+    const label = `Batch ${blocker.batch_id}, packet ${packetNumber}`;
+    return {
+      to: `${examBase}/verify-matches?batch=${blocker.batch_id}&packet_number=${packetNumber}`,
+      linkLabel: label,
+      summary: `${blocker.match_status} match awaiting verification`,
+      nextStep:
+        "Open the filtered packet in Verify Matches, inspect the identity evidence, then confirm the correct roster student or override the match.",
+    };
+  }
+  const label = `Batch ${blocker.batch_id}`;
+  if (blocker.code === "batch_failed") {
+    return {
+      to: `${examBase}/scan-batches?batch=${blocker.batch_id}`,
+      linkLabel: label,
+      summary: "scan splitting failed",
+      nextStep:
+        "Open the scan batch and read the splitting error. If the scan itself is unchanged and the failure was transient, re-upload the identical PDF to retry splitting. If you replace it with a corrected scan, delete the failed batch after the replacement is in place; if deletion is refused because packets were confirmed, unconfirm those packets first. Otherwise the original failed batch continues to block approval.",
+    };
+  }
+  return {
+    to: `${examBase}/scan-batches?batch=${blocker.batch_id}`,
+    linkLabel: label,
+    summary: `scan batch is ${blocker.match_status}`,
+    nextStep:
+      "Open the scan batch to monitor splitting; once it finishes, return here. If it fails, inspect the batch error and correct or replace the scan.",
+  };
+}
+
 function countLabel(count: number, singular: string): string {
   return `${count} ${singular}${count === 1 ? "" : "s"}`;
 }
@@ -867,15 +905,30 @@ export function ReviewPage() {
             )}
           </div>
           {approval.blockers.length > 0 && (
-            <ul className="list-disc pl-5 text-sm text-red-800">
-              {approval.blockers.map((b) => (
-                <li key={`${b.code}-${b.packet_id ?? b.batch_id}`}>
-                  {b.packet_id === null
-                    ? `Scan batch ${b.batch_id} — ${b.match_status}; matches are not yet verified`
-                    : `Packet ${b.batch_id}/${b.packet_index} — ${b.match_status} match awaiting verification`}
-                </li>
-              ))}
+            <ul className="list-disc space-y-2 pl-5 text-sm text-red-800">
+              {approval.blockers.map((b) => {
+                const presentation = blockerPresentation(b, courseId!, aid);
+                return (
+                  <li key={`${b.code}-${b.packet_id ?? b.batch_id}`}>
+                    <div>
+                      <InlineRouterLink to={presentation.to}>
+                        {presentation.linkLabel}
+                      </InlineRouterLink>{" "}
+                      — {presentation.summary}.
+                      <p className="mt-0.5 text-xs text-slate-700">
+                        Next step: {presentation.nextStep}
+                      </p>
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
+          )}
+          {approval.blockers.length > 0 && (
+            <p className="text-xs text-slate-600">
+              Batch numbers are system record identifiers (database IDs), not
+              upload-order positions.
+            </p>
           )}
           {approveError && (
             <InlineError>{approveError}</InlineError>

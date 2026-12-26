@@ -866,8 +866,10 @@ export interface paths {
         /**
          * @description All candidate packets for an assignment's uploaded exams.
          *
-         *     Filters: ``status`` (candidate/confirmed), ``batch`` (id),
-         *     ``q`` (confirmed student name search). Paginated via DRF defaults.
+         *     Filters: ``status`` (candidate/confirmed), ``batch`` (database id),
+         *     ``packet_number`` (one-based number within the batch), ``q``
+         *     (confirmed student name search), and OCR ``suggestion`` state.
+         *     Paginated via DRF defaults.
          */
         get: operations["courses_assignments_exam_packets_list"];
         put?: never;
@@ -15106,8 +15108,14 @@ export interface operations {
     courses_assignments_exam_packets_list: {
         parameters: {
             query?: {
+                batch?: number;
+                /** @description One-based packet number within its scan batch. */
+                packet_number?: number;
                 /** @description A page number within the paginated result set. */
                 page?: number;
+                q?: string;
+                status?: string;
+                suggestion?: string;
             };
             header?: never;
             path: {

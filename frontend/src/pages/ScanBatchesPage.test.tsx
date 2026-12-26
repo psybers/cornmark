@@ -228,12 +228,145 @@ function stubUploadApi({
   return calls;
 }
 
-function renderApp() {
+function renderApp(initialEntry = "/courses/c1/exams/7/scan-batches") {
   const router = createMemoryRouter(createRoutesFromElements(appRoutes), {
-    initialEntries: ["/courses/c1/exams/7/scan-batches"],
+    initialEntries: [initialEntry],
   });
   return render(<RouterProvider router={router} />);
 }
+
+describe("ScanBatchesPage batch deep links", () => {
+  it("opens the requested batch detail from the shareable batch query parameter", async () => {
+    stubApi();
+    renderApp("/courses/c1/exams/7/scan-batches?batch=1");
+
+    const heading = await screen.findByRole("heading", { name: /Batch 1 — scan-week3.pdf/ });
+    expect(heading).toBeInTheDocument();
+    expect(heading).toHaveFocus();
+  });
+
+  it("retries a failed detail load when the same deep-linked batch is clicked", async () => {
+    let detailAttempts = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url === "/api/v1/auth/me/") {
+          return Promise.resolve(
+            jsonResponse(
+              { detail: "unauthenticated", code: "unauthenticated", request_id: "t" },
+              401,
+            ),
+          );
+        }
+        if (url === "/api/v1/courses/c1/") return Promise.resolve(jsonResponse(COURSE));
+        if (url === "/api/v1/courses/c1/assignments/7/") {
+          return Promise.resolve(jsonResponse({ id: "7" }));
+        }
+        if (url === "/api/v1/courses/c1/assignments/7/exam-batches/1/") {
+          detailAttempts += 1;
+          if (detailAttempts === 1) {
+            return Promise.resolve(
+              jsonResponse({ detail: "temporary failure", code: "error", request_id: "t" }, 500),
+            );
+          }
+          return Promise.resolve(jsonResponse(DETAIL));
+        }
+        if (url === "/api/v1/courses/c1/assignments/7/exam-batches/") {
+          return Promise.resolve(
+            jsonResponse({ results: [BATCH], max_file_bytes: 1000, max_file_pages: 100 }),
+          );
+        }
+        return Promise.resolve(
+          jsonResponse({ detail: "not found", code: "not_found", request_id: "t" }, 404),
+        );
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp("/courses/c1/exams/7/scan-batches?batch=1");
+
+    expect(await screen.findByText("temporary failure")).toBeInTheDocument();
+    await user.click(screen.getByText("scan-week3.pdf"));
+
+    expect(
+      await screen.findByRole("heading", { name: /Batch 1 — scan-week3.pdf/ }),
+    ).toBeInTheDocument();
+    expect(detailAttempts).toBe(2);
+  });
+
+  it("polling follows the URL-requested batch rather than the previously loaded detail", async () => {
+    const processingBatch = {
+      ...BATCH,
+      id: 1,
+      original_filename: "scan-a.pdf",
+      status: "processing",
+    };
+    const otherBatch = {
+      ...BATCH,
+      id: 2,
+      original_filename: "scan-b.pdf",
+      status: "completed",
+    };
+    let resolveFirstBatchTwo!: (response: Response) => void;
+    const firstBatchTwo = new Promise<Response>((resolve) => {
+      resolveFirstBatchTwo = resolve;
+    });
+    let batchTwoRequests = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url === "/api/v1/auth/me/") {
+          return Promise.resolve(
+            jsonResponse(
+              { detail: "unauthenticated", code: "unauthenticated", request_id: "t" },
+              401,
+            ),
+          );
+        }
+        if (url === "/api/v1/courses/c1/") return Promise.resolve(jsonResponse(COURSE));
+        if (url === "/api/v1/courses/c1/assignments/7/") {
+          return Promise.resolve(jsonResponse({ id: "7" }));
+        }
+        if (url === "/api/v1/courses/c1/assignments/7/exam-batches/1/") {
+          return Promise.resolve(jsonResponse(detailFor(processingBatch)));
+        }
+        if (url === "/api/v1/courses/c1/assignments/7/exam-batches/2/") {
+          batchTwoRequests += 1;
+          const body = jsonResponse(detailFor(otherBatch));
+          return batchTwoRequests === 1 ? firstBatchTwo : Promise.resolve(body);
+        }
+        if (url === "/api/v1/courses/c1/assignments/7/exam-batches/") {
+          return Promise.resolve(
+            jsonResponse({
+              results: [processingBatch, otherBatch],
+              max_file_bytes: 1000,
+              max_file_pages: 100,
+            }),
+          );
+        }
+        return Promise.resolve(
+          jsonResponse({ detail: "not found", code: "not_found", request_id: "t" }, 404),
+        );
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp();
+
+    await user.click(await screen.findByText("scan-a.pdf"));
+    expect(await screen.findByRole("heading", { name: /Batch 1 — scan-a.pdf/ })).toBeInTheDocument();
+
+    await user.click(screen.getByText("scan-b.pdf"));
+    // Let the two-second processing poll fire while the first batch-2
+    // request is still unresolved. The poll must refresh requested batch 2,
+    // not stale detail batch 1.
+    await new Promise((resolve) => setTimeout(resolve, 2100));
+    resolveFirstBatchTwo(jsonResponse(detailFor(otherBatch)));
+
+    expect(await screen.findByRole("heading", { name: /Batch 2 — scan-b.pdf/ })).toBeInTheDocument();
+    expect(batchTwoRequests).toBeGreaterThanOrEqual(2);
+  }, 7000);
+});
 
 describe("ScanBatchesPage PDF viewer", () => {
   it("opens the full-window viewer at the clicked packet page", async () => {

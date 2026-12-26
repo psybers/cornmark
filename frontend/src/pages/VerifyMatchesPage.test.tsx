@@ -87,8 +87,10 @@ function stubApi(
     crops?: unknown[];
     packets?: (typeof PACKET)[];
     pageSize?: number;
+    totalCount?: number;
     onBulkMatch?: (body: unknown) => void;
     bulkResponse?: unknown;
+    onPacketRequest?: (url: string) => Promise<void>;
   } = {},
 ) {
   vi.stubGlobal(
@@ -117,6 +119,30 @@ function stubApi(
       if (url.includes("/exam-verification/")) {
         return Promise.resolve(jsonResponse(VERIFICATION));
       }
+      if (url.includes("/exam-batches/")) {
+        return Promise.resolve(
+          jsonResponse({
+            results: [
+              {
+                id: 1,
+                packet_count: 1,
+                job_id: null,
+                version: 1,
+                version_label: "A",
+                version_hold: false,
+                version_detection: {},
+                original_filename: "scan-week3.pdf",
+                page_count: 3,
+                status: "completed",
+                error: "",
+                created_at: "2026-01-01T00:00:00Z",
+              },
+            ],
+            max_file_bytes: 1000000,
+            max_file_pages: 100,
+          }),
+        );
+      }
       if (url.includes("/exam-match-bulk/")) {
         const body = JSON.parse(String(init?.body ?? "{}")) as {
           items?: { packet_id: number }[];
@@ -141,20 +167,27 @@ function stubApi(
       }
       if (url.includes("/exam-packets/")) {
         const all = opts.packets ?? [PACKET];
-        const pageSize = opts.pageSize ?? all.length;
-        const page = Number(
-          new URL(url, "https://cornmark.test").searchParams.get("page") ?? "1",
-        );
-        const start = (page - 1) * pageSize;
-        const results = all.slice(start, start + pageSize);
-        return Promise.resolve(
-          jsonResponse({
-            count: all.length,
-            next: start + pageSize < all.length ? "next" : null,
+        const respond = () => {
+          const params = new URL(url, "https://cornmark.test").searchParams;
+          const batch = params.get("batch");
+          const packetNumber = params.get("packet_number");
+          const filtered = all.filter(
+            (packet) =>
+              (!batch || packet.batch_id === Number(batch)) &&
+              (!packetNumber || packet.packet_index + 1 === Number(packetNumber)),
+          );
+          const pageSize = opts.pageSize ?? filtered.length;
+          const page = Number(params.get("page") ?? "1");
+          const start = (page - 1) * pageSize;
+          const results = filtered.slice(start, start + pageSize);
+          return jsonResponse({
+            count: opts.totalCount ?? filtered.length,
+            next: start + pageSize < filtered.length ? "next" : null,
             previous: page > 1 ? "previous" : null,
             results,
-          }),
-        );
+          });
+        };
+        return (opts.onPacketRequest?.(url) ?? Promise.resolve()).then(respond);
       }
       return Promise.resolve(
         jsonResponse(
@@ -166,9 +199,9 @@ function stubApi(
   );
 }
 
-function renderApp() {
+function renderApp(initialEntry = "/courses/c1/exams/7/verify-matches") {
   const router = createMemoryRouter(createRoutesFromElements(appRoutes), {
-    initialEntries: ["/courses/c1/exams/7/verify-matches"],
+    initialEntries: [initialEntry],
   });
   return render(<RouterProvider router={router} />);
 }
@@ -214,6 +247,95 @@ describe("VerifyMatchesPage grading link", () => {
         name: "Full packet PDF opens in a new tab",
       }),
     ).toHaveAttribute("target", "_blank");
+  });
+});
+
+describe("VerifyMatchesPage shareable batch and packet filters", () => {
+  const filterPackets = [
+    PACKET,
+    { ...PACKET, id: 12, batch_id: 1, packet_index: 1 },
+    { ...PACKET, id: 13, batch_id: 2, packet_index: 2 },
+  ];
+
+  it("honors a batch and packet-number deep link using one-based packet labels", async () => {
+    stubApi({ packets: filterPackets });
+    renderApp("/courses/c1/exams/7/verify-matches?batch=1&packet_number=2");
+
+    expect(
+      await screen.findByRole("heading", { name: /Packet 2/ }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: /Packet 1/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: /Packet 3/ })).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Batch")).toHaveValue("1");
+    expect(screen.getByLabelText("Packet number")).toHaveValue(2);
+    expect(screen.getByText(/Filters and the current page are encoded in this page's URL/)).toBeInTheDocument();
+    expect(screen.getByText(/not upload-order positions/)).toBeInTheDocument();
+  });
+
+  it("ignores a stale unfiltered response after the batch filter changes", async () => {
+    let releaseInitial!: () => void;
+    const initialGate = new Promise<void>((resolve) => {
+      releaseInitial = resolve;
+    });
+    let initialRequestSeen = false;
+    stubApi({
+      packets: filterPackets,
+      onPacketRequest: (url) => {
+        const hasBatch = new URL(url, "https://cornmark.test").searchParams.has("batch");
+        if (!hasBatch && !initialRequestSeen) {
+          initialRequestSeen = true;
+          return initialGate;
+        }
+        return Promise.resolve();
+      },
+    });
+    const user = userEvent.setup();
+    renderApp();
+
+    const batchSelect = await screen.findByLabelText("Batch");
+    await screen.findByRole("option", { name: /Batch 1/ });
+    await user.selectOptions(batchSelect, "1");
+    expect(await screen.findByRole("heading", { name: /Packet 1/ })).toBeInTheDocument();
+
+    releaseInitial();
+    await waitFor(() => {
+      expect(screen.queryByRole("heading", { name: /Packet 3/ })).not.toBeInTheDocument();
+    });
+    expect(screen.getByRole("heading", { name: /Packet 1/ })).toBeInTheDocument();
+  });
+
+  it("keeps fast multi-character student search input responsive while the URL catches up", async () => {
+    stubApi({ packets: filterPackets });
+    const user = userEvent.setup();
+    renderApp();
+
+    const search = await screen.findByLabelText("Search confirmed student");
+    search.focus();
+    await user.keyboard("Alice");
+
+    expect(search).toHaveValue("Alice");
+    expect(search).toHaveFocus();
+  });
+
+  it("applies visible batch and packet-jump controls, including Enter-key packet submission", async () => {
+    stubApi({ packets: filterPackets });
+    const user = userEvent.setup();
+    renderApp();
+
+    expect(await screen.findByRole("heading", { name: /Packet 3/ })).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText("Batch"), "1");
+    await waitFor(() => {
+      expect(screen.queryByRole("heading", { name: /Packet 3/ })).not.toBeInTheDocument();
+    });
+
+    const packetInput = screen.getByLabelText("Packet number");
+    packetInput.focus();
+    expect(packetInput).toHaveFocus();
+    await user.keyboard("2{Enter}");
+
+    expect(await screen.findByRole("heading", { name: /Packet 2/ })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: /Packet 1/ })).not.toBeInTheDocument();
+    expect(packetInput).toHaveFocus();
   });
 });
 
@@ -265,7 +387,7 @@ describe("VerifyMatchesPage cross-page selection", () => {
       packet_index: 1,
       match_version: 3,
     };
-    stubApi({ packets: [PACKET, secondPacket], pageSize: 1 });
+    stubApi({ packets: [PACKET, secondPacket], pageSize: 1, totalCount: 51 });
     const user = userEvent.setup();
     renderApp();
 
@@ -358,6 +480,7 @@ describe("VerifyMatchesPage cross-page selection", () => {
     stubApi({
       packets: [suggestedPacket, secondPacket],
       pageSize: 1,
+      totalCount: 51,
       onBulkMatch: (body) => {
         bulkBody = body;
       },
@@ -412,6 +535,7 @@ describe("VerifyMatchesPage cross-page selection", () => {
     stubApi({
       packets: [suggestedPacket, secondPacket],
       pageSize: 1,
+      totalCount: 51,
       bulkResponse: {
         results: [{ packet_id: 11, ok: false, conflict: true }],
         applied: 0,

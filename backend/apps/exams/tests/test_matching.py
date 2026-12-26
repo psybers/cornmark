@@ -438,6 +438,41 @@ def test_api_packet_list_filters_and_fields(
     resp4 = client.get(f"{_base(course, assignment)}/exam-packets/?q=Bob")
     assert len(resp4.json()["results"]) == 0
 
+    # Batch filtering uses the scan batch's database identifier, while
+    # packet_number is the one-based number staff see on packet cards.
+    batch_id = packets[1].batch_id
+    resp5 = client.get(
+        f"{_base(course, assignment)}/exam-packets/?batch={batch_id}&packet_number=2"
+    )
+    rows5 = resp5.json()["results"]
+    assert [r["id"] for r in rows5] == [packets[1].pk]
+    resp6 = client.get(
+        f"{_base(course, assignment)}/exam-packets/?batch={batch_id}&packet_number=1"
+    )
+    assert [r["id"] for r in resp6.json()["results"]] == [packets[0].pk]
+    resp_invalid = client.get(f"{_base(course, assignment)}/exam-packets/?packet_number=0")
+    assert resp_invalid.status_code == 400
+    resp_unicode_digit = client.get(
+        f"{_base(course, assignment)}/exam-packets/?packet_number=%C2%B2"
+    )
+    assert resp_unicode_digit.status_code == 400
+    resp_unicode_batch = client.get(f"{_base(course, assignment)}/exam-packets/?batch=%C2%B2")
+    assert resp_unicode_batch.status_code == 200
+
+    # packet_index is a signed database integer while staff use one-based
+    # numbers, so 2_147_483_648 is the largest meaningful packet number.
+    packets[1].packet_index = 2_147_483_647
+    packets[1].save(update_fields=["packet_index"])
+    resp_max = client.get(
+        f"{_base(course, assignment)}/exam-packets/?batch={batch_id}&packet_number=2147483648"
+    )
+    assert [r["id"] for r in resp_max.json()["results"]] == [packets[1].pk]
+    resp_beyond_max = client.get(
+        f"{_base(course, assignment)}/exam-packets/?batch={batch_id}&packet_number=2147483649"
+    )
+    assert resp_beyond_max.status_code == 200
+    assert resp_beyond_max.json()["results"] == []
+
 
 @pytest.mark.django_db
 def test_api_confirm_and_bulk(

@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useId, useState } from "react";
-import { Link, useParams } from "react-router";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { Link, useNavigationType, useParams, useSearchParams } from "react-router";
 
 import {
   ApiError,
@@ -11,6 +11,7 @@ import {
   getExamVerification,
   getPacketMatchSuggestion,
   listExamPackets,
+  listScanBatches,
   packetPageImageUrl,
   searchRoster,
   unconfirmExamPacket,
@@ -22,8 +23,10 @@ import {
   type InkVariant,
   type PacketMatchSuggestion,
   type RosterEnrollment,
+  type ScanBatch,
 } from "../api/client";
 import { HelpLink } from "../components/HelpLink";
+import { MatrixPagination } from "../components/MatrixPagination";
 import { InkToggle } from "../components/InkToggle";
 import { NewTabLink } from "../components/NewTabLink";
 import { PdfPageThumb } from "../components/PdfPageThumb";
@@ -71,12 +74,35 @@ export function VerifyMatchesPage() {
   const [isStaff, setIsStaff] = useState(false);
   const [packets, setPackets] = useState<ExamPacketMatch[]>([]);
   const [count, setCount] = useState(0);
-  const [page, setPage] = useState(1);
-  const [hasNext, setHasNext] = useState(false);
-  const [hasPrev, setHasPrev] = useState(false);
-  const [status, setStatus] = useState("");
-  const [suggestion, setSuggestion] = useState("");
-  const [q, setQ] = useState("");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const status = STATUS_FILTERS.some((f) => f.value === searchParams.get("status"))
+    ? searchParams.get("status") ?? ""
+    : "";
+  const suggestion = SUGGESTION_FILTERS.some(
+    (f) => f.value === searchParams.get("suggestion"),
+  )
+    ? searchParams.get("suggestion") ?? ""
+    : "";
+  const q = searchParams.get("q") ?? "";
+  const [queryInput, setQueryInput] = useState(q);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const batchParam = searchParams.get("batch") ?? "";
+  const batch = /^\d+$/.test(batchParam) && Number(batchParam) > 0
+    ? Number(batchParam)
+    : null;
+  const packetNumberParam = searchParams.get("packet_number") ?? "";
+  const packetNumber = /^\d+$/.test(packetNumberParam) && Number(packetNumberParam) > 0
+    ? Number(packetNumberParam)
+    : null;
+  const pageParam = searchParams.get("page") ?? "";
+  const page = /^\d+$/.test(pageParam) && Number(pageParam) > 0
+    ? Number(pageParam)
+    : 1;
+  const packetNumberText = packetNumber === null ? "" : String(packetNumber);
+  const [packetInput, setPacketInput] = useState(packetNumberText);
+  const packetInputRef = useRef<HTMLInputElement>(null);
+  const navigationType = useNavigationType();
+  const [batches, setBatches] = useState<ScanBatch[]>([]);
   const [verification, setVerification] = useState<ExamVerification | null>(
     null,
   );
@@ -96,15 +122,20 @@ export function VerifyMatchesPage() {
   const [bulkDetails, setBulkDetails] = useState<
     BulkMatchResponse["results"] | null
   >(null);
+  const packetLoadRequestRef = useRef(0);
 
   const load = useCallback(
     async (silent = false) => {
       if (!courseId || !aid) return;
+      const requestId = packetLoadRequestRef.current + 1;
+      packetLoadRequestRef.current = requestId;
       if (!silent) setLoading(true);
       try {
         const [res, ver] = await Promise.all([
           listExamPackets(courseId, aid, {
             status: status || undefined,
+            batch: batch ?? undefined,
+            packetNumber: packetNumber ?? undefined,
             suggestion: suggestion || undefined,
             q: q || undefined,
             page,
@@ -114,20 +145,24 @@ export function VerifyMatchesPage() {
             () => ({ ok: false as const, v: null }),
           ),
         ]);
+        if (packetLoadRequestRef.current !== requestId) return;
         setVerification(ver.ok ? ver.v : null);
         setVerificationError(!ver.ok);
         setPackets(res.results);
         setCount(res.count);
-        setHasNext(res.next !== null);
-        setHasPrev(res.previous !== null);
         setError(null);
       } catch (e) {
-        setError(e instanceof ApiError ? e.message : "Failed to load packets.");
+        if (packetLoadRequestRef.current === requestId) {
+          setError(e instanceof ApiError ? e.message : "Failed to load packets.");
+        }
       } finally {
-        if (!silent) setLoading(false);
+        // A silent poll that supersedes a visible load still fetches the same
+        // current filter state, so it must clear that load's pending state;
+        // otherwise the superseded visible request could leave loading stuck.
+        if (packetLoadRequestRef.current === requestId) setLoading(false);
       }
     },
-    [courseId, aid, status, suggestion, q, page],
+    [courseId, aid, status, batch, packetNumber, suggestion, q, page],
   );
 
   useEffect(() => {
@@ -156,10 +191,70 @@ export function VerifyMatchesPage() {
     });
   }, [courseId]);
 
+  useEffect(() => {
+    // Keep the controlled jump input synchronized for deep links, clearing,
+    // and browser navigation without overwriting text while it is focused.
+    if (navigationType === "POP" || document.activeElement !== packetInputRef.current) {
+      setPacketInput(packetNumberText);
+    }
+  }, [navigationType, packetNumberText]);
+
+  useEffect(() => {
+    // The visible draft must stay responsive while replace-only router
+    // navigations catch up; synchronize external URL/history changes without
+    // overwriting focused multi-character keyboard input.
+    if (navigationType === "POP" || document.activeElement !== searchInputRef.current) {
+      setQueryInput(q);
+    }
+  }, [navigationType, q]);
+
+  useEffect(() => {
+    if (!courseId || !aid) return;
+    let cancelled = false;
+    listScanBatches(courseId, aid)
+      .then((res) => {
+        if (!cancelled) setBatches(res.results);
+      })
+      .catch(() => {
+        // Batch filtering remains available by URL even if the auxiliary
+        // batch-name list cannot load.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [courseId, aid]);
+
+  const updateFilterParams = (updates: Record<string, string | null>) => {
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current);
+      for (const [key, value] of Object.entries(updates)) {
+        if (value === null || value === "") next.delete(key);
+        else next.set(key, value);
+      }
+      // A changed filter set is a new result list, so deep links and local
+      // filter edits both start at its first page.
+      next.delete("page");
+      return next;
+    }, { replace: true });
+  };
+
+  const updatePage = (nextPage: number) => {
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current);
+      if (nextPage <= 1) next.delete("page");
+      else next.set("page", String(nextPage));
+      return next;
+    });
+  };
+
   const changeFilter = (nextStatus: string, nextQ: string) => {
-    setStatus(nextStatus);
-    setQ(nextQ);
-    setPage(1);
+    updateFilterParams({ status: nextStatus, q: nextQ });
+  };
+
+  const submitPacketJump = (form: HTMLFormElement) => {
+    const data = new FormData(form);
+    const raw = String(data.get("packet_number") ?? "").trim();
+    updateFilterParams({ packet_number: /^\d+$/.test(raw) && Number(raw) > 0 ? raw : null });
   };
 
   const visiblePacketsById = new Map(packets.map((p) => [p.id, p]));
@@ -313,49 +408,121 @@ export function VerifyMatchesPage() {
         </StatusText>
       ) : null}
 
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="flex flex-wrap gap-1" role="group" aria-label="Status filter">
-          {STATUS_FILTERS.map((f) => (
-            <button
-              key={f.value}
-              type="button"
-              aria-pressed={status === f.value}
-              onClick={() => changeFilter(f.value, q)}
-              className={`rounded px-3 py-1 text-sm ${
-                status === f.value
-                  ? "bg-sky-700 text-white"
-                  : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-              }`}
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap gap-1" role="group" aria-label="Status filter">
+            {STATUS_FILTERS.map((f) => (
+              <button
+                key={f.value}
+                type="button"
+                aria-pressed={status === f.value}
+                onClick={() => changeFilter(f.value, queryInput)}
+                className={`rounded px-3 py-1 text-sm ${
+                  status === f.value
+                    ? "bg-sky-700 text-white"
+                    : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+          <label className="flex items-center gap-1 text-sm text-slate-700">
+            Batch
+            <select
+              value={batch === null ? "" : String(batch)}
+              onChange={(e) => updateFilterParams({ batch: e.target.value || null })}
+              className="max-w-56 rounded border border-slate-300 px-2 py-1 text-sm"
             >
-              {f.label}
-            </button>
-          ))}
+              <option value="">All batches</option>
+              {batches.map((b) => (
+                <option key={b.id} value={String(b.id)}>
+                  Batch {b.id}
+                  {b.original_filename ? ` — ${b.original_filename}` : ""}
+                </option>
+              ))}
+              {batch !== null && !batches.some((b) => b.id === batch) ? (
+                <option value={String(batch)}>Batch {batch}</option>
+              ) : null}
+            </select>
+          </label>
+          <form
+            className="flex flex-wrap items-center gap-1"
+            onSubmit={(e) => {
+              e.preventDefault();
+              submitPacketJump(e.currentTarget);
+            }}
+          >
+            <label className="flex items-center gap-1 text-sm text-slate-700">
+              Packet number
+              <input
+                ref={packetInputRef}
+                type="number"
+                name="packet_number"
+                min="1"
+                inputMode="numeric"
+                value={packetInput}
+                onChange={(e) => setPacketInput(e.target.value)}
+                className="w-24 rounded border border-slate-300 px-2 py-1 text-sm"
+              />
+            </label>
+            <Button variant="secondary" size="sm" type="submit">
+              Jump to packet
+            </Button>
+          </form>
+          <input
+            type="search"
+            placeholder="Search confirmed student…"
+            ref={searchInputRef}
+            value={queryInput}
+            onChange={(e) => {
+              setQueryInput(e.target.value);
+              changeFilter(status, e.target.value);
+            }}
+            className="rounded border border-slate-300 px-2 py-1 text-sm"
+            aria-label="Search confirmed student"
+          />
+          <select
+            value={suggestion}
+            onChange={(e) => updateFilterParams({ suggestion: e.target.value || null })}
+            className="rounded border border-slate-300 px-2 py-1 text-sm"
+            aria-label="OCR suggestion filter"
+          >
+            {SUGGESTION_FILTERS.map((f) => (
+              <option key={f.value} value={f.value}>
+                {f.label}
+              </option>
+            ))}
+          </select>
+          {status || suggestion || q || batch !== null || packetNumber !== null ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              type="button"
+              onClick={() => {
+                setQueryInput("");
+                setPacketInput("");
+                updateFilterParams({
+                  status: null,
+                  suggestion: null,
+                  q: null,
+                  batch: null,
+                  packet_number: null,
+                });
+              }}
+            >
+              Clear filters
+            </Button>
+          ) : null}
+          <span className="text-sm text-slate-600">{count} packets</span>
+          <InkToggle value={ink} onChange={setInk} />
         </div>
-        <input
-          type="search"
-          placeholder="Search confirmed student…"
-          value={q}
-          onChange={(e) => changeFilter(status, e.target.value)}
-          className="rounded border border-slate-300 px-2 py-1 text-sm"
-          aria-label="Search confirmed student"
-        />
-        <select
-          value={suggestion}
-          onChange={(e) => {
-            setSuggestion(e.target.value);
-            setPage(1);
-          }}
-          className="rounded border border-slate-300 px-2 py-1 text-sm"
-          aria-label="OCR suggestion filter"
-        >
-          {SUGGESTION_FILTERS.map((f) => (
-            <option key={f.value} value={f.value}>
-              {f.label}
-            </option>
-          ))}
-        </select>
-        <span className="text-sm text-slate-600">{count} packets</span>
-        <InkToggle value={ink} onChange={setInk} />
+        <p className="text-xs text-slate-600">
+          Filters and the current page are encoded in this page's URL so they
+          can be shared. Batch numbers are system record identifiers
+          (database IDs), not upload-order positions; packet numbers are the
+          one-based positions within their batch.
+        </p>
       </div>
 
       {isStaff ? (
@@ -622,21 +789,12 @@ export function VerifyMatchesPage() {
       </div>
 
 
-      <div className="flex items-center gap-3 text-sm">
-        <Button variant="secondary" size="sm"
-          disabled={!hasPrev}
-          onClick={() => setPage((p) => Math.max(1, p - 1))}
-        >
-          ← Prev
-        </Button>
-        <span>Page {page}</span>
-        <Button variant="secondary" size="sm"
-          disabled={!hasNext}
-          onClick={() => setPage((p) => p + 1)}
-        >
-          Next →
-        </Button>
-      </div>
+      <MatrixPagination
+        page={page}
+        count={count}
+        itemLabel="packets"
+        onPageChange={updatePage}
+      />
       {selectedPackets.length > 0 && isStaff ? <div className="h-40" /> : null}
     </div>
   );
