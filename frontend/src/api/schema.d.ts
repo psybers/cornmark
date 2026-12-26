@@ -1436,8 +1436,8 @@ export interface paths {
          *     ungraded, complete). ``search`` case-insensitively matches the
          *     visible student/group label across all pages without weakening
          *     anonymous-grading display boundaries; ``sort`` chooses ascending or
-         *     descending visible-label order. Rows include staff emails for unexpired
-         *     soft claims on returned cells. Members read; advisory only.
+         *     descending visible-label order. The response aggregates staff emails
+         *     with unexpired soft claims by question. Members read; advisory only.
          */
         get: operations["courses_assignments_grading_matrix_retrieve"];
         put?: never;
@@ -6735,6 +6735,9 @@ export interface components {
             readonly page: number;
             readonly page_size: number;
             readonly supports_answer_groups: boolean;
+            readonly active_claimant_emails: {
+                [key: string]: string[];
+            };
             readonly questions: components["schemas"]["MatrixQuestion"][];
             readonly summary: components["schemas"]["MatrixSummary"];
             readonly results: components["schemas"]["MatrixRow"][];
@@ -7674,12 +7677,7 @@ export interface components {
             readonly title: string;
             readonly points: string | null;
         };
-        /**
-         * @description One submission row keyed by leaf question id.
-         *
-         *     ``cells`` carries grading statuses; ``active_claimant_emails`` carries the
-         *     course-staff emails holding unexpired soft claims on each cell.
-         */
+        /** @description One submission row; ``cells`` maps leaf question ids to statuses. */
         MatrixRow: {
             readonly submission_id: number;
             readonly student_name: string;
@@ -7697,9 +7695,6 @@ export interface components {
             readonly first_ungraded_question_id: number | null;
             readonly cells: {
                 [key: string]: string;
-            };
-            readonly active_claimant_emails: {
-                [key: string]: string[];
             };
         };
         MatrixSummary: {

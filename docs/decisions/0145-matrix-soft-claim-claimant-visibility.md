@@ -2,7 +2,9 @@
 
 - Status: Accepted.
 - Source: User request for the grading matrix to show who is actively grading
-  a particular question after soft claims were introduced.
+  a particular question after soft claims were introduced, refined by the
+  follow-up request to place the markers on question columns using “currently
+  grading” wording.
 - Affected phases: 7-8 (grading workspace, status matrix, and advisory
   navigation).
 - Supersedes: None.
@@ -15,14 +17,14 @@ claims so next-ungraded can steer graders away from work another grader
 recently opened. That decision intentionally keeps claims advisory and exposes
 only an aggregate skipped-cell count through next-ungraded. It did not give a
 grader looking at the matrix any direct way to see which coworker currently
-holds a claim on a visible submission/question cell.
+holds a claim somewhere within a question's grading queue.
 
 ## Options considered
 
 - **Keep claimant ownership hidden in the matrix.** This preserves the minimal
   contract but does not provide the requested coordination evidence.
-- **Expose claimant emails on matrix cells.** Course staff already use a
-  course-scoped staff-only matrix and already see grader emails in grading
+- **Expose claimant emails on matrix question columns.** Course staff already
+  use a course-scoped staff-only matrix and already see grader emails in grading
   progress/result metadata. Claimant emails identify staff coordination state,
   not learner identity.
 - **Expose only a generic occupied indicator.** This avoids naming staff but
@@ -31,15 +33,16 @@ holds a claim on a visible submission/question cell.
 
 ## Decision
 
-The staff grading-matrix response includes `active_claimant_emails` on each
-row. The field maps scored-leaf question ids to the normalized email addresses
-of course staff with unexpired `GradingClaim` rows for that row's displayed
-submission version. Only claims relevant to the returned matrix page and leaf
-columns are queried or serialized.
+The staff grading-matrix response includes top-level `active_claimant_emails`.
+The field maps scored-leaf question ids to the normalized email addresses of
+course staff with unexpired `GradingClaim` rows on currently gradable versions
+for that question. Claims are deduplicated per grader/question, aggregated
+across the assignment rather than narrowed by matrix pagination or row filters,
+and serialized without identifying the specific submission cell.
 
-Matrix cells render visible “Claimed by …” text for each active claimant and
-include that context in the grading link's accessible name. Multiple claimants
-may appear because claims remain soft and direct navigation is unrestricted.
+Matrix question-column headers render visible “<email> currently grading” text
+for each active claimant. Multiple claimants may appear because claims remain
+soft and direct navigation is unrestricted.
 
 This is a visibility amendment to ADR 0144, not a locking or live-presence
 system. The next-ungraded response remains aggregate-only, claims still never
@@ -50,10 +53,10 @@ it is not represented as exact real-time presence.
 ## Rationale
 
 Visible ownership makes the existing coordination mechanism understandable and
-actionable: staff can see who recently opened a cell before choosing manual
-work, while next-ungraded continues to make the authoritative fresh claim
-check at navigation time. Email is the established staff identifier in this
-API and avoids introducing a parallel display-name model.
+actionable: staff can see who recently opened work in a question before
+choosing manual work, while next-ungraded continues to make the authoritative
+fresh claim check at navigation time. Email is the established staff
+identifier in this API and avoids introducing a parallel display-name model.
 
 Restricting the data to the existing course-scoped staff matrix preserves the
 authorization boundary. Because claimant emails are staff metadata rather than
@@ -70,7 +73,7 @@ learner submissions.
 - The matrix response is a snapshot. It can be refreshed by reloading matrix
   data, but this decision does not add polling requirements or real-time
   collaboration infrastructure.
-- The additional query is bounded to the current page's displayed versions and
-  assignment leaf questions.
+- The additional query is bounded to currently gradable versions and
+  assignment leaf questions, independent of the returned matrix page.
 - Result revision conflicts remain the integrity mechanism when graders
   deliberately choose the same cell.

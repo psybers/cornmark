@@ -180,7 +180,7 @@ def test_matrix_rows_cells_and_order(
     assert body["summary"]["leaf_question_count"] == 2
 
 
-def test_matrix_exposes_only_unexpired_soft_claimants_for_returned_cells(
+def test_matrix_aggregates_unexpired_soft_claimants_by_question(
     client: Client,
     course: Course,
     assignment: Assignment,
@@ -208,15 +208,15 @@ def test_matrix_exposes_only_unexpired_soft_claimants_for_returned_cells(
         user=ta, version=v_zed, question=leaf_a, expires_at=now + timedelta(minutes=5)
     )
 
-    resp = client.get(_url(course, assignment))
+    resp = client.get(f"{_url(course, assignment)}?page_size=1")
     assert resp.status_code == 200
-    rows = resp.json()["results"]
-    amy = next(r for r in rows if r["student_name"] == "Amy First")
-    zed = next(r for r in rows if r["student_name"] == "Zed Last")
-    assert amy["active_claimant_emails"] == {
+    body = resp.json()
+    # Pagination does not narrow question-level coordination metadata, and a
+    # second claim by the same grader on another row does not duplicate them.
+    assert body["active_claimant_emails"] == {
         str(leaf_a.pk): [instructor.email, ta.email],
     }
-    assert zed["active_claimant_emails"] == {str(leaf_a.pk): [ta.email]}
+    assert all("active_claimant_emails" not in row for row in body["results"])
 
 
 def test_matrix_search_matches_visible_labels_across_pages(

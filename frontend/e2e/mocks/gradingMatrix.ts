@@ -19,6 +19,7 @@ const SMALL_MATRIX = {
   page: 1,
   page_size: 50,
   supports_answer_groups: true,
+  active_claimant_emails: { "12": ["ta@example.com"] },
   questions: [
     { id: 11, title: "Part A", points: "10.00" },
     { id: 12, title: "Part B", points: "10.00" },
@@ -47,7 +48,6 @@ const SMALL_MATRIX = {
       excluded_at: null,
       first_ungraded_question_id: 12,
       cells: { "11": "graded", "12": "ungraded" },
-      active_claimant_emails: { "12": ["ta@example.com"] },
     },
     {
       submission_id: 6,
@@ -64,7 +64,6 @@ const SMALL_MATRIX = {
       excluded_at: null,
       first_ungraded_question_id: null,
       cells: {},
-      active_claimant_emails: {},
     },
   ],
 };
@@ -104,7 +103,6 @@ function denseRows(questions: { id: number; title: string; points: string }[]) {
       excluded_at: excluded ? "2026-01-02T00:00:00Z" : null,
       first_ungraded_question_id: firstUngraded,
       cells,
-      active_claimant_emails: {},
     };
   });
 }
@@ -169,6 +167,7 @@ function denseFixture() {
     page: 1,
     page_size: 50,
     supports_answer_groups: true,
+    active_claimant_emails: {},
     questions,
     summary: {
       leaf_question_count: 8,

@@ -10575,7 +10575,7 @@
         "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/matrix/": {
             "get": {
                 "operationId": "courses_assignments_grading_matrix_retrieve",
-                "description": "GET the paginated submission/question grading status matrix.\n\n``state`` filters submission conditions (submitted, missing,\nexcluded, import_failed, pending_replacement); ``result_status``\nkeeps rows with a matching eligible cell state (draft, graded,\nungraded, complete). ``search`` case-insensitively matches the\nvisible student/group label across all pages without weakening\nanonymous-grading display boundaries; ``sort`` chooses ascending or\ndescending visible-label order. Rows include staff emails for unexpired\nsoft claims on returned cells. Members read; advisory only.",
+                "description": "GET the paginated submission/question grading status matrix.\n\n``state`` filters submission conditions (submitted, missing,\nexcluded, import_failed, pending_replacement); ``result_status``\nkeeps rows with a matching eligible cell state (draft, graded,\nungraded, complete). ``search`` case-insensitively matches the\nvisible student/group label across all pages without weakening\nanonymous-grading display boundaries; ``sort`` chooses ascending or\ndescending visible-label order. The response aggregates staff emails\nwith unexpired soft claims by question. Members read; advisory only.",
                 "parameters": [
                     {
                         "in": "path",
@@ -47310,6 +47310,16 @@
                         "type": "boolean",
                         "readOnly": true
                     },
+                    "active_claimant_emails": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
+                        },
+                        "readOnly": true
+                    },
                     "questions": {
                         "type": "array",
                         "items": {
@@ -47334,6 +47344,7 @@
                     }
                 },
                 "required": [
+                    "active_claimant_emails",
                     "count",
                     "page",
                     "page_size",
@@ -50732,7 +50743,7 @@
             },
             "MatrixRow": {
                 "type": "object",
-                "description": "One submission row keyed by leaf question id.\n\n``cells`` carries grading statuses; ``active_claimant_emails`` carries the\ncourse-staff emails holding unexpired soft claims on each cell.",
+                "description": "One submission row; ``cells`` maps leaf question ids to statuses.",
                 "properties": {
                     "submission_id": {
                         "type": "integer",
@@ -50800,20 +50811,9 @@
                             "type": "string"
                         },
                         "readOnly": true
-                    },
-                    "active_claimant_emails": {
-                        "type": "object",
-                        "additionalProperties": {
-                            "type": "array",
-                            "items": {
-                                "type": "string"
-                            }
-                        },
-                        "readOnly": true
                     }
                 },
                 "required": [
-                    "active_claimant_emails",
                     "attempt",
                     "cells",
                     "excluded_at",

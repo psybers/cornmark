@@ -172,6 +172,7 @@ test.describe("scroll-container keyboard access", () => {
           page: 1,
           page_size: 50,
           supports_answer_groups: false,
+          active_claimant_emails: {},
           questions,
           summary: {
             leaf_question_count: 12,
@@ -197,7 +198,6 @@ test.describe("scroll-container keyboard access", () => {
               excluded_at: null,
               first_ungraded_question_id: 100,
               cells,
-              active_claimant_emails: {},
             },
           ],
         },

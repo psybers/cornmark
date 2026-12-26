@@ -36,6 +36,7 @@ const MATRIX = {
   page: 1,
   page_size: 50,
   supports_answer_groups: true,
+  active_claimant_emails: {},
   questions: [
     { id: 11, title: "Part A", points: "10.00" },
     { id: 12, title: "Part B", points: "10.00" },
@@ -64,7 +65,6 @@ const MATRIX = {
       excluded_at: null,
       first_ungraded_question_id: 12,
       cells: { "11": "graded", "12": "ungraded" },
-      active_claimant_emails: {},
     },
     {
       submission_id: 6,
@@ -81,7 +81,6 @@ const MATRIX = {
       excluded_at: null,
       first_ungraded_question_id: null,
       cells: {},
-      active_claimant_emails: {},
     },
     {
       submission_id: 7,
@@ -98,7 +97,6 @@ const MATRIX = {
       excluded_at: "2026-01-02T00:00:00Z",
       first_ungraded_question_id: null,
       cells: { "11": "graded", "12": "graded" },
-      active_claimant_emails: {},
     },
   ],
 };
@@ -331,25 +329,26 @@ describe("GradingMatrixPage", () => {
     }
   });
 
-  it("shows who holds active soft claims with accessible cell context", async () => {
+  it("shows active soft-claim graders on question columns rather than cells", async () => {
     stubApi({
       matrix: {
         ...MATRIX,
-        results: [
-          {
-            ...MATRIX.results[0],
-            active_claimant_emails: { "12": ["ta@example.com", "other@example.com"] },
-          },
-        ],
+        active_claimant_emails: { "12": ["ta@example.com", "other@example.com"] },
       },
     });
     renderApp();
     const amyRow = (await screen.findByText("Amy First")).closest("tr")!;
-    expect(within(amyRow).getByText("Claimed by ta@example.com")).toBeInTheDocument();
-    expect(within(amyRow).getByText("Claimed by other@example.com")).toBeInTheDocument();
+    const questionHeader = document.getElementById("matrix-question-12")!;
+    expect(
+      within(questionHeader).getByText("ta@example.com currently grading"),
+    ).toBeInTheDocument();
+    expect(
+      within(questionHeader).getByText("other@example.com currently grading"),
+    ).toBeInTheDocument();
+    expect(within(amyRow).queryByText(/currently grading/)).not.toBeInTheDocument();
     expect(
       within(amyRow).getByRole("link", {
-        name: "Grade Amy First, Part B — currently Ungraded — claimed by ta@example.com, other@example.com",
+        name: "Grade Amy First, Part B — currently Ungraded",
       }),
     ).toBeInTheDocument();
   });
