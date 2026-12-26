@@ -23716,6 +23716,95 @@
                 }
             }
         },
+        "/api/v1/courses/{course_id}/exam-attention/": {
+            "get": {
+                "operationId": "courses_exam_attention_list",
+                "description": "List compact attention counts for a course's exam-mapped assignments.\n\nCourse membership is limited to instructors/TAs, so the ordinary\nmembership check is the authorization boundary. The payload contains\ncounts only — no student names, identifiers, or grading responses.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "course_id",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "courses"
+                ],
+                "security": [
+                    {
+                        "sessionCookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/ExamAttention"
+                                    }
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/courses/{course_id}/invite/": {
             "get": {
                 "operationId": "courses_invite_retrieve",
@@ -46042,6 +46131,71 @@
                     "code",
                     "detail",
                     "request_id"
+                ]
+            },
+            "ExamAttention": {
+                "type": "object",
+                "description": "Compact staff attention summary for one exam-mapped assignment.\n\nCounts intentionally contain no student names or identifiers, so the\nexam list can use them under anonymous grading. Completion counts are\nderived from the same authoritative review dataset as Review & export.",
+                "properties": {
+                    "assignment_id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "unresolved_batch_count": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "unverified_packet_count": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "eligible_count": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "complete_count": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "incomplete_count": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "approval_state": {
+                        "enum": [
+                            "missing",
+                            "stale",
+                            "current"
+                        ],
+                        "type": "string",
+                        "description": "* `missing` - missing\n* `stale` - stale\n* `current` - current",
+                        "x-spec-enum-id": "f192fb691f0bb521",
+                        "readOnly": true
+                    },
+                    "export_failed_count": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "export_uncertain_count": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "needs_reexport_count": {
+                        "type": "integer",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "approval_state",
+                    "assignment_id",
+                    "complete_count",
+                    "eligible_count",
+                    "export_failed_count",
+                    "export_uncertain_count",
+                    "incomplete_count",
+                    "needs_reexport_count",
+                    "unresolved_batch_count",
+                    "unverified_packet_count"
                 ]
             },
             "ExamDuplicateRequest": {

@@ -55,6 +55,7 @@ function stubApi(overrides: Record<string, unknown> = {}) {
     "/api/v1/courses/": { count: 1, next: null, previous: null, results: [COURSE] },
     "/api/v1/lms/connections/": { count: 0, next: null, previous: null, results: [] },
     "/api/v1/courses/c1/jobs/": { count: 0, next: null, previous: null, results: [] },
+    "/api/v1/courses/c1/exam-attention/": [],
     "/api/v1/courses/c1/assignments/": {
       count: 1,
       next: null,
@@ -76,6 +77,7 @@ function stubApi(overrides: Record<string, unknown> = {}) {
     },
     "/api/v1/courses/c1/": { ...COURSE },
     "/api/v1/courses/c1/roster/": { count: 0, next: null, previous: null, results: [] },
+    "/api/v1/courses/c1/roster/staff/": { count: 0, next: null, previous: null, results: [] },
     "/api/v1/courses/c1/code-projects/": [],
     "/api/v1/courses/c1/pdf-assignments/": [],
     "/api/v1/courses/c1/quizzes/": [],
@@ -1116,6 +1118,22 @@ describe("CourseOverviewPage", () => {
     expect(screen.getByText("Joined").parentElement).toHaveTextContent("1");
     expect(screen.getByText("Needs review").parentElement).toHaveTextContent("1");
     expect(screen.getByText("Missing IDs").parentElement).toHaveTextContent("1");
+    expect(screen.getByRole("link", { name: "Review pending join requests" })).toHaveAttribute(
+      "href",
+      "/courses/c1/roster#student-join-requests",
+    );
+    expect(screen.getByRole("link", { name: "Review changed roster rows" })).toHaveAttribute(
+      "href",
+      "/courses/c1/roster?filter=needs-review",
+    );
+    expect(screen.getByRole("link", { name: "View learners missing IDs" })).toHaveAttribute(
+      "href",
+      "/courses/c1/roster?filter=missing-ids",
+    );
+    expect(screen.getByRole("link", { name: "View inactive learners" })).toHaveAttribute(
+      "href",
+      "/courses/c1/roster?filter=inactive",
+    );
 
     const midtermNameCell = screen.getByRole("cell", { name: "Midterm Open Exam" });
     expect(midtermNameCell).toHaveClass("whitespace-nowrap");
@@ -1330,6 +1348,64 @@ describe("CourseOverviewPage", () => {
     expect(
       screen.queryByRole("heading", { name: "Student join invite" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("counts the same suppressed learner population shown by roster filters", async () => {
+    stubApi({
+      "/api/v1/courses/c1/roster/": {
+        count: 2,
+        next: null,
+        previous: null,
+        results: [
+          {
+            id: "e1",
+            student_name: "Alex Doe",
+            provider_user_id: "42",
+            sis_user_id: "00123",
+            login_id: "alex",
+            state: "inactive",
+            needs_review: true,
+            last_synced_at: "2026-01-01T00:00:00Z",
+          },
+          {
+            id: "e2",
+            student_name: "Blair Doe",
+            provider_user_id: "43",
+            sis_user_id: "00456",
+            login_id: "grace",
+            state: "active",
+            needs_review: false,
+            last_synced_at: "2026-01-01T00:00:00Z",
+          },
+        ],
+      },
+      "/api/v1/courses/c1/roster/staff/": {
+        count: 1,
+        next: null,
+        previous: null,
+        results: [
+          {
+            id: "st1",
+            name: "Alex Doe",
+            provider_user_id: "42",
+            sis_user_id: "00123",
+            login_id: "alex",
+            role: "instructor",
+            state: "active",
+            last_synced_at: "2026-01-02T00:00:00Z",
+          },
+        ],
+      },
+    });
+    renderApp("/courses/c1");
+
+    expect(await screen.findByText("Synced students")).toBeInTheDocument();
+    // The provider now reports Alex as active staff, so the inactive learner
+    // row is suppressed both here and on the linked roster view.
+    expect(screen.getByText("Synced students").parentElement).toHaveTextContent("1");
+    expect(screen.getByText("Active").parentElement).toHaveTextContent("1");
+    expect(screen.getByText("Inactive").parentElement).toHaveTextContent("0");
+    expect(screen.getByText("Needs review").parentElement).toHaveTextContent("0");
   });
 
   it("lets instructors start assignment and roster syncs from the overview", async () => {

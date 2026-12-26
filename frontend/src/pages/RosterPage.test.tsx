@@ -87,6 +87,7 @@ function stubApi(overrides: Record<string, unknown> = {}) {
     const body = key
       ? routes[key]
       : { detail: "not found", code: "not_found", request_id: "t" };
+    if (body instanceof Promise) return body as Promise<Response>;
     const isError =
       typeof body === "object" && body !== null && "code" in body && body.code === "unauthenticated";
     return Promise.resolve(jsonResponse(body, isError ? 401 : 200));
@@ -372,7 +373,10 @@ beforeEach(() => {
   stubApi();
 });
 
+const originalScrollIntoView = HTMLElement.prototype.scrollIntoView;
+
 afterEach(() => {
+  HTMLElement.prototype.scrollIntoView = originalScrollIntoView;
   vi.unstubAllGlobals();
 });
 
@@ -406,6 +410,58 @@ describe("RosterPage", () => {
     expect(screen.getByRole("link", { name: "Code projects" })).toHaveAttribute(
       "href",
       "/courses/c1/code-projects",
+    );
+  });
+
+  it("applies the shareable missing-IDs roster filter", async () => {
+    stubApi({
+      "/api/v1/courses/c1/roster/": paginated([
+        { ...ENROLLMENT, id: "e-missing", student_name: "Alex Doe", login_id: null },
+        {
+          ...ENROLLMENT,
+          id: "e-complete",
+          student_name: "Blair Doe",
+          login_id: "blair@example.com",
+          needs_review: false,
+          review_changes: [],
+        },
+      ]),
+    });
+    renderApp("/courses/c1/roster?filter=missing-ids");
+
+    expect(await screen.findByText("Alex Doe")).toBeInTheDocument();
+    expect(screen.queryByText("Blair Doe")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Role")).toHaveValue("student");
+    expect(screen.getByLabelText("State")).toHaveValue("missing_ids");
+    expect(
+      screen.getByRole("link", { name: "Missing IDs (1)" }),
+    ).toHaveAttribute("href", "/courses/c1/roster?filter=missing-ids");
+    expect(screen.getByRole("link", { name: "All learners (2)" })).toHaveAttribute(
+      "href",
+      "/courses/c1/roster?filter=all",
+    );
+    expect(screen.getByRole("link", { name: "Show rows missing IDs" })).toHaveAttribute(
+      "href",
+      "/courses/c1/roster?filter=missing-ids",
+    );
+
+    await userEvent.click(screen.getByRole("link", { name: "All learners (2)" }));
+    expect(await screen.findByText("Blair Doe")).toBeInTheDocument();
+    expect(screen.getByText("Alex Doe")).toBeInTheDocument();
+    expect(screen.getByLabelText("Role")).toHaveValue("student");
+    expect(screen.getByLabelText("State")).toHaveValue("all");
+  });
+
+  it("ignores an invalid roster filter preset", async () => {
+    stubApi({ "/api/v1/courses/c1/roster/staff/": paginated([STAFF]) });
+    renderApp("/courses/c1/roster?filter=bogus");
+
+    expect(await screen.findByText("Ada Lovelace")).toBeInTheDocument();
+    expect(screen.getByText("Prof Canvas")).toBeInTheDocument();
+    expect(screen.getByLabelText("Role")).toHaveValue("all");
+    expect(screen.getByLabelText("State")).toHaveValue("all");
+    expect(screen.getByRole("link", { name: "All learners (1)" })).not.toHaveAttribute(
+      "aria-current",
     );
   });
 
@@ -656,6 +712,29 @@ describe("RosterPage", () => {
     expect(
       screen.getByRole("button", { name: "Approve" }),
     ).toBeInTheDocument();
+  });
+
+  it("focuses the join-request target after asynchronous loading finishes", async () => {
+    let resolveRegistrations!: (response: Response) => void;
+    const registrationsPromise = new Promise<Response>((resolve) => {
+      resolveRegistrations = resolve;
+    });
+    stubApi({
+      "/api/v1/courses/c1/registrations/": registrationsPromise,
+    });
+    const scrollIntoView = vi.fn();
+    HTMLElement.prototype.scrollIntoView = scrollIntoView;
+
+    renderApp("/courses/c1/roster#student-join-requests");
+    expect(await screen.findByText("Loading join requests…")).toBeInTheDocument();
+    expect(scrollIntoView).not.toHaveBeenCalled();
+
+    resolveRegistrations(jsonResponse(paginated([])));
+    const heading = await screen.findByText("Student join requests");
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalledTimes(1));
+    const target = heading.closest("section");
+    expect(target).not.toBeNull();
+    expect(target).toHaveFocus();
   });
 
   it("refreshes the roster after a join request is approved", async () => {
