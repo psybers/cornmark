@@ -26,11 +26,13 @@ import {
 
 import {
   ApiError,
+  acquireGradingClaim,
   examPacketFileUrl,
   getExamRegradeRequest,
   getGradingProgress,
   getGradingQueue,
   getGradingWorkspace,
+  getNextUngraded,
   getFileRotation,
   getCourse,
   getOutline,
@@ -69,6 +71,7 @@ import { QuestionRegionDescription } from "../components/QuestionRegionDescripti
 import { isInsideScrollRegion, ScrollRegion } from "../components/ScrollRegion";
 import { StaffFileTranscript } from "../components/StaffFileTranscript";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
+import { StatusText } from "../components/StatusText";
 import { STAFF_HELP } from "../lib/helpTargets";
 import { usePageTitle } from "../lib/usePageTitle";
 import { formatLocalDateTime } from "../lib/timezone";
@@ -173,6 +176,11 @@ export function GradingPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [nextNotice, setNextNotice] = useState<{
+    versionId: number;
+    questionId: number;
+    text: string;
+  } | null>(null);
   const [savedNote, setSavedNote] = useState<string | null>(null);
 
   // Viewer state (controlled).
@@ -225,7 +233,7 @@ export function GradingPage() {
   const [queue, setQueue] = useState<GradingQueue | null>(null);
   const [timeZone, setTimeZone] = useState<string | null>(null);
   // Assignment-wide progress (P08-03): refreshed on save, window focus,
-  // and a periodic poll — no WebSockets or claiming.
+  // and a periodic poll — no WebSockets.
   const [progress, setProgress] = useState<GradingProgress | null>(null);
   // Set when the latest progress fetch failed; the last good snapshot
   // stays visible but is flagged stale with a retry affordance.
@@ -247,10 +255,19 @@ export function GradingPage() {
     versionId?: number;
     questionId?: number;
   } | null>(null);
+  const nextUngradedRequestSeq = useRef(0);
+  const nextUngradedInFlightCellRef = useRef<string | null>(null);
+  const currentGradingCellRef = useRef<{
+    versionId: number;
+    questionId: number | null;
+  } | null>(null);
   const dirtyRef = useRef(false);
   useEffect(() => {
     dirtyRef.current = controlsDirty;
   }, [controlsDirty]);
+  useEffect(() => {
+    currentGradingCellRef.current = { versionId: vid, questionId };
+  }, [vid, questionId]);
   useBeforeUnload((event) => {
     if (dirtyRef.current) {
       event.preventDefault();
@@ -517,6 +534,7 @@ export function GradingPage() {
   // changes — one confirmation path, no double prompt (P07-03).
   const onQuestionChange = useCallback(
     (qid: number) => {
+      nextUngradedRequestSeq.current += 1;
       setSearchParams({ question: String(qid) }, { replace: true });
     },
     [setSearchParams],
@@ -584,6 +602,16 @@ export function GradingPage() {
     if (size && size.page === page) applyPendingFrame(size.w, size.h);
   }, [rotationReady, page, applyPendingFrame]);
 
+  useEffect(() => {
+    if (!courseId || !aid || !vid || questionId === null) return undefined;
+    const renew = () => {
+      void acquireGradingClaim(courseId, aid, vid, questionId).catch(() => undefined);
+    };
+    renew();
+    const interval = window.setInterval(renew, 60_000);
+    return () => window.clearInterval(interval);
+  }, [courseId, aid, vid, questionId]);
+
   // --- Submission/question/page navigation + keyboard map (P07-04) ---
 
   const queueVersions = useMemo(() => queue?.versions ?? [], [queue]);
@@ -596,6 +624,7 @@ export function GradingPage() {
 
   const goToVersion = useCallback(
     (versionId: number, label?: string) => {
+      nextUngradedRequestSeq.current += 1;
       if (label) {
         pendingAnnounceRef.current = {
           label,
@@ -644,26 +673,55 @@ export function GradingPage() {
   }, [vid, questionId, announce]);
 
   const goToNextUngraded = useCallback(() => {
-    if (queueVersions.length === 0 || questionId === null) return;
-    const n = queueVersions.length;
-    const start = queueIndex >= 0 ? queueIndex : -1;
-    for (let i = 1; i <= n; i += 1) {
-      const v = queueVersions[(start + i + n) % n];
-      // Questions absent from a version's exam form are never owed
-      // (ADR 0058); ``null`` applicable ids means unrestricted.
-      const applicable = v.applicable_question_ids;
-      if (applicable !== null && applicable !== undefined && !applicable.includes(questionId)) {
-        continue;
-      }
-      if (!v.graded_question_ids.includes(questionId)) {
-        goToVersion(v.version_id, `Next ungraded: ${v.student_name}`);
-        return;
-      }
-    }
-    // Every submission is graded for this question — return to the
-    // matrix rather than staying on an exhausted queue position.
-    navigate(`/courses/${courseId}/assignments/${aid}/grading-matrix`);
-  }, [queueVersions, queueIndex, questionId, goToVersion, navigate, courseId, aid]);
+    if (!courseId || !aid || questionId === null) return;
+    const cellKey = `${vid}:${questionId}`;
+    if (nextUngradedInFlightCellRef.current === cellKey) return;
+    nextUngradedInFlightCellRef.current = cellKey;
+    const seq = ++nextUngradedRequestSeq.current;
+    const requestedCell = { versionId: vid, questionId };
+    setNextNotice(null);
+    void getNextUngraded(courseId, aid, questionId, vid)
+      .then((target) => {
+        const currentCell = currentGradingCellRef.current;
+        if (
+          seq !== nextUngradedRequestSeq.current ||
+          currentCell?.versionId !== requestedCell.versionId ||
+          currentCell.questionId !== requestedCell.questionId
+        ) {
+          return;
+        }
+        if (
+          !target.exhausted &&
+          target.version_id !== undefined &&
+          target.question_id !== undefined &&
+          target.student_name !== undefined
+        ) {
+          goToVersion(target.version_id, `Next ungraded: ${target.student_name}`);
+          return;
+        }
+        const claimed = target.claimed_ungraded_count ?? 0;
+        if (claimed > 0) {
+          setNextNotice({
+            versionId: vid,
+            questionId,
+            text: `No unclaimed ungraded work remains for this question. ${claimed} ungraded ${
+              claimed === 1 ? "cell is" : "cells are"
+            } currently claimed by other graders.`,
+          });
+          return;
+        }
+        navigate(`/courses/${courseId}/assignments/${aid}/grading-matrix`);
+      })
+      .catch((e) => {
+        if (seq !== nextUngradedRequestSeq.current) return;
+        setActionError(errorMessage(e, "Failed to find the next ungraded submission."));
+      })
+      .finally(() => {
+        if (nextUngradedInFlightCellRef.current === cellKey) {
+          nextUngradedInFlightCellRef.current = null;
+        }
+      });
+  }, [courseId, aid, questionId, vid, goToVersion, navigate]);
 
   // Page size independent of zoom (rendered px ÷ current zoom), used
   // by both Full page and first-visit page navigation.
@@ -785,7 +843,7 @@ export function GradingPage() {
           stepPage(1);
           return;
         case "z":
-          if (characterShortcutsEnabled) goToNextUngraded();
+          if (characterShortcutsEnabled && !e.repeat) goToNextUngraded();
           return;
         case ",":
           if (characterShortcutsEnabled) stepQuestion(-1);
@@ -1225,6 +1283,11 @@ export function GradingPage() {
       {actionError && (
         <InlineError panel>{actionError}</InlineError>
       )}
+      <StatusText className="text-sm text-amber-800">
+        {nextNotice?.versionId === vid && nextNotice.questionId === questionId
+          ? nextNotice.text
+          : null}
+      </StatusText>
 
       <div className="flex min-h-0 flex-1 flex-col gap-3 lg:flex-row">
         {/* Left pane: PDF viewer. */}

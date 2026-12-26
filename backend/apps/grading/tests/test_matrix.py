@@ -1,17 +1,20 @@
 """P08-01 tests: submission/question status matrix + advisory next-ungraded."""
 
+import threading
 from decimal import Decimal
 from typing import Any
 
 import pytest
+from django.db import connection as db_connection
 from django.test import Client
+from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.assignments import services as outline_services
 from apps.assignments.models import Question
 from apps.courses.models import Course, CourseMember
 from apps.grading import services
-from apps.grading.models import GradingResult
+from apps.grading.models import GradingClaim, GradingResult
 from apps.lms.models import (
     Assignment,
     Enrollment,
@@ -23,6 +26,7 @@ from apps.lms.models import (
 
 MATRIX_URL = "/api/v1/courses/{course}/assignments/{assignment}/grading/matrix/"
 NEXT_URL = "/api/v1/courses/{course}/assignments/{assignment}/grading/next-ungraded/"
+CLAIM_URL = "/api/v1/courses/{course}/assignments/{assignment}/grading/claims/"
 
 
 @pytest.fixture
@@ -129,6 +133,10 @@ def _url(course: Course, assignment: Assignment) -> str:
 
 def _next(course: Course, assignment: Assignment) -> str:
     return NEXT_URL.format(course=course.pk, assignment=assignment.pk)
+
+
+def _claim(course: Course, assignment: Assignment) -> str:
+    return CLAIM_URL.format(course=course.pk, assignment=assignment.pk)
 
 
 # --- matrix -----------------------------------------------------------------
@@ -530,3 +538,259 @@ def test_result_history_endpoint(
     assert client.get(url).status_code == 200
     client.force_login(outsider)
     assert client.get(url).status_code == 404
+
+
+# --- soft grading claims ----------------------------------------------------
+
+
+def test_grading_claim_create_and_renew(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    leaf_a: Question,
+    instructor: User,
+    ta: User,
+    members: None,
+    published: None,
+) -> None:
+    client.force_login(instructor)
+    _submission_obj, version = _submission(assignment, course, instructor, name="Anna")
+
+    resp = client.post(
+        _claim(course, assignment),
+        {"submission_version_id": version.pk, "question_id": leaf_a.pk},
+        content_type="application/json",
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["submission_version_id"] == version.pk
+    assert body["question_id"] == leaf_a.pk
+    first_expiry = body["expires_at"]
+    assert GradingClaim.objects.count() == 1
+
+    resp = client.post(
+        _claim(course, assignment),
+        {"submission_version_id": version.pk, "question_id": leaf_a.pk},
+        content_type="application/json",
+    )
+    assert resp.status_code == 200
+    assert GradingClaim.objects.count() == 1
+    assert resp.json()["expires_at"] >= first_expiry
+
+    # Soft claims do not lock the cell: another member may explicitly open
+    # and claim the same version/question while the first claim is active.
+    client.force_login(ta)
+    resp = client.post(
+        _claim(course, assignment),
+        {"submission_version_id": version.pk, "question_id": leaf_a.pk},
+        content_type="application/json",
+    )
+    assert resp.status_code == 200
+    assert GradingClaim.objects.count() == 2
+
+
+def test_grading_claim_rejects_ineligible_and_foreign_members(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    leaf_a: Question,
+    instructor: User,
+    outsider: User,
+    members: None,
+    published: None,
+) -> None:
+    _submission_obj, missing = _submission(
+        assignment, course, instructor, name="Anna", state=Submission.State.MISSING
+    )
+    client.force_login(instructor)
+    resp = client.post(
+        _claim(course, assignment),
+        {"submission_version_id": missing.pk, "question_id": leaf_a.pk},
+        content_type="application/json",
+    )
+    assert resp.status_code == 409
+    assert GradingClaim.objects.count() == 0
+
+    client.force_login(outsider)
+    resp = client.post(
+        _claim(course, assignment),
+        {"submission_version_id": missing.pk, "question_id": leaf_a.pk},
+        content_type="application/json",
+    )
+    assert resp.status_code == 404
+
+
+def test_grading_claim_rejects_cross_course_inputs(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    leaf_a: Question,
+    instructor: User,
+    members: None,
+    published: None,
+) -> None:
+    _submission_obj, version = _submission(assignment, course, instructor, name="Anna")
+    other_course = Course.objects.create(name="Other")
+    other_assignment = Assignment.objects.create(
+        course=other_course,
+        external_assignment_id="ext-other",
+        name="Other assignment",
+        points_possible=Decimal("10"),
+    )
+    other_question = outline_services.create_question(
+        assignment=other_assignment, title="Other", points=Decimal("10.00")
+    )
+    _other_submission, other_version = _submission(
+        other_assignment, other_course, instructor, name="Robin"
+    )
+
+    client.force_login(instructor)
+    for payload in (
+        {"submission_version_id": version.pk, "question_id": other_question.pk},
+        {"submission_version_id": other_version.pk, "question_id": leaf_a.pk},
+    ):
+        resp = client.post(_claim(course, assignment), payload, content_type="application/json")
+        assert resp.status_code == 404
+    assert GradingClaim.objects.count() == 0
+
+
+@pytest.mark.django_db(transaction=True)
+def test_concurrent_first_grading_claims_share_one_row(
+    course: Course,
+    assignment: Assignment,
+    leaf_a: Question,
+    instructor: User,
+    members: None,
+    published: None,
+) -> None:
+    """Simultaneous first renewals race on the unique cell but both succeed."""
+    _submission_obj, version = _submission(assignment, course, instructor, name="Anna")
+    barrier = threading.Barrier(2)
+    outcomes: list[str] = []
+
+    def worker() -> None:
+        try:
+            barrier.wait(timeout=10)
+            services.acquire_grading_claim(
+                version=SubmissionVersion.objects.get(pk=version.pk),
+                question=Question.objects.get(pk=leaf_a.pk),
+                actor=User.objects.get(pk=instructor.pk),
+            )
+            outcomes.append("ok")
+        except Exception as exc:
+            outcomes.append(type(exc).__name__)
+        finally:
+            db_connection.close()
+
+    threads = [threading.Thread(target=worker) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=30)
+
+    assert all(not thread.is_alive() for thread in threads)
+    assert sorted(outcomes) == ["ok", "ok"]
+    assert (
+        GradingClaim.objects.filter(user=instructor, version=version, question=leaf_a).count() == 1
+    )
+
+
+def test_next_ungraded_skips_other_active_claims_but_not_own_or_expired(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    leaf_a: Question,
+    instructor: User,
+    ta: User,
+    members: None,
+    published: None,
+) -> None:
+    _s1, v1 = _submission(assignment, course, instructor, name="Anna")
+    _s2, v2 = _submission(assignment, course, instructor, name="Bob")
+    claim = GradingClaim.objects.create(
+        user=ta,
+        version=v1,
+        question=leaf_a,
+        expires_at=timezone.now() + services.GRADING_CLAIM_TTL,
+    )
+
+    client.force_login(instructor)
+    resp = client.get(f"{_next(course, assignment)}?question_id={leaf_a.pk}")
+    body = resp.json()
+    assert body["exhausted"] is False
+    assert body["version_id"] == v2.pk
+    assert body["claimed_ungraded_count"] == 1
+
+    # The claimant may still navigate to their own claimed cell; claims only
+    # steer other graders away.
+    client.force_login(ta)
+    resp = client.get(f"{_next(course, assignment)}?question_id={leaf_a.pk}")
+    body = resp.json()
+    assert body["version_id"] == v1.pk
+    assert body["claimed_ungraded_count"] == 0
+
+    # Expired leases no longer affect distribution.
+    claim.expires_at = timezone.now() - services.GRADING_CLAIM_TTL
+    claim.save(update_fields=["expires_at"])
+    client.force_login(instructor)
+    resp = client.get(f"{_next(course, assignment)}?question_id={leaf_a.pk}")
+    body = resp.json()
+    assert body["version_id"] == v1.pk
+    assert body["claimed_ungraded_count"] == 0
+
+
+def test_next_ungraded_reports_when_only_claimed_ungraded_work_remains(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    leaf_a: Question,
+    instructor: User,
+    ta: User,
+    members: None,
+    published: None,
+) -> None:
+    _s1, v1 = _submission(assignment, course, instructor, name="Anna")
+    GradingClaim.objects.create(
+        user=ta,
+        version=v1,
+        question=leaf_a,
+        expires_at=timezone.now() + services.GRADING_CLAIM_TTL,
+    )
+
+    client.force_login(instructor)
+    resp = client.get(f"{_next(course, assignment)}?question_id={leaf_a.pk}")
+    body = resp.json()
+    assert body["exhausted"] is True
+    assert body["claimed_ungraded_count"] == 1
+    assert "version_id" not in body
+
+
+def test_next_ungraded_after_version_starts_after_current_and_wraps(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    leaf_a: Question,
+    instructor: User,
+    members: None,
+    published: None,
+) -> None:
+    client.force_login(instructor)
+    _s1, v1 = _submission(assignment, course, instructor, name="Anna")
+    _s2, v2 = _submission(assignment, course, instructor, name="Bob")
+    _s3, v3 = _submission(assignment, course, instructor, name="Cara")
+    _result(v2, leaf_a, instructor, GradingResult.Status.GRADED)
+
+    resp = client.get(
+        f"{_next(course, assignment)}?question_id={leaf_a.pk}&after_version_id={v1.pk}"
+    )
+    body = resp.json()
+    assert body["version_id"] == v3.pk
+    assert body["position"] == 3
+
+    # Bob is graded, so after Cara the cyclic search wraps to Anna.
+    resp = client.get(
+        f"{_next(course, assignment)}?question_id={leaf_a.pk}&after_version_id={v3.pk}"
+    )
+    assert resp.json()["version_id"] == v1.pk
+
+    assert client.get(f"{_next(course, assignment)}?after_version_id=not-an-int").status_code == 400

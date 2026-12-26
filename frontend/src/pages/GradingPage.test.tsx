@@ -244,6 +244,8 @@ function stubApi(
     progress?: unknown;
     progressFails?: boolean;
     queue?: unknown;
+    nextUngraded?: unknown;
+    nextUngradedDelayMs?: number;
     outline?: unknown;
     questionRegions?: Record<string, { page: number; rect: number[] }[]>;
     packet?: boolean;
@@ -385,6 +387,42 @@ function stubApi(
     }
     if (url.startsWith(`${base}/grading/files/102/rotation/`)) {
       return Promise.resolve(jsonResponse({ rotation: 0 }));
+    }
+    if (url === `${base}/grading/claims/` && method === "POST") {
+      calls.push({ method, url, body });
+      return Promise.resolve(
+        jsonResponse({
+          submission_version_id: body?.submission_version_id,
+          question_id: body?.question_id,
+          expires_at: "2026-01-02T12:05:00Z",
+        }),
+      );
+    }
+    if (url.startsWith(`${base}/grading/next-ungraded/`)) {
+      calls.push({ method, url, body });
+      const respond = () =>
+        Promise.resolve(
+          jsonResponse(
+            opts.nextUngraded ?? {
+              exhausted: false,
+              version_id: 12,
+              submission_id: 22,
+              student_name: "Amy Poe",
+              attempt: 1,
+              question_id: 2,
+              question_title: "Question 1",
+              position: 2,
+              total: 2,
+              claimed_ungraded_count: 0,
+            },
+          ),
+        );
+      if (opts.nextUngradedDelayMs) {
+        return new Promise<Response>((resolve) =>
+          setTimeout(() => void respond().then(resolve), opts.nextUngradedDelayMs),
+        );
+      }
+      return respond();
     }
     if (url === `${base}/grading/queue/`) {
       return Promise.resolve(jsonResponse(opts.queue ?? QUEUE));
@@ -1316,6 +1354,7 @@ describe("GradingPage", () => {
   });
 
   it("jumps to the next ungraded submission with z", async () => {
+    const { calls } = stubApi();
     renderApp();
     await screen.findByText(/Stu Dent/);
     // The z handler no-ops until the queue and question outline load.
@@ -1325,11 +1364,94 @@ describe("GradingPage", () => {
     await waitFor(() => expect(screen.getByText("2 / 2")).toBeInTheDocument(), {
       timeout: 5000,
     });
-    expect(screen.getByText("Next ungraded: Amy Poe")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByText("Next ungraded: Amy Poe")).toBeInTheDocument(),
+    );
+    expect(
+      calls.some((c) =>
+        c.url.includes("/grading/next-ungraded/?question_id=2&after_version_id=11"),
+      ),
+    ).toBe(true);
+  });
+
+  it("suppresses duplicate and auto-repeat z requests while one is in flight", async () => {
+    const { calls } = stubApi({ nextUngradedDelayMs: 25 });
+    renderApp();
+    await screen.findByText(/Stu Dent/);
+    await screen.findByText("1 / 2");
+    await waitFor(() => expect(screen.getByLabelText("Question")).toHaveValue("2"));
+
+    fireEvent.keyDown(window, { key: "z", repeat: true });
+    fireEvent.keyDown(window, { key: "z" });
+    fireEvent.keyDown(window, { key: "z" });
+    await waitFor(() => expect(screen.getByText("2 / 2")).toBeInTheDocument(), {
+      timeout: 5000,
+    });
+    expect(
+      calls.filter((c) => c.url.includes("/grading/next-ungraded/")),
+    ).toHaveLength(1);
+  });
+
+  it("acquires a soft claim for the open grading cell", async () => {
+    const { calls } = stubApi();
+    renderApp();
+    await screen.findByText(/Stu Dent/);
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (c) =>
+            c.method === "POST" &&
+            c.url === "/api/v1/courses/c1/assignments/7/grading/claims/" &&
+            (c.body as { submission_version_id?: number; question_id?: number })
+              .submission_version_id === 11 &&
+            (c.body as { question_id?: number }).question_id === 2,
+        ),
+      ).toBe(true),
+    );
+  });
+
+  it("ignores a stale next-ungraded response after submission navigation", async () => {
+    stubApi({
+      nextUngraded: { exhausted: true, total: 2, claimed_ungraded_count: 0 },
+      nextUngradedDelayMs: 25,
+    });
+    const { router } = renderApp();
+    await screen.findByText(/Stu Dent/);
+    await screen.findByText("1 / 2");
+    await waitFor(() => expect(screen.getByLabelText("Question")).toHaveValue("2"));
+
+    fireEvent.keyDown(window, { key: "z" });
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    await waitFor(() => expect(screen.getByText("2 / 2")).toBeInTheDocument(), {
+      timeout: 5000,
+    });
+    expect(router.state.location.pathname).toBe("/courses/c1/assignments/7/grading/12");
+
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(router.state.location.pathname).toBe("/courses/c1/assignments/7/grading/12");
+  });
+
+  it("explains when remaining ungraded work is claimed by other graders", async () => {
+    stubApi({
+      nextUngraded: { exhausted: true, total: 2, claimed_ungraded_count: 1 },
+    });
+    renderApp();
+    await screen.findByText(/Stu Dent/);
+    await screen.findByText("1 / 2");
+    await waitFor(() => expect(screen.getByLabelText("Question")).toHaveValue("2"));
+    fireEvent.keyDown(window, { key: "z" });
+    expect(
+      await screen.findByText(
+        "No unclaimed ungraded work remains for this question. 1 ungraded cell is currently claimed by other graders.",
+      ),
+    ).toBeInTheDocument();
   });
 
   it("returns to the grading matrix when z finds nothing ungraded", async () => {
     stubApi({
+      nextUngraded: { exhausted: true, total: 2, claimed_ungraded_count: 0 },
       queue: {
         versions: [
           {

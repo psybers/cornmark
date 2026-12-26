@@ -128,6 +128,10 @@ export function AnswerGroupsPage() {
   const [labelDrafts, setLabelDrafts] = useState<Record<number, string>>({});
   const [ink, setInk] = useState<InkVariant>("");
   const [gradeWarningOpen, setGradeWarningOpen] = useState(false);
+  const [gradingExhaustion, setGradingExhaustion] = useState<{
+    questionId: number;
+    text: string;
+  } | null>(null);
   const [gradingNav, setGradingNav] = useState(false);
   // First-visit MC auto-detection note (question-scoped so it never
   // leaks onto another question's config).
@@ -666,10 +670,18 @@ export function AnswerGroupsPage() {
     if (!courseId || !aid || effectiveQuestionId === null) return;
     setGradingNav(true);
     setActionError(null);
+    setGradingExhaustion(null);
     try {
       const target = await getNextUngraded(courseId, aid, effectiveQuestionId);
       if (target.exhausted) {
-        announce("All submissions are graded for this question.");
+        const claimed = target.claimed_ungraded_count ?? 0;
+        const text =
+          claimed > 0
+            ? `No unclaimed ungraded work remains for this question. ${claimed} ungraded ${
+                claimed === 1 ? "cell is" : "cells are"
+              } currently claimed by other graders.`
+            : "All submissions are graded for this question.";
+        setGradingExhaustion({ questionId: effectiveQuestionId, text });
         return;
       }
       navigate(
@@ -913,6 +925,11 @@ export function AnswerGroupsPage() {
           {conflict}
         </div>
       ) : null}
+      <StatusText className="text-sm text-amber-800">
+        {gradingExhaustion?.questionId === effectiveQuestionId
+          ? gradingExhaustion.text
+          : null}
+      </StatusText>
       <p aria-live="polite" className="sr-only" data-testid="groups-announcement">
         {notice.text}
       </p>

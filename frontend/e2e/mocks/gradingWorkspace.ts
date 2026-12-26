@@ -215,6 +215,35 @@ export async function mockGradingWorkspaceApis(
   await page.route(/\/api\/v1\/courses\/c1\/assignments\/7\/grading\/progress\/$/, (route) =>
     route.fulfill({ json: PROGRESS }),
   );
+  await page.route(/\/api\/v1\/courses\/c1\/assignments\/7\/grading\/claims\/$/, (route) => {
+    const body = route.request().postDataJSON() as {
+      submission_version_id: number;
+      question_id: number;
+    };
+    return route.fulfill({
+      json: {
+        submission_version_id: body.submission_version_id,
+        question_id: body.question_id,
+        expires_at: "2026-01-02T12:05:00Z",
+      },
+    });
+  });
+  await page.route(/\/api\/v1\/courses\/c1\/assignments\/7\/grading\/next-ungraded\//, (route) =>
+    route.fulfill({
+      json: {
+        exhausted: false,
+        version_id: 12,
+        submission_id: 22,
+        student_name: "Amy Poe",
+        attempt: 1,
+        question_id: 2,
+        question_title: "Question 1",
+        position: 2,
+        total: 2,
+        claimed_ungraded_count: 0,
+      },
+    }),
+  );
   await page.route(/\/api\/v1\/courses\/c1\/assignments\/7\/grading\/release\/$/, (route) =>
     route.fulfill({ json: RELEASE }),
   );

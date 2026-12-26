@@ -110,6 +110,48 @@ class GradingResultEntry(models.Model):
         return f"result {self.result_id} rev {self.revision} by {self.actor_id}"
 
 
+class GradingClaim(models.Model):
+    """Time-limited soft coordination claim for one grading cell.
+
+    Claims are advisory work distribution only: they never authorize,
+    block, or lock grading writes. Multiple users may hold claims on
+    the same (version, question) when they navigate there directly;
+    ``next_ungraded`` uses active claims by other users to avoid
+    assigning the same cell again. A claimant's row is renewed in place
+    and expires quickly when the grading workspace stops heartbeating.
+    """
+
+    user = models.ForeignKey(
+        "accounts.User", on_delete=models.CASCADE, related_name="grading_claims"
+    )
+    version = models.ForeignKey(
+        "lms.SubmissionVersion", on_delete=models.CASCADE, related_name="grading_claims"
+    )
+    question = models.ForeignKey(
+        "assignments.Question", on_delete=models.CASCADE, related_name="grading_claims"
+    )
+    expires_at = models.DateTimeField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("id",)
+        constraints = (
+            models.UniqueConstraint(
+                fields=("user", "version", "question"), name="unique_grading_claim_user_cell"
+            ),
+        )
+        indexes = (
+            models.Index(
+                fields=("version", "question", "expires_at"), name="grading_claim_cell_expiry"
+            ),
+            models.Index(fields=("expires_at",), name="grading_claim_expiry"),
+        )
+
+    def __str__(self) -> str:
+        return f"claim {self.version_id}/{self.question_id} by {self.user_id}"
+
+
 class ViewerState(models.Model):
     """Per-user saved grading view (PLAN.md §3 ViewerState, P07-01).
 
