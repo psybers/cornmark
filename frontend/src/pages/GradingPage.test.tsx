@@ -1150,6 +1150,7 @@ describe("GradingPage", () => {
     renderApp();
     await screen.findByText(/Stu Dent/);
     const vp = await screen.findByTestId("pdf-viewport");
+    await act(async () => {});
     vp.dispatchEvent(
       new WheelEvent("wheel", { deltaX: 10, deltaY: 20, bubbles: true }),
     );

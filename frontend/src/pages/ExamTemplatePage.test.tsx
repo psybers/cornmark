@@ -158,7 +158,9 @@ describe("ExamTemplatePage route validation", () => {
 
     expect(await screen.findByRole("alert")).toBeInTheDocument();
     expect(screen.getByText("not found")).toBeInTheDocument();
-    expect(document.title).toBe("CornMark — Exam workflow error");
+    await waitFor(() =>
+      expect(document.title).toBe("CornMark — Exam workflow error"),
+    );
     expect(
       screen.queryByRole("heading", { name: "Exam template" }),
     ).not.toBeInTheDocument();
@@ -187,7 +189,9 @@ describe("ExamTemplatePage route validation", () => {
     render(<RouterProvider router={router} />);
 
     expect(await screen.findByText("Exam not found.")).toBeInTheDocument();
-    expect(document.title).toBe("CornMark — Exam workflow error");
+    await waitFor(() =>
+      expect(document.title).toBe("CornMark — Exam workflow error"),
+    );
     expect(screen.queryByRole("heading", { name: "Exam template" })).not.toBeInTheDocument();
   });
 

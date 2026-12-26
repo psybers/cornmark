@@ -2,6 +2,13 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## Frontend Vitest timing flakes (branch `devin/ci-vitest-flakes`, 2026-12-25)
+
+- **Task** — user-reported `main` CI failure in the frontend Vitest job. The first run failed in `ExamTemplatePage route validation` with an empty `document.title`; rerunning the failed job exposed the known scattered-flake pattern in `GradingPage`'s plain-wheel pan test.
+- **Change** — the two exam route-validation tests now wait for the error-page title after the asynchronous error render instead of assuming the passive `usePageTitle` effect has already flushed. The grading wheel test now flushes the PDF pane's mount effect before dispatching a native wheel event, matching the adjacent ctrl+wheel test. Expected titles, pan geometry, and workflow assertions are unchanged.
+- **Verification** — focused `cd frontend && pnpm exec vitest run src/pages/ExamTemplatePage.test.tsx src/pages/GradingPage.test.tsx` passed (**2 files / 92 tests**); `pnpm typecheck` clean; `pnpm lint` clean; `git diff --check` clean; full `pnpm test` initially hit the unrelated known-flaky `AnswerGroupsPage` keyboard/focus tests, then passed on rerun (**140 files / 1494 tests**); `pnpm build` succeeded with only the pre-existing large-chunk warning.
+- **Not applicable / not run** — backend checks and API drift checks: frontend-test-only change with no backend, serializer, URL, application-code, or contract artifact change. Live browser workflows were not run because no user-facing behavior changed.
+
 ## Course settings contextual help links (branch `devin/settings-help-links`, 2026-12-25)
 
 - **Task** — user-requested course-settings parity with assessment workflow pages: place contextual help links beside each of the four settings section headings.
