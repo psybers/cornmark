@@ -1350,6 +1350,7 @@ def next_ungraded(
             if qid not in applicable or qid in done:
                 continue
             if (version.pk, qid) in claimed_cells:
+                claimed_ungraded_count += 1
                 continue
             if target is None:
                 target = {
@@ -1366,18 +1367,6 @@ def next_ungraded(
                 break
         if target is not None:
             break
-
-    # Count only active claimed cells rather than rescanning every
-    # submission/question pair after a target has already been found.
-    versions_by_id = {version.pk: version for _submission, version in pairs}
-    for claimed_version_id, claimed_question_id in claimed_cells:
-        claimed_version = versions_by_id.get(claimed_version_id)
-        if claimed_version is None:
-            continue
-        if claimed_question_id in _applicable(
-            claimed_version
-        ) and claimed_question_id not in graded_qids.get(claimed_version_id, set()):
-            claimed_ungraded_count += 1
     if target is not None:
         target["claimed_ungraded_count"] = claimed_ungraded_count
         return target
