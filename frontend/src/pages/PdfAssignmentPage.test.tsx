@@ -234,6 +234,11 @@ describe("PdfAssignmentPage", () => {
       screen.getByRole("link", { name: /Help: creating and configuring assignments/ }),
     ).toHaveAttribute("href", "/help/pdf-assignments-staff#creating-and-configuring");
     expect(screen.getByText("25.00 pts")).toBeInTheDocument();
+    const openInput = screen.getByLabelText(/Opens at/);
+    const dueInput = screen.getByLabelText(/Due at/);
+    const maxInput = screen.getByLabelText("LMS max points");
+    expect(openInput.compareDocumentPosition(dueInput)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(dueInput.compareDocumentPosition(maxInput)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     const description = screen.getByRole("textbox", {
       name: "Description (Markdown, shown to students)",
     });

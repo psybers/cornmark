@@ -116,6 +116,11 @@ describe("QuizPage", () => {
       screen.getByRole("link", { name: /Help: creating and configuring quizzes/ }),
     ).toHaveAttribute("href", "/help/quizzes-staff#creating-and-settings");
     expect(screen.getByText("20.00 pts")).toBeInTheDocument();
+    const openInput = screen.getByLabelText(/Opens at/);
+    const dueInput = screen.getByLabelText(/Due at/);
+    const maxInput = screen.getByLabelText("LMS max points");
+    expect(openInput.compareDocumentPosition(dueInput)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(dueInput.compareDocumentPosition(maxInput)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     const description = screen.getByRole("textbox", {
       name: "Description (Markdown, shown to students)",
     });

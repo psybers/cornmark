@@ -517,20 +517,6 @@ function PdfAssignmentSettingsForm({
           </StatusText>
         ) : null}
         <div>
-          <MaxPointsField
-            id="pdfs-points-possible"
-            value={maxPoints}
-            onChange={(value) => {
-              setMaxPoints(value);
-              clearFieldError("points_possible");
-            }}
-            lmsLinked={pdf.lms_linked}
-            editable={canEditGradingSetup}
-            readOnlyReason="The current grading-setup policy allows only course instructors to change max points."
-            errors={fieldErrors.points_possible}
-          />
-        </div>
-        <div>
           <label htmlFor="pdfs-open" className={labelClass}>
             Opens at (blank = LMS date)
           </label>
@@ -563,6 +549,20 @@ function PdfAssignmentSettingsForm({
             className={inputClass}
           />
           <FieldErrors id="pdfs-due" messages={fieldErrors.due_at} />
+        </div>
+        <div>
+          <MaxPointsField
+            id="pdfs-points-possible"
+            value={maxPoints}
+            onChange={(value) => {
+              setMaxPoints(value);
+              clearFieldError("points_possible");
+            }}
+            lmsLinked={pdf.lms_linked}
+            editable={canEditGradingSetup}
+            readOnlyReason="The current grading-setup policy allows only course instructors to change max points."
+            errors={fieldErrors.points_possible}
+          />
         </div>
         <div className="sm:col-span-2">
           <label htmlFor="pdfs-description" className={labelClass}>
