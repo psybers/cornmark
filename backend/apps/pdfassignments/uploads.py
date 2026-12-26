@@ -19,7 +19,7 @@ import uuid
 from typing import Any
 
 from django.db import transaction
-from django.db.models import Max
+from django.db.models import F, Max
 from django.utils import timezone
 from rest_framework import exceptions
 
@@ -27,6 +27,7 @@ from apps.accounts.models import User
 from apps.exams.render import PageSize, RenderError
 from apps.exams.render import page_sizes as render_page_sizes
 from apps.lms.models import (
+    Assignment,
     Enrollment,
     Submission,
     SubmissionFile,
@@ -264,8 +265,29 @@ def submit_pdf(
             page_count=page_count,
             status=SubmissionFile.Status.IMPORTED,
         )
-        submission.state = Submission.State.SUBMITTED
-        submission.save(update_fields=["state"])
+        # A newly accepted upload immediately becomes the active attempt
+        # (last submission wins), so review approval and export freshness
+        # must invalidate even though no instructor acknowledgment is
+        # required. Identical replays return before this point and do not
+        # bump the revision.
+        Assignment.objects.filter(pk=locked.assignment_id).update(
+            grading_revision=F("grading_revision") + 1
+        )
+        # The assignment revision update above serializes this upload
+        # against instructor exclusion/reinstatement. Re-lock and recheck
+        # the submission after that serialization point so an exclusion
+        # committed while this transaction waited cannot be overwritten.
+        locked_submission = Submission.objects.select_for_update().get(pk=submission.pk)
+        if locked_submission.state == Submission.State.EXCLUDED:
+            raise exceptions.ValidationError(
+                {"detail": "This submission was excluded by the course staff."}
+            )
+        locked_submission.state = Submission.State.SUBMITTED
+        locked_submission.save(update_fields=["state"])
+        # ``version.submission`` is the originally resolved instance, so
+        # keep it synchronized for callers that inspect the returned
+        # version in the same request.
+        submission.state = locked_submission.state
         if actor is not None and not staff_override:
             from apps.notifications import services as notification_services
 

@@ -143,6 +143,8 @@ def test_submit_creates_submission_version_and_file(
     assert f.object_key is not None
     assert default_store.open(f.object_key).read() == EXAM_PDF_3PAGE
     assert active_version(submission) == version
+    pdf.assignment.refresh_from_db()
+    assert pdf.assignment.grading_revision == 1
     receipt = NotificationOutbox.objects.get(kind="learner_submission_receipt")
     assert receipt.recipient_user_id == user.pk
     assert receipt.dedupe_key == f"submission-receipt:pdf-version:{version.pk}:{user.pk}"
@@ -160,6 +162,8 @@ def test_resubmit_chains_attempts_and_newest_is_active(
     )
     assert created is True
     assert v2.attempt == 2
+    pdf.assignment.refresh_from_db()
+    assert pdf.assignment.grading_revision == 2
     submission = Submission.objects.get(assignment=pdf.assignment, enrollment=enrollment)
     assert submission.versions.count() == 2
     assert active_version(submission) == v2
@@ -178,6 +182,8 @@ def test_identical_reupload_is_idempotent_replay(
     )
     assert created is False
     assert v2.pk == v1.pk
+    pdf.assignment.refresh_from_db()
+    assert pdf.assignment.grading_revision == 1
     submission = Submission.objects.get(assignment=pdf.assignment, enrollment=enrollment)
     assert submission.versions.count() == 1
 
