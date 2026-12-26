@@ -255,10 +255,18 @@ export function GradingPage() {
     versionId?: number;
     questionId?: number;
   } | null>(null);
+  const nextUngradedRequestSeq = useRef(0);
+  const currentGradingCellRef = useRef<{
+    versionId: number;
+    questionId: number | null;
+  } | null>(null);
   const dirtyRef = useRef(false);
   useEffect(() => {
     dirtyRef.current = controlsDirty;
   }, [controlsDirty]);
+  useEffect(() => {
+    currentGradingCellRef.current = { versionId: vid, questionId };
+  }, [vid, questionId]);
   useBeforeUnload((event) => {
     if (dirtyRef.current) {
       event.preventDefault();
@@ -525,6 +533,7 @@ export function GradingPage() {
   // changes — one confirmation path, no double prompt (P07-03).
   const onQuestionChange = useCallback(
     (qid: number) => {
+      nextUngradedRequestSeq.current += 1;
       setSearchParams({ question: String(qid) }, { replace: true });
     },
     [setSearchParams],
@@ -614,6 +623,7 @@ export function GradingPage() {
 
   const goToVersion = useCallback(
     (versionId: number, label?: string) => {
+      nextUngradedRequestSeq.current += 1;
       if (label) {
         pendingAnnounceRef.current = {
           label,
@@ -663,9 +673,19 @@ export function GradingPage() {
 
   const goToNextUngraded = useCallback(() => {
     if (!courseId || !aid || questionId === null) return;
+    const seq = ++nextUngradedRequestSeq.current;
+    const requestedCell = { versionId: vid, questionId };
     setNextNotice(null);
     void getNextUngraded(courseId, aid, questionId, vid)
       .then((target) => {
+        const currentCell = currentGradingCellRef.current;
+        if (
+          seq !== nextUngradedRequestSeq.current ||
+          currentCell?.versionId !== requestedCell.versionId ||
+          currentCell.questionId !== requestedCell.questionId
+        ) {
+          return;
+        }
         if (
           !target.exhausted &&
           target.version_id !== undefined &&
@@ -689,6 +709,7 @@ export function GradingPage() {
         navigate(`/courses/${courseId}/assignments/${aid}/grading-matrix`);
       })
       .catch((e) => {
+        if (seq !== nextUngradedRequestSeq.current) return;
         setActionError(errorMessage(e, "Failed to find the next ungraded submission."));
       });
   }, [courseId, aid, questionId, vid, goToVersion, navigate]);
