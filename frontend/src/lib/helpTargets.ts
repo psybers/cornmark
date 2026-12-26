@@ -7,6 +7,27 @@ export type ContextualHelpTarget = {
 };
 
 export const STAFF_HELP = {
+  courseDetails: {
+    slug: "course-settings",
+    hash: "course-details",
+    topic: "course details",
+  },
+  coursePermissions: {
+    slug: "course-settings",
+    hash: "permissions",
+    topic: "course permission policies",
+  },
+  courseGradingSettings: {
+    slug: "course-settings",
+    hash: "grading-settings",
+    topic: "grading settings",
+  },
+  courseRubricDefaults: {
+    slug: "course-settings",
+    hash: "rubric-defaults",
+    topic: "rubric defaults",
+  },
+
   assessmentSetup: {
     slug: "welcome",
     hash: "what-it-does",

@@ -168,6 +168,38 @@ describe("CourseSettingsPage", () => {
     );
   });
 
+  it("shows contextual help links for each settings section", async () => {
+    renderApp("/courses/c1/settings");
+
+    expect(
+      await screen.findByRole("link", {
+        name: "Help: course details in Course settings",
+      }),
+    ).toHaveAttribute("href", "/help/course-settings#course-details");
+
+    const cases = [
+      [
+        "Permissions",
+        "Help: course permission policies in Course settings",
+        "/help/course-settings#permissions",
+      ],
+      [
+        "Grading",
+        "Help: grading settings in Course settings",
+        "/help/course-settings#grading-settings",
+      ],
+      [
+        "Rubric defaults",
+        "Help: rubric defaults in Course settings",
+        "/help/course-settings#rubric-defaults",
+      ],
+    ] as const;
+    for (const [tab, name, href] of cases) {
+      selectSettingsSection(tab);
+      expect(screen.getByRole("link", { name })).toHaveAttribute("href", href);
+    }
+  });
+
   it("hides LMS-specific settings and omits export policy writes for an unlinked course", async () => {
     const fetchMock = stubApi({
       "/api/v1/courses/c1/": { ...COURSE, has_lms: false },

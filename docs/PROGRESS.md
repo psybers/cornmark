@@ -2,6 +2,14 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## Course settings contextual help links (branch `devin/settings-help-links`, 2026-12-25)
+
+- **Task** — user-requested course-settings parity with assessment workflow pages: place contextual help links beside each of the four settings section headings.
+- **Change** — the Course, Permissions, Grading, and Rubric defaults panels now show the shared `HelpLink` affordance beside their `h1`. Each link deep-links into a new shared **Course settings** help article at the matching section. The article documents course details/LMS defaults, permission policies with a link to the staff-permissions matrix, anonymous grading and regrade windows, and how rubric defaults affect newly created leaf questions. The broader courses/roles article now cross-links to it.
+- **Tests** — course-settings coverage verifies the accessible names and hash hrefs for all four contextual links as tabs are selected. Existing help-target tests validate that every configured hash resolves in instructor and TA article resolution, and help-index/article tests remain passing.
+- **Verification** — focused `cd frontend && pnpm exec vitest run src/pages/CourseSettingsPage.test.tsx src/lib/helpTargets.test.ts src/lib/help.test.ts src/pages/HelpArticlePage.test.tsx src/pages/HelpPage.test.tsx` passed (**5 files / 49 tests**); `pnpm typecheck` clean; `pnpm lint` clean; `git diff --check` clean; full `pnpm test` passed (**140 files / 1489 tests**); `pnpm build` succeeded with only the pre-existing large-chunk warning.
+- **Not applicable / not run** — backend checks and API drift checks: frontend-only UI/help-content changes with no backend, serializer, URL, or contract artifact change. Live browser workflows and help screenshot regeneration were not run; the new article intentionally has no screenshot, and existing bundled screenshots are unchanged.
+
 ## Course settings heading typography (branch `devin/settings-h1-style`, 2026-12-25)
 
 - **Task** — user-requested small visual follow-up: make the four course-settings section `h1` headings match the typography used on assessment sub-navigation pages such as assignment settings and outline pages.

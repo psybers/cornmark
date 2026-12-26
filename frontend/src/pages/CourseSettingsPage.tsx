@@ -11,6 +11,8 @@ import {
   type CourseSettingsUpdate,
 } from "../api/client";
 import { notifyCourseRenamed } from "../lib/courseUpdates";
+import { HelpLink } from "../components/HelpLink";
+import { STAFF_HELP } from "../lib/helpTargets";
 import {
   courseWindowPayload,
   RegradeWindowFields,
@@ -635,9 +637,12 @@ export function CourseSettingsPage() {
         className="space-y-4"
       >
         <div>
-          <h1 id="course-settings-heading" className="text-2xl font-semibold text-slate-900">
-            Course settings
-          </h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 id="course-settings-heading" className="text-2xl font-semibold text-slate-900">
+              Course settings
+            </h1>
+            <HelpLink {...STAFF_HELP.courseDetails} />
+          </div>
           <p className="mt-1 text-sm text-slate-600">
             {hasLms
               ? "These values are shown across CornMark. Fields default to what the LMS provides; instructors can override any of them. Use “Reset to LMS defaults” to return every field to the provider value."
@@ -848,9 +853,12 @@ export function CourseSettingsPage() {
         className="space-y-4"
       >
         <div>
-          <h1 id="course-permissions-heading" className="text-2xl font-semibold text-slate-900">
-            Course permissions
-          </h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 id="course-permissions-heading" className="text-2xl font-semibold text-slate-900">
+              Course permissions
+            </h1>
+            <HelpLink {...STAFF_HELP.coursePermissions} />
+          </div>
           <p className="mt-1 text-sm text-slate-600">
             These policies control which course staff can perform authoring
             and staff actions. Instructors always retain every permission.
@@ -1018,9 +1026,12 @@ export function CourseSettingsPage() {
         className="space-y-4"
       >
         <div>
-          <h1 id="grading-settings-heading" className="text-2xl font-semibold text-slate-900">
-            Grading settings
-          </h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 id="grading-settings-heading" className="text-2xl font-semibold text-slate-900">
+              Grading settings
+            </h1>
+            <HelpLink {...STAFF_HELP.courseGradingSettings} />
+          </div>
           <p className="mt-1 text-sm text-slate-600">
             {hasLms
               ? "These CornMark settings control how grading appears to staff and how long learners can request regrades. They are not affected by LMS defaults."
@@ -1126,9 +1137,12 @@ export function CourseSettingsPage() {
         className="space-y-4"
       >
         <div>
-          <h1 id="rubric-defaults-heading" className="text-2xl font-semibold text-slate-900">
-            Rubric defaults
-          </h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 id="rubric-defaults-heading" className="text-2xl font-semibold text-slate-900">
+              Rubric defaults
+            </h1>
+            <HelpLink {...STAFF_HELP.courseRubricDefaults} />
+          </div>
           <p className="mt-1 text-sm text-slate-600">
             New leaf questions in this course's outlines start with these
             rubric settings. Existing questions keep their own configuration.

@@ -13,6 +13,8 @@ Courses normally come from an LMS sync or an LTI launch, but instructors can als
 
 Instructors edit course settings such as name/description/term/year, **anonymous grading**, default rubric scoring, **staff-action permission policies** (grade release, LMS export, extensions, and learner-roster updates), and the **regrade-request window** — how many days after grade release learners may file regrade requests (default 14; 0 disables new requests). Individual assignments, quizzes, and projects can override the course default in their own settings. TAs cannot change the course default, but can edit assessment-level operational settings where that domain shares configuration with them.
 
+See [Course settings](course-settings.md) for the tab-by-tab details.
+
 ![Course overview page](images/course-overview.png)
 
 The course overview also has portable assessment-package actions. Instructors can use **Export** to choose any subset of the course's configured exams, PDF assignments, quizzes, and code projects (all are selected by default) and download a `.cornmark.zip` file containing their reusable structure, rubrics, templates, questions, tests, images, and optionally availability/policy settings. Instructors and TAs can use **Import** to inspect a package, select some or all assessments, and map each one to a clean target assignment; imports always create unpublished drafts. Packages never contain students, roster or membership data, submissions, attempts, grades, review state, extensions, comments, credentials, or history. Treat downloaded packages as sensitive because they can contain answer keys and hidden test expectations.
