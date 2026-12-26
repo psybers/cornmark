@@ -215,7 +215,7 @@ function RosterEnrollmentPicker({
         <input
           id={searchId}
           type="search"
-          aria-label={`Search roster candidates for ${joinRequest.name}`}
+          aria-label={`Search roster candidates for ${joinRequest.name} (${joinRequest.email})`}
           value={query}
           disabled={busy}
           onChange={(e) => onQueryChange(e.target.value)}
@@ -235,7 +235,7 @@ function RosterEnrollmentPicker({
         </label>
         <select
           id={selectId}
-          aria-label={`Roster enrollment for ${joinRequest.name}`}
+          aria-label={`Roster enrollment for ${joinRequest.name} (${joinRequest.email})`}
           value={selected}
           disabled={busy}
           onChange={(e) => onSelectionChange(e.target.value)}
@@ -255,7 +255,7 @@ function RosterEnrollmentPicker({
         <div
           className="rounded border border-slate-200 bg-slate-50 p-2 text-xs text-slate-700"
           role="group"
-          aria-label={`Selected roster comparison for ${joinRequest.name}`}
+          aria-label={`Selected roster comparison for ${joinRequest.name} (${joinRequest.email})`}
           aria-live="polite"
         >
           <p className="font-medium text-slate-900">

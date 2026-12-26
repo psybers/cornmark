@@ -203,7 +203,7 @@ describe("StudentRegistrationQueue", () => {
     ).toBeInTheDocument();
 
     const search = screen.getByRole("searchbox", {
-      name: "Search roster candidates for Claimed Student",
+      name: "Search roster candidates for Claimed Student (student@example.com)",
     });
     await user.type(search, "s00001");
     expect(
@@ -214,7 +214,7 @@ describe("StudentRegistrationQueue", () => {
     ).not.toBeInTheDocument();
 
     await user.selectOptions(
-      screen.getByRole("combobox", { name: "Roster enrollment for Claimed Student" }),
+      screen.getByRole("combobox", { name: "Roster enrollment for Claimed Student (student@example.com)" }),
       "11",
     );
     expect(
@@ -227,15 +227,33 @@ describe("StudentRegistrationQueue", () => {
       screen.getByText(/Match evidence is informational only; it does not infer or confirm identity/),
     ).toBeInTheDocument();
     const comparison = screen.getByRole("group", {
-      name: "Selected roster comparison for Claimed Student",
+      name: "Selected roster comparison for Claimed Student (student@example.com)",
     });
     expect(
       within(comparison).getByText(/provider ID 42 · section not recorded · provider · active/),
     ).toBeInTheDocument();
 
     await user.clear(search);
+    await user.type(search, "no matching roster row");
+    expect(
+      screen.getByText(
+        "0 of 2 active candidates match the search; the current selection remains available.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("combobox", {
+        name: "Roster enrollment for Claimed Student (student@example.com)",
+      }),
+    ).toHaveValue("11");
+    expect(
+      screen.getByRole("group", {
+        name: "Selected roster comparison for Claimed Student (student@example.com)",
+      }),
+    ).toBeInTheDocument();
+
+    await user.clear(search);
     await user.selectOptions(
-      screen.getByRole("combobox", { name: "Roster enrollment for Claimed Student" }),
+      screen.getByRole("combobox", { name: "Roster enrollment for Claimed Student (student@example.com)" }),
       "13",
     );
     expect(
@@ -263,12 +281,12 @@ describe("StudentRegistrationQueue", () => {
       }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("combobox", { name: "Roster enrollment for Claimed Student" }),
+      screen.getByRole("combobox", { name: "Roster enrollment for Claimed Student (student@example.com)" }),
     ).toHaveValue("");
     expect(screen.getByRole("button", { name: "Approve" })).toBeDisabled();
 
     await user.selectOptions(
-      screen.getByRole("combobox", { name: "Roster enrollment for Claimed Student" }),
+      screen.getByRole("combobox", { name: "Roster enrollment for Claimed Student (student@example.com)" }),
       "11",
     );
     expect(
@@ -288,7 +306,7 @@ describe("StudentRegistrationQueue", () => {
     ]);
 
     await user.selectOptions(
-      await screen.findByRole("combobox", { name: "Roster enrollment for Claimed Student" }),
+      await screen.findByRole("combobox", { name: "Roster enrollment for Claimed Student (student@example.com)" }),
       "11",
     );
     expect(
@@ -309,7 +327,7 @@ describe("StudentRegistrationQueue", () => {
 
     // Inactive enrollments are not selectable link targets.
     const select = screen.getByRole("combobox", {
-      name: "Roster enrollment for Claimed Student",
+      name: "Roster enrollment for Claimed Student (student@example.com)",
     });
     expect(
       screen.queryByRole("option", { name: /Grace Hopper/ }),
@@ -333,7 +351,7 @@ describe("StudentRegistrationQueue", () => {
 
     await user.selectOptions(
       await screen.findByRole("combobox", {
-        name: "Roster enrollment for Claimed Student",
+        name: "Roster enrollment for Claimed Student (student@example.com)",
       }),
       "11",
     );
@@ -424,7 +442,7 @@ describe("StudentRegistrationQueue", () => {
 
     await user.selectOptions(
       await screen.findByRole("combobox", {
-        name: "Roster enrollment for Claimed Student",
+        name: "Roster enrollment for Claimed Student (student@example.com)",
       }),
       "11",
     );
@@ -451,7 +469,7 @@ describe("StudentRegistrationQueue", () => {
 
     await user.selectOptions(
       await screen.findByRole("combobox", {
-        name: "Roster enrollment for Claimed Student",
+        name: "Roster enrollment for Claimed Student (student@example.com)",
       }),
       "11",
     );
@@ -507,7 +525,7 @@ describe("StudentRegistrationQueue", () => {
 
     await user.selectOptions(
       screen.getByRole("combobox", {
-        name: "Roster enrollment for Claimed Student",
+        name: "Roster enrollment for Claimed Student (student@example.com)",
       }),
       "11",
     );
