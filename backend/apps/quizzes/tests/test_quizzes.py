@@ -651,3 +651,34 @@ def test_ta_can_patch_unlinked_quiz_max_points(
     assert response.status_code == 200, response.content
     assignment.refresh_from_db()
     assert assignment.points_possible == Decimal("11.00")
+
+
+def test_patch_unlinked_quiz_max_points_rejects_after_attempt(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    quiz: Quiz,
+    instructor: User,
+    members: None,
+) -> None:
+    assignment.lms_linked = False
+    assignment.save(update_fields=["lms_linked"])
+    connection = LmsConnection.objects.create(
+        owner=instructor,
+        provider=LmsConnection.Provider.FAKE,
+        base_url="https://points-attempt.fake.invalid",
+    )
+    student = Student.objects.create(connection=connection, provider_user_id="s1", name="Learner")
+    enrollment = Enrollment.objects.create(course=course, student=student)
+    QuizAttempt.objects.create(quiz=quiz, enrollment=enrollment)
+    client.force_login(instructor)
+
+    response = client.patch(
+        _detail(course, quiz),
+        data=json.dumps({"points_possible": "11.00", "expected_revision": quiz.revision}),
+        content_type="application/json",
+    )
+
+    assert response.status_code == 400, response.content
+    assignment.refresh_from_db()
+    assert assignment.points_possible == Decimal("10.00")

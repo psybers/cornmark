@@ -90,7 +90,7 @@ Review approval stays instructor-only even where export is open to all staff: th
 | Publish projects and quizzes | Yes | Yes |
 | Edit an unlinked assignment's max points | Yes | Projects/quizzes: Yes; exams/PDF assignments: Off |
 
-The grading-setup setting covers the shared outline/rubric pipeline used by scanned exams and direct-upload PDF assignments. It can be overridden per assignment — a course can keep setup instructor-only in general while delegating one assignment's setup to TAs, or vice versa. Quiz questions and code-project tests are separate: those domains are always shared with TAs and are not affected by the setting. Unlinked max-point editing follows the same boundary: shared for quizzes and code projects, but controlled by this grading-setup setting for scanned exams and direct-upload PDF assignments.
+The grading-setup setting covers the shared outline/rubric pipeline used by scanned exams and direct-upload PDF assignments. It can be overridden per assignment — a course can keep setup instructor-only in general while delegating one assignment's setup to TAs, or vice versa. Quiz questions and code-project tests are separate: those domains are always shared with TAs and are not affected by the setting. Unlinked max-point editing follows the same boundary: shared for quizzes and code projects, but controlled by this grading-setup setting for scanned exams and direct-upload PDF assignments. Edits are pre-work setup corrections; quiz/project learner attempts or exam/PDF grading lock the maximum.
 
 ## Extensions and regrade requests
 

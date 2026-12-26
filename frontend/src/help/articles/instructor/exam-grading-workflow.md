@@ -11,7 +11,7 @@ The **Duplicate / import** button copies an existing exam's outline (questions, 
 
 ## Settings
 
-The **Settings** tab configures assignment-level exam settings, including the regrade-request window, and allows staff to delete an unused exam configuration after any scan batches have been removed. Availability still comes from the assignment itself. Linked assignment points remain LMS-managed; for an unlinked CornMark assignment, staff who can edit grading setup can change the maximum points here.
+The **Settings** tab configures assignment-level exam settings, including the regrade-request window, and allows staff to delete an unused exam configuration after any scan batches have been removed. Availability still comes from the assignment itself. Linked assignment points remain LMS-managed; for an unlinked CornMark assignment, staff who can edit grading setup can change the maximum points here before grading begins.
 
 ## 1. Outline
 

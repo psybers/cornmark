@@ -25,11 +25,17 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 from rest_framework import exceptions
 
-from apps.assignments.services import MAX_POINTS as _MAX_POINTS
-from apps.assignments.services import POINT_QUANTUM as _POINT_QUANTUM
 from apps.courses import regrade_windows
 from apps.courses.models import Course
-from apps.lms.assignment_points import update_unlinked_assignment_points_possible
+from apps.lms.assignment_points import (
+    MAX_POINTS as _MAX_POINTS,
+)
+from apps.lms.assignment_points import (
+    POINT_QUANTUM as _POINT_QUANTUM,
+)
+from apps.lms.assignment_points import (
+    update_unlinked_assignment_points_possible,
+)
 from apps.lms.models import Assignment
 from apps.penalties import services as penalties_services
 from apps.quizzes.models import (

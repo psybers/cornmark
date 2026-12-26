@@ -333,7 +333,7 @@ class AssignmentRegradeWindowView(APIView):
         serializer.is_valid(raise_exception=True)
         data = cast(dict[str, Any], serializer.validated_data)
         if "points_possible" in data:
-            grading_setup.require_grading_setup_editor(
+            grading_setup.require_local_max_points_editor(
                 membership=membership, course=course, assignment=assignment
             )
         services.update_assignment_regrade_window(

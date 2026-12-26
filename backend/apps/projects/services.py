@@ -30,7 +30,11 @@ from rest_framework import exceptions
 from apps.accounts.models import User
 from apps.courses import regrade_windows
 from apps.courses.models import Course
-from apps.lms.assignment_points import update_unlinked_assignment_points_possible
+from apps.lms.assignment_points import (
+    MAX_POINTS,
+    POINT_QUANTUM,
+    update_unlinked_assignment_points_possible,
+)
 from apps.lms.models import Assignment
 from apps.penalties import services as penalties_services
 from apps.projects import case_validation, languages
@@ -44,8 +48,6 @@ from apps.projects.models import (
 from config.exceptions import ConflictError
 from cornmark_runner import requirements as runner_requirements
 
-POINT_QUANTUM = Decimal("0.01")
-MAX_POINTS = Decimal("999999.99")
 ZERO = Decimal("0")
 # Markdown project description bound (rendered to students verbatim).
 MAX_PROJECT_DESCRIPTION_CHARS = 20000

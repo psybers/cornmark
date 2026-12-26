@@ -2225,3 +2225,28 @@ def test_ta_can_patch_unlinked_project_max_points(
     assert response.status_code == 200, response.content
     assignment.refresh_from_db()
     assert assignment.points_possible == Decimal("11.00")
+
+
+def test_patch_unlinked_project_max_points_rejects_after_attempt(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    project: CodeProject,
+    instructor: User,
+    members: None,
+) -> None:
+    assignment.lms_linked = False
+    assignment.save(update_fields=["lms_linked"])
+    _submission(project, instructor)
+    client.force_login(instructor)
+    project.refresh_from_db()
+
+    response = client.patch(
+        _detail(course, project),
+        data=json.dumps({"points_possible": "11.00", "expected_revision": project.revision}),
+        content_type="application/json",
+    )
+
+    assert response.status_code == 400, response.content
+    assignment.refresh_from_db()
+    assert assignment.points_possible == Decimal("10.00")

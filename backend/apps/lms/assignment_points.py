@@ -3,7 +3,9 @@
 Provider-linked assignments keep ``points_possible`` owned by LMS sync. An
 unlinked (``lms_linked=False``) row has no provider owner, so course staff
 edit the same authoritative decimal locally. Updates re-check the link state
-under the assignment row lock because an LTI bind may be in progress.
+under the assignment row lock because an LTI bind may be in progress. Because
+rescaling existing work is deferred, local edits close once quiz/project
+attempts or outline grading exist.
 """
 
 from decimal import Decimal, InvalidOperation
@@ -60,7 +62,10 @@ def update_unlinked_assignment_points_possible(
     """Update maximum points only while the assignment has no LMS owner.
 
     The link-state check is repeated under the row lock so a concurrent LTI
-    bind cannot be overwritten by a stale unlinked-settings request.
+    bind cannot be overwritten by a stale unlinked-settings request. Quiz and
+    project callers serialize on their profile row before this assignment
+    lock; the generic assignment settings path does the same when a profile
+    is present, keeping the learner-work check serialized with intake.
     """
     validated = validate_local_points_possible(points_possible)
     with transaction.atomic():
@@ -68,6 +73,17 @@ def update_unlinked_assignment_points_possible(
         if locked.lms_linked:
             raise exceptions.ValidationError(
                 {"points_possible": "Maximum points are managed by the linked LMS."}
+            )
+        quiz = getattr(locked, "quiz", None)
+        project = getattr(locked, "code_project", None)
+        learner_work_exists = (
+            locked.grading_started_at is not None
+            or (quiz is not None and quiz.attempts.exists())
+            or (project is not None and project.attempts.exists())
+        )
+        if learner_work_exists:
+            raise exceptions.ValidationError(
+                {"points_possible": "Maximum points cannot be changed after learner work exists."}
             )
         locked.points_possible = validated
         locked.save(update_fields=["points_possible"])

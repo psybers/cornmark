@@ -212,6 +212,7 @@ test.describe("320px reflow of open dialogs and overlays", () => {
     await page.goto("/help/exam-grading-workflow");
     await page.waitForLoadState("networkidle").catch(() => {});
     const enlarge = page.getByRole("button", { name: /^Enlarge image/ }).first();
+    await enlarge.scrollIntoViewIfNeeded();
     await expect(enlarge, "help article embeds a zoomable screenshot").toBeVisible();
     {
       await enlarge.click();

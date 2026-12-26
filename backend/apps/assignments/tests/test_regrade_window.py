@@ -6,10 +6,13 @@ from typing import Any
 
 import pytest
 from django.test import Client
+from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.courses.models import Course, CourseMember
 from apps.lms.models import Assignment
+from apps.projects.models import CodeProject
+from apps.quizzes.models import Quiz
 
 BASE = "/api/v1/courses/{course}/assignments/{assignment}/regrade-window/"
 
@@ -191,3 +194,45 @@ def test_ta_assignment_max_points_follows_grading_setup_policy(
     assert response.status_code == 200, response.content
     assignment.refresh_from_db()
     assert assignment.points_possible == Decimal("11.00")
+
+
+def test_assignment_max_points_rejects_after_grading_started(
+    course: Course, assignment: Assignment, instructor: User, members: None
+) -> None:
+    assignment.lms_linked = False
+    assignment.grading_started_at = timezone.now()
+    assignment.save(update_fields=["lms_linked", "grading_started_at"])
+    client = Client()
+    client.force_login(instructor)
+
+    response = _patch(client, _url(course, assignment), {"points_possible": "12.50"})
+
+    assert response.status_code == 400, response.content
+    assignment.refresh_from_db()
+    assert assignment.points_possible == Decimal("10.00")
+
+
+def test_ta_quiz_and_project_max_points_are_staffwide_on_assignment_endpoint(
+    course: Course, ta: User, members: None
+) -> None:
+    client = Client()
+    client.force_login(ta)
+
+    for index, profile_model in enumerate((Quiz, CodeProject)):
+        assignment = Assignment.objects.create(
+            course=course,
+            external_assignment_id=f"local-staffwide-{index}",
+            name=f"Local {index}",
+            points_possible=Decimal("10"),
+            lms_linked=False,
+        )
+        if profile_model is Quiz:
+            Quiz.objects.create(course=course, assignment=assignment)
+        else:
+            CodeProject.objects.create(course=course, assignment=assignment)
+
+        response = _patch(client, _url(course, assignment), {"points_possible": "11.00"})
+
+        assert response.status_code == 200, response.content
+        assignment.refresh_from_db()
+        assert assignment.points_possible == Decimal("11.00")

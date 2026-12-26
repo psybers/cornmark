@@ -3,6 +3,7 @@
 from decimal import Decimal
 
 import pytest
+from django.utils import timezone
 from rest_framework import exceptions
 
 from apps.courses.models import Course
@@ -63,6 +64,19 @@ def test_update_unlinked_assignment_points_possible(assignment: Assignment) -> N
 def test_update_points_possible_rejects_linked_assignment(assignment: Assignment) -> None:
     assignment.lms_linked = True
     assignment.save(update_fields=["lms_linked"])
+
+    with pytest.raises(exceptions.ValidationError) as excinfo:
+        update_unlinked_assignment_points_possible(assignment=assignment, points_possible="12.50")
+
+    assert "points_possible" in excinfo.value.detail
+    assignment.refresh_from_db()
+    assert assignment.points_possible == Decimal("10.00")
+
+
+@pytest.mark.django_db
+def test_update_points_possible_rejects_after_grading_started(assignment: Assignment) -> None:
+    assignment.grading_started_at = timezone.now()
+    assignment.save(update_fields=["grading_started_at"])
 
     with pytest.raises(exceptions.ValidationError) as excinfo:
         update_unlinked_assignment_points_possible(assignment=assignment, points_possible="12.50")

@@ -27,12 +27,14 @@ from apps.assignments.models import (
 )
 from apps.courses import regrade_windows
 from apps.courses.models import Course
-from apps.lms.assignment_points import validate_local_points_possible
+from apps.lms.assignment_points import (
+    MAX_POINTS,
+    POINT_QUANTUM,
+    update_unlinked_assignment_points_possible,
+)
 from apps.lms.models import Assignment
 from config.exceptions import ConflictError
 
-POINT_QUANTUM = Decimal("0.01")
-MAX_POINTS = Decimal("999999.99")
 ZERO = Decimal("0")
 
 # Parked positions must exceed any real sibling index (groups are far
@@ -69,6 +71,14 @@ def _lock_assignment(assignment: Assignment) -> None:
     Assignment.objects.select_for_update().get(pk=assignment.pk)
 
 
+def _lock_quiz_or_project_profile(assignment: Assignment) -> None:
+    """Serialize quiz/project maximum edits with learner-work creation."""
+    for relation in ("quiz", "code_project"):
+        profile = getattr(assignment, relation, None)
+        if profile is not None:
+            type(profile).objects.select_for_update().get(pk=profile.pk)
+
+
 def update_assignment_regrade_window(
     *,
     assignment: Assignment,
@@ -87,6 +97,7 @@ def update_assignment_regrade_window(
     and wins over the day count while set.
     """
     with transaction.atomic():
+        _lock_quiz_or_project_profile(assignment)
         locked = Assignment.objects.select_for_update().get(pk=assignment.pk)
         fields: list[str] = []
         if regrade_request_window_days_set:
@@ -98,12 +109,11 @@ def update_assignment_regrade_window(
             locked.regrade_request_window_unlimited = bool(regrade_request_window_unlimited)
             fields.append("regrade_request_window_unlimited")
         if points_possible_set:
-            if locked.lms_linked:
-                raise exceptions.ValidationError(
-                    {"points_possible": "Maximum points are managed by the linked LMS."}
-                )
-            locked.points_possible = validate_local_points_possible(points_possible)
-            fields.append("points_possible")
+            updated_assignment = update_unlinked_assignment_points_possible(
+                assignment=locked,
+                points_possible=points_possible,
+            )
+            locked.points_possible = updated_assignment.points_possible
         if fields:
             locked.save(update_fields=fields)
         return locked
