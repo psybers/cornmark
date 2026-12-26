@@ -193,10 +193,10 @@ export function CourseDetailPage() {
           <table className="w-full text-left text-sm tabular-nums">
             <thead className="border-b border-slate-200 bg-slate-50">
               <tr>
-                <th scope="col" className="px-3 py-2 text-left font-semibold">
+                <th scope="col" className="px-3 py-2 text-left font-semibold whitespace-nowrap">
                   Exam
                 </th>
-                <th scope="col" className="px-3 py-2 text-left font-semibold">
+                <th scope="col" className="px-3 py-2 text-left font-semibold whitespace-nowrap">
                   Points
                 </th>
                 <th scope="col" className="px-3 py-2 text-left font-semibold">
@@ -209,7 +209,7 @@ export function CourseDetailPage() {
                 const ds = deriveDisplayState(a.published, a.unlock_at, a.due_at);
                 return (
                 <tr key={a.id} className="border-b border-slate-100 last:border-0">
-                  <td className="px-3 py-2">
+                  <td className="px-3 py-2 whitespace-nowrap">
                     <InlineRouterLink
                       to={currentExamPath(courseId ?? "", a, isStaff)}
                     >
@@ -222,7 +222,7 @@ export function CourseDetailPage() {
                       {ds === "draft" ? "Unpublished" : displayStateLabel(ds)}
                     </StatusBadge>
                   </td>
-                  <td className="px-3 py-2">{formatPoints(a.points_possible)}</td>
+                  <td className="px-3 py-2 whitespace-nowrap">{formatPoints(a.points_possible)}</td>
                   <td className="px-3 py-2">
                     <span className="flex gap-3">
                       <PhaseLink

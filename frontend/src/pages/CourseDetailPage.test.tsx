@@ -153,8 +153,11 @@ describe("CourseDetailPage exams", () => {
     renderPage();
     expect(await screen.findByText("Midterm")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Exams", level: 1 })).toBeInTheDocument();
-    expect(screen.getByRole("columnheader", { name: "Exam" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Exam" })).toHaveClass("whitespace-nowrap");
+    expect(screen.getByRole("columnheader", { name: "Points" })).toHaveClass("whitespace-nowrap");
     expect(screen.getByRole("columnheader", { name: "Actions" })).toBeInTheDocument();
+    expect(screen.getByText("Midterm").closest("td")).toHaveClass("whitespace-nowrap");
+    expect(screen.getByText("20.00 pts").closest("td")).toHaveClass("whitespace-nowrap");
     // Non-exam assignments and code projects are not listed as exams.
     expect(screen.queryByText("Quiz 1")).not.toBeInTheDocument();
     expect(screen.queryByText("Lab report")).not.toBeInTheDocument();

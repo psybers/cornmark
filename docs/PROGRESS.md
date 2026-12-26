@@ -2,6 +2,14 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## Staff assessment list name/points columns no-wrap (branch `devin/staff-table-nowrap`, 2026-12-25)
+
+- **Task** — user-requested minor staff UI change: prevent wrapping in the first two columns (assessment name and points) on the staff Exams, Assignments, Quizzes, and Code projects list pages.
+- **Change** — the corresponding column headers and body cells now use `whitespace-nowrap`. The tables remain inside their existing labelled horizontal `ScrollRegion` containers, so narrow viewports retain keyboard-operable horizontal access rather than clipping content invisibly.
+- **Tests** — existing list-page component tests now assert the no-wrap class on the name/points headers and body cells for each of the four staff tables.
+- **Verification** — focused `cd frontend && pnpm exec vitest run src/pages/CourseDetailPage.test.tsx src/pages/PdfAssignmentsPage.test.tsx src/pages/QuizzesPage.test.tsx src/pages/CodeProjectsPage.test.tsx` passed (**4 files / 59 tests**); `pnpm typecheck` clean; `pnpm lint` clean; full `pnpm test` passed (**140 files / 1483 tests**); `pnpm build` succeeded with only the pre-existing large-chunk warning; `git diff --check` clean.
+- **Not applicable / not run** — backend checks and API drift checks: frontend-only table styling/test changes with no backend, serializer, URL, or contract artifact change. Live browser workflows were not run because the change is a scoped presentation regression covered by component tests.
+
 ## Shift+click page-range selection for assignment submissions (branch `devin/shift-page-range-selection`, 2026-12-25)
 
 - **Task** — user-requested learner UX improvement: variable-length PDF assignment page selection now supports clicking one page and Shift+clicking another to select or deselect the inclusive range.

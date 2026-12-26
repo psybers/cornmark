@@ -212,10 +212,10 @@ export function QuizzesPage() {
           <table className="w-full text-left text-sm tabular-nums">
             <thead className="border-b border-slate-200 bg-slate-50">
               <tr>
-                <th scope="col" className="px-3 py-2 text-left font-semibold">
+                <th scope="col" className="px-3 py-2 text-left font-semibold whitespace-nowrap">
                   Quiz
                 </th>
-                <th scope="col" className="px-3 py-2 text-left font-semibold">
+                <th scope="col" className="px-3 py-2 text-left font-semibold whitespace-nowrap">
                   Points
                 </th>
                 <th scope="col" className="px-3 py-2 text-left font-semibold">
@@ -236,7 +236,7 @@ export function QuizzesPage() {
                 const ds = deriveDisplayState(q.state === "published", open, due);
                 return (
                 <tr key={q.id} className="border-b border-slate-100 last:border-0">
-                  <td className="px-3 py-2">
+                  <td className="px-3 py-2 whitespace-nowrap">
                     <InlineRouterLink
                       to={`/courses/${courseId}/quizzes/${q.id}`}
                     >
@@ -246,7 +246,7 @@ export function QuizzesPage() {
                       {displayStateLabel(ds)}
                     </StatusBadge>
                   </td>
-                  <td className="px-3 py-2">{formatPoints(q.points_possible)}</td>
+                  <td className="px-3 py-2 whitespace-nowrap">{formatPoints(q.points_possible)}</td>
                   <td className="px-3 py-2 text-slate-600">
                     {`${open ? formatDateTimeInTimeZone(open, lmsTimeZone) : "—"} / ${due ? formatDateTimeInTimeZone(due, lmsTimeZone) : "—"}`}
                   </td>

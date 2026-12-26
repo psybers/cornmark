@@ -254,7 +254,11 @@ describe("QuizzesPage", () => {
     renderPage();
     expect(await screen.findByText("Chapter 3 quiz")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Quizzes", level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Quiz" })).toHaveClass("whitespace-nowrap");
+    expect(screen.getByRole("columnheader", { name: "Points" })).toHaveClass("whitespace-nowrap");
+    expect(screen.getByText("Chapter 3 quiz").closest("td")).toHaveClass("whitespace-nowrap");
     expect(screen.getByText("20.00 pts")).toBeInTheDocument();
+    expect(screen.getByText("20.00 pts").closest("td")).toHaveClass("whitespace-nowrap");
     expect(screen.getByRole("columnheader", { name: "Actions" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Outline" })).toHaveAttribute(
       "href",

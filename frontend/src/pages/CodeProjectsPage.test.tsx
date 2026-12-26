@@ -298,13 +298,15 @@ describe("CodeProjectsPage", () => {
     expect(await screen.findByText("Project 1")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Code projects", level: 1 })).toBeInTheDocument();
     expect(screen.getByText("Draft")).toBeInTheDocument();
-    expect(screen.getByRole("columnheader", { name: "Code Project" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Code Project" })).toHaveClass("whitespace-nowrap");
+    expect(screen.getByText("Project 1").closest("td")).toHaveClass("whitespace-nowrap");
     expect(screen.queryByRole("columnheader", { name: "Attempts" })).not.toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "Points" })).toBeInTheDocument();
     expect(
       screen.queryByRole("columnheader", { name: "Configured / LMS max" }),
     ).not.toBeInTheDocument();
     expect(screen.getByText("10.00 pts")).toBeInTheDocument();
+    expect(screen.getByText("10.00 pts").closest("td")).toHaveClass("whitespace-nowrap");
     expect(screen.getByRole("columnheader", { name: "Actions" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Tests" })).toHaveAttribute(
       "href",
