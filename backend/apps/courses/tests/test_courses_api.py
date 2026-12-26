@@ -513,6 +513,7 @@ def test_assignment_list_submission_and_grade_flags_across_types(
     assert rows["Projecty"]["has_submissions"] is True
     assert rows["Projecty"]["has_grades"] is True
 
+
 @pytest.mark.django_db
 def test_assignment_list_in_progress_quiz_work_neither_submission_nor_grade(
     csrf_client: Client, course: Course, instructor: User
@@ -533,7 +534,10 @@ def test_assignment_list_in_progress_quiz_work_neither_submission_nor_grade(
     )
     quiz = quiz_services.create_quiz(course=course, assignment=assignment)
     question = quiz_services.create_question(
-        quiz=quiz, title="Q1", points="4", question_type="short_answer",
+        quiz=quiz,
+        title="Q1",
+        points="4",
+        question_type="short_answer",
         expected={"accepted": ["x"]},
     )
     attempt = QuizAttempt.objects.create(quiz=quiz, enrollment=enrollment)
