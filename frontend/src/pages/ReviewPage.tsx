@@ -82,6 +82,10 @@ function outcomeSummary(counts: Record<string, unknown>): string {
   return parts.join(" · ") || "no items";
 }
 
+function countLabel(count: number, singular: string): string {
+  return `${count} ${singular}${count === 1 ? "" : "s"}`;
+}
+
 export function ReviewPage() {
   const { courseId, assignmentId } = useParams<{
     courseId: string;
@@ -353,6 +357,45 @@ export function ReviewPage() {
         : hasActiveExport
           ? "Wait for the active export batch to finish before exporting."
           : undefined;
+  const approvalReadiness = !approval
+    ? "Unavailable"
+    : approval.blockers.length > 0
+      ? `${approval.blockers.length} unresolved blocker${approval.blockers.length === 1 ? "" : "s"}`
+      : approval.approval_current
+        ? `Current at revision ${approval.grading_revision}`
+        : approval.approval
+          ? "Stale — review state changed"
+          : "Not approved";
+  const revisionReadiness = preview
+    ? approval && preview.grading_revision === approval.grading_revision
+      ? `Preview matches current review revision ${preview.grading_revision}`
+      : `Preview revision ${preview.grading_revision}; current review revision ${approval?.grading_revision ?? "unknown"}`
+    : "Preview unavailable";
+  const exportWriteCount = preview?.students.length ?? 0;
+  const exportWriteLabel = isPdfAssignment
+    ? countLabel(exportWriteCount, "approved learner/group grade total")
+    : countLabel(exportWriteCount, "approved learner grade total");
+  // Scanned exams have one learner write per approved total. Grouped PDF
+  // submissions fan one approved total out to member writes, so the existing
+  // preview row count is an approved-total count rather than a write count.
+  const exportCountTerm = isPdfAssignment ? "approved-total count" : "write count";
+  const exportScopeCounts = preview?.counts ?? counts;
+  const releaseScopeLabel = isPdfAssignment
+    ? countLabel(counts.eligible, "active eligible learner/group submission")
+    : `${counts.eligible} learner${counts.eligible === 1 ? "" : "s"} with active eligible submitted work`;
+  const fullyGradedLabel = countLabel(data.complete_count, "fully graded submission");
+  const incompleteLabel = countLabel(counts.incomplete, "incomplete submission");
+  const missingLabel = countLabel(counts.missing, "missing submission");
+  const excludedLabel = countLabel(counts.excluded, "excluded submission");
+  const exportIncompleteLabel = countLabel(
+    exportScopeCounts.incomplete,
+    "active incomplete submission",
+  );
+  const exportMissingLabel = countLabel(exportScopeCounts.missing, "missing submission");
+  const exportExcludedLabel = countLabel(exportScopeCounts.excluded, "excluded submission");
+  const missingReleaseBehavior = isPdfAssignment
+    ? "Learners with missing or excluded submissions can open the released grade page, but no attempt, score, or feedback is shown; questions remain ungraded with no total and no zero."
+    : "Learners with missing or excluded submissions do not receive a learner grade view.";
 
   return (
     <div className="mx-auto space-y-6">
@@ -384,39 +427,237 @@ export function ReviewPage() {
         </div>
       </header>
 
-      {/* Eligibility denominator + distinct non-eligible counts. */}
-      <section aria-label="Eligibility counts" className="flex flex-wrap gap-2 text-sm">
-        <span className="rounded-full border border-slate-300 bg-white px-3 py-1">
-          Eligible: <strong>{counts.eligible}</strong>
-        </span>
-        <span className="rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1 text-emerald-800">
-          Fully graded: <strong>{data.complete_count}</strong>
-        </span>
-        <span className="rounded-full border border-sky-300 bg-sky-50 px-3 py-1 text-sky-800">
-          Incomplete: <strong>{counts.incomplete}</strong>
-        </span>
-        <span className="rounded-full border border-slate-300 bg-slate-100 px-3 py-1 text-slate-600">
-          Missing: <strong>{counts.missing}</strong>
-        </span>
-        <span className="rounded-full border border-slate-300 bg-slate-100 px-3 py-1 text-slate-600">
-          Excluded: <strong>{counts.excluded}</strong>
-        </span>
-        {counts.import_failed > 0 && (
-          <span className="rounded-full border border-red-300 bg-red-50 px-3 py-1 text-red-800">
-            Import failed: <strong>{counts.import_failed}</strong>
+      <section aria-labelledby="review-evidence-heading" className="space-y-6">
+        <div>
+          <h2 id="review-evidence-heading" className="text-lg font-semibold text-slate-900">
+            Review evidence
+          </h2>
+          <p className="text-sm text-slate-600">
+            Check the counts, distributions, per-question breakdown, and student totals
+            before using the release, approval, or export actions below.
+          </p>
+        </div>
+
+        {/* Eligibility denominator + distinct non-eligible counts. */}
+        <section aria-label="Eligibility counts" className="flex flex-wrap gap-2 text-sm">
+          <span className="rounded-full border border-slate-300 bg-white px-3 py-1">
+            Eligible: <strong>{counts.eligible}</strong>
           </span>
-        )}
-        {counts.pending_replacement > 0 && (
-          <span className="rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-amber-800">
-            Pending attempt: <strong>{counts.pending_replacement}</strong>
+          <span className="rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1 text-emerald-800">
+            Fully graded: <strong>{data.complete_count}</strong>
           </span>
+          <span className="rounded-full border border-sky-300 bg-sky-50 px-3 py-1 text-sky-800">
+            Incomplete: <strong>{counts.incomplete}</strong>
+          </span>
+          <span className="rounded-full border border-slate-300 bg-slate-100 px-3 py-1 text-slate-600">
+            Missing: <strong>{counts.missing}</strong>
+          </span>
+          <span className="rounded-full border border-slate-300 bg-slate-100 px-3 py-1 text-slate-600">
+            Excluded: <strong>{counts.excluded}</strong>
+          </span>
+          {counts.import_failed > 0 && (
+            <span className="rounded-full border border-red-300 bg-red-50 px-3 py-1 text-red-800">
+              Import failed: <strong>{counts.import_failed}</strong>
+            </span>
+          )}
+          {counts.pending_replacement > 0 && (
+            <span className="rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-amber-800">
+              Pending attempt: <strong>{counts.pending_replacement}</strong>
+            </span>
+          )}
+        </section>
+        <p className="text-xs text-slate-600">
+          Statistics below cover only the {data.complete_count} fully graded
+          eligible submission{data.complete_count === 1 ? "" : "s"}; missing
+          and incomplete work is never counted as zero.
+        </p>
+
+        {data.complete_count === 0 ? (
+          <EmptyState
+            title="No fully graded eligible submissions yet"
+            description="Statistics appear once every scored question is graded for an eligible submission."
+          />
+        ) : (
+          <>
+            <section aria-label="Total score statistics" className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+              <Stat label="Students" value={String(totals.count)} />
+              <Stat label="Mean" value={totals.mean} />
+              <Stat label="Median" value={totals.median} />
+              <Stat label="Std dev" value={totals.stddev} />
+              <Stat label="Min" value={totals.min} />
+              <Stat label="Max" value={totals.max} />
+            </section>
+
+            <section aria-label="Score histogram">
+              <h3 className="mb-2 text-sm font-semibold text-slate-800">
+                Total score histogram
+              </h3>
+              <ul className="space-y-1">
+                {histogram.map((b) => (
+                  <li key={`${b.lower}-${b.upper}`} className="flex items-center gap-2 text-xs">
+                    <span className="w-28 shrink-0 text-right text-slate-600">
+                      {b.lower}–{b.upper}
+                    </span>
+                    <span
+                      className="h-4 rounded bg-sky-500"
+                      style={{ width: `${maxBucket ? (b.count / maxBucket) * 60 : 0}%`, minWidth: b.count ? 4 : 0 }}
+                      aria-hidden="true"
+                    />
+                    <span className="text-slate-700">{b.count}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          </>
         )}
+
+        <section aria-label="Per-question breakdown">
+          <h3 className="mb-2 text-sm font-semibold text-slate-800">
+            Per-question breakdown
+          </h3>
+          <ScrollRegion label="Per-question breakdown table" className="overflow-x-auto rounded-lg border border-slate-200">
+            <table className="w-full text-left text-sm tabular-nums">
+              <thead className="border-b border-slate-200 bg-slate-50">
+                <tr>
+                  <th scope="col" className="px-3 py-2 text-left font-semibold">Question</th>
+                  <th scope="col" className="px-3 py-2 text-left font-semibold">Points</th>
+                  <th scope="col" className="px-3 py-2 text-left font-semibold">n</th>
+                  <th scope="col" className="px-3 py-2 text-left font-semibold">Mean</th>
+                  <th scope="col" className="px-3 py-2 text-left font-semibold">Median</th>
+                  <th scope="col" className="px-3 py-2 text-left font-semibold">Std dev</th>
+                  <th scope="col" className="px-3 py-2 text-left font-semibold">Min</th>
+                  <th scope="col" className="px-3 py-2 text-left font-semibold">Max</th>
+                </tr>
+              </thead>
+              <tbody>
+                {per_question.map((q) => (
+                  <tr key={q.question_id} className="border-t border-slate-100">
+                    <th scope="row" className="px-3 py-2 text-left font-normal">{q.title}</th>
+                    <td className="px-3 py-2">{q.points ?? "—"}</td>
+                    <td className="px-3 py-2">{q.count}</td>
+                    <td className="px-3 py-2">{q.mean ?? "—"}</td>
+                    <td className="px-3 py-2">{q.median ?? "—"}</td>
+                    <td className="px-3 py-2">{q.stddev ?? "—"}</td>
+                    <td className="px-3 py-2">{q.min ?? "—"}</td>
+                    <td className="px-3 py-2">{q.max ?? "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </ScrollRegion>
+        </section>
+
+        <section aria-label="Student totals">
+          <h3 className="mb-2 text-sm font-semibold text-slate-800">
+            Student totals
+          </h3>
+          <ScrollRegion label="Student totals table" className="overflow-x-auto rounded-lg border border-slate-200">
+            <table className="w-full text-left text-sm tabular-nums">
+              <thead className="border-b border-slate-200 bg-slate-50">
+                <tr>
+                  <th scope="col" className="px-3 py-2 text-left font-semibold">Student</th>
+                  <th scope="col" className="px-3 py-2 text-left font-semibold">State</th>
+                  <th scope="col" className="px-3 py-2 font-semibold text-right">Total</th>
+                </tr>
+              </thead>
+              <tbody>
+                {students.map((s) => (
+                  <tr key={s.submission_id} className="border-t border-slate-100">
+                    <th scope="row" className="px-3 py-2 text-left font-normal">
+                      <InlineRouterLink to={`/courses/${courseId}/assignments/${aid}/grading/${s.version_id}${
+                          s.first_ungraded_question_id !== null
+                            ? `?question=${s.first_ungraded_question_id}`
+                            : ""
+                        }`}>
+                        {s.student_name}
+                      </InlineRouterLink>
+                    </th>
+                    <td className="px-3 py-2">
+                      <span
+                        className={
+                          s.state === "complete"
+                            ? "rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-xs text-emerald-800"
+                            : "rounded-full border border-sky-300 bg-sky-50 px-2 py-0.5 text-xs text-sky-800"
+                        }
+                      >
+                        {s.state === "complete" ? "Complete" : "Incomplete"}
+                      </span>
+                    </td>
+                    <td className="px-3 py-2 text-right">
+                      {s.total !== null ? formatPoints(s.total) : "—"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </ScrollRegion>
+        </section>
       </section>
-      <p className="text-xs text-slate-600">
-        Statistics below cover only the {data.complete_count} fully graded
-        eligible submission{data.complete_count === 1 ? "" : "s"}; missing
-        and incomplete work is never counted as zero.
-      </p>
+
+      <section
+        aria-labelledby="release-export-readiness-heading"
+        className="space-y-3 rounded-lg border border-slate-200 bg-white p-4"
+      >
+        <div>
+          <h2 id="release-export-readiness-heading" className="text-lg font-semibold text-slate-900">
+            Release and export readiness
+          </h2>
+          <p className="text-sm text-slate-600">
+            Current scope from the review and export-preview data. Confirm it against
+            the evidence above before taking an action.
+          </p>
+        </div>
+        <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="rounded border border-slate-200 bg-slate-50 px-3 py-2">
+            <dt className="text-xs font-semibold uppercase tracking-wide text-slate-600">Fully graded</dt>
+            <dd className="mt-1 text-sm text-slate-900">
+              {data.complete_count} of {counts.eligible} eligible submission{counts.eligible === 1 ? "" : "s"}
+            </dd>
+          </div>
+          <div className="rounded border border-slate-200 bg-slate-50 px-3 py-2">
+            <dt className="text-xs font-semibold uppercase tracking-wide text-slate-600">Incomplete</dt>
+            <dd className="mt-1 text-sm text-slate-900">
+              {counts.incomplete} active submission{counts.incomplete === 1 ? "" : "s"}
+            </dd>
+          </div>
+          <div className="rounded border border-slate-200 bg-slate-50 px-3 py-2">
+            <dt className="text-xs font-semibold uppercase tracking-wide text-slate-600">Missing / excluded</dt>
+            <dd className="mt-1 text-sm text-slate-900">
+              {counts.missing} missing · {counts.excluded} excluded
+            </dd>
+          </div>
+          <div className="rounded border border-slate-200 bg-slate-50 px-3 py-2">
+            <dt className="text-xs font-semibold uppercase tracking-wide text-slate-600">Import / replacement</dt>
+            <dd className="mt-1 text-sm text-slate-900">
+              {counts.import_failed} import failed · {counts.pending_replacement} pending attempt{counts.pending_replacement === 1 ? "" : "s"}
+            </dd>
+          </div>
+          <div className="rounded border border-slate-200 bg-slate-50 px-3 py-2">
+            <dt className="text-xs font-semibold uppercase tracking-wide text-slate-600">Approval</dt>
+            <dd className="mt-1 text-sm text-slate-900">{approvalReadiness}</dd>
+          </div>
+          <div className="rounded border border-slate-200 bg-slate-50 px-3 py-2">
+            <dt className="text-xs font-semibold uppercase tracking-wide text-slate-600">Export destination</dt>
+            <dd className="mt-1 break-words text-sm text-slate-900">
+              {preview?.destination
+                ? `${preview.destination.name} (${preview.destination.provider}: ${preview.destination.external_assignment_id})`
+                : "Not linked to an LMS gradebook item"}
+            </dd>
+          </div>
+          <div className="rounded border border-slate-200 bg-slate-50 px-3 py-2">
+            <dt className="text-xs font-semibold uppercase tracking-wide text-slate-600">Revision currency</dt>
+            <dd className="mt-1 text-sm text-slate-900">{revisionReadiness}</dd>
+          </div>
+          <div className="rounded border border-slate-200 bg-slate-50 px-3 py-2">
+            <dt className="text-xs font-semibold uppercase tracking-wide text-slate-600">
+              {isPdfAssignment ? "Exportable approved totals" : "Export write count"}
+            </dt>
+            <dd className="mt-1 text-sm text-slate-900">
+              {preview ? exportWriteLabel : "Unavailable until the preview loads"}
+            </dd>
+          </div>
+        </dl>
+      </section>
 
       {release !== null && release.supported !== false && (
         <section
@@ -441,22 +682,47 @@ export function ReviewPage() {
             </p>
           ) : (
             <>
-              <p className="text-sm text-slate-700">
-                Releasing makes each learner's own per-question scores,
-                applied rubric items, and comments visible on their coursework.
-                This does not send anything to the LMS and cannot be undone.
-              </p>
+              <div className="space-y-2 text-sm text-slate-700">
+                <p>
+                  Current release scope: {releaseScopeLabel}. Release affects the learner
+                  or learners attached to that work; each sees only their own
+                  per-question scores, applied rubric items, and comments on their coursework.
+                </p>
+                <p>
+                  Incomplete work is included: graded parts can appear as a partial
+                  score, while ungraded questions remain ungraded rather than zero.
+                  {" "}{missingReleaseBehavior} This does not send anything to the LMS
+                  and cannot be undone.
+                </p>
+              </div>
               {canReleaseGrades && (
                 <ConfirmAction
                   actionLabel="Release grades to learners"
                   confirmLabel="Yes, release grades"
                   busyLabel="Releasing…"
                   description={
-                    <p>
-                      Release all current grades to learners? They will see
-                      per-question scores, rubric selections, and feedback.
-                      This cannot be undone.
-                    </p>
+                    <div className="space-y-2">
+                      <p>
+                        Release grades now? Current release scope is {releaseScopeLabel};
+                        the learner or learners attached to that work are affected.
+                      </p>
+                      <ul className="list-disc space-y-1 pl-5">
+                        <li>{fullyGradedLabel} will show complete scores.</li>
+                        <li>
+                          {incompleteLabel} {counts.incomplete === 1 ? "is" : "are"} included:
+                          graded parts become visible as partial scores, and ungraded questions
+                          remain ungraded — not zero.
+                        </li>
+                        <li>
+                          {missingLabel} and {excludedLabel}: {missingReleaseBehavior}
+                        </li>
+                      </ul>
+                      <p>
+                        Each affected learner sees only their own per-question scores,
+                        applied rubric items, and comments. This does not write to the LMS
+                        and cannot be undone.
+                      </p>
+                    </div>
                   }
                   busy={releaseBusy}
                   error={releaseError}
@@ -470,11 +736,11 @@ export function ReviewPage() {
 
       {approval && (
         <section
-          aria-label="Review approval and export preview"
+          aria-labelledby="review-approval-heading"
           className="space-y-3 rounded-lg border border-slate-200 bg-white p-4"
         >
           <div className="flex flex-wrap items-center gap-3">
-            <h2 className="text-sm font-semibold text-slate-800">
+            <h2 id="review-approval-heading" className="text-sm font-semibold text-slate-800">
               Review approval
             </h2>
             {approval.blockers.length > 0 ? (
@@ -531,22 +797,29 @@ export function ReviewPage() {
               <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-600">
                 Export preview
               </h3>
-              <p className="text-sm text-slate-700">
-                Destination:{" "}
-                {preview.destination ? (
-                  <>
-                    <strong>{preview.destination.name}</strong> (
-                    {preview.destination.provider}:{" "}
-                    {preview.destination.external_assignment_id})
-                  </>
-                ) : (
-                  "assignment not linked to an LMS gradebook item"
-                )}
-                {" — "}
-                {preview.students.length} student
-                {preview.students.length === 1 ? "" : "s"} · revision{" "}
-                {preview.grading_revision}
-              </p>
+              <div className="space-y-1 text-sm text-slate-700">
+                <p>
+                  Destination:{" "}
+                  {preview.destination ? (
+                    <>
+                      <strong>{preview.destination.name}</strong> (
+                      {preview.destination.provider}:{" "}
+                      {preview.destination.external_assignment_id})
+                    </>
+                  ) : (
+                    "assignment not linked to an LMS gradebook item"
+                  )}
+                </p>
+                <p>
+                  Export scope now: {exportCountTerm} is {exportWriteLabel} at revision{" "}
+                  {preview.grading_revision}.
+                </p>
+                <p>
+                  Excluded from this export: {exportIncompleteLabel},{" "}
+                  {exportMissingLabel}, and {exportExcludedLabel}. No zeros are written
+                  for work excluded from export.
+                </p>
+              </div>
               {preview.students.length > 0 && (
                 <details className="mt-2">
                   <summary className="cursor-pointer py-1 text-sm text-sky-700 underline underline-offset-2 hover:text-sky-900 focus-visible:outline-2 focus-visible:outline-sky-600">
@@ -582,8 +855,8 @@ export function ReviewPage() {
               ) : (
                 "the LMS"
               )}
-              . Requires a current approval; missing and incomplete work
-              is never exported.
+              . Requires a current approval. Incomplete, missing, and excluded
+              work is never exported or zero-filled.
             </p>
             {canExportGrades && (
               <div className="mt-2">
@@ -592,11 +865,19 @@ export function ReviewPage() {
                   confirmLabel="Yes, export grades"
                   busyLabel="Starting export…"
                   description={
-                    <p>
-                      Export approved grades to the linked LMS assignment?
-                      This writes the totals approved for the current review
-                      revision. Missing and incomplete work is never exported.
-                    </p>
+                    <div className="space-y-2">
+                      <p>
+                        Export {exportWriteLabel} — the current {exportCountTerm} — to{" "}
+                        {preview?.destination ? <strong>{preview.destination.name}</strong> : "the linked LMS assignment"}?
+                        This uses the totals approved for review revision{" "}
+                        {preview?.grading_revision ?? approval.grading_revision}.
+                      </p>
+                      <p>
+                        Excluded from this export: {exportIncompleteLabel},{" "}
+                        {exportMissingLabel}, and {exportExcludedLabel}. CornMark does not
+                        write zeros for them.
+                      </p>
+                    </div>
                   }
                   disabled={!canStartExport}
                   disabledReason={exportDisabledReason}
@@ -823,126 +1104,6 @@ export function ReviewPage() {
         ) : null}
       </section>
 
-      {data.complete_count === 0 ? (
-        <EmptyState
-          title="No fully graded eligible submissions yet"
-          description="Statistics appear once every scored question is graded for an eligible submission."
-        />
-      ) : (
-        <>
-          <section aria-label="Total score statistics" className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-            <Stat label="Students" value={String(totals.count)} />
-            <Stat label="Mean" value={totals.mean} />
-            <Stat label="Median" value={totals.median} />
-            <Stat label="Std dev" value={totals.stddev} />
-            <Stat label="Min" value={totals.min} />
-            <Stat label="Max" value={totals.max} />
-          </section>
-
-          <section aria-label="Score histogram">
-            <h2 className="mb-2 text-sm font-semibold text-slate-800">
-              Total score histogram
-            </h2>
-            <ul className="space-y-1">
-              {histogram.map((b) => (
-                <li key={`${b.lower}-${b.upper}`} className="flex items-center gap-2 text-xs">
-                  <span className="w-28 shrink-0 text-right text-slate-600">
-                    {b.lower}–{b.upper}
-                  </span>
-                  <span
-                    className="h-4 rounded bg-sky-500"
-                    style={{ width: `${maxBucket ? (b.count / maxBucket) * 60 : 0}%`, minWidth: b.count ? 4 : 0 }}
-                    aria-hidden="true"
-                  />
-                  <span className="text-slate-700">{b.count}</span>
-                </li>
-              ))}
-            </ul>
-          </section>
-        </>
-      )}
-
-      <section aria-label="Per-question breakdown">
-        <h2 className="mb-2 text-sm font-semibold text-slate-800">
-          Per-question breakdown
-        </h2>
-        <ScrollRegion label="Per-question breakdown table" className="overflow-x-auto rounded-lg border border-slate-200">
-          <table className="w-full text-left text-sm tabular-nums">
-            <thead className="border-b border-slate-200 bg-slate-50">
-              <tr>
-                <th scope="col" className="px-3 py-2 text-left font-semibold">Question</th>
-                <th scope="col" className="px-3 py-2 text-left font-semibold">Points</th>
-                <th scope="col" className="px-3 py-2 text-left font-semibold">n</th>
-                <th scope="col" className="px-3 py-2 text-left font-semibold">Mean</th>
-                <th scope="col" className="px-3 py-2 text-left font-semibold">Median</th>
-                <th scope="col" className="px-3 py-2 text-left font-semibold">Std dev</th>
-                <th scope="col" className="px-3 py-2 text-left font-semibold">Min</th>
-                <th scope="col" className="px-3 py-2 text-left font-semibold">Max</th>
-              </tr>
-            </thead>
-            <tbody>
-              {per_question.map((q) => (
-                <tr key={q.question_id} className="border-t border-slate-100">
-                  <th scope="row" className="px-3 py-2 text-left font-normal">{q.title}</th>
-                  <td className="px-3 py-2">{q.points ?? "—"}</td>
-                  <td className="px-3 py-2">{q.count}</td>
-                  <td className="px-3 py-2">{q.mean ?? "—"}</td>
-                  <td className="px-3 py-2">{q.median ?? "—"}</td>
-                  <td className="px-3 py-2">{q.stddev ?? "—"}</td>
-                  <td className="px-3 py-2">{q.min ?? "—"}</td>
-                  <td className="px-3 py-2">{q.max ?? "—"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </ScrollRegion>
-      </section>
-
-      <section aria-label="Student totals">
-        <h2 className="mb-2 text-sm font-semibold text-slate-800">
-          Student totals
-        </h2>
-        <ScrollRegion label="Student totals table" className="overflow-x-auto rounded-lg border border-slate-200">
-          <table className="w-full text-left text-sm tabular-nums">
-            <thead className="border-b border-slate-200 bg-slate-50">
-              <tr>
-                <th scope="col" className="px-3 py-2 text-left font-semibold">Student</th>
-                <th scope="col" className="px-3 py-2 text-left font-semibold">State</th>
-                <th scope="col" className="px-3 py-2 font-semibold text-right">Total</th>
-              </tr>
-            </thead>
-            <tbody>
-              {students.map((s) => (
-                <tr key={s.submission_id} className="border-t border-slate-100">
-                  <th scope="row" className="px-3 py-2 text-left font-normal">
-                    <InlineRouterLink to={`/courses/${courseId}/assignments/${aid}/grading/${s.version_id}${
-                        s.first_ungraded_question_id !== null
-                          ? `?question=${s.first_ungraded_question_id}`
-                          : ""
-                      }`}>
-                      {s.student_name}
-                    </InlineRouterLink>
-                  </th>
-                  <td className="px-3 py-2">
-                    <span
-                      className={
-                        s.state === "complete"
-                          ? "rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-xs text-emerald-800"
-                          : "rounded-full border border-sky-300 bg-sky-50 px-2 py-0.5 text-xs text-sky-800"
-                      }
-                    >
-                      {s.state === "complete" ? "Complete" : "Incomplete"}
-                    </span>
-                  </td>
-                  <td className="px-3 py-2 text-right">
-                    {s.total !== null ? formatPoints(s.total) : "—"}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </ScrollRegion>
-      </section>
     </div>
   );
 }
