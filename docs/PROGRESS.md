@@ -2,6 +2,14 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## Course settings section tabs (branch `devin/course-settings-tabs`, 2026-12-25)
+
+- **Task** — user-requested course-settings information-architecture cleanup: replace the single long page of four simultaneous forms with a four-tab sub-navigation.
+- **Change** — the course settings page now exposes **Course**, **Permissions**, **Grading**, and **Rubric defaults** tabs. Only the selected tab panel is visible or exposed to assistive technology; inactive panels remain mounted but hidden so unsaved edits in another section are preserved while staff move between sections. The tabs implement the expected keyboard model (roving Tab stop, ArrowLeft/ArrowRight with wrapping, Home, and End), expose accurate `tab`/`tabpanel` relationships, and keep panels focusable for keyboard and screen-reader navigation. Switching directly to another course resets the page to the Course tab. No backend, authorization, API-contract, or settings-save behavior changed.
+- **Docs/tests** — the staff-permissions help article now points readers to the Permissions tab. Course-settings component coverage verifies tab order/relationships, one-visible-panel behavior, mouse and keyboard selection, TA read-only panels, section-specific save payloads, and preservation of unsaved grading edits while other sections are saved.
+- **Verification** — focused `cd frontend && pnpm exec vitest run src/pages/CourseSettingsPage.test.tsx` passed (**14/14**); full `git diff --check && pnpm typecheck && pnpm lint && pnpm test && pnpm build`: diff/typecheck/lint clean, **140 files / 1484 tests passed**, and build succeeded with only the pre-existing large-chunk warning.
+- **Not applicable / not run** — backend checks and API drift checks: frontend-only presentation/interaction/help-copy changes with no backend, serializer, URL, or contract artifact change. Live browser workflows were not run because this change is covered by jsdom interaction/accessibility assertions and does not alter backend integration.
+
 ## Staff assessment list name/points columns no-wrap (branch `devin/staff-table-nowrap`, 2026-12-25)
 
 - **Task** — user-requested minor staff UI change: prevent wrapping in the first two columns (assessment name and points) on the staff Exams, Assignments, Quizzes, and Code projects list pages.

@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
-import type { FormEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import type { FormEvent, KeyboardEvent } from "react";
 import { useParams } from "react-router";
 
 import {
@@ -42,6 +42,15 @@ type TermValue = (typeof TERMS)[number]["value"];
 type RubricScoringMode = CourseSettings["rubric_default_scoring_mode"];
 type GradingSetupPolicy = CourseSettings["grading_setup_edit_policy"];
 type StaffActionPolicy = CourseSettings["grade_release_policy"];
+
+const SETTINGS_SECTIONS = [
+  { id: "course", label: "Course" },
+  { id: "permissions", label: "Permissions" },
+  { id: "grading", label: "Grading" },
+  { id: "rubric-defaults", label: "Rubric defaults" },
+] as const;
+
+type SettingsSection = (typeof SETTINGS_SECTIONS)[number]["id"];
 
 const GRADING_SETUP_POLICIES: { value: GradingSetupPolicy; label: string }[] = [
   { value: "instructors_only", label: "Instructors only" },
@@ -181,6 +190,9 @@ const RUBRIC_DEFAULT_FIELD_TARGETS = {
 export function CourseSettingsPage() {
   usePageTitle("Course settings");
   const { courseId } = useParams<{ courseId: string }>();
+  const [activeSection, setActiveSection] = useState<SettingsSection>("course");
+  const settingsTabIdBase = useId();
+  const settingsTabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const [course, setCourse] = useState<CourseDetail | null>(null);
   const [settings, setSettings] = useState<CourseSettings | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -335,6 +347,7 @@ export function CourseSettingsPage() {
     setSavingGrading(false);
     setSavingRubricDefaults(false);
     setConfirmingReset(false);
+    setActiveSection("course");
   }
 
   if (error && !settings) {
@@ -354,6 +367,26 @@ export function CourseSettingsPage() {
 
   const isInstructor = course.role === "instructor";
   const hasLms = course.has_lms;
+
+  function handleSettingsTabKeyDown(
+    event: KeyboardEvent<HTMLButtonElement>,
+    index: number,
+  ) {
+    let nextIndex: number | null = null;
+    if (event.key === "ArrowRight") {
+      nextIndex = (index + 1) % SETTINGS_SECTIONS.length;
+    } else if (event.key === "ArrowLeft") {
+      nextIndex = (index - 1 + SETTINGS_SECTIONS.length) % SETTINGS_SECTIONS.length;
+    } else if (event.key === "Home") {
+      nextIndex = 0;
+    } else if (event.key === "End") {
+      nextIndex = SETTINGS_SECTIONS.length - 1;
+    }
+    if (nextIndex === null) return;
+    event.preventDefault();
+    setActiveSection(SETTINGS_SECTIONS[nextIndex].id);
+    settingsTabRefs.current[nextIndex]?.focus();
+  }
 
   async function handleSave(event: FormEvent) {
     event.preventDefault();
@@ -562,7 +595,47 @@ export function CourseSettingsPage() {
         <InlineError panel>{error}</InlineError>
       ) : null}
 
-      <section aria-labelledby="course-settings-heading" className="space-y-4">
+      <div
+        role="tablist"
+        aria-label="Course settings sections"
+        className="flex flex-wrap gap-x-4 gap-y-1 border-b border-slate-200"
+      >
+        {SETTINGS_SECTIONS.map((section, index) => {
+          const selected = section.id === activeSection;
+          return (
+            <button
+              key={section.id}
+              ref={(element) => {
+                settingsTabRefs.current[index] = element;
+              }}
+              id={`${settingsTabIdBase}-tab-${section.id}`}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              aria-controls={`${settingsTabIdBase}-panel-${section.id}`}
+              tabIndex={selected ? 0 : -1}
+              onClick={() => setActiveSection(section.id)}
+              onKeyDown={(event) => handleSettingsTabKeyDown(event, index)}
+              className={`-mb-px border-b-2 px-1 pb-2 text-sm font-medium ${
+                selected
+                  ? "border-sky-600 text-sky-700"
+                  : "border-transparent text-slate-600 hover:border-slate-300 hover:text-slate-900"
+              }`}
+            >
+              {section.label}
+            </button>
+          );
+        })}
+      </div>
+
+      <section
+        id={`${settingsTabIdBase}-panel-course`}
+        role="tabpanel"
+        aria-labelledby={`${settingsTabIdBase}-tab-course`}
+        hidden={activeSection !== "course"}
+        tabIndex={0}
+        className="space-y-4"
+      >
         <div>
           <h2 id="course-settings-heading" className="text-lg font-semibold">
             Course settings
@@ -768,7 +841,14 @@ export function CourseSettingsPage() {
         )}
       </section>
 
-      <section aria-labelledby="course-permissions-heading" className="space-y-4">
+      <section
+        id={`${settingsTabIdBase}-panel-permissions`}
+        role="tabpanel"
+        aria-labelledby={`${settingsTabIdBase}-tab-permissions`}
+        hidden={activeSection !== "permissions"}
+        tabIndex={0}
+        className="space-y-4"
+      >
         <div>
           <h2 id="course-permissions-heading" className="text-lg font-semibold">
             Course permissions
@@ -931,7 +1011,14 @@ export function CourseSettingsPage() {
         )}
       </section>
 
-      <section aria-labelledby="grading-settings-heading" className="space-y-4">
+      <section
+        id={`${settingsTabIdBase}-panel-grading`}
+        role="tabpanel"
+        aria-labelledby={`${settingsTabIdBase}-tab-grading`}
+        hidden={activeSection !== "grading"}
+        tabIndex={0}
+        className="space-y-4"
+      >
         <div>
           <h2 id="grading-settings-heading" className="text-lg font-semibold">
             Grading settings
@@ -1032,7 +1119,14 @@ export function CourseSettingsPage() {
         )}
       </section>
 
-      <section aria-labelledby="rubric-defaults-heading" className="space-y-4">
+      <section
+        id={`${settingsTabIdBase}-panel-rubric-defaults`}
+        role="tabpanel"
+        aria-labelledby={`${settingsTabIdBase}-tab-rubric-defaults`}
+        hidden={activeSection !== "rubric-defaults"}
+        tabIndex={0}
+        className="space-y-4"
+      >
         <div>
           <h2 id="rubric-defaults-heading" className="text-lg font-semibold">
             Rubric defaults
