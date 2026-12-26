@@ -17,7 +17,7 @@ You can also use **Duplicate / import** to copy an exam into this course when th
 
 Upload scanned exam PDFs from **Batches**. If a batch is held for a version choice, select the matching template version; before packets exist the version can be changed. You can inspect rendered batch and packet pages, correct page order, and delete a batch when CornMark permits it — deletion is refused while processing or once confirmed grading provenance exists. OCR runs automatically after a batch splits.
 
-On **Verify matches**, OCR only suggests identity. Confirm correct suggestions, override incorrect ones, manually resolve unmatched packets, or unconfirm a mistaken match before grading. Confirmed packets become gradable submissions; unconfirmed candidates stay out of grading, review approval, and export.
+On **Verify matches**, OCR only suggests identity. Confirm correct suggestions, override incorrect ones, manually resolve unmatched packets, or unconfirm a mistaken match before grading. Packet selections persist across pages and filters so you can stage work with the visible-page selection controls, review the exact staged packet/batch list, and remove mistakes before explicitly confirming anything; failed bulk items remain selected for recovery. Confirmed packets become gradable submissions; unconfirmed candidates stay out of grading, review approval, and export.
 
 ## Grading
 
