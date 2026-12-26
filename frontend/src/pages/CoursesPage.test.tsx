@@ -852,7 +852,7 @@ describe("CourseExamsPage", () => {
 });
 
 describe("CourseOverviewPage", () => {
-  it("shows roster/join stats and assignment mapping status with grade links", async () => {
+  it("shows roster/join stats and assignment mapping badges with grade links", async () => {
     stubApi({
       "/api/v1/courses/c1/": {
         ...COURSE,
@@ -1110,20 +1110,31 @@ describe("CourseOverviewPage", () => {
     expect(screen.getByText("Needs review").parentElement).toHaveTextContent("1");
     expect(screen.getByText("Missing IDs").parentElement).toHaveTextContent("1");
 
-    expect(screen.getByRole("cell", { name: "Midterm Open" })).toBeInTheDocument();
+    const midtermNameCell = screen.getByRole("cell", { name: "Midterm Open Exam" });
+    expect(midtermNameCell).toHaveClass("whitespace-nowrap");
+    expect(screen.getByRole("cell", { name: "50.00 pts" })).toHaveClass(
+      "whitespace-nowrap",
+    );
     // The draft code project drives its assignment's chip, not the
     // Canvas published flag.
-    expect(screen.getByRole("cell", { name: "Build a parser Draft" })).toBeInTheDocument();
-    expect(screen.getByRole("cell", { name: "Exam" })).toBeInTheDocument();
     expect(
-      screen.getAllByRole("cell", { name: "Code project" }),
-    ).toHaveLength(2);
-    expect(screen.getByRole("cell", { name: "Quiz" })).toBeInTheDocument();
-    expect(screen.getByRole("cell", { name: "Assignment" })).toBeInTheDocument();
-    expect(screen.getByRole("cell", { name: "Unmapped" })).toBeInTheDocument();
-    expect(screen.getByRole("cell", { name: "Quiz 1 Draft" })).toBeInTheDocument();
-    expect(screen.getByRole("cell", { name: "Lab report Open" })).toBeInTheDocument();
-    expect(screen.getByRole("cell", { name: "Capstone Open" })).toBeInTheDocument();
+      screen.getByRole("cell", { name: "Build a parser Draft Code project" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("columnheader", { name: "CornMark mapping" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("Exam")).toBeInTheDocument();
+    expect(screen.getAllByText("Code project")).toHaveLength(2);
+    expect(screen.getByText("Quiz")).toBeInTheDocument();
+    expect(screen.getByText("Assignment")).toBeInTheDocument();
+    expect(screen.getByText("Unmapped")).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "Quiz 1 Draft Quiz" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("cell", { name: "Lab report Open Assignment" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("cell", { name: "Capstone Open Code project" }),
+    ).toBeInTheDocument();
 
     // Grade shows only for the published code project with submissions;
     // the draft project gets View alone. The exam's action is the last
@@ -1391,9 +1402,15 @@ describe("CourseOverviewPage", () => {
     renderApp("/courses/c1");
 
     const stateBadge = (await screen.findAllByText("Open"))[0];
-    // Each row keeps its compact badge, but the explanation is stated once
+    // Each row keeps its compact badges, but the explanation is stated once
     // for the whole table rather than repeating in every row.
+    expect(screen.getAllByText("Unmapped")).toHaveLength(2);
     expect(screen.getAllByText("Unlinked")).toHaveLength(2);
+    const firstUnmapped = screen.getAllByText("Unmapped")[0];
+    const firstUnlinked = screen.getAllByText("Unlinked")[0];
+    expect(
+      firstUnmapped.compareDocumentPosition(firstUnlinked) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     const notes = screen.getAllByText(
       "Assignments marked Unlinked were created in CornMark; link them through LTI before grade export or submission import.",
     );
