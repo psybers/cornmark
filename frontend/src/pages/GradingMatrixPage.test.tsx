@@ -349,15 +349,12 @@ describe("GradingMatrixPage", () => {
     });
     renderApp();
     await screen.findByText("Amy First");
-    // Column headers also carry the "Answer groups" link; read the
-    // question title from the header button.
     const headers = screen
       .getAllByRole("columnheader")
-      .map(
-        (h) =>
-          h.querySelector("button")?.textContent ?? h.textContent ?? "",
-      );
-    expect(headers.slice(0, 4)).toEqual(["Student", "Status", "Part B", "Part A"]);
+      .map((h) => h.textContent ?? "");
+    expect(headers.slice(0, 2)).toEqual(["Student", "Status"]);
+    expect(headers[2]).toMatch(/^Part B/);
+    expect(headers[3]).toMatch(/^Part A/);
   });
 
   it("hides the answer-groups links when the assignment does not support them", async () => {
@@ -455,6 +452,111 @@ describe("GradingMatrixPage", () => {
     expect(within(missingRow).queryByRole("link")).not.toBeInTheDocument();
     const erinRow = screen.getByText("Excluded Erin").closest("tr")!;
     expect(within(erinRow).queryByRole("link", { name: "Excluded Erin" })).not.toBeInTheDocument();
+  });
+
+  it("keeps question titles separate from explicit next-ungraded actions", async () => {
+    const { calls } = stubApi();
+    renderApp();
+    await screen.findByText("Amy First");
+
+    expect(screen.queryByRole("button", { name: "Part A" })).not.toBeInTheDocument();
+    const action = screen.getByRole("button", { name: "Next ungraded for Part A" });
+    expect(action).toHaveTextContent("Next ungraded");
+    await userEvent.click(action);
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (c) =>
+            c.url.includes("/grading/next-ungraded/") &&
+            c.url.includes("question_id=11"),
+        ),
+      ).toBe(true),
+    );
+  });
+
+  it("keeps student identity cells sticky during horizontal scrolling", async () => {
+    stubApi();
+    renderApp();
+    await screen.findByText("Amy First");
+
+    expect(screen.getByRole("columnheader", { name: "Student" })).toHaveClass(
+      "sticky",
+      "left-0",
+      "bg-slate-50",
+    );
+    expect(screen.getByRole("rowheader", { name: "Amy First" })).toHaveClass(
+      "sticky",
+      "left-0",
+      "bg-white",
+    );
+  });
+
+  it("submits student search through the API across matrix pages", async () => {
+    const { calls } = stubApi();
+    renderApp();
+    await screen.findByText("Amy First");
+
+    await userEvent.type(screen.getByLabelText("Student search"), "amy");
+    await userEvent.click(screen.getByRole("button", { name: "Search" }));
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (c) => c.url.includes("/grading/matrix/") && c.url.includes("search=amy"),
+        ),
+      ).toBe(true),
+    );
+  });
+
+  it("clears an active student search and resets to the first page", async () => {
+    const { calls } = stubApi();
+    renderApp("/courses/c1/assignments/7/grading-matrix?search=amy&page=2");
+    await screen.findByText("Amy First");
+
+    await userEvent.click(screen.getByRole("button", { name: "Clear search" }));
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (c) =>
+            c.url.includes("/grading/matrix/") &&
+            !c.url.includes("search=") &&
+            !c.url.includes("page=2"),
+        ),
+      ).toBe(true),
+    );
+  });
+
+  it("applies student sorting through the API", async () => {
+    const { calls } = stubApi();
+    renderApp();
+    await screen.findByText("Amy First");
+
+    await userEvent.selectOptions(screen.getByLabelText("Student sort"), "name_desc");
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (c) => c.url.includes("/grading/matrix/") && c.url.includes("sort=name_desc"),
+        ),
+      ).toBe(true),
+    );
+  });
+
+  it("jumps to a question column with a keyboard-operable selector", async () => {
+    const scrollIntoView = vi.fn();
+    const original = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = scrollIntoView;
+    try {
+      stubApi();
+      renderApp();
+      await screen.findByText("Amy First");
+
+      await userEvent.selectOptions(screen.getByLabelText("Question"), "12");
+      await userEvent.click(screen.getByRole("button", { name: "Jump to question" }));
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest", inline: "start" });
+      expect(screen.getByLabelText("Question")).toHaveValue("12");
+      expect(document.getElementById("matrix-question-12")).toHaveFocus();
+    } finally {
+      HTMLElement.prototype.scrollIntoView = original;
+    }
   });
 
   it("navigates to the advisory next-ungraded target", async () => {

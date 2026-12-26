@@ -1431,7 +1431,10 @@ export interface paths {
          *     ``state`` filters submission conditions (submitted, missing,
          *     excluded, import_failed, pending_replacement); ``result_status``
          *     keeps rows with a matching eligible cell state (draft, graded,
-         *     ungraded, complete). Members read; advisory only.
+         *     ungraded, complete). ``search`` case-insensitively matches the
+         *     visible student/group label across all pages without weakening
+         *     anonymous-grading display boundaries; ``sort`` chooses ascending or
+         *     descending visible-label order. Members read; advisory only.
          */
         get: operations["courses_assignments_grading_matrix_retrieve"];
         put?: never;
@@ -17820,6 +17823,10 @@ export interface operations {
                 page_size?: number;
                 /** @description Result-state filter over gradable rows: all (default), draft, graded, ungraded, complete. */
                 result_status?: "all" | "complete" | "draft" | "graded" | "ungraded";
+                /** @description Case-insensitive substring match on the visible student/group label across all matrix pages (max 100 characters). */
+                search?: string;
+                /** @description Student row sort: name_asc (default) or name_desc. */
+                sort?: "name_asc" | "name_desc";
                 /** @description Submission-state filter: all (default), submitted, missing, excluded, import_failed, pending_replacement. */
                 state?: "all" | "excluded" | "import_failed" | "missing" | "pending_replacement" | "submitted";
             };
