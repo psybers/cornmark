@@ -99,6 +99,13 @@ def test_garbage_page_text_rows_are_reset_for_reextraction() -> None:
     executor = MigrationExecutor(connection)
     executor.migrate(MIGRATE_TO)
 
+    # Migration regression tests share each xdist worker database with
+    # later test files. Return that database to the current leaf migrations
+    # after exercising the historical migration, so current models never run
+    # against a rolled-back schema.
+    executor = MigrationExecutor(connection)
+    executor.migrate(executor.loader.graph.leaf_nodes())
+
     def state(row: SubmissionFile) -> tuple[str, list[object]]:
         row.refresh_from_db()
         return row.page_text_status, row.page_texts
