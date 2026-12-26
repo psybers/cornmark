@@ -36,6 +36,17 @@ import { STAFF_HELP } from "../lib/helpTargets";
 import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
 
+function hasConfirmableSuggestion(packet: ExamPacketMatch): boolean {
+  return (
+    packet.suggestion?.status === "suggested" &&
+    packet.suggested_enrollment_id != null
+  );
+}
+
+function comparePackets(a: ExamPacketMatch, b: ExamPacketMatch): number {
+  return a.batch_id - b.batch_id || a.packet_index - b.packet_index;
+}
+
 const STATUS_FILTERS = [
   { value: "", label: "All" },
   { value: "candidate", label: "Unmatched" },
@@ -72,7 +83,9 @@ export function VerifyMatchesPage() {
   const [verificationError, setVerificationError] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [selectedPacketsById, setSelectedPacketsById] = useState<
+    Map<number, ExamPacketMatch>
+  >(new Map());
   const [bulkMode, setBulkMode] = useState<"confirm" | null>(null);
   const [bulkPicks, setBulkPicks] = useState<Map<number, RosterEnrollment>>(
     new Map(),
@@ -149,11 +162,52 @@ export function VerifyMatchesPage() {
     setPage(1);
   };
 
-  const selectedPackets = packets.filter((p) => selected.has(p.id));
-  const suggestedPicks = selectedPackets.filter(
-    (p) =>
-      p.suggestion?.status === "suggested" && p.suggested_enrollment_id != null,
-  );
+  const visiblePacketsById = new Map(packets.map((p) => [p.id, p]));
+  const selectedPackets = [...selectedPacketsById.values()]
+    .map((stored) => visiblePacketsById.get(stored.id) ?? stored)
+    .sort(comparePackets);
+  const visibleSelectedCount = packets.filter((p) =>
+    selectedPacketsById.has(p.id),
+  ).length;
+  const visibleSuggestedCount = packets.filter(hasConfirmableSuggestion).length;
+  const suggestedPicks = selectedPackets.filter(hasConfirmableSuggestion);
+
+  const setPacketSelected = (packet: ExamPacketMatch, on: boolean) => {
+    setSelectedPacketsById((prev) => {
+      const next = new Map(prev);
+      if (on) next.set(packet.id, packet);
+      else next.delete(packet.id);
+      return next;
+    });
+    if (!on) {
+      setBulkPicks((prev) => {
+        if (!prev.has(packet.id)) return prev;
+        const next = new Map(prev);
+        next.delete(packet.id);
+        return next;
+      });
+    }
+  };
+
+  const selectVisiblePackets = (onlySuggested: boolean) => {
+    setSelectedPacketsById((prev) => {
+      const next = new Map(prev);
+      for (const packet of packets) {
+        if (!onlySuggested || hasConfirmableSuggestion(packet)) {
+          next.set(packet.id, packet);
+        }
+      }
+      return next;
+    });
+  };
+
+  const clearSelection = () => {
+    setSelectedPacketsById(new Map());
+    setBulkPicks(new Map());
+    setBulkMode(null);
+    setBulkResult(null);
+    setBulkDetails(null);
+  };
 
   const runBulk = async (items: BulkMatchItem[]) => {
     setBulkBusy(true);
@@ -169,13 +223,13 @@ export function VerifyMatchesPage() {
       const failedIds = new Set(
         res.results.filter((r) => !r.ok).map((r) => r.packet_id),
       );
-      setSelected(
-        new Set(
-          items
-            .map((i) => i.packet_id)
-            .filter((id) => failedIds.has(id)),
-        ),
-      );
+      setSelectedPacketsById((prev) => {
+        const next = new Map(prev);
+        for (const item of items) {
+          if (!failedIds.has(item.packet_id)) next.delete(item.packet_id);
+        }
+        return next;
+      });
       if (failedIds.size > 0) {
         setBulkPicks(
           (m) => new Map([...m].filter(([id]) => failedIds.has(id))),
@@ -304,6 +358,50 @@ export function VerifyMatchesPage() {
         <InkToggle value={ink} onChange={setInk} />
       </div>
 
+      {isStaff ? (
+        <div className="space-y-1 rounded border border-slate-200 bg-slate-50 p-2 text-sm">
+          <div
+            className="flex flex-wrap items-center gap-2"
+            role="group"
+            aria-label="Packet selection controls"
+          >
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={
+                packets.length === 0 ||
+                packets.every((p) => selectedPacketsById.has(p.id))
+              }
+              onClick={() => selectVisiblePackets(false)}
+            >
+              Select visible packets
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={
+                visibleSuggestedCount === 0 ||
+                packets
+                  .filter(hasConfirmableSuggestion)
+                  .every((p) => selectedPacketsById.has(p.id))
+              }
+              onClick={() => selectVisiblePackets(true)}
+            >
+              Select visible packets with suggestions
+            </Button>
+            <StatusText as="span" className="text-xs text-slate-600">
+              {selectedPackets.length} selected across pages ·{" "}
+              {visibleSelectedCount} on this page
+            </StatusText>
+          </div>
+          <p className="text-xs text-slate-600">
+            Selections persist across pages and filters until removed or
+            successfully applied. Selecting packets only stages them for review;
+            it never confirms a match by itself.
+          </p>
+        </div>
+      ) : null}
+
       {error ? (
         <InlineError>{error}</InlineError>
       ) : null}
@@ -315,7 +413,12 @@ export function VerifyMatchesPage() {
       {selectedPackets.length > 0 && isStaff ? (
         <div className="fixed inset-x-4 bottom-3 z-20 mx-auto max-h-[60vh] max-w-6xl space-y-2 overflow-y-auto rounded-lg border border-slate-200 bg-white p-3 text-sm shadow-lg">
           <div className="flex flex-wrap items-center gap-2">
-            <span>{selectedPackets.length} selected</span>
+            <span>
+              {selectedPackets.length} selected across pages
+              <span className="ml-1 text-xs text-slate-600">
+                ({visibleSelectedCount} on this page)
+              </span>
+            </span>
             <Button variant="success" size="sm"
               disabled={bulkBusy || suggestedPicks.length === 0}
               onClick={() => {
@@ -345,6 +448,9 @@ export function VerifyMatchesPage() {
             >
               Confirm selected…
             </Button>
+            <Button variant="secondary" size="sm" onClick={clearSelection}>
+              Clear selection
+            </Button>
             {bulkMode ? (
               <Button variant="secondary" size="sm"
                 onClick={() => {
@@ -366,59 +472,80 @@ export function VerifyMatchesPage() {
             ) : null}
           </div>
 
+          <details className="rounded border border-slate-200 bg-slate-50 px-2 py-1">
+            <summary className="cursor-pointer py-1 text-xs font-medium text-slate-700">
+              Review selected packets and remove mistakes
+            </summary>
+            <ul className="mt-1 space-y-1">
+              {selectedPackets.map((p) => (
+                <li key={p.id} className="flex flex-wrap items-center gap-2">
+                  <span>
+                    Packet {p.packet_index + 1} · batch {p.batch_id}
+                    {p.version_label ? ` · v${p.version_label}` : ""}
+                    {p.status !== "candidate" ? ` · ${p.status}` : ""}
+                  </span>
+                  <Button
+                    variant="secondary"
+                    size="xs"
+                    type="button"
+                    aria-label={`Remove packet ${p.packet_index + 1} in batch ${p.batch_id} from selection`}
+                    onClick={() => setPacketSelected(p, false)}
+                  >
+                    Remove
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </details>
+
           {bulkMode === "confirm" ? (
             <div className="space-y-2">
-              {packets
-                .filter((p) => selected.has(p.id))
-                .map((p) => {
-                  const pick = bulkPicks.get(p.id);
-                  return (
-                    <div
-                      key={p.id}
-                      className="rounded border border-slate-200 p-2"
-                    >
-                      <p className="font-medium">
-                        Packet {p.packet_index + 1}
-                        <span className="ml-2 text-xs font-normal text-slate-600">
-                          batch {p.batch_id}
-                          {p.version_label ? ` · v${p.version_label}` : ""}
-                          {p.status !== "candidate"
-                            ? ` · currently ${p.status}`
-                            : ""}
+              {selectedPackets.map((p) => {
+                const pick = bulkPicks.get(p.id);
+                return (
+                  <div key={p.id} className="rounded border border-slate-200 p-2">
+                    <p className="font-medium">
+                      Packet {p.packet_index + 1}
+                      <span className="ml-2 text-xs font-normal text-slate-600">
+                        batch {p.batch_id}
+                        {p.version_label ? ` · v${p.version_label}` : ""}
+                        {p.status !== "candidate" ? ` · currently ${p.status}` : ""}
+                      </span>
+                    </p>
+                    {pick ? (
+                      <p className="mt-1 flex items-center gap-2">
+                        <span>
+                          → <strong>{pick.student_name}</strong>
                         </span>
+                        <Button
+                          variant="text"
+                          size="xs"
+                          type="button"
+                          onClick={() =>
+                            setBulkPicks((m) => {
+                              const next = new Map(m);
+                              next.delete(p.id);
+                              return next;
+                            })
+                          }
+                        >
+                          change
+                        </Button>
                       </p>
-                      {pick ? (
-                        <p className="mt-1 flex items-center gap-2">
-                          <span>
-                            → <strong>{pick.student_name}</strong>
-                          </span>
-                          <Button variant="text" size="xs"
-                            type="button"
-                            onClick={() =>
-                              setBulkPicks((m) => {
-                                const next = new Map(m);
-                                next.delete(p.id);
-                                return next;
-                              })
-                            }
-                          >
-                            change
-                          </Button>
-                        </p>
-                      ) : (
-                        <div className="mt-1">
-                          <RosterPicker
-                            courseId={courseId!}
-                            actionLabel="Assign"
-                            onPick={(e) =>
-                              setBulkPicks((m) => new Map(m).set(p.id, e))
-                            }
-                          />
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
+                    ) : (
+                      <div className="mt-1">
+                        <RosterPicker
+                          courseId={courseId!}
+                          actionLabel="Assign"
+                          onPick={(e) =>
+                            setBulkPicks((m) => new Map(m).set(p.id, e))
+                          }
+                        />
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
               <Button variant="primary" size="sm"
                 disabled={
                   bulkBusy || bulkPicks.size !== selectedPackets.length
@@ -458,7 +585,7 @@ export function VerifyMatchesPage() {
             {bulkDetails
               .filter((r) => !r.ok)
               .map((r) => {
-                const p = packets.find((x) => x.id === r.packet_id);
+                const p = selectedPackets.find((x) => x.id === r.packet_id);
                 return (
                   <li key={r.packet_id}>
                     <strong>
@@ -484,17 +611,10 @@ export function VerifyMatchesPage() {
             packet={p}
             canEdit={isStaff}
             ink={ink}
-            selected={selected.has(p.id)}
-            onToggleSelect={(id, on) =>
-              setSelected((prev) => {
-                const next = new Set(prev);
-                if (on) next.add(id);
-                else next.delete(id);
-                return next;
-              })
-            }
+            selected={selectedPacketsById.has(p.id)}
+            onToggleSelect={setPacketSelected}
             onChanged={() => {
-              setSelected(new Set());
+              setPacketSelected(p, false);
               void load();
             }}
           />
@@ -619,7 +739,7 @@ function PacketCard({
   canEdit: boolean;
   ink: InkVariant;
   selected: boolean;
-  onToggleSelect: (id: number, on: boolean) => void;
+  onToggleSelect: (packet: ExamPacketMatch, on: boolean) => void;
   onChanged: () => void;
 }) {
   const [crops, setCrops] = useState<IdentityCrop[] | null>(null);
@@ -704,8 +824,8 @@ function PacketCard({
           <input
             type="checkbox"
             checked={selected}
-            onChange={(e) => onToggleSelect(packet.id, e.target.checked)}
-            aria-label={`Select packet ${packet.packet_index + 1}`}
+            onChange={(e) => onToggleSelect(packet, e.target.checked)}
+            aria-label={`Select packet ${packet.packet_index + 1} from batch ${packet.batch_id}`}
           />
           <h2 className="font-medium">
             Packet {packet.packet_index + 1}
