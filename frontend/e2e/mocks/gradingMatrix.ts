@@ -179,7 +179,7 @@ function denseFixture() {
     // result set, so a page 2 exists and pagination controls render.
     results: rows.slice(0, 50),
   };
-  return { matrix, progress: progressFor(rows, questions) };
+  return { matrix, progress: progressFor(rows, questions), rows };
 }
 
 function smallFixture() {
@@ -188,6 +188,7 @@ function smallFixture() {
   return {
     matrix: SMALL_MATRIX,
     progress: progressFor(rows as ReturnType<typeof denseRows>, questions),
+    rows,
   };
 }
 
@@ -204,9 +205,20 @@ export async function mockMatrixApis(page: Page, opts: { dense?: boolean } = {})
       },
     }),
   );
-  await page.route(/\/api\/v1\/courses\/c1\/assignments\/7\/grading\/matrix\/(\?.*)?$/, (route) =>
-    route.fulfill({ json: fixture.matrix }),
-  );
+  await page.route(/\/api\/v1\/courses\/c1\/assignments\/7\/grading\/matrix\/(\?.*)?$/, (route) => {
+    const requestedPage = Math.max(
+      1,
+      Number(new URL(route.request().url()).searchParams.get("page") ?? "1") || 1,
+    );
+    const pageSize = fixture.matrix.page_size;
+    route.fulfill({
+      json: {
+        ...fixture.matrix,
+        page: requestedPage,
+        results: fixture.rows.slice((requestedPage - 1) * pageSize, requestedPage * pageSize),
+      },
+    });
+  });
   await page.route(/\/api\/v1\/courses\/c1\/assignments\/7\/grading\/progress\/$/, (route) =>
     route.fulfill({ json: fixture.progress }),
   );

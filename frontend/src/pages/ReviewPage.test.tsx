@@ -397,7 +397,10 @@ describe("ReviewPage", () => {
     // Student totals names link into the grading workspace — at the
     // first ungraded question when one exists, else the default view.
     const totals = screen.getByRole("region", { name: "Student totals" });
-    expect(within(totals).getByText("Incomplete")).toBeInTheDocument();
+    const totalsTable = within(totals).getByRole("region", {
+      name: "Student totals table",
+    });
+    expect(within(totalsTable).getByText("Incomplete")).toBeInTheDocument();
     expect(
       within(totals).getByRole("link", { name: "Amy First" }),
     ).toHaveAttribute(
@@ -442,6 +445,58 @@ describe("ReviewPage", () => {
     expect(
       screen.getByText("Score snapshot (2)", { selector: "summary" }),
     ).toBeInTheDocument();
+  });
+
+  it("searches, filters, and sorts student totals", async () => {
+    stubApi();
+    renderApp();
+    const totals = await screen.findByRole("region", { name: "Student totals" });
+    await within(totals).findByText("Amy First");
+
+    fireEvent.change(screen.getByLabelText("Search student"), {
+      target: { value: "cid" },
+    });
+    expect(within(totals).getByText("Cid Third")).toBeInTheDocument();
+    expect(within(totals).queryByText("Amy First")).not.toBeInTheDocument();
+    expect(screen.getByText("Showing 1 of 3 students.")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Search student"), {
+      target: { value: "" },
+    });
+    fireEvent.change(screen.getByLabelText("Grading state"), {
+      target: { value: "complete" },
+    });
+    expect(within(totals).getByText("Amy First")).toBeInTheDocument();
+    expect(within(totals).queryByText("Cid Third")).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Sort"), {
+      target: { value: "total_asc" },
+    });
+    const rows = within(totals).getAllByRole("row");
+    expect(rows[1]).toHaveTextContent("Bob Second");
+    expect(rows[2]).toHaveTextContent("Amy First");
+  });
+
+  it("paginates student totals", async () => {
+    const students = Array.from({ length: 51 }, (_, index) => ({
+      submission_id: 100 + index,
+      student_name: index === 50 ? "Zed Last" : `Student ${String(index + 1).padStart(2, "0")}`,
+      state: "complete",
+      scores: { "11": "8.00", "12": "6.00" },
+      total: "14.00",
+      version_id: 200 + index,
+      first_ungraded_question_id: null,
+    }));
+    stubApi({ ...REVIEW, students });
+    renderApp();
+    const totals = await screen.findByRole("region", { name: "Student totals" });
+
+    await within(totals).findByText("Student 01");
+    expect(within(totals).queryByText("Zed Last")).not.toBeInTheDocument();
+    expect(screen.getByText(/Page 1 of 2/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Next/ }));
+    expect(await within(totals).findByText("Zed Last")).toBeInTheDocument();
+    expect(screen.getByText(/Page 2 of 2/)).toBeInTheDocument();
   });
 
   it("lets an instructor approve the current review", async () => {

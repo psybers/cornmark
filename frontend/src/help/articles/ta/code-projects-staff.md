@@ -19,7 +19,7 @@ Manual rubric criteria are configured separately. The combined test + criteria t
 
 ## Submissions
 
-The **Submissions** tab tracks upload processing, attempt state, groups, and staff submissions on behalf of students. Submissions run through a sandboxed harness; per-test automated results honor visibility rules. Some infrastructure or dependency failures do not count against attempt limits. Open an attempt to inspect source files, test outcomes, released output, manual scores, comments, and annotations.
+The **Submissions** tab tracks upload processing, attempt state, groups, and staff submissions on behalf of students, with student/group search, triage filters, and 50-row pagination for large courses. Submissions run through a sandboxed harness; per-test automated results honor visibility rules. Some infrastructure or dependency failures do not count against attempt limits. Open an attempt to inspect source files, test outcomes, released output, manual scores, comments, and annotations.
 
 When group submissions are enabled, students can form groups up to the configured size. Group members share submissions, attempt limits, cooldowns, and the exported grade. You can create or edit groups from the project's **Submissions** tab, including adding a student who is not in a group yet. The course **Extensions** tab controls extra attempts and later due dates. TAs can always view extensions; they can create, edit, or delete them only when the course extension-management policy allows all staff (not the default). See [Project submissions and groups](code-project-submissions.md).
 

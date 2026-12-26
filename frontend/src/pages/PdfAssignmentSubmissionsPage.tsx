@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 
 import {
@@ -20,6 +20,7 @@ import { STAFF_HELP } from "../lib/helpTargets";
 import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
 import { ScrollRegion } from "../components/ScrollRegion";
+import { MATRIX_PAGE_SIZE, MatrixPagination, totalMatrixPages } from "../components/MatrixPagination";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -36,6 +37,12 @@ function errorDetail(e: unknown, fallback: string): string {
 function subjectKind(subject: { [key: string]: unknown }): string {
   return subject.kind === "group" ? "Group" : "Individual";
 }
+
+const SUBJECT_FILTERS = [
+  { value: "all", label: "Individuals and groups" },
+  { value: "individual", label: "Individuals" },
+  { value: "group", label: "Groups" },
+];
 
 export function PdfAssignmentSubmissionsPage() {
   usePageTitle("Submissions");
@@ -55,6 +62,10 @@ export function PdfAssignmentSubmissionsPage() {
   const [behalfOpen, setBehalfOpen] = useState(false);
   const [behalfBusy, setBehalfBusy] = useState(false);
   const [behalfError, setBehalfError] = useState<unknown>(null);
+  const [query, setQuery] = useState("");
+  const [subjectFilter, setSubjectFilter] = useState("all");
+  const [stateFilter, setStateFilter] = useState("all");
+  const [page, setPage] = useState(1);
 
   const load = useCallback(async () => {
     if (!courseId || Number.isNaN(aid)) return;
@@ -102,6 +113,27 @@ export function PdfAssignmentSubmissionsPage() {
     } finally {
       setBehalfBusy(false);
     }
+  }
+
+
+  const stateOptions = useMemo(
+    () => [...new Set((submissions ?? []).map((s) => s.state))].sort(),
+    [submissions],
+  );
+  const filteredSubmissions = useMemo(() => {
+    const normalizedQuery = query.trim().toLowerCase();
+    return (submissions ?? []).filter((submission) => {
+      if (subjectFilter !== "all" && submission.subject.kind !== subjectFilter) return false;
+      if (stateFilter !== "all" && submission.state !== stateFilter) return false;
+      return !normalizedQuery || submission.display_name.toLowerCase().includes(normalizedQuery);
+    });
+  }, [query, stateFilter, subjectFilter, submissions]);
+  const currentPage = Math.min(page, totalMatrixPages(filteredSubmissions.length));
+  const pageRows = filteredSubmissions.slice((currentPage - 1) * MATRIX_PAGE_SIZE, currentPage * MATRIX_PAGE_SIZE);
+
+  function updateTableFilters(action: () => void) {
+    action();
+    setPage(1);
   }
 
   if (error && (!pdf || !submissions)) {
@@ -177,7 +209,54 @@ export function PdfAssignmentSubmissionsPage() {
           description="Submissions appear here once learners upload a PDF."
         />
       ) : (
-        <ScrollRegion label="Submissions table" className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+        <>
+          <div className="flex flex-wrap items-end gap-3 rounded-lg border border-slate-200 bg-white p-4">
+            <label className="text-sm">
+              <span className="font-medium text-slate-700">Search student or group</span>
+              <input
+                type="search"
+                className="mt-1 block w-56 max-w-full rounded border border-slate-300 px-2 py-1"
+                value={query}
+                onChange={(e) => updateTableFilters(() => setQuery(e.target.value))}
+              />
+            </label>
+            <label className="text-sm">
+              <span className="font-medium text-slate-700">Subject</span>
+              <select
+                className="mt-1 block rounded border border-slate-300 px-2 py-1"
+                value={subjectFilter}
+                onChange={(e) => updateTableFilters(() => setSubjectFilter(e.target.value))}
+              >
+                {SUBJECT_FILTERS.map((filter) => (
+                  <option key={filter.value} value={filter.value}>{filter.label}</option>
+                ))}
+              </select>
+            </label>
+            <label className="text-sm">
+              <span className="font-medium text-slate-700">State</span>
+              <select
+                className="mt-1 block rounded border border-slate-300 px-2 py-1"
+                value={stateFilter}
+                onChange={(e) => updateTableFilters(() => setStateFilter(e.target.value))}
+              >
+                <option value="all">Any state</option>
+                {stateOptions.map((state) => (
+                  <option key={state} value={state}>{state.replaceAll("_", " ")}</option>
+                ))}
+              </select>
+            </label>
+            <p role="status" className="pb-1 text-sm text-slate-600">
+              Showing {filteredSubmissions.length} of {submissions.length} subjects.
+            </p>
+          </div>
+          {filteredSubmissions.length === 0 ? (
+            <EmptyState
+              title="No submissions match"
+              description="Adjust the search or filters to see submission subjects."
+            />
+          ) : (
+            <>
+              <ScrollRegion label="Submissions table" className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
           <table className="w-full text-left text-sm tabular-nums">
             <thead className="border-b border-slate-200 bg-slate-50">
               <tr>
@@ -199,7 +278,7 @@ export function PdfAssignmentSubmissionsPage() {
               </tr>
             </thead>
             <tbody>
-              {submissions.map((s) => (
+              {pageRows.map((s) => (
                 <tr key={s.id} className="border-b border-slate-100 last:border-0">
                   <th scope="row" className="px-3 py-2 text-left font-normal">
                     <InlineRouterLink
@@ -220,7 +299,18 @@ export function PdfAssignmentSubmissionsPage() {
               ))}
             </tbody>
           </table>
-        </ScrollRegion>
+              </ScrollRegion>
+              <div className="mt-3">
+                <MatrixPagination
+                  page={currentPage}
+                  count={filteredSubmissions.length}
+                  itemLabel="subjects"
+                  onPageChange={setPage}
+                />
+              </div>
+            </>
+          )}
+        </>
       )}
 
       <OnBehalfSubmitDialog

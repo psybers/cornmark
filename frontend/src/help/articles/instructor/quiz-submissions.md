@@ -13,7 +13,7 @@ Staff preview uses the same learner-safe presentation — including any paginati
 
 ## Submissions
 
-**Submissions** lists every learner attempt with per-question responses (Markdown, images, ordering/matching displays, file downloads). Timing information is read-only here: a timed attempt shows any current extra-time total and its automatic submission deadline, but accommodation changes happen on the course **Extensions** tab.
+**Submissions** lists every learner attempt with per-question responses (Markdown, images, ordering/matching displays, file downloads). Staff can search by visible learner name, filter submitted/in-progress attempts, and page through large courses 50 attempts at a time. Timing information is read-only here: a timed attempt shows any current extra-time total and its automatic submission deadline, but accommodation changes happen on the course **Extensions** tab.
 
 ## Extensions
 

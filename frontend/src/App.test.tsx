@@ -3,11 +3,14 @@ import {
   createMemoryRouter,
   createRoutesFromElements,
   MemoryRouter,
+  Route,
   RouterProvider,
+  useSearchParams,
 } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import App, { appRoutes } from "./App";
+import { AppShell } from "./components/AppShell";
 import { EmptyState, ErrorState, LoadingState } from "./components/states";
 
 function renderAt(path: string) {
@@ -377,6 +380,34 @@ describe("AppShell", () => {
     await waitFor(() =>
       expect(document.title).toBe("CornMark — Exam & code project grading"),
     );
+  });
+
+  it("preserves focus across search-parameter-only navigation", async () => {
+    function QueryNavigationProbe() {
+      const [, setSearchParams] = useSearchParams();
+      return (
+        <button type="button" onClick={() => setSearchParams({ probe: "1" }, { replace: true })}>
+          Update query
+        </button>
+      );
+    }
+    const router = createMemoryRouter(
+      createRoutesFromElements(
+        <Route element={<AppShell />}>
+          <Route path="probe" element={<QueryNavigationProbe />} />
+        </Route>,
+      ),
+      { initialEntries: ["/probe"] },
+    );
+    render(<RouterProvider router={router} />);
+    const button = await screen.findByRole("button", { name: "Update query" });
+    button.focus();
+
+    fireEvent.click(button);
+
+    await waitFor(() => expect(router.state.location.search).toBe("?probe=1"));
+    expect(button).toHaveFocus();
+    expect(document.activeElement).not.toBe(screen.getByRole("main"));
   });
 
   it("shows a recognizable offline banner on offline/online events", () => {
