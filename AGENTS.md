@@ -1,12 +1,12 @@
 # CornMark agent instructions
 
-These repository instructions apply to Codex, Devin, GitHub Copilot, and other coding agents. Phase 0 foundation code exists (`backend/`, `frontend/`, `contracts/`, `docker-compose.yml`); do not assume later-phase modules, commands, or services exist — check `docs/PROGRESS.md` and the tree first.
+These repository instructions apply to Codex, Devin, GitHub Copilot, and other coding agents.
 
 ## Start here
 
 1. Read [PLAN.md](PLAN.md), the authoritative requirements, phases, milestones, and acceptance gates.
 2. Read [ARCHITECTURE.md](ARCHITECTURE.md) for boundaries/open decisions, [DEVELOPMENT.md](DEVELOPMENT.md) for current setup/commands, and [TESTING.md](TESTING.md) for verification.
-3. Inspect files and existing changes. Read `docs/PROGRESS.md` if present. It records implementation state; document existence does not mean a phase is complete.
+3. Inspect files and existing changes. Read [docs/PROGRESS.md](docs/PROGRESS.md). It records implementation state; document existence does not mean a phase is complete.
 4. Identify the earliest incomplete phase and work within its scope. Finish its gate before starting a dependent phase. Break large phases into reviewable tasks.
 
 If documents conflict, PLAN.md governs product intent. Surface material contradictions; do not silently choose a weaker rule. Do not modify requirements merely to fit your implementation. User-approved decisions must be reflected in PLAN.md and affected supporting documents.
@@ -18,21 +18,15 @@ If documents conflict, PLAN.md governs product intent. Surface material contradi
 - Use documented defaults for routine implementation choices. For an unresolved consequential decision, ask before implementing dependent behavior; continue independent authorized tasks. Record significant architecture choices as numbered ADRs following [docs/decisions/README.md](docs/decisions/README.md) and its template. Include context/problem, actual options considered, decision, rationale, consequences/tradeoffs, status, and affected gates. Do not invent historical evaluations or mark unresolved proposals accepted. Update the index and affected documentation; preserve old decisions with supersession links. An ADR cannot override PLAN.md or authorize its own scope change.
 - Implement a coherent slice: migrations/domain services, API contract, generated client types, UI, and meaningful tests as applicable. Do not add future-phase features, unrelated refactors, or unapproved infrastructure.
 - Keep mocks explicit. A UI placeholder, screenshot, or passing mock does not complete a persistence/integration acceptance gate.
-- Preserve unrelated user changes. Do not reset work, delete unrelated data, expose secrets, or run production seed/reset operations. Commit only when requested or authorized; keep commits small and phase-scoped. When a request contains several distinct tasks, make a separate logical commit per task (or per coherent slice) rather than one combined commit.
+- Preserve unrelated user changes. Do not reset work, delete unrelated data, expose secrets or real student data, or run production seed/reset operations. Commit only when requested or authorized; keep commits small and phase-scoped. When a request contains several distinct tasks, make a separate logical commit per task (or per coherent slice) rather than one combined commit.
 
 ## Worktree workflow
 
-Always do repository work in a dedicated git worktree, never directly in the primary checkout. This keeps sessions isolated from each other and from uncommitted user changes.
+Always do repository work in a dedicated git worktree, never directly in the primary checkout. This keeps sessions isolated from each other and from uncommitted user changes. Read [.agents/skills/worktree-setup/SKILL.md](.agents/skills/worktree-setup/SKILL.md).
 
-- Start with `git fetch origin`, then `git worktree add /tmp/cornmark-<slug> -b <branch> origin/main`, choosing a short unique `<slug>` for the task. Do all work inside that worktree only — never edit files in the primary checkout or in any other worktree.
-- Treat the primary checkout as shared and read-only. Never stash, reset, commit, or otherwise disturb changes you did not make there.
-- A worktree does not share ignored local state. Copy `.env` (or set the documented env vars) and run `cd backend && uv sync` / `cd frontend && pnpm install` inside the worktree before running commands; never commit `.env` or other secrets.
-- Worktrees share the same configured services (PostgreSQL, RabbitMQ, and the Docker Compose stack via `.env`). Tests use their own test database, but be careful with shared dev state: do not run `reset_demo`, destructive migrations, or stack-wide restarts.
-- Always update tests and documentation as part of the change — `docs/PROGRESS.md`, and DEVELOPMENT.md/TESTING.md/PLAN.md or an ADR when behavior or decisions change. Do not leave docs stale.
 - Land the work as follows:
   - Small changes: run the relevant checks, then commit and push directly.
   - Larger changes: run the relevant tests locally first to catch issues, push the branch, and open a PR; have a subagent review the PR (provide the PR number to it), fix any necessary changes it finds, wait for CI to complete, then merge the PR.
-- After the work is merged or pushed, clean up: `git worktree remove /tmp/cornmark-<slug>` and delete the local task branch. Do not rebuild, redeploy, migrate, restart, or otherwise change the local Docker/dev stack unless the user explicitly asks in the current task; the user generally does not run a local dev server. Never run destructive cleanup such as `docker compose down -v`.
 
 ## Architecture guardrails
 
@@ -56,7 +50,7 @@ Use only the stack and boundaries established in PLAN.md: Django/DRF, PostgreSQL
 
 ## Security and authorization requirements
 
-- The Django superadmin administers login users. No public signup or account-creation invitations; instructors may add existing users to courses and, under ADR 0130, may manually add course staff from the roster page with passwordless account creation plus queued reset delivery when needed. Staff flags do not imply ordinary course access. Learner roster records — including manually added student rows — are not login users, and learner-backed accounts cannot be promoted into course staff through course staff membership paths. **Authorized M5 exception (ADR 0038, amended by ADR 0045 and ADR 0128):** students may self-register for code projects; one account per email is reusable across courses, and access is granted per course through instructor/TA-decided student join requests — normally requiring explicit approval linked to a course roster enrollment, never inferred from claimed email/name/student ID, except the ADR 0045 auto-approve rule (exactly-one active provider-backed roster `login_id`/SIS-ID match within the invited course, on claimed email or claimed student ID per ADR 0110). Joining is by course invite code; pending queues are course-scoped.
+- The Django superadmin administers login users. No public signup or account-creation invitations; instructors may add existing users to courses and, under ADR 0130, may manually add course staff from the roster page with passwordless account creation plus queued reset delivery when needed. Staff flags do not imply ordinary course access. Learner roster records — including manually added student rows — are not login users, and learner-backed accounts cannot be promoted into course staff through course staff membership paths. Students may self-register; one account per email is reusable across courses, and access is granted per course through instructor/TA-decided student join requests — normally requiring explicit approval linked to a course roster enrollment, never inferred from claimed email/name/student ID, except the ADR 0045 auto-approve rule (exactly-one active provider-backed roster `login_id`/SIS-ID match within the invited course, on claimed email or claimed student ID per ADR 0110). Joining is by course invite code; pending queues are course-scoped.
 - Authorize every course list/detail/mutation, job action, PDF/crop request, CSV download, and export server-side. TAs cannot edit structural setup or later template revisions/versions, perform post-grading identity corrections, manage staff membership or invites, use generic job-management endpoints, approve review for export, or write course staff-action policies; TA grade release, LMS export, extension management, and learner-roster writes are policy-gated per ADR 0136. They may create/delete unused exam configurations and edit assignment-level regrade windows per ADR 0132 and upload/delete scan batches and match packets per ADR 0129 and approve/reject/revoke student join requests per ADR 0128. Review and gradebook-import CSV downloads are member-readable, and answer-grouping run start/cancel/retry is shared by instructors and TAs per ADR 0127. Preserve the final instructor.
 - Keep PDFs/crops private and tokens encrypted/server-side. Enforce host/redirect restrictions, file validation/limits, safe paths, processing resource bounds, CSRF, secure sessions, and throttling as required by PLAN.md.
 - Do not log/commit secrets, credential-bearing URLs, student PDFs, identity OCR, student names/IDs, or comments. Use synthetic data; demo mode never writes to live Canvas.

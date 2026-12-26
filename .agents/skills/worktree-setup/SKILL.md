@@ -18,7 +18,8 @@ Set up a dedicated worktree for CornMark work. Never edit the primary checkout d
 
 Caveats:
 
+- Treat the primary checkout as shared and read-only. Never stash, reset, commit, or otherwise disturb changes you did not make there.
 - Worktrees share the configured services (PostgreSQL, RabbitMQ, Docker Compose stack via `.env`) and dev database state. Do not run `reset_demo`, destructive migrations, or stack-wide restarts unless the task calls for it.
-- Landing the work (AGENTS.md): small changes — run relevant checks, commit and push directly; larger changes — test locally, push the branch, open a PR, have a subagent review it, fix findings, wait for CI, then merge.
-- After the work is merged or pushed to `main`, always redeploy per the user directive: pull `main` in the primary checkout, then `CORNMARK_VERSION=$(./scripts/version.sh) docker compose up -d --build` (ADR 0134 version stamp) (plus `docker compose exec web python manage.py migrate` and `cd frontend && pnpm build` when applicable). Never run destructive cleanup such as `docker compose down -v`.
-- Cleanup when done: `git worktree remove /tmp/cornmark-<slug>` and delete the local task branch.
+- Always update tests and documentation as part of the change — `docs/PROGRESS.md`, and DEVELOPMENT.md/TESTING.md/PLAN.md or an ADR when behavior or decisions change. Do not leave docs stale.
+- After the work is merged or pushed to `main`, always make sure the local main is up to date.
+- Cleanup when done: `git worktree remove /tmp/cornmark-<slug>` and delete the local and merged remote task branch.
