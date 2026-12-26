@@ -316,8 +316,8 @@ function sectionTabs(
         const published = section.entityState === "published";
         const states = chainStates([
           { label: "Outline", done: published, available: true },
-          { label: "Submissions", done: false, available: published },
-          { label: "Grading", done: f.has_grades, available: published && f.has_submissions },
+          { label: "Submissions", done: false, available: published || f.has_submissions },
+          { label: "Grading", done: f.has_grades, available: f.has_submissions },
           { label: "Review & export", done: false, available: f.has_grades },
         ]);
         const hints: Record<string, string> = {
@@ -372,8 +372,8 @@ function sectionTabs(
         const published = section.entityState === "published";
         const states = chainStates([
           { label: "Tests", done: published, available: true },
-          { label: "Submissions", done: false, available: published },
-          { label: "Grading", done: f.has_grades, available: published && f.has_submissions },
+          { label: "Submissions", done: false, available: published || f.has_submissions },
+          { label: "Grading", done: f.has_grades, available: f.has_submissions },
           { label: "Review & export", done: false, available: f.has_grades },
         ]);
         const hints: Record<string, string> = {

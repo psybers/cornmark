@@ -959,8 +959,13 @@ def _assignment_exam_annotations() -> dict[str, Any]:
                 )
             )
             | Exists(
+                # Scoped to submitted attempts: in-progress autosaves already
+                # produce auto-graded rows, but the workflow gates on
+                # submitted work, so grade and review availability share the
+                # same boundary (has_grades implies has_submissions).
                 QuizAnswerGrade.objects.filter(
                     attempt__quiz__assignment=OuterRef("pk"),
+                    attempt__state=QuizAttempt.State.SUBMITTED,
                     state=QuizAnswerGrade.State.GRADED,
                 )
             )

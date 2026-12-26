@@ -513,6 +513,48 @@ def test_assignment_list_submission_and_grade_flags_across_types(
     assert rows["Projecty"]["has_submissions"] is True
     assert rows["Projecty"]["has_grades"] is True
 
+@pytest.mark.django_db
+def test_assignment_list_in_progress_quiz_work_neither_submission_nor_grade(
+    csrf_client: Client, course: Course, instructor: User
+) -> None:
+    """In-progress quiz attempts produce auto-graded rows via autosave, but
+    the workflow gates on submitted work: neither flag may light up."""
+    from apps.quizzes import services as quiz_services
+    from apps.quizzes.models import QuizAnswerGrade, QuizAttempt
+
+    conn = LmsConnection.objects.create(owner=instructor, provider="fake", base_url="fake://lms")
+    student = Student.objects.create(connection=conn, provider_user_id="u-ip", name="Sam Student")
+    enrollment = Enrollment.objects.create(course=course, student=student)
+    assignment = Assignment.objects.create(
+        course=course,
+        external_assignment_id="ext-ip",
+        name="In progress quiz",
+        points_possible=Decimal("10.00"),
+    )
+    quiz = quiz_services.create_quiz(course=course, assignment=assignment)
+    question = quiz_services.create_question(
+        quiz=quiz, title="Q1", points="4", question_type="short_answer",
+        expected={"accepted": ["x"]},
+    )
+    attempt = QuizAttempt.objects.create(quiz=quiz, enrollment=enrollment)
+    assert attempt.state == QuizAttempt.State.IN_PROGRESS
+    QuizAnswerGrade.objects.create(
+        attempt=attempt,
+        question=question,
+        state="graded",
+        points=Decimal("4"),
+        max_points=Decimal("4"),
+        source="auto",
+    )
+
+    _login(csrf_client, "instructor@example.com")
+    response = csrf_client.get(f"{COURSES_URL}{course.pk}/assignments/")
+
+    assert response.status_code == 200
+    row = _json(response)["results"][0]
+    assert row["has_submissions"] is False
+    assert row["has_grades"] is False
+
 
 @pytest.mark.django_db
 def test_staff_flag_and_superuser_get_empty_course_list(

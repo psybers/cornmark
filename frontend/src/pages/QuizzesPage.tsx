@@ -262,13 +262,13 @@ export function QuizzesPage() {
                           {
                             label: "Submissions",
                             to: `/courses/${courseId}/quizzes/${q.id}/submissions`,
-                            enabled: published,
+                            enabled: published || hasSubmissions,
                             hint: "Publish the quiz",
                           },
                           {
                             label: "Grading",
                             to: `/courses/${courseId}/quizzes/${q.id}/grading`,
-                            enabled: published && hasSubmissions,
+                            enabled: hasSubmissions,
                             hint: published ? "Receive a submission" : "Publish the quiz",
                           },
                           {

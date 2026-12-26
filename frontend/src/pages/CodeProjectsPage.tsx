@@ -280,13 +280,13 @@ export function CodeProjectsPage() {
                           {
                             label: "Submissions",
                             to: `/courses/${courseId}/code-projects/${p.id}/submissions`,
-                            enabled: published,
+                            enabled: published || hasSubmissions,
                             hint: "Publish the project",
                           },
                           {
                             label: "Grading",
                             to: `/courses/${courseId}/code-projects/${p.id}/grading`,
-                            enabled: published && hasSubmissions,
+                            enabled: hasSubmissions,
                             hint: published ? "Receive a submission" : "Publish the project",
                           },
                           {
