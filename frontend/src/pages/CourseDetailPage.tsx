@@ -6,7 +6,9 @@ import {
   getCourse,
   listAllAssignments,
   listAllCourses,
+  listExamAttention,
   type Assignment,
+  type ExamAttention,
 } from "../api/client";
 import {
   isNewLocalAssignment,
@@ -62,11 +64,126 @@ function currentExamPath(
   return `${examBase}/outline`;
 }
 
+function plural(count: number, singular: string, pluralWord?: string): string {
+  return count === 1 ? singular : (pluralWord ?? `${singular}s`);
+}
+
+type ExamAttentionLink = { to: string; label: string };
+
+function examApprovalNeedsAttention(
+  assignment: Assignment,
+  attention: ExamAttention,
+): boolean {
+  return (
+    assignment.has_grades &&
+    (attention.approval_state === "stale" ||
+      (attention.approval_state === "missing" &&
+        attention.eligible_count > 0 &&
+        attention.incomplete_count === 0))
+  );
+}
+
+function examAttentionLinks(
+  courseId: string,
+  assignment: Assignment,
+  attention: ExamAttention,
+): ExamAttentionLink[] {
+  const sharedBase = `/courses/${courseId}/assignments/${assignment.id}`;
+  const examBase = `/courses/${courseId}/exams/${assignment.id}`;
+  const links: ExamAttentionLink[] = [];
+  if (attention.unresolved_batch_count > 0) {
+    links.push({
+      to: `${examBase}/scan-batches`,
+      label: `${attention.unresolved_batch_count} scan ${plural(attention.unresolved_batch_count, "batch", "batches")} still processing or failed`,
+    });
+  }
+  if (attention.unverified_packet_count > 0) {
+    links.push({
+      to: `${examBase}/verify-matches`,
+      label: `${attention.unverified_packet_count} unverified packet ${plural(attention.unverified_packet_count, "match", "matches")}`,
+    });
+  }
+  if (attention.eligible_count > 0) {
+    links.push({
+      to: `${sharedBase}/grading-matrix`,
+      label: `${attention.complete_count} of ${attention.eligible_count} eligible ${plural(attention.eligible_count, "submission")} fully graded`,
+    });
+  }
+  if (examApprovalNeedsAttention(assignment, attention)) {
+    links.push({
+      to: `${sharedBase}/review`,
+      label:
+        attention.approval_state === "stale"
+          ? "Review approval is stale"
+          : "Review approval is missing",
+    });
+  }
+  if (attention.export_uncertain_count > 0) {
+    links.push({
+      to: `${sharedBase}/review`,
+      label: `${attention.export_uncertain_count} export ${plural(attention.export_uncertain_count, "write")} ${attention.export_uncertain_count === 1 ? "needs" : "need"} reconciliation`,
+    });
+  }
+  if (attention.export_failed_count > 0) {
+    links.push({
+      to: `${sharedBase}/review`,
+      label: `${attention.export_failed_count} export ${plural(attention.export_failed_count, "write")} failed`,
+    });
+  }
+  if (attention.needs_reexport_count > 0) {
+    links.push({
+      to: `${sharedBase}/review`,
+      label: `${attention.needs_reexport_count} exported ${plural(attention.needs_reexport_count, "grade")} changed`,
+    });
+  }
+  return links;
+}
+
+function nextExamStep(
+  courseId: string,
+  assignment: Assignment,
+  attention: ExamAttention | undefined,
+): ExamAttentionLink | null {
+  if (!attention) return null;
+  const sharedBase = `/courses/${courseId}/assignments/${assignment.id}`;
+  const examBase = `/courses/${courseId}/exams/${assignment.id}`;
+  if (attention.unresolved_batch_count > 0) {
+    return { to: `${examBase}/scan-batches`, label: "Next: resolve scan batch blockers" };
+  }
+  if (attention.unverified_packet_count > 0) {
+    return { to: `${examBase}/verify-matches`, label: "Next: review unverified packet matches" };
+  }
+  if (attention.incomplete_count > 0) {
+    return { to: `${sharedBase}/grading-matrix`, label: "Next: continue grading" };
+  }
+  if (examApprovalNeedsAttention(assignment, attention)) {
+    return {
+      to: `${sharedBase}/review`,
+      label:
+        attention.approval_state === "stale"
+          ? "Next: re-approve the current review"
+          : "Next: review and approve grades",
+    };
+  }
+  if (attention.export_uncertain_count > 0) {
+    return { to: `${sharedBase}/review`, label: "Next: reconcile uncertain exports" };
+  }
+  if (attention.export_failed_count > 0) {
+    return { to: `${sharedBase}/review`, label: "Next: retry failed exports" };
+  }
+  if (attention.needs_reexport_count > 0) {
+    return { to: `${sharedBase}/review`, label: "Next: review changed grades for re-export" };
+  }
+  return null;
+}
+
 export function CourseDetailPage() {
   usePageTitle("Course exams");
   const { courseId } = useParams<{ courseId: string }>();
   const navigate = useNavigate();
   const [assignments, setAssignments] = useState<Assignment[] | null>(null);
+  const [attention, setAttention] = useState<ExamAttention[]>([]);
+  const [attentionError, setAttentionError] = useState<string | null>(null);
   const [courses, setCourses] = useState<DuplicationCourseRow[] | null>(null);
   const [isInstructor, setIsInstructor] = useState(false);
   const [isStaff, setIsStaff] = useState(false);
@@ -79,12 +196,22 @@ export function CourseDetailPage() {
   const load = useCallback(async () => {
     if (!courseId) return;
     try {
-      const [course, a, courseRows] = await Promise.all([
+      const attentionResult = listExamAttention(courseId).then(
+        (rows) => ({ rows, error: null as string | null }),
+        (e: unknown) => ({
+          rows: [] as ExamAttention[],
+          error: e instanceof Error ? e.message : "Could not load exam attention counts.",
+        }),
+      );
+      const [course, a, courseRows, examAttention] = await Promise.all([
         getCourse(courseId),
         listAllAssignments(courseId),
         listAllCourses(),
+        attentionResult,
       ]);
       setAssignments(a);
+      setAttention(examAttention.rows);
+      setAttentionError(examAttention.error);
       setCourses(courseRows);
       setIsInstructor(course.role === "instructor");
       setIsStaff(course.role === "instructor" || course.role === "ta");
@@ -122,6 +249,9 @@ export function CourseDetailPage() {
   // assignments (M7) can carry an outline but are never exams.
   const examAssignments = assignments.filter(
     (a) => isExamMapped(a) && !a.has_pdf_assignment,
+  );
+  const attentionByAssignmentId = new Map(
+    attention.map((row) => [String(row.assignment_id), row]),
   );
 
   return (
@@ -178,6 +308,12 @@ export function CourseDetailPage() {
         />
       ) : null}
 
+      {attentionError ? (
+        <p role="status" className="text-sm text-amber-700">
+          Exam attention counts are unavailable: {attentionError}
+        </p>
+      ) : null}
+
       {examAssignments.length === 0 ? (
         <EmptyState
           title={assignments.length === 0 ? "No assignments yet" : "No exams yet"}
@@ -208,6 +344,11 @@ export function CourseDetailPage() {
             <tbody>
               {examAssignments.map((a) => {
                 const ds = deriveDisplayState(a.published, a.unlock_at, a.due_at);
+                const attentionRow = attentionByAssignmentId.get(a.id);
+                const attentionLinks = attentionRow
+                  ? examAttentionLinks(courseId ?? "", a, attentionRow)
+                  : [];
+                const nextStep = nextExamStep(courseId ?? "", a, attentionRow);
                 return (
                 <tr key={a.id} className="border-b border-slate-100 last:border-0">
                   <td className="px-3 py-2 whitespace-nowrap">
@@ -225,9 +366,34 @@ export function CourseDetailPage() {
                   </td>
                   <td className="px-3 py-2 whitespace-nowrap">{formatPoints(a.points_possible)}</td>
                   <td className="px-3 py-2">
-                    <PhaseStepper
-                      steps={examWorkflowSteps(courseId ?? "", a, isStaff)}
-                    />
+                    <div className="space-y-2">
+                      <PhaseStepper
+                        steps={examWorkflowSteps(courseId ?? "", a, isStaff)}
+                      />
+                      {nextStep ? (
+                        <p className="text-xs">
+                          <InlineRouterLink to={nextStep.to} className="font-medium">
+                            {nextStep.label}
+                          </InlineRouterLink>
+                        </p>
+                      ) : null}
+                      {attentionLinks.length > 0 ? (
+                        <ul
+                          aria-label={`${a.name} attention counts`}
+                          className="space-y-1 text-xs text-slate-700"
+                        >
+                          {attentionLinks.map((item) => (
+                            <li key={`${item.to}-${item.label}`}>
+                              <InlineRouterLink to={item.to}>{item.label}</InlineRouterLink>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : attentionRow ? (
+                        <p className="text-xs text-slate-600">
+                          No outstanding scan, grading, review, or export work.
+                        </p>
+                      ) : null}
+                    </div>
                   </td>
                 </tr>
                 );

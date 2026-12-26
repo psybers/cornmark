@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { useParams } from "react-router";
+import { useLocation, useParams, useSearchParams } from "react-router";
 
 import {
   getCourse,
@@ -31,6 +31,7 @@ import { StudentRegistrationQueue } from "../components/StudentRegistrationQueue
 import { ObserverRosterPanel } from "../components/ObserverRosterPanel";
 import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
+import { InlineRouterLink } from "../components/InlineLink";
 import { ScrollRegion } from "../components/ScrollRegion";
 
 function missingIds(e: RosterEnrollment): string[] {
@@ -81,6 +82,26 @@ function memberHasName(member: CourseMember): boolean {
 }
 
 type StaffRow = RosterStaffRow;
+
+const ROSTER_FILTERS = ["all", "active", "inactive", "needs-review", "missing-ids"] as const;
+type RosterFilter = (typeof ROSTER_FILTERS)[number];
+
+function parseRosterFilter(value: string | null): RosterFilter {
+  return ROSTER_FILTERS.includes(value as RosterFilter) ? (value as RosterFilter) : "all";
+}
+
+function rosterFilterPath(courseId: string, filter: RosterFilter): string {
+  const base = `/courses/${courseId}/roster`;
+  return filter === "all" ? base : `${base}?filter=${filter}`;
+}
+
+function matchesRosterFilter(row: RosterEnrollment, filter: RosterFilter): boolean {
+  if (filter === "active") return row.state === "active";
+  if (filter === "inactive") return row.state === "inactive";
+  if (filter === "needs-review") return row.needs_review;
+  if (filter === "missing-ids") return missingIds(row).length > 0;
+  return true;
+}
 
 /**
  * Merge provider-reported staff (instructor/TA roster rows cached by
@@ -157,6 +178,9 @@ function buildStaffRows(
 export function RosterPage() {
   usePageTitle("Course roster");
   const { courseId } = useParams<{ courseId: string }>();
+  const location = useLocation();
+  const [searchParams] = useSearchParams();
+  const activeFilter = parseRosterFilter(searchParams.get("filter"));
   const [rows, setRows] = useState<RosterEnrollment[] | null>(null);
   const [learnerRows, setLearnerRows] = useState<RosterEnrollment[] | null>(null);
   const [staffRows, setStaffRows] = useState<StaffRow[] | null>(null);
@@ -206,6 +230,14 @@ export function RosterPage() {
     void Promise.resolve().then(load);
   }, [load]);
 
+  useEffect(() => {
+    if (location.hash !== "#student-join-requests" || !canManageStudentJoins || !rows) return;
+    const target = document.getElementById("student-join-requests");
+    if (!(target instanceof HTMLElement)) return;
+    target.scrollIntoView();
+    target.focus({ preventScroll: true });
+  }, [location.hash, canManageStudentJoins, rows]);
+
   const acknowledge = useCallback(
     async (body: RosterReviewRequest) => {
       if (!courseId || reviewPending) return;
@@ -222,7 +254,7 @@ export function RosterPage() {
         setReviewPending(false);
       }
     },
-    [courseId, reviewPending, load],
+    [courseId, reviewPending, load, setActionError],
   );
 
   if (error && (!rows || !learnerRows || !staffRows)) {
@@ -244,6 +276,15 @@ export function RosterPage() {
   const inactive = learnerRows.filter((r) => r.state === "inactive");
   const needsReview = learnerRows.filter((r) => r.needs_review);
   const missingCount = learnerRows.filter((r) => missingIds(r).length > 0).length;
+  const filteredLearnerRows = learnerRows.filter((r) => matchesRosterFilter(r, activeFilter));
+  const filterLinks: { filter: RosterFilter; label: string; count: number }[] = [
+    { filter: "all", label: "All learners", count: learnerRows.length },
+    { filter: "active", label: "Active", count: active.length },
+    { filter: "inactive", label: "Inactive", count: inactive.length },
+    { filter: "needs-review", label: "Needs review", count: needsReview.length },
+    { filter: "missing-ids", label: "Missing IDs", count: missingCount },
+  ];
+  const tableColumnCount = isInstructor || canUpdateRoster ? 8 : 7;
 
   return (
     <div className="space-y-6">
@@ -295,8 +336,31 @@ export function RosterPage() {
       {missingCount > 0 ? (
         <p role="status" className="text-sm text-amber-700">
           {missingCount} learner{missingCount === 1 ? "" : "s"} missing institutional
-          identifiers — manual matching may be needed.
+          identifiers — manual matching may be needed.{" "}
+          {courseId ? (
+            <InlineRouterLink to={rosterFilterPath(courseId, "missing-ids")}>
+              Show rows missing IDs
+            </InlineRouterLink>
+          ) : null}
         </p>
+      ) : null}
+
+      {learnerRows.length > 0 && courseId ? (
+        <nav aria-label="Learner roster filters" className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
+          {filterLinks.map(({ filter, label, count }) => {
+            const current = filter === activeFilter;
+            return (
+              <InlineRouterLink
+                key={filter}
+                to={rosterFilterPath(courseId, filter)}
+                aria-current={current ? "true" : undefined}
+                className={current ? "font-semibold" : undefined}
+              >
+                {label} ({count}){current ? " — current filter" : ""}
+              </InlineRouterLink>
+            );
+          })}
+        </nav>
       ) : null}
 
       {learnerRows.length === 0 && staffRows.length === 0 ? (
@@ -395,7 +459,19 @@ export function RosterPage() {
                   ) : null}
                 </tr>
               ))}
-              {learnerRows.map((r) => {
+              {filteredLearnerRows.length === 0 && learnerRows.length > 0 ? (
+                <tr className="border-b border-slate-100 last:border-0">
+                  <td colSpan={tableColumnCount} className="px-3 py-2 text-sm text-slate-600">
+                    No learners match this filter.{" "}
+                    {courseId ? (
+                      <InlineRouterLink to={rosterFilterPath(courseId, "all")}>
+                        Show all learners
+                      </InlineRouterLink>
+                    ) : null}
+                  </td>
+                </tr>
+              ) : null}
+              {filteredLearnerRows.map((r) => {
                 const missing = missingIds(r);
                 const latestReviewChange = r.review_changes.at(-1);
                 return (

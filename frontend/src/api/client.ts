@@ -339,6 +339,13 @@ export async function listAllAssignments(
   return all;
 }
 
+export type ExamAttention = components["schemas"]["ExamAttention"];
+
+/** Compact non-identifying attention counts for the course's exams. */
+export function listExamAttention(courseId: string): Promise<ExamAttention[]> {
+  return apiFetch<ExamAttention[]>(`/api/v1/courses/${courseId}/exam-attention/`);
+}
+
 export type AssignmentRegradeWindow = components["schemas"]["AssignmentRegradeWindow"];
 export type AssignmentRegradeWindowUpdate =
   components["schemas"]["PatchedAssignmentRegradeWindowUpdate"];

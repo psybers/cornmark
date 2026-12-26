@@ -17,7 +17,7 @@ See [Course settings](course-settings.md) for the tab-by-tab details.
 
 ![Course overview page](images/course-overview.png)
 
-The overview's coursework table shows each assignment's state and type badges and provides the same workflow phase navigation as the type-specific exam, assignment, quiz, and code-project pages. Unmapped assignments link to the setup chooser instead.
+The overview's coursework table shows each assignment's state and type badges and provides the same workflow phase navigation as the type-specific exam, assignment, quiz, and code-project pages. Unmapped assignments link to the setup chooser instead. The course-statistics cards are actionable: use their text links to open the matching roster queue — active or inactive learners, rows changed by sync, rows missing institutional IDs, or the student join-request queue.
 
 The course overview also has portable assessment-package actions. Instructors can use **Export** to choose any subset of the course's configured exams, PDF assignments, quizzes, and code projects (all are selected by default) and download a `.cornmark.zip` file containing their reusable structure, rubrics, templates, questions, tests, images, and optionally availability/policy settings. Instructors and TAs can use **Import** to inspect a package, select some or all assessments, and map each one to a clean target assignment; imports always create unpublished drafts. Packages never contain students, roster or membership data, submissions, attempts, grades, review state, extensions, comments, credentials, or history. Treat downloaded packages as sensitive because they can contain answer keys and hidden test expectations.
 
@@ -37,6 +37,8 @@ The course **roster** is the list of students synced from the institution's LMS,
 Student rows can be corrected or removed through each row's actions — by instructors always, and by TAs unless the course restricts roster updates to instructors only (see the [staff permissions matrix](staff-permissions.md)). Manual students allow name, email/login ID, and SIS ID edits. LMS-synced student identity fields stay locked because the LMS owns them. Only instructors manage staff rows: staff can be switched between instructor and TA, but students cannot be converted into staff from the roster. Deleting an unused student removes the local row; deleting one referenced by grading or workflow history marks it inactive instead so the history remains intact. LMS-backed rows may reappear or regain provider-owned values on the next roster sync.
 
 When a roster sync detects a changed name, institutional ID, enrollment state, or section, the row shows a **Changed — review** badge with a compact old-to-new summary of the latest provider-observed change; rows with several unacknowledged changes include an expandable list. Staff check that evidence and clear the flag with **Mark reviewed** (or **Mark all reviewed** for the whole list); the flag and its recorded change evidence stay until then.
+
+The learner-filter links above the roster table narrow the table to all, active, inactive, needs-review, or missing-ID rows. The selected filter stays in the page URL (`?filter=…`), so it can be shared with another staff member or bookmarked; staff rows remain visible because those filters describe learner rows.
 
 ![Course roster page](images/course-roster.png)
 

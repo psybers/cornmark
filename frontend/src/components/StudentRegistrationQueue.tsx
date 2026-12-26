@@ -422,7 +422,12 @@ export function StudentRegistrationQueue({
   const linkable = enrollments.filter((e) => e.state === "active");
 
   return (
-    <section aria-labelledby="join-requests-heading" className="space-y-4">
+    <section
+      id="student-join-requests"
+      tabIndex={-1}
+      aria-labelledby="join-requests-heading"
+      className="space-y-4 focus-visible:outline-2 focus-visible:outline-sky-600"
+    >
       <div>
         <h2 id="join-requests-heading" className="text-lg font-semibold">
           Student join requests

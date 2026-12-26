@@ -247,12 +247,27 @@ function formatSyncTime(value: string | null): string {
   return value ? formatLocalDateTime(value) : "Never";
 }
 
-function StatCard({ label, value, hint }: { label: string; value: string; hint?: string }) {
+function StatCard({
+  label,
+  value,
+  hint,
+  action,
+}: {
+  label: string;
+  value: string;
+  hint?: string;
+  action?: { to: string; label: string };
+}) {
   return (
     <div className="rounded-lg border border-slate-200 bg-white p-4">
       <p className="text-sm text-slate-600">{label}</p>
       <p className="mt-1 text-2xl font-bold">{value}</p>
       {hint ? <p className="mt-1 text-xs text-slate-600">{hint}</p> : null}
+      {action ? (
+        <InlineRouterLink to={action.to} className="mt-2 inline-block text-xs">
+          {action.label}
+        </InlineRouterLink>
+      ) : null}
     </div>
   );
 }
@@ -460,6 +475,9 @@ export function CourseOverviewPage() {
   const yearLabel =
     course.year !== null && course.year !== undefined ? String(course.year) : "";
   const termYearLabel = [termLabel, yearLabel].filter(Boolean).join(" ");
+  const rosterPath = `/courses/${courseId ?? ""}/roster`;
+  const rosterFilterPath = (filter: string) => `${rosterPath}?filter=${filter}`;
+  const joinRequestsPath = `${rosterPath}#student-join-requests`;
 
   async function handleAssignmentSync() {
     if (!courseId) return;
@@ -740,21 +758,57 @@ export function CourseOverviewPage() {
           Course statistics
         </h2>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <StatCard label="Synced students" value={String(roster.length)} />
-          <StatCard label="Active" value={String(active.length)} />
-          <StatCard label="Inactive" value={String(inactive.length)} />
+          <StatCard
+            label="Synced students"
+            value={String(roster.length)}
+            action={{ to: rosterPath, label: "View all roster rows" }}
+          />
+          <StatCard
+            label="Active"
+            value={String(active.length)}
+            action={{ to: rosterFilterPath("active"), label: "View active learners" }}
+          />
+          <StatCard
+            label="Inactive"
+            value={String(inactive.length)}
+            action={{ to: rosterFilterPath("inactive"), label: "View inactive learners" }}
+          />
           <StatCard
             label="Pending joins"
             value={canViewJoinStats ? String(pendingJoins?.length ?? 0) : "—"}
             hint={canViewJoinStats ? undefined : "Course staff only"}
+            action={
+              canViewJoinStats
+                ? { to: joinRequestsPath, label: "Review pending join requests" }
+                : undefined
+            }
           />
           <StatCard
             label="Joined"
             value={canViewJoinStats ? String(joined?.length ?? 0) : "—"}
             hint={canViewJoinStats ? undefined : "Course staff only"}
+            action={
+              canViewJoinStats
+                ? { to: joinRequestsPath, label: "View decided join requests" }
+                : undefined
+            }
           />
-          <StatCard label="Needs review" value={String(needsReview.length)} />
-          <StatCard label="Missing IDs" value={String(missingCount)} />
+          <StatCard
+            label="Needs review"
+            value={String(needsReview.length)}
+            action={{
+              to: rosterFilterPath("needs-review"),
+              label: "Review changed roster rows",
+            }}
+          />
+          <StatCard
+            label="Missing IDs"
+            value={String(missingCount)}
+            action={{
+              to: rosterFilterPath("missing-ids"),
+              label: "View learners missing IDs",
+            }}
+          />
         </div>
       </section>
 

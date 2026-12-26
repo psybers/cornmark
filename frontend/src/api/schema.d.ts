@@ -3077,6 +3077,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/courses/{course_id}/exam-attention/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description List compact attention counts for a course's exam-mapped assignments.
+         *
+         *     Course membership is limited to instructors/TAs, so the ordinary
+         *     membership check is the authorization boundary. The payload contains
+         *     counts only — no student names, identifiers, or grading responses.
+         */
+        get: operations["courses_exam_attention_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/courses/{course_id}/invite/": {
         parameters: {
             query?: never;
@@ -6410,6 +6433,31 @@ export interface components {
                 [key: string]: string[];
             };
             request_id: string;
+        };
+        /**
+         * @description Compact staff attention summary for one exam-mapped assignment.
+         *
+         *     Counts intentionally contain no student names or identifiers, so the
+         *     exam list can use them under anonymous grading. Completion counts are
+         *     derived from the same authoritative review dataset as Review & export.
+         */
+        ExamAttention: {
+            readonly assignment_id: number;
+            readonly unresolved_batch_count: number;
+            readonly unverified_packet_count: number;
+            readonly eligible_count: number;
+            readonly complete_count: number;
+            readonly incomplete_count: number;
+            /**
+             * @description * `missing` - missing
+             *     * `stale` - stale
+             *     * `current` - current
+             * @enum {string}
+             */
+            readonly approval_state: "missing" | "stale" | "current";
+            readonly export_failed_count: number;
+            readonly export_uncertain_count: number;
+            readonly needs_reexport_count: number;
         };
         ExamDuplicateRequest: {
             source_assignment_id: number;
@@ -26876,6 +26924,72 @@ export interface operations {
             };
             /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    courses_exam_attention_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExamAttention"][];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

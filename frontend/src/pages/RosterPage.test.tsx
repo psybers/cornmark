@@ -409,6 +409,37 @@ describe("RosterPage", () => {
     );
   });
 
+  it("applies the shareable missing-IDs roster filter", async () => {
+    stubApi({
+      "/api/v1/courses/c1/roster/": paginated([
+        { ...ENROLLMENT, id: "e-missing", student_name: "Alex Doe", login_id: null },
+        {
+          ...ENROLLMENT,
+          id: "e-complete",
+          student_name: "Blair Doe",
+          login_id: "blair@example.com",
+          needs_review: false,
+          review_changes: [],
+        },
+      ]),
+    });
+    renderApp("/courses/c1/roster?filter=missing-ids");
+
+    expect(await screen.findByText("Alex Doe")).toBeInTheDocument();
+    expect(screen.queryByText("Blair Doe")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Missing IDs (1) — current filter" }),
+    ).toHaveAttribute("href", "/courses/c1/roster?filter=missing-ids");
+    expect(screen.getByRole("link", { name: "All learners (2)" })).toHaveAttribute(
+      "href",
+      "/courses/c1/roster",
+    );
+    expect(screen.getByRole("link", { name: "Show rows missing IDs" })).toHaveAttribute(
+      "href",
+      "/courses/c1/roster?filter=missing-ids",
+    );
+  });
+
   it("fetches all roster pages, not just the first", async () => {
     const page1 = {
       count: 2,

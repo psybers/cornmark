@@ -62,6 +62,21 @@ const COURSES = {
   next: null,
 };
 
+const EMPTY_EXAM_ATTENTION = [
+  {
+    assignment_id: 5,
+    unresolved_batch_count: 0,
+    unverified_packet_count: 0,
+    eligible_count: 0,
+    complete_count: 0,
+    incomplete_count: 0,
+    approval_state: "missing",
+    export_failed_count: 0,
+    export_uncertain_count: 0,
+    needs_reexport_count: 0,
+  },
+];
+
 const OTHER_COURSE_ASSIGNMENTS = {
   results: [
     {
@@ -87,6 +102,7 @@ function stubFetch(
   courseRole = "instructor",
   course: unknown = COURSE,
   courseRows: unknown = COURSES,
+  examAttention: unknown = EMPTY_EXAM_ATTENTION,
 ) {
   const requests: { url: string; method: string; body: unknown }[] = [];
   const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
@@ -115,6 +131,9 @@ function stubFetch(
     }
     if (url === "/api/v1/courses/1/assignments/local/" && method === "POST") {
       return Promise.resolve(jsonResponse({ id: "42", name: "Final" }, 201));
+    }
+    if (url === "/api/v1/courses/1/exam-attention/" && method === "GET") {
+      return Promise.resolve(jsonResponse(examAttention));
     }
     if (url === "/api/v1/courses/1/assignments/" && method === "GET") {
       return Promise.resolve(jsonResponse(ASSIGNMENTS));
@@ -174,6 +193,42 @@ describe("CourseDetailPage exams", () => {
       "href",
       "/courses/1/exams/5/verify-matches",
     );
+  });
+
+  it("shows textual exam attention counts and a next-step action", async () => {
+    stubFetch(undefined, "instructor", COURSE, COURSES, [
+      {
+        assignment_id: 5,
+        unresolved_batch_count: 1,
+        unverified_packet_count: 2,
+        eligible_count: 5,
+        complete_count: 3,
+        incomplete_count: 2,
+        approval_state: "stale",
+        export_failed_count: 1,
+        export_uncertain_count: 1,
+        needs_reexport_count: 2,
+      },
+    ]);
+    renderPage();
+
+    expect(
+      await screen.findByRole("link", { name: "1 scan batch still processing or failed" }),
+    ).toHaveAttribute("href", "/courses/1/exams/5/scan-batches");
+    expect(
+      screen.getByRole("link", { name: "2 unverified packet matches" }),
+    ).toHaveAttribute("href", "/courses/1/exams/5/verify-matches");
+    expect(
+      screen.getByRole("link", { name: "3 of 5 eligible submissions fully graded" }),
+    ).toHaveAttribute("href", "/courses/1/assignments/5/grading-matrix");
+    expect(
+      screen.getByRole("link", { name: "1 export write needs reconciliation" }),
+    ).toHaveAttribute("href", "/courses/1/assignments/5/review");
+    expect(screen.getByText("1 export write failed")).toBeInTheDocument();
+    expect(screen.getByText("2 exported grades changed")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Next: resolve scan batch blockers" }),
+    ).toHaveAttribute("href", "/courses/1/exams/5/scan-batches");
   });
 
   it("shows exam creation and template links and keeps package import available to a TA", async () => {

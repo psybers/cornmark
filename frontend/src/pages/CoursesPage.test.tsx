@@ -55,6 +55,7 @@ function stubApi(overrides: Record<string, unknown> = {}) {
     "/api/v1/courses/": { count: 1, next: null, previous: null, results: [COURSE] },
     "/api/v1/lms/connections/": { count: 0, next: null, previous: null, results: [] },
     "/api/v1/courses/c1/jobs/": { count: 0, next: null, previous: null, results: [] },
+    "/api/v1/courses/c1/exam-attention/": [],
     "/api/v1/courses/c1/assignments/": {
       count: 1,
       next: null,
@@ -1116,6 +1117,22 @@ describe("CourseOverviewPage", () => {
     expect(screen.getByText("Joined").parentElement).toHaveTextContent("1");
     expect(screen.getByText("Needs review").parentElement).toHaveTextContent("1");
     expect(screen.getByText("Missing IDs").parentElement).toHaveTextContent("1");
+    expect(screen.getByRole("link", { name: "Review pending join requests" })).toHaveAttribute(
+      "href",
+      "/courses/c1/roster#student-join-requests",
+    );
+    expect(screen.getByRole("link", { name: "Review changed roster rows" })).toHaveAttribute(
+      "href",
+      "/courses/c1/roster?filter=needs-review",
+    );
+    expect(screen.getByRole("link", { name: "View learners missing IDs" })).toHaveAttribute(
+      "href",
+      "/courses/c1/roster?filter=missing-ids",
+    );
+    expect(screen.getByRole("link", { name: "View inactive learners" })).toHaveAttribute(
+      "href",
+      "/courses/c1/roster?filter=inactive",
+    );
 
     const midtermNameCell = screen.getByRole("cell", { name: "Midterm Open Exam" });
     expect(midtermNameCell).toHaveClass("whitespace-nowrap");

@@ -47,7 +47,7 @@ from apps.exams.models import (
 from apps.exams.render import RenderError
 from apps.grading import regrade as regrade_services
 from apps.grading import services as grading_services
-from apps.grading.models import ExamGradeRelease, GradingResult
+from apps.grading.models import ExamGradeRelease, ExportBatch, ExportItem, GradingResult
 from apps.jobs.models import Job
 from apps.lms.crypto import LMSCredentialError, decrypt_token
 from apps.lms.models import (
@@ -425,6 +425,28 @@ class AssignmentSerializer(serializers.ModelSerializer[Assignment]):
             "has_quiz",
         ]
         read_only_fields: ClassVar[list[str]] = fields
+
+
+class ExamAttentionSerializer(serializers.Serializer[Any]):
+    """Compact staff attention summary for one exam-mapped assignment.
+
+    Counts intentionally contain no student names or identifiers, so the
+    exam list can use them under anonymous grading. Completion counts are
+    derived from the same authoritative review dataset as Review & export.
+    """
+
+    assignment_id = serializers.IntegerField(read_only=True)
+    unresolved_batch_count = serializers.IntegerField(read_only=True)
+    unverified_packet_count = serializers.IntegerField(read_only=True)
+    eligible_count = serializers.IntegerField(read_only=True)
+    complete_count = serializers.IntegerField(read_only=True)
+    incomplete_count = serializers.IntegerField(read_only=True)
+    approval_state = serializers.ChoiceField(
+        choices=("missing", "stale", "current"), read_only=True
+    )
+    export_failed_count = serializers.IntegerField(read_only=True)
+    export_uncertain_count = serializers.IntegerField(read_only=True)
+    needs_reexport_count = serializers.IntegerField(read_only=True)
 
 
 class RosterReviewChangeSerializer(serializers.Serializer[Any]):
@@ -1038,6 +1060,89 @@ class CourseAssignmentDetailView(RetrieveAPIView[Assignment]):
         return Assignment.objects.filter(course=self.course).annotate(
             **_assignment_exam_annotations()
         )
+
+
+def _exam_attention_payload(assignment: Assignment) -> dict[str, Any]:
+    """Compact, non-identifying attention counts for one exam assignment.
+
+    Completion numbers use the same review eligibility rules without
+    materializing the broader review dataset, so the response cannot expose
+    names under anonymous grading.
+    """
+    completion = grading_services.review_completion_counts(assignment=assignment)
+    approval_state = grading_services.review_approval_state(assignment=assignment)
+    approval = approval_state["approval"]
+    latest_export_batch = ExportBatch.objects.filter(assignment=assignment).first()
+    latest_export_items = (
+        ExportItem.objects.filter(batch=latest_export_batch)
+        if latest_export_batch is not None
+        else ExportItem.objects.none()
+    )
+    all_export_items = ExportItem.objects.filter(batch__assignment=assignment)
+    return {
+        "assignment_id": assignment.pk,
+        "unresolved_batch_count": len(approval_state["blockers"]),
+        "unverified_packet_count": ExamPacket.objects.filter(
+            assignment=assignment, status=PacketStatus.CANDIDATE
+        ).count(),
+        "eligible_count": completion["eligible"],
+        "complete_count": completion["complete"],
+        "incomplete_count": completion["incomplete"],
+        "approval_state": (
+            "current"
+            if approval_state["approval_current"]
+            else "stale"
+            if approval is not None
+            else "missing"
+        ),
+        # Only the newest export batch represents current reconciliation
+        # work; failures in superseded batches must not remain permanent
+        # attention after a later successful export.
+        "export_failed_count": latest_export_items.filter(status=ExportItem.Status.FAILED).count(),
+        "export_uncertain_count": latest_export_items.filter(
+            status=ExportItem.Status.UNCERTAIN
+        ).count(),
+        # Match the export preview's re-export denominator: one changed
+        # grade per provider identity, even if older batches also carry
+        # historical stale marks.
+        "needs_reexport_count": len(
+            set(
+                all_export_items.filter(needs_reexport=True).values_list(
+                    "provider_user_id", flat=True
+                )
+            )
+        ),
+    }
+
+
+class CourseExamAttentionView(APIView):
+    """List compact attention counts for a course's exam-mapped assignments.
+
+    Course membership is limited to instructors/TAs, so the ordinary
+    membership check is the authorization boundary. The payload contains
+    counts only — no student names, identifiers, or grading responses.
+    """
+
+    serializer_class = ExamAttentionSerializer
+
+    @extend_schema(responses={200: ExamAttentionSerializer(many=True)})
+    def get(self, request: Request, course_id: str) -> Response:
+        course, _membership = _course_and_member(request, course_id)
+        assignments = Assignment.objects.filter(course=course).annotate(
+            **_assignment_exam_annotations()
+        )
+        rows = []
+        for assignment in assignments:
+            exam_mapped = bool(
+                getattr(assignment, "has_template", False)
+                or getattr(assignment, "has_batches", False)
+                or getattr(assignment, "has_confirmed_matches", False)
+                or getattr(assignment, "has_outline", False)
+                or getattr(assignment, "has_grades", False)
+            )
+            if exam_mapped and not getattr(assignment, "has_pdf_assignment", False):
+                rows.append(_exam_attention_payload(assignment))
+        return Response(ExamAttentionSerializer(rows, many=True).data)
 
 
 class CourseMemberListView(ListAPIView[CourseMember]):

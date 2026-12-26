@@ -1547,6 +1547,53 @@ def _formula_escape(value: str) -> str:
     return value
 
 
+def review_completion_counts(*, assignment: Assignment) -> dict[str, int]:
+    """Eligible/complete/incomplete counts using review eligibility rules.
+
+    This is the lightweight counterpart to ``review_dataset`` for overview
+    rows: it uses the same scored-leaf, active-version, applicability, and
+    graded-on-save definitions without materializing student names,
+    per-question distributions, or CSV detail.
+    """
+    leaves = _scored_leaves(assignment)
+    leaf_ids = [pk for pk, _title, _points in leaves]
+    submissions = list(
+        Submission.objects.filter(assignment=assignment).prefetch_related(
+            _submission_versions_prefetch()
+        )
+    )
+    pairs = _sorted_gradable_pairs(submissions)
+    version_ids = [version.pk for _submission, version in pairs]
+    graded: set[tuple[int, int]] = set()
+    if version_ids and leaf_ids:
+        graded = set(
+            GradingResult.objects.filter(
+                version_id__in=version_ids,
+                question_id__in=leaf_ids,
+                status=GradingResult.Status.GRADED,
+            ).values_list("version_id", "question_id")
+        )
+
+    applicable_cache: dict[int, set[int]] = {}
+    complete = 0
+    incomplete = 0
+    leaf_id_set = set(leaf_ids)
+    for _submission, version in pairs:
+        if version.pk not in applicable_cache:
+            applicable = _exam_version_applicable_ids(version)
+            applicable_cache[version.pk] = (
+                leaf_id_set if applicable is None else applicable & leaf_id_set
+            )
+        applicable_ids = applicable_cache[version.pk]
+        if applicable_ids and all(
+            (version.pk, question_id) in graded for question_id in applicable_ids
+        ):
+            complete += 1
+        else:
+            incomplete += 1
+    return {"eligible": len(pairs), "complete": complete, "incomplete": incomplete}
+
+
 def review_dataset(*, assignment: Assignment) -> dict[str, Any]:
     """Authoritative review totals for one assignment (P09-01).
 

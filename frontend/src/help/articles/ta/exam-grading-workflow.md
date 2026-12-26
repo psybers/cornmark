@@ -7,6 +7,8 @@ order: 10
 
 As a TA you work inside the same exam pipeline instructors use — **Outline → Template → Batches → Matches → Grading → Review**. You can create an exam for an existing assignment by uploading its initial blank PDF, edit its regrade-request window, delete the configuration while it has no scan batches or learner submission work, upload scan batches, inspect and correct packet/page order, review OCR suggestions, verify or override student matches, grade, review totals, and download CSVs. Later template replacement/region/version management, post-grading identity correction, and review approval remain instructor-only. LMS export depends on the course grade-export policy. In the section navigation, a filled green check marks completed steps, an empty circle marks the current step, and steps whose prerequisite output does not exist yet stay disabled with a lock.
 
+Exam rows show the same textual attention counts instructors see, including unverified matches, grading completion, approval currency, and export reconciliation. The **Next:** link is a navigation shortcut only: it never grants approval or export permission that the course policy or your role does not already allow.
+
 ## Settings
 
 The **Settings** tab holds assignment-level exam settings, including the regrade-request window. Instructors and TAs can edit that window and delete an unused exam configuration after any scan batches have been removed; later structural/template changes remain instructor-only.
