@@ -53,6 +53,7 @@ function assignment(overrides: Record<string, unknown>) {
     has_confirmed_matches: false,
     has_outline: false,
     has_grades: false,
+    has_submissions: false,
     has_code_project: false,
     has_pdf_assignment: false,
     has_quiz: false,
@@ -65,11 +66,13 @@ function stubApi({
   pdfs = [PDF],
   pdf = PDF,
   course = COURSE,
+  quizState = "draft",
 }: {
   assignments?: unknown[];
   pdfs?: unknown[];
   pdf?: unknown;
   course?: typeof COURSE;
+  quizState?: string;
 } = {}) {
   const fetchMock = vi.fn((input: RequestInfo | URL) => {
     const url = typeof input === "string" ? input : input.toString();
@@ -83,10 +86,10 @@ function stubApi({
       return Promise.resolve(jsonResponse(pdfs));
     }
     if (url === "/api/v1/courses/1/quizzes/7/") {
-      return Promise.resolve(jsonResponse({ id: 7, assignment_name: "Test quiz" }));
+      return Promise.resolve(jsonResponse({ id: 7, assignment_id: 5, assignment_name: "Test quiz", state: quizState }));
     }
     if (url === "/api/v1/courses/1/code-projects/4/") {
-      return Promise.resolve(jsonResponse({ id: 4, assignment_name: "Program 1" }));
+      return Promise.resolve(jsonResponse({ id: 4, assignment_id: 5, assignment_name: "Program 1", state: "draft" }));
     }
     if (url === "/api/v1/courses/1/assignments/") {
       return Promise.resolve(
@@ -303,7 +306,7 @@ describe("CourseNav", () => {
   it("marks pdf review as the current step once grades exist", async () => {
     stubApi({
       assignments: [
-        assignment({ has_pdf_assignment: true, has_outline: true, has_grades: true }),
+        assignment({ has_pdf_assignment: true, has_outline: true, has_submissions: true, has_grades: true }),
       ],
     });
     renderNav("/courses/1/assignments/5/outline");
@@ -319,6 +322,65 @@ describe("CourseNav", () => {
     expect(
       within(sectionNav).getByRole("link", { name: "Review & export (current step)" }),
     ).toBeInTheDocument();
+  });
+
+  it("locks quiz downstream steps until published and submitted", async () => {
+    // Draft quiz, no submissions anywhere: only Settings/Outline stay
+    // navigable; the locked chain names publishing as the remedy.
+    stubApi({
+      assignments: [assignment({ has_quiz: true })],
+    });
+    renderNav("/courses/1/quizzes/7/outline");
+    const sectionNav = await screen.findByRole("navigation", {
+      name: "Quiz sections",
+    });
+    for (const label of ["Submissions", "Grading", "Review & export"]) {
+      expect(
+        within(sectionNav).queryByRole("link", { name: new RegExp(`^${label}`) }),
+      ).not.toBeInTheDocument();
+    }
+    expect(screen.getByText("Publish the quiz")).toBeInTheDocument();
+  });
+
+  it("unlocks the quiz chain once published with submissions and grades", async () => {
+    stubApi({
+      assignments: [
+        assignment({ has_quiz: true, has_submissions: true, has_grades: true }),
+      ],
+      quizState: "published",
+    });
+    renderNav("/courses/1/quizzes/7/outline");
+    const sectionNav = await screen.findByRole("navigation", {
+      name: "Quiz sections",
+    });
+    expect(
+      within(sectionNav).getByRole("link", { name: "Outline (completed)" }),
+    ).toBeInTheDocument();
+    expect(
+      within(sectionNav).getByRole("link", { name: /^Submissions/ }),
+    ).toBeInTheDocument();
+    expect(
+      within(sectionNav).getByRole("link", { name: "Grading (completed)" }),
+    ).toBeInTheDocument();
+    expect(
+      within(sectionNav).getByRole("link", { name: "Review & export (current step)" }),
+    ).toBeInTheDocument();
+  });
+
+  it("locks project downstream steps until published and submitted", async () => {
+    stubApi({
+      assignments: [assignment({ has_code_project: true })],
+    });
+    renderNav("/courses/1/code-projects/4/tests");
+    const sectionNav = await screen.findByRole("navigation", {
+      name: "Code project sections",
+    });
+    for (const label of ["Submissions", "Grading", "Review & export"]) {
+      expect(
+        within(sectionNav).queryByRole("link", { name: new RegExp(`^${label}`) }),
+      ).not.toBeInTheDocument();
+    }
+    expect(screen.getByText("Publish the project")).toBeInTheDocument();
   });
 
   it("marks project Grading active on matrix and focused manual-entry pages", async () => {
@@ -569,7 +631,7 @@ describe("CourseNav", () => {
 
   it("resolves a pdf-mapped assignment's shared grading-matrix to pdf sections", async () => {
     stubApi({
-      assignments: [assignment({ has_pdf_assignment: true, has_outline: true })],
+      assignments: [assignment({ has_pdf_assignment: true, has_outline: true, has_submissions: true })],
       pdfs: [PDF],
     });
     renderNav("/courses/1/assignments/5/grading-matrix");

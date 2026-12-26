@@ -5937,6 +5937,7 @@ export interface components {
             readonly has_confirmed_matches: boolean;
             readonly has_outline: boolean;
             readonly has_grades: boolean;
+            readonly has_submissions: boolean;
             readonly has_code_project: boolean;
             readonly has_pdf_assignment: boolean;
             readonly has_quiz: boolean;
