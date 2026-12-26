@@ -635,7 +635,7 @@ export function CourseSettingsPage() {
         className="space-y-4"
       >
         <div>
-          <h1 id="course-settings-heading" className="text-lg font-semibold">
+          <h1 id="course-settings-heading" className="text-2xl font-semibold text-slate-900">
             Course settings
           </h1>
           <p className="mt-1 text-sm text-slate-600">
@@ -848,7 +848,7 @@ export function CourseSettingsPage() {
         className="space-y-4"
       >
         <div>
-          <h1 id="course-permissions-heading" className="text-lg font-semibold">
+          <h1 id="course-permissions-heading" className="text-2xl font-semibold text-slate-900">
             Course permissions
           </h1>
           <p className="mt-1 text-sm text-slate-600">
@@ -1018,7 +1018,7 @@ export function CourseSettingsPage() {
         className="space-y-4"
       >
         <div>
-          <h1 id="grading-settings-heading" className="text-lg font-semibold">
+          <h1 id="grading-settings-heading" className="text-2xl font-semibold text-slate-900">
             Grading settings
           </h1>
           <p className="mt-1 text-sm text-slate-600">
@@ -1126,7 +1126,7 @@ export function CourseSettingsPage() {
         className="space-y-4"
       >
         <div>
-          <h1 id="rubric-defaults-heading" className="text-lg font-semibold">
+          <h1 id="rubric-defaults-heading" className="text-2xl font-semibold text-slate-900">
             Rubric defaults
           </h1>
           <p className="mt-1 text-sm text-slate-600">

@@ -123,7 +123,9 @@ describe("CourseSettingsPage", () => {
   it("shows effective values with LMS defaults and a Settings tab", async () => {
     renderApp("/courses/c1/settings");
     expect(await screen.findByLabelText("Course name")).toHaveValue("Bio 101");
-    expect(screen.getByRole("heading", { name: "Course settings", level: 1 })).toBeInTheDocument();
+    const courseHeading = screen.getByRole("heading", { name: "Course settings", level: 1 });
+    expect(courseHeading).toBeInTheDocument();
+    expect(courseHeading).toHaveClass("text-2xl", "font-semibold", "text-slate-900");
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     const settingsTabs = screen.getByRole("tablist", {
       name: "Course settings sections",

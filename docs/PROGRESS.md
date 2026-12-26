@@ -2,6 +2,14 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## Course settings heading typography (branch `devin/settings-h1-style`, 2026-12-25)
+
+- **Task** — user-requested small visual follow-up: make the four course-settings section `h1` headings match the typography used on assessment sub-navigation pages such as assignment settings and outline pages.
+- **Change** — the Course, Permissions, Grading, and Rubric defaults panel headings now use the shared page-heading presentation `text-2xl font-semibold text-slate-900`, matching the comparable assessment workflow headings. Heading levels, tab semantics, spacing, and behavior are unchanged.
+- **Tests** — course-settings coverage now asserts the page-heading typography classes on the visible Course heading while retaining the single-visible-`h1` and tab behavior assertions.
+- **Verification** — focused `cd frontend && pnpm exec vitest run src/pages/CourseSettingsPage.test.tsx` passed (**14/14**); `pnpm typecheck` clean; `pnpm lint` clean; `git diff --check` clean; full `pnpm test` passed (**140 files / 1488 tests**); `pnpm build` succeeded with only the pre-existing large-chunk warning.
+- **Not applicable / not run** — backend checks and API drift checks: frontend-only typography/test changes with no backend, serializer, URL, or contract artifact change. Live browser workflows were not run because this scoped styling change is covered by component assertions and does not alter backend integration.
+
 ## Course settings sub-navigation styling (branch `devin/settings-subnav-style`, 2026-12-25)
 
 - **Task** — user-requested small visual follow-up: make the course-settings section sub-navigation look like the assessment sub-navigations used on exams, assignments, quizzes, and code projects.
