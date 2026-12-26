@@ -645,7 +645,7 @@ describe("RosterPage", () => {
 
     await user.selectOptions(
       screen.getByRole("combobox", {
-        name: "Roster enrollment for Claimed Student",
+        name: "Roster enrollment for Claimed Student (student@example.com)",
       }),
       "11",
     );

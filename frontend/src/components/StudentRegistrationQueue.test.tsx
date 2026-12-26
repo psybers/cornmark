@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -17,10 +17,23 @@ const ENROLLMENTS: RosterEnrollment[] = [
     id: "11",
     student_name: "Ada Lovelace",
     provider_user_id: "42",
-    sis_user_id: "00123",
-    login_id: "ada",
+    sis_user_id: "S00001",
+    login_id: "student@example.com",
     manually_added: false,
     section: "",
+    state: "active",
+    needs_review: false,
+    review_changes: [],
+    last_synced_at: "2026-01-01T00:00:00Z",
+  },
+  {
+    id: "13",
+    student_name: "Ada Lovelace",
+    provider_user_id: "44",
+    sis_user_id: "00999",
+    login_id: "ada-second@example.com",
+    manually_added: true,
+    section: "Section A",
     state: "active",
     needs_review: false,
     review_changes: [],
@@ -173,6 +186,167 @@ describe("StudentRegistrationQueue", () => {
     ).toBeDisabled();
   });
 
+  it("shows searchable roster identifiers and persistent claim comparison evidence", async () => {
+    const user = userEvent.setup();
+    stubFetch();
+    renderQueue();
+
+    expect(
+      await screen.findByRole("option", {
+        name: /Ada Lovelace · login ID student@example\.com · SIS ID S00001 · provider ID 42 · section not recorded · provider · active · evidence: email exact in login ID, student ID exact in SIS ID/,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("option", {
+        name: /Ada Lovelace · login ID ada-second@example\.com · SIS ID 00999 · provider ID 44 · section Section A · manual · active/,
+      }),
+    ).toBeInTheDocument();
+
+    const search = screen.getByRole("searchbox", {
+      name: "Search roster candidates for Claimed Student (student@example.com)",
+    });
+    await user.type(search, "s00001");
+    expect(
+      screen.getByText("1 of 2 active candidates match the search."),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("option", { name: /ada-second@example\.com/ }),
+    ).not.toBeInTheDocument();
+
+    await user.selectOptions(
+      screen.getByRole("combobox", { name: "Roster enrollment for Claimed Student (student@example.com)" }),
+      "11",
+    );
+    expect(
+      screen.getByText(/claim student@example\.com; roster login ID student@example\.com; roster SIS ID S00001 — exact match in login ID/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/claim S00001; roster login ID student@example\.com; roster SIS ID S00001 — exact match in SIS ID/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Match evidence is informational only; it does not infer or confirm identity/),
+    ).toBeInTheDocument();
+    const comparison = screen.getByRole("group", {
+      name: "Selected roster comparison for Claimed Student (student@example.com)",
+    });
+    expect(
+      within(comparison).getByText(/provider ID 42 · section not recorded · provider · active/),
+    ).toBeInTheDocument();
+
+    await user.clear(search);
+    await user.type(search, "no matching roster row");
+    expect(
+      screen.getByText(
+        "0 of 2 active candidates match the search; the current selection remains available.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("combobox", {
+        name: "Roster enrollment for Claimed Student (student@example.com)",
+      }),
+    ).toHaveValue("11");
+    expect(
+      screen.getByRole("group", {
+        name: "Selected roster comparison for Claimed Student (student@example.com)",
+      }),
+    ).toBeInTheDocument();
+
+    await user.clear(search);
+    await user.selectOptions(
+      screen.getByRole("combobox", { name: "Roster enrollment for Claimed Student (student@example.com)" }),
+      "13",
+    );
+    expect(
+      screen.getByText(/claim student@example\.com; roster login ID ada-second@example\.com; roster SIS ID 00999 — different values/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/claim S00001; roster login ID ada-second@example\.com; roster SIS ID 00999 — different values/),
+    ).toBeInTheDocument();
+  });
+
+  it("shows ADR 0110 cross-field identifier evidence without auto-selecting it", async () => {
+    const user = userEvent.setup();
+    stubFetch();
+    renderQueue(true, undefined, [
+      {
+        ...ENROLLMENTS[0],
+        login_id: "S00001",
+        sis_user_id: "institutional-id",
+      },
+    ]);
+
+    expect(
+      await screen.findByRole("option", {
+        name: /evidence: student ID exact in login ID/,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("combobox", { name: "Roster enrollment for Claimed Student (student@example.com)" }),
+    ).toHaveValue("");
+    expect(screen.getByRole("button", { name: "Approve" })).toBeDisabled();
+
+    await user.selectOptions(
+      screen.getByRole("combobox", { name: "Roster enrollment for Claimed Student (student@example.com)" }),
+      "11",
+    );
+    expect(
+      screen.getByText(/claim S00001; roster login ID S00001; roster SIS ID institutional-id — exact match in login ID/),
+    ).toBeInTheDocument();
+  });
+
+  it("shows partial identifier evidence but ignores substrings shorter than three characters", async () => {
+    const user = userEvent.setup();
+    stubFetch();
+    renderQueue(true, undefined, [
+      {
+        ...ENROLLMENTS[0],
+        login_id: "prefix-student@example.com",
+        sis_user_id: "S0",
+      },
+    ]);
+
+    expect(
+      await screen.findByRole("option", {
+        name: /evidence: email partial in login ID/,
+      }),
+    ).toBeInTheDocument();
+    await user.selectOptions(
+      screen.getByRole("combobox", {
+        name: "Roster enrollment for Claimed Student (student@example.com)",
+      }),
+      "11",
+    );
+    expect(
+      screen.getByText(/claim student@example\.com; roster login ID prefix-student@example\.com; roster SIS ID S0 — partial match in login ID/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/claim S00001; roster login ID prefix-student@example\.com; roster SIS ID S0 — different values/),
+    ).toBeInTheDocument();
+  });
+
+  it("marks comparison fields missing when either side has no value", async () => {
+    const user = userEvent.setup();
+    stubFetch();
+    renderQueue(true, undefined, [
+      {
+        ...ENROLLMENTS[0],
+        sis_user_id: "",
+        login_id: "",
+      },
+    ]);
+
+    await user.selectOptions(
+      await screen.findByRole("combobox", { name: "Roster enrollment for Claimed Student (student@example.com)" }),
+      "11",
+    );
+    expect(
+      screen.getByText(/claim student@example\.com; roster login ID not recorded; roster SIS ID not recorded — missing value — cannot compare/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/claim S00001; roster login ID not recorded; roster SIS ID not recorded — missing value — cannot compare/),
+    ).toBeInTheDocument();
+  });
+
   it("keeps approve disabled until an enrollment is explicitly selected", async () => {
     const user = userEvent.setup();
     const { posts } = stubFetch();
@@ -183,7 +357,7 @@ describe("StudentRegistrationQueue", () => {
 
     // Inactive enrollments are not selectable link targets.
     const select = screen.getByRole("combobox", {
-      name: "Roster enrollment for Claimed Student",
+      name: "Roster enrollment for Claimed Student (student@example.com)",
     });
     expect(
       screen.queryByRole("option", { name: /Grace Hopper/ }),
@@ -207,7 +381,7 @@ describe("StudentRegistrationQueue", () => {
 
     await user.selectOptions(
       await screen.findByRole("combobox", {
-        name: "Roster enrollment for Claimed Student",
+        name: "Roster enrollment for Claimed Student (student@example.com)",
       }),
       "11",
     );
@@ -298,7 +472,7 @@ describe("StudentRegistrationQueue", () => {
 
     await user.selectOptions(
       await screen.findByRole("combobox", {
-        name: "Roster enrollment for Claimed Student",
+        name: "Roster enrollment for Claimed Student (student@example.com)",
       }),
       "11",
     );
@@ -325,7 +499,7 @@ describe("StudentRegistrationQueue", () => {
 
     await user.selectOptions(
       await screen.findByRole("combobox", {
-        name: "Roster enrollment for Claimed Student",
+        name: "Roster enrollment for Claimed Student (student@example.com)",
       }),
       "11",
     );
@@ -381,7 +555,7 @@ describe("StudentRegistrationQueue", () => {
 
     await user.selectOptions(
       screen.getByRole("combobox", {
-        name: "Roster enrollment for Claimed Student",
+        name: "Roster enrollment for Claimed Student (student@example.com)",
       }),
       "11",
     );
