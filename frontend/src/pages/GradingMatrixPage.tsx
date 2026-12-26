@@ -341,7 +341,7 @@ export function GradingMatrixPage() {
           onClear={() => updateParams({ search: null, page: "1" })}
         />
         {matrix.results.length > 0 ? (
-          <div className="flex items-end gap-2">
+          <div className="flex flex-wrap items-end gap-2">
             <label className="text-sm" htmlFor="matrix-question-jump">
               <span className="font-medium text-slate-700">Question</span>
               <select
