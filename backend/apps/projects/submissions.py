@@ -1021,11 +1021,20 @@ def _runs_cover_version(
         # A test-less version is trivially covered; manual criteria
         # still gate completeness in the totals.
         return True
-    existing = set(
-        TestRun.objects.filter(attempt=attempt, project_version=version).values_list(
-            "test_ref", flat=True
+    prefetched = getattr(attempt, "_prefetched_objects_cache", {})
+    if "runs" in prefetched:
+        # Staff attempt triage already prefetches runs for selection/totals.
+        # Reusing that cache avoids one coverage query for every retained row
+        # immediately after a publish, when most attempts need regrading.
+        existing = {
+            str(run.test_ref) for run in attempt.runs.all() if run.project_version_id == version.id
+        }
+    else:
+        existing = set(
+            TestRun.objects.filter(attempt=attempt, project_version=version).values_list(
+                "test_ref", flat=True
+            )
         )
-    )
     return test_refs <= existing
 
 

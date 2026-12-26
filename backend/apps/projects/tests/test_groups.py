@@ -717,6 +717,21 @@ def test_selection_dedupes_mixed_solo_and_group_scopes(
     counts = selection.selection_counts(students)
     assert counts["total"] == 2
 
+    # The staff attempt list's precomputed selection must use the same
+    # enrollment-level dedupe as review/export rather than marking one
+    # selected attempt in every scope.
+    loaded = list(
+        CodeAttempt.objects.filter(project=project)
+        .select_related("group")
+        .prefetch_related("runs", "manual_scores", "group__members")
+    )
+    expected = {
+        int(row["selected_attempt_id"])
+        for row in students
+        if row.get("selected_attempt_id") is not None
+    }
+    assert selection.selected_attempt_ids_from_project_attempts(project, loaded) == expected
+
 
 def test_leaver_sees_group_id_without_current_roster(
     private_root: Path,
