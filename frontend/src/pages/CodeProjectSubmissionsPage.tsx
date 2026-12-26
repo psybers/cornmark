@@ -247,20 +247,20 @@ export function CodeProjectSubmissionsPage() {
               {`Showing ${filteredAttempts.length} of ${attempts.length} attempts. Totals use the current published version; a missing manual or automated result is never treated as zero.`}
             </p>
           </div>
-          <div className="flex flex-wrap items-end gap-3">
-            <label className="text-sm">
+          <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:flex-wrap sm:items-end">
+            <label className="w-full text-sm sm:w-auto">
               <span className="font-medium text-slate-700">Search student or group</span>
               <input
                 type="search"
-                className="mt-1 block rounded border border-slate-300 px-2 py-1"
+                className="mt-1 block w-full rounded border border-slate-300 px-2 py-1 sm:w-auto"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
               />
             </label>
-            <label className="text-sm">
+            <label className="w-full text-sm sm:w-auto">
               <span className="font-medium text-slate-700">Processing state</span>
               <select
-                className="mt-1 block rounded border border-slate-300 px-2 py-1"
+                className="mt-1 block w-full rounded border border-slate-300 px-2 py-1 sm:w-auto sm:max-w-xs"
                 value={processingFilter}
                 onChange={(e) => setProcessingFilter(e.target.value)}
               >
@@ -279,10 +279,10 @@ export function CodeProjectSubmissionsPage() {
               />
               Selected for grading only
             </label>
-            <label className="text-sm">
+            <label className="w-full text-sm sm:w-auto">
               <span className="font-medium text-slate-700">Grading state</span>
               <select
-                className="mt-1 block rounded border border-slate-300 px-2 py-1"
+                className="mt-1 block w-full rounded border border-slate-300 px-2 py-1 sm:w-auto sm:max-w-xs"
                 value={gradingFilter}
                 onChange={(e) => setGradingFilter(e.target.value)}
               >
