@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 
 import {
@@ -18,6 +18,7 @@ import { HelpLink } from "../components/HelpLink";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { STAFF_HELP } from "../lib/helpTargets";
 import { usePageTitle } from "../lib/usePageTitle";
+import { formatPoints } from "../lib/points";
 import { formatDateTimeInTimeZone, formatLocalDateTime } from "../lib/timezone";
 import { Button } from "../components/Button";
 import { ScrollRegion } from "../components/ScrollRegion";
@@ -42,6 +43,44 @@ function attemptStateLabel(attempt: StaffAttempt): string {
   return attempt.state;
 }
 
+function manualGradingNeeded(attempt: StaffAttempt): boolean {
+  return attempt.selected_for_grade && attempt.manual_complete === false;
+}
+
+function gradingStateLabel(attempt: StaffAttempt): string {
+  const manualIncomplete = attempt.manual_complete === false;
+  const manualNeeded = manualGradingNeeded(attempt);
+  if (attempt.grading_state === "automated_pending") {
+    const automated = attempt.needs_regrade ? "Regrade pending" : "Automated results incomplete";
+    if (manualNeeded) return `${automated}; manual grading also needed`;
+    return manualIncomplete ? `${automated}; manual component also incomplete` : automated;
+  }
+  if (manualNeeded) return "Manual grading needed";
+  if (manualIncomplete) return "Manual component incomplete (not selected)";
+  if (attempt.grading_state === "graded") return "Fully graded";
+  return attempt.state === "completed" ? "Not gradable" : "No gradable result";
+}
+
+function totalText(value: string | null): string {
+  return value === null ? "—" : formatPoints(value);
+}
+
+const PROCESSING_FILTERS = [
+  { value: "all", label: "Any processing state" },
+  { value: "pending", label: "Pending" },
+  { value: "failed", label: "Failed" },
+  { value: "completed", label: "Completed" },
+  { value: "cancelled", label: "Cancelled" },
+];
+
+const GRADING_FILTERS = [
+  { value: "all", label: "Any grading state" },
+  { value: "selected_manual_needed", label: "Selected: manual grading needed" },
+  { value: "automated_pending", label: "Automated/regrade pending" },
+  { value: "graded", label: "Fully graded" },
+  { value: "not_gradable", label: "Not gradable" },
+];
+
 export function CodeProjectSubmissionsPage() {
   usePageTitle("Project submissions");
   const { courseId, projectId } = useParams<{ courseId: string; projectId: string }>();
@@ -56,6 +95,10 @@ export function CodeProjectSubmissionsPage() {
   const [behalfOpen, setBehalfOpen] = useState(false);
   const [behalfBusy, setBehalfBusy] = useState(false);
   const [behalfError, setBehalfError] = useState<unknown>(null);
+  const [query, setQuery] = useState("");
+  const [processingFilter, setProcessingFilter] = useState("all");
+  const [gradingFilter, setGradingFilter] = useState("all");
+  const [selectedOnly, setSelectedOnly] = useState(false);
 
   const load = useCallback(async () => {
     if (!courseId || !Number.isInteger(pid)) return;
@@ -78,6 +121,25 @@ export function CodeProjectSubmissionsPage() {
   useEffect(() => {
     void Promise.resolve().then(load);
   }, [load]);
+
+  const filteredAttempts = useMemo(() => {
+    const normalizedQuery = query.trim().toLowerCase();
+    return (attempts ?? []).filter((attempt) => {
+      if (processingFilter !== "all" && attempt.state !== processingFilter) return false;
+      if (selectedOnly && !attempt.selected_for_grade) return false;
+      if (
+        gradingFilter !== "all" &&
+        (gradingFilter === "selected_manual_needed"
+          ? !manualGradingNeeded(attempt)
+          : attempt.grading_state !== gradingFilter)
+      ) {
+        return false;
+      }
+      if (!normalizedQuery) return true;
+      const groupNames = (attempt.group?.members ?? []).map((m) => m.name).join(" ");
+      return `${attempt.student_name} ${groupNames}`.toLowerCase().includes(normalizedQuery);
+    });
+  }, [attempts, gradingFilter, processingFilter, query, selectedOnly]);
 
   const hasActiveAttempts = (attempts ?? []).some((a) => a.state === "pending");
   useEffect(() => {
@@ -176,14 +238,75 @@ export function CodeProjectSubmissionsPage() {
         aria-labelledby="attempts-heading"
         className="rounded-lg border border-slate-200 bg-white p-6"
       >
-        <h2 id="attempts-heading" className="text-lg font-semibold">
-          Attempts
-        </h2>
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 id="attempts-heading" className="text-lg font-semibold">
+              Attempts
+            </h2>
+            <p className="mt-1 text-sm text-slate-600" role="status" aria-live="polite">
+              {`Showing ${filteredAttempts.length} of ${attempts.length} attempts. Totals use the current published version; a missing manual or automated result is never treated as zero.`}
+            </p>
+          </div>
+          <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:flex-wrap sm:items-end">
+            <label className="w-full text-sm sm:w-auto">
+              <span className="font-medium text-slate-700">Search student or group</span>
+              <input
+                type="search"
+                className="mt-1 block w-full rounded border border-slate-300 px-2 py-1 sm:w-auto"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+            </label>
+            <label className="w-full text-sm sm:w-auto">
+              <span className="font-medium text-slate-700">Processing state</span>
+              <select
+                className="mt-1 block w-full rounded border border-slate-300 px-2 py-1 sm:w-auto sm:max-w-xs"
+                value={processingFilter}
+                onChange={(e) => setProcessingFilter(e.target.value)}
+              >
+                {PROCESSING_FILTERS.map((filter) => (
+                  <option key={filter.value} value={filter.value}>
+                    {filter.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex items-center gap-2 pb-1 text-sm font-medium text-slate-700">
+              <input
+                type="checkbox"
+                checked={selectedOnly}
+                onChange={(e) => setSelectedOnly(e.target.checked)}
+              />
+              Selected for grading only
+            </label>
+            <label className="w-full text-sm sm:w-auto">
+              <span className="font-medium text-slate-700">Grading state</span>
+              <select
+                className="mt-1 block w-full rounded border border-slate-300 px-2 py-1 sm:w-auto sm:max-w-xs"
+                value={gradingFilter}
+                onChange={(e) => setGradingFilter(e.target.value)}
+              >
+                {GRADING_FILTERS.map((filter) => (
+                  <option key={filter.value} value={filter.value}>
+                    {filter.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        </div>
         {attempts.length === 0 ? (
           <div className="mt-3">
             <EmptyState
               title="No submissions yet"
               description="Student code submissions will appear here once the project is published and students submit archives."
+            />
+          </div>
+        ) : filteredAttempts.length === 0 ? (
+          <div className="mt-3">
+            <EmptyState
+              title="No attempts match the filters"
+              description="Adjust the search or filters to see retained attempt history. Attempts are never hidden destructively."
             />
           </div>
         ) : (
@@ -194,13 +317,17 @@ export function CodeProjectSubmissionsPage() {
                   <th scope="col" className="px-3 py-2 text-left font-semibold">#</th>
                   <th scope="col" className="px-3 py-2 text-left font-semibold">Student</th>
                   <th scope="col" className="px-3 py-2 text-left font-semibold">State</th>
+                  <th scope="col" className="px-3 py-2 text-left font-semibold">Grading</th>
+                  <th scope="col" className="px-3 py-2 text-left font-semibold">Automated</th>
+                  <th scope="col" className="px-3 py-2 text-left font-semibold">Manual</th>
+                  <th scope="col" className="px-3 py-2 text-left font-semibold">Combined</th>
                   <th scope="col" className="px-3 py-2 text-left font-semibold">Version</th>
                   <th scope="col" className="px-3 py-2 text-left font-semibold">Submitted</th>
                   <th scope="col" className="px-3 py-2 text-left font-semibold">Finished</th>
                 </tr>
               </thead>
               <tbody>
-                {attempts.map((a) => (
+                {filteredAttempts.map((a) => (
                   <tr key={a.id} className="border-b border-slate-100">
                     <th scope="row" className="px-3 py-2 text-left font-normal">
                       <InlineRouterLink
@@ -218,6 +345,19 @@ export function CodeProjectSubmissionsPage() {
                           ({a.submitted_by_email})
                         </span>
                       ) : null}
+                      {a.submitted_on_behalf ? (
+                        <span className="block text-xs font-medium text-slate-700">
+                          Staff-submitted
+                        </span>
+                      ) : null}
+                      {!a.consumes_attempt ? (
+                        <span className="block text-xs text-slate-600">
+                          Staff-retried: does not consume an attempt
+                        </span>
+                      ) : null}
+                      {a.late_penalty_exempt ? (
+                        <span className="block text-xs text-slate-600">Late penalty waived</span>
+                      ) : null}
                       {a.group ? (
                         <span className="block text-xs text-slate-600">
                           Group: {a.group.members.map((m) => m.name).join(", ")}
@@ -226,9 +366,26 @@ export function CodeProjectSubmissionsPage() {
                     </td>
                     <td className="px-3 py-2">
                       <AttemptStateBadge state={a.state}>
-                          {attemptStateLabel(a)}
-                        </AttemptStateBadge>
+                        {attemptStateLabel(a)}
+                      </AttemptStateBadge>
                     </td>
+                    <td className="px-3 py-2">
+                      {a.selected_for_grade ? (
+                        <span className="inline-block rounded bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-900">
+                          Selected for grading
+                        </span>
+                      ) : (
+                        <span className="text-xs text-slate-600">
+                          {a.state === "completed" ? "Not selected" : "—"}
+                        </span>
+                      )}
+                      <span className="mt-1 block text-xs text-slate-600">
+                        {gradingStateLabel(a)}
+                      </span>
+                    </td>
+                    <td className="px-3 py-2">{totalText(a.automated_total)}</td>
+                    <td className="px-3 py-2">{totalText(a.manual_total)}</td>
+                    <td className="px-3 py-2 font-medium">{totalText(a.combined_total)}</td>
                     <td className="px-3 py-2">v{a.project_version}</td>
                     <td className="px-3 py-2">{formatDateTimeInTimeZone(a.submitted_at, timeZone)}</td>
                     <td className="px-3 py-2">

@@ -38,7 +38,7 @@ from apps.courses.models import Course
 from apps.jobs.models import Job
 from apps.lms.models import Enrollment
 from apps.penalties import services as penalties_services
-from apps.projects import extensions, languages, results, selection, submissions
+from apps.projects import extensions, languages, regrade, results, selection, submissions
 from apps.projects.api import _project
 from apps.projects.models import (
     CodeAttempt,
@@ -249,6 +249,23 @@ class StaffAttemptSerializer(serializers.Serializer[dict[str, Any]]):
     job_status = serializers.CharField(allow_null=True, read_only=True)
     submitted_at = serializers.DateTimeField(read_only=True)
     finished_at = serializers.DateTimeField(allow_null=True, read_only=True)
+    selected_for_grade = serializers.BooleanField(read_only=True)
+    consumes_attempt = serializers.BooleanField(read_only=True)
+    needs_regrade = serializers.BooleanField(read_only=True)
+    automated_complete = serializers.BooleanField(allow_null=True, read_only=True)
+    manual_complete = serializers.BooleanField(allow_null=True, read_only=True)
+    grading_state = serializers.ChoiceField(
+        choices=(
+            ("not_gradable", "Not gradable"),
+            ("automated_pending", "Automated pending"),
+            ("manual_incomplete", "Manual incomplete"),
+            ("graded", "Graded"),
+        ),
+        read_only=True,
+    )
+    automated_total = serializers.CharField(allow_null=True, read_only=True)
+    manual_total = serializers.CharField(allow_null=True, read_only=True)
+    combined_total = serializers.CharField(allow_null=True, read_only=True)
     runs = TestRunSerializer(many=True, read_only=True)
 
 
@@ -424,10 +441,68 @@ def _test_run_dict(run: TestRun) -> dict[str, Any]:
     }
 
 
-def _staff_attempt_dict(attempt: CodeAttempt, *, include_runs: bool) -> dict[str, Any]:
+def _staff_grading_summary(attempt: CodeAttempt, version: Any) -> dict[str, Any]:
+    """Current-version grading triage for one staff-visible attempt.
+
+    Totals are exposed only when the component they describe is complete:
+    missing automated coverage is not zero, and missing/stale manual scores
+    are never treated as zero (PLAN.md §3). ``automated_pending`` covers both
+    a superseded-version regrade and missing current-version run coverage.
+    """
+    empty = {
+        "needs_regrade": False,
+        "automated_complete": None,
+        "manual_complete": None,
+        "grading_state": "not_gradable",
+        "automated_total": None,
+        "manual_total": None,
+        "combined_total": None,
+    }
+    if attempt.state != CodeAttempt.State.COMPLETED or version is None:
+        return empty
+    needs_regrade = regrade.needs_regrade(attempt, version)
+    runs = [r for r in attempt.runs.all() if r.project_version_id == version.id]
+    totals = results._totals(version, runs, results._manual_scores_for(attempt))
+    automated_pending = needs_regrade or not totals["automated_complete"]
+    if automated_pending:
+        grading_state = "automated_pending"
+    elif not totals["manual_complete"]:
+        grading_state = "manual_incomplete"
+    elif totals["complete"]:
+        grading_state = "graded"
+    else:
+        grading_state = "not_gradable"
+    return {
+        "needs_regrade": needs_regrade,
+        "automated_complete": not automated_pending,
+        "manual_complete": totals["manual_complete"],
+        "grading_state": grading_state,
+        "automated_total": None if automated_pending else totals["automated_total"],
+        "manual_total": totals["manual_total"] if totals["manual_complete"] else None,
+        "combined_total": totals["combined_total"] if totals["complete"] else None,
+    }
+
+
+def _staff_attempt_dict(
+    attempt: CodeAttempt,
+    *,
+    include_runs: bool,
+    scoring_version: Any = None,
+    selected_for_grade: bool | None = None,
+) -> dict[str, Any]:
     job_status = None
     if attempt.job_id is not None:
         job_status = Job.objects.filter(pk=attempt.job_id).values_list("status", flat=True).first()
+    if scoring_version is None:
+        scoring_version = attempt.project.active_version
+    if selected_for_grade is None:
+        # Pending/failed/cancelled attempts can never be selected. Avoid the
+        # project-wide enrollment-dedupe computation for single-attempt
+        # responses (notably submit-on-behalf and retry) when it cannot matter.
+        selected_for_grade = (
+            attempt.state == CodeAttempt.State.COMPLETED
+            and attempt.id in selection.selected_attempt_ids_for_project(attempt.project)
+        )
     doc: dict[str, Any] = {
         "id": attempt.id,
         "attempt_number": attempt.attempt_number,
@@ -456,6 +531,9 @@ def _staff_attempt_dict(attempt: CodeAttempt, *, include_runs: bool) -> dict[str
         "job_status": job_status,
         "submitted_at": attempt.submitted_at,
         "finished_at": attempt.finished_at,
+        "selected_for_grade": selected_for_grade,
+        "consumes_attempt": attempt.consumes_attempt,
+        **_staff_grading_summary(attempt, scoring_version),
     }
     if include_runs:
         doc["runs"] = [_test_run_dict(r) for r in attempt.runs.all()]
@@ -737,12 +815,13 @@ def _attempt_or_404(
     _course, project, _membership = _project(request, course_id, project_id)
     attempt = get_object_or_404(
         CodeAttempt.objects.select_related(
+            "project__active_version",
             "project_version",
             "enrollment__student",
             "enrollment__course",
             "submitted_by",
             "group",
-        ).prefetch_related("runs", _group_members_prefetch()),
+        ).prefetch_related("runs", "manual_scores", _group_members_prefetch()),
         pk=attempt_id,
         project=project,
     )
@@ -757,19 +836,31 @@ class StaffAttemptListView(APIView):
     @extend_schema(responses={200: StaffAttemptSerializer(many=True)})
     def get(self, request: Request, course_id: str, project_id: int) -> Response:
         _course, project, _membership = _project(request, course_id, project_id)
-        attempts = (
+        attempts = list(
             CodeAttempt.objects.filter(project=project)
             .select_related(
+                "project__active_version",
                 "project_version",
                 "enrollment__student",
                 "enrollment__course",
                 "submitted_by",
                 "group",
             )
-            .prefetch_related("runs", _group_members_prefetch())
+            .prefetch_related("runs", "manual_scores", _group_members_prefetch())
             .order_by("-submitted_at", "-id")
         )
-        return Response([_staff_attempt_dict(a, include_runs=False) for a in attempts])
+        selected_ids = selection.selected_attempt_ids_from_project_attempts(project, attempts)
+        return Response(
+            [
+                _staff_attempt_dict(
+                    a,
+                    include_runs=False,
+                    scoring_version=project.active_version,
+                    selected_for_grade=a.id in selected_ids,
+                )
+                for a in attempts
+            ]
+        )
 
 
 class StaffAttemptDetailView(APIView):
@@ -798,13 +889,14 @@ class StaffAttemptRetryView(APIView):
         submissions.retry_attempt(attempt=attempt)
         retried = (
             CodeAttempt.objects.select_related(
+                "project__active_version",
                 "project_version",
                 "enrollment__student",
                 "enrollment__course",
                 "submitted_by",
                 "group",
             )
-            .prefetch_related("runs", _group_members_prefetch())
+            .prefetch_related("runs", "manual_scores", _group_members_prefetch())
             .get(pk=attempt.pk)
         )
         return Response(_staff_attempt_dict(retried, include_runs=True))

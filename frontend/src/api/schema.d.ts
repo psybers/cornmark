@@ -9966,6 +9966,22 @@ export interface components {
             readonly submitted_at: string;
             /** Format: date-time */
             readonly finished_at: string | null;
+            readonly selected_for_grade: boolean;
+            readonly consumes_attempt: boolean;
+            readonly needs_regrade: boolean;
+            readonly automated_complete: boolean | null;
+            readonly manual_complete: boolean | null;
+            /**
+             * @description * `not_gradable` - Not gradable
+             *     * `automated_pending` - Automated pending
+             *     * `manual_incomplete` - Manual incomplete
+             *     * `graded` - Graded
+             * @enum {string}
+             */
+            readonly grading_state: "not_gradable" | "automated_pending" | "manual_incomplete" | "graded";
+            readonly automated_total: string | null;
+            readonly manual_total: string | null;
+            readonly combined_total: string | null;
             readonly runs: components["schemas"]["TestRun"][];
         };
         StaffAttemptResults: {
