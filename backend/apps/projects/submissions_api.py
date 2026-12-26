@@ -496,8 +496,12 @@ def _staff_attempt_dict(
     if scoring_version is None:
         scoring_version = attempt.project.active_version
     if selected_for_grade is None:
-        selected_for_grade = attempt.id in selection.selected_attempt_ids_for_project(
-            attempt.project
+        # Pending/failed/cancelled attempts can never be selected. Avoid the
+        # project-wide enrollment-dedupe computation for single-attempt
+        # responses (notably submit-on-behalf and retry) when it cannot matter.
+        selected_for_grade = (
+            attempt.state == CodeAttempt.State.COMPLETED
+            and attempt.id in selection.selected_attempt_ids_for_project(attempt.project)
         )
     doc: dict[str, Any] = {
         "id": attempt.id,

@@ -34,7 +34,7 @@ from apps.jobs.models import Job, JobItem
 from apps.jobs.registry import get_handler, queue_for_kind
 from apps.lms.models import Assignment, Enrollment, LmsConnection, Student
 from apps.notifications.models import NotificationOutbox
-from apps.projects import services, submissions
+from apps.projects import selection, services, submissions
 from apps.projects.models import (
     CodeAttempt,
     CodeProject,
@@ -3149,6 +3149,7 @@ def test_submit_attempt_staff_override_keeps_open_date(
 
 def test_staff_on_behalf_submission_api(
     client: Client,
+    monkeypatch: pytest.MonkeyPatch,
     private_root: Path,
     course: Course,
     assignment: Assignment,
@@ -3160,6 +3161,13 @@ def test_staff_on_behalf_submission_api(
     user, enrollment = learner
     project = _published_project(
         course, assignment, owner, due_at=timezone.now() - timedelta(hours=1)
+    )
+
+    def forbidden_project_wide_selection(_project: CodeProject) -> set[int]:
+        raise AssertionError("pending attempts must not recompute project-wide selection")
+
+    monkeypatch.setattr(
+        selection, "selected_attempt_ids_for_project", forbidden_project_wide_selection
     )
     client.force_login(instructor)
     resp = client.post(
@@ -3173,6 +3181,7 @@ def test_staff_on_behalf_submission_api(
     assert resp.status_code == 201, resp.content
     body = resp.json()
     assert body["submitted_on_behalf"] is True
+    assert body["selected_for_grade"] is False
     assert body["late_penalty_exempt"] is True
     assert body["submitted_by_email"] == instructor.email
 
