@@ -14,6 +14,7 @@ import {
   type GradingProgress,
   type MatrixResultFilter,
   type MatrixRow,
+  type MatrixSort,
   type MatrixStateFilter,
   type NextUngraded,
 } from "../api/client";
@@ -46,6 +47,11 @@ const RESULT_FILTERS = [
   { value: "complete", label: "Fully graded" },
 ];
 
+const SORT_OPTIONS = [
+  { value: "name_asc", label: "Student A–Z" },
+  { value: "name_desc", label: "Student Z–A" },
+];
+
 const CELL_LABELS: Record<string, string> = {
   graded: "Graded",
   draft: "Draft",
@@ -70,6 +76,53 @@ function gradingHref(
   return questionId ? `${base}?question=${questionId}` : base;
 }
 
+function StudentSearchForm({
+  initialSearch,
+  onSearch,
+  onClear,
+}: {
+  initialSearch: string;
+  onSearch: (value: string) => void;
+  onClear: () => void;
+}) {
+  const [draft, setDraft] = useState(initialSearch);
+  return (
+    <form
+      className="flex flex-wrap items-end gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSearch(draft.trim());
+      }}
+    >
+      <div className="text-sm">
+        <label htmlFor="matrix-student-search" className="font-medium text-slate-700">
+          Student search
+        </label>
+        <input
+          id="matrix-student-search"
+          type="search"
+          maxLength={100}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          aria-describedby="matrix-student-search-help"
+          className="mt-1 block w-56 max-w-full rounded border border-slate-300 px-2 py-1"
+        />
+        <span id="matrix-student-search-help" className="mt-1 block text-xs text-slate-600">
+          Searches all matrix pages using visible names, group labels, or anonymous IDs.
+        </span>
+      </div>
+      <Button type="submit" variant="secondary" size="md">
+        Search
+      </Button>
+      {initialSearch ? (
+        <Button type="button" variant="subtle" size="md" onClick={onClear}>
+          Clear search
+        </Button>
+      ) : null}
+    </form>
+  );
+}
+
 export function GradingMatrixPage() {
   usePageTitle("Grading");
   const { courseId, assignmentId } = useParams<{
@@ -84,6 +137,9 @@ export function GradingMatrixPage() {
   const resultStatus = (searchParams.get("result_status") ??
     "all") as MatrixResultFilter;
   const page = Math.max(1, Number(searchParams.get("page") ?? "1") || 1);
+  const search = (searchParams.get("search") ?? "").trim();
+  const sort: MatrixSort =
+    searchParams.get("sort") === "name_desc" ? "name_desc" : "name_asc";
 
   const [matrix, setMatrix] = useState<GradingMatrix | null>(null);
   const [progress, setProgress] = useState<GradingProgress | null>(null);
@@ -101,6 +157,7 @@ export function GradingMatrixPage() {
   const [busyId, setBusyId] = useState<number | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [nextExhaustion, setNextExhaustion] = useState<string | null>(null);
+  const [questionJump, setQuestionJump] = useState("");
 
   const load = useCallback(async () => {
     if (!courseId || !aid) return;
@@ -109,6 +166,8 @@ export function GradingMatrixPage() {
         getGradingMatrix(courseId, aid, {
           state,
           result_status: resultStatus,
+          search,
+          sort,
           page,
         }),
         getCourse(courseId),
@@ -124,7 +183,7 @@ export function GradingMatrixPage() {
     } finally {
       setLoading(false);
     }
-  }, [courseId, aid, state, resultStatus, page]);
+  }, [courseId, aid, state, resultStatus, search, sort, page]);
 
   useEffect(() => {
     void Promise.resolve().then(() => {
@@ -140,6 +199,13 @@ export function GradingMatrixPage() {
       else next.set(k, v);
     }
     setSearchParams(next);
+  }
+
+  function jumpToQuestion(questionId: string) {
+    if (!questionId) return;
+    const header = document.getElementById(`matrix-question-${questionId}`);
+    header?.scrollIntoView?.({ block: "nearest", inline: "start" });
+    header?.focus({ preventScroll: true });
   }
 
   async function goNextUngraded(questionId?: number) {
@@ -249,6 +315,62 @@ export function GradingMatrixPage() {
             ))}
           </select>
         </label>
+        <label className="text-sm">
+          <span className="font-medium text-slate-700">Student sort</span>
+          <select
+            className="mt-1 block rounded border border-slate-300 px-2 py-1"
+            value={sort}
+            onChange={(e) =>
+              updateParams({
+                sort: e.target.value === "name_desc" ? e.target.value : null,
+                page: "1",
+              })
+            }
+          >
+            {SORT_OPTIONS.map((f) => (
+              <option key={f.value} value={f.value}>
+                {f.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <StudentSearchForm
+          key={search}
+          initialSearch={search}
+          onSearch={(value) => updateParams({ search: value || null, page: "1" })}
+          onClear={() => updateParams({ search: null, page: "1" })}
+        />
+        {matrix.results.length > 0 ? (
+          <div className="flex flex-wrap items-end gap-2">
+            <label className="text-sm" htmlFor="matrix-question-jump">
+              <span className="font-medium text-slate-700">Question</span>
+              <select
+                id="matrix-question-jump"
+                className="mt-1 block max-w-64 rounded border border-slate-300 px-2 py-1"
+                value={questionJump}
+                onChange={(e) => setQuestionJump(e.target.value)}
+              >
+                <option value="" disabled>
+                  Choose a question
+                </option>
+                {matrix.questions.map((q) => (
+                  <option key={q.id} value={String(q.id)}>
+                    {q.title}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <Button
+              variant="secondary"
+              size="md"
+              type="button"
+              disabled={!questionJump}
+              onClick={() => jumpToQuestion(questionJump)}
+            >
+              Jump to question
+            </Button>
+          </div>
+        ) : null}
         <Button
           variant="primary"
           size="md"
@@ -270,14 +392,20 @@ export function GradingMatrixPage() {
       {matrix.results.length === 0 ? (
         <EmptyState
           title="No submissions match"
-          description="Adjust the filters or wait for submissions to arrive."
+          description="Adjust the search or filters, or wait for submissions to arrive."
         />
       ) : (
-        <ScrollRegion label="Grading matrix table" className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+        <ScrollRegion
+          label="Grading matrix table"
+          className="scroll-pl-40 overflow-x-auto rounded-lg border border-slate-200 bg-white"
+        >
           <table className="w-full text-left text-sm tabular-nums">
             <thead className="border-b border-slate-200 bg-slate-50">
               <tr>
-                <th scope="col" className="px-3 py-2 text-left font-semibold">
+                <th
+                  scope="col"
+                  className="sticky left-0 z-20 w-40 min-w-40 max-w-40 border-r border-slate-200 bg-slate-50 px-3 py-2 text-left font-semibold"
+                >
                   Student
                 </th>
                 <th scope="col" className="px-3 py-2 text-left font-semibold">
@@ -290,16 +418,24 @@ export function GradingMatrixPage() {
                       ? (pq.graded / eligibleCount) * 100
                       : null;
                   return (
-                    <th key={q.id} scope="col" className="px-3 py-2 text-left font-semibold">
+                    <th
+                      key={q.id}
+                      id={`matrix-question-${q.id}`}
+                      scope="col"
+                      tabIndex={-1}
+                      className="min-w-40 px-3 py-2 text-left font-semibold focus-visible:outline-2 focus-visible:outline-sky-600"
+                    >
+                      <span className="block max-w-44 break-words text-sm font-semibold">
+                        {q.title}
+                      </span>
                       <Button
                         variant="text"
                         size="xs"
                         aria-label={`Next ungraded for ${q.title}`}
-                        title={`Next ungraded for ${q.title}`}
                         onClick={() => void goNextUngraded(q.id)}
-                        className="block max-w-28 break-words text-left text-sm font-semibold"
+                        className="mt-1 whitespace-nowrap"
                       >
-                        {q.title}
+                        Next ungraded
                       </Button>
                       {matrix.supports_answer_groups ? (
                         <Link
@@ -404,8 +540,11 @@ function MatrixRowView({
 
   return (
     <tr className="border-b border-slate-100 last:border-0 align-top">
-      <th scope="row" className="px-3 py-2 text-left font-normal">
-        <div className="font-medium">
+      <th
+        scope="row"
+        className="sticky left-0 z-10 w-40 min-w-40 max-w-40 border-r border-slate-200 bg-white px-3 py-2 text-left font-normal"
+      >
+        <div className="break-words font-medium">
           {row.gradable && row.version_id !== null ? (
             <InlineRouterLink to={gradingHref(
                 courseId,

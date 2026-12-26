@@ -209,5 +209,40 @@ test.describe("scroll-container keyboard access", () => {
       const after = await region.evaluate((el) => el.scrollLeft);
       expect(after).toBeGreaterThan(before);
     }).toPass();
+
+    const positions = await region.evaluate((el) => {
+      const regionBox = el.getBoundingClientRect();
+      const rowHeaderBox = el.querySelector("tbody th")!.getBoundingClientRect();
+      return { regionLeft: regionBox.left, rowHeaderLeft: rowHeaderBox.left };
+    });
+    expect(Math.abs(positions.rowHeaderLeft - positions.regionLeft)).toBeLessThan(2);
+
+    await page.getByLabel("Question").selectOption("111");
+    await page.getByRole("button", { name: "Jump to question" }).click();
+    const targetHeader = page.locator("#matrix-question-111");
+    await expect(targetHeader).toBeFocused();
+    await expect(async () => {
+      const geometry = await region.evaluate((el) => {
+        const regionBox = el.getBoundingClientRect();
+        const targetBox = el.querySelector("#matrix-question-111")!.getBoundingClientRect();
+        return {
+          regionLeft: regionBox.left,
+          regionRight: regionBox.right,
+          targetLeft: targetBox.left,
+        };
+      });
+      expect(geometry.targetLeft).toBeGreaterThan(geometry.regionLeft + 150);
+      expect(geometry.targetLeft).toBeLessThan(geometry.regionRight);
+    }).toPass();
+
+    await page.keyboard.press("Tab");
+    const targetAction = page.getByRole("button", { name: "Next ungraded for Part L" });
+    await expect(targetAction).toBeFocused();
+    const actionGeometry = await region.evaluate((el) => {
+      const regionBox = el.getBoundingClientRect();
+      const actionBox = el.querySelector("#matrix-question-111 button")!.getBoundingClientRect();
+      return { regionLeft: regionBox.left, actionLeft: actionBox.left };
+    });
+    expect(actionGeometry.actionLeft).toBeGreaterThanOrEqual(actionGeometry.regionLeft + 150);
   });
 });

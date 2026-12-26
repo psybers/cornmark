@@ -179,6 +179,72 @@ def test_matrix_rows_cells_and_order(
     assert body["summary"]["leaf_question_count"] == 2
 
 
+def test_matrix_search_matches_visible_labels_across_pages(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    instructor: User,
+    members: None,
+    published: None,
+) -> None:
+    client.force_login(instructor)
+    _submission(assignment, course, instructor, name="Alpha Visible")
+    _submission(assignment, course, instructor, name="Beta Target")
+    _submission(assignment, course, instructor, name="Gamma Visible")
+
+    resp = client.get(f"{_url(course, assignment)}?search=beta&page_size=1")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["count"] == 1
+    assert [r["student_name"] for r in body["results"]] == ["Beta Target"]
+    assert body["summary"]["eligible"] == 3
+
+    empty = client.get(f"{_url(course, assignment)}?search=not-present").json()
+    assert empty["count"] == 0
+    assert empty["results"] == []
+
+
+def test_matrix_search_respects_anonymous_visible_labels(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    instructor: User,
+    members: None,
+    published: None,
+) -> None:
+    client.force_login(instructor)
+    course.anonymous_grading = True
+    course.save(update_fields=["anonymous_grading"])
+    submission, _version = _submission(assignment, course, instructor, name="Hidden Identity")
+    assert submission.enrollment is not None
+    anon_id = submission.enrollment.anon_id
+
+    real_name = client.get(f"{_url(course, assignment)}?search=Hidden").json()
+    assert real_name["count"] == 0
+    anonymous = client.get(f"{_url(course, assignment)}?search={anon_id.lower()}").json()
+    assert anonymous["count"] == 1
+    assert anonymous["results"][0]["student_name"] == anon_id
+
+
+def test_matrix_student_sort_direction(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    instructor: User,
+    members: None,
+    published: None,
+) -> None:
+    client.force_login(instructor)
+    _submission(assignment, course, instructor, name="Zed Last")
+    _submission(assignment, course, instructor, name="Amy First")
+    _submission(assignment, course, instructor, name="Mid One")
+
+    asc = client.get(f"{_url(course, assignment)}?sort=name_asc").json()
+    assert [r["student_name"] for r in asc["results"]] == ["Amy First", "Mid One", "Zed Last"]
+    desc = client.get(f"{_url(course, assignment)}?sort=name_desc").json()
+    assert [r["student_name"] for r in desc["results"]] == ["Zed Last", "Mid One", "Amy First"]
+
+
 def test_matrix_supports_answer_groups_flag(
     client: Client,
     course: Course,
@@ -391,6 +457,8 @@ def test_matrix_validation_and_authz(
     client.force_login(instructor)
     assert client.get(f"{_url(course, assignment)}?state=bogus").status_code == 400
     assert client.get(f"{_url(course, assignment)}?result_status=bogus").status_code == 400
+    assert client.get(f"{_url(course, assignment)}?sort=bogus").status_code == 400
+    assert client.get(f"{_url(course, assignment)}?search={'x' * 101}").status_code == 400
     assert client.get(f"{_url(course, assignment)}?page=0").status_code == 400
     assert client.get(f"{_url(course, assignment)}?page_size=500").status_code == 400
 

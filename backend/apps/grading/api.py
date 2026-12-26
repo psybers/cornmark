@@ -541,7 +541,10 @@ class GradingMatrixView(APIView):
     ``state`` filters submission conditions (submitted, missing,
     excluded, import_failed, pending_replacement); ``result_status``
     keeps rows with a matching eligible cell state (draft, graded,
-    ungraded, complete). Members read; advisory only.
+    ungraded, complete). ``search`` case-insensitively matches the
+    visible student/group label across all pages without weakening
+    anonymous-grading display boundaries; ``sort`` chooses ascending or
+    descending visible-label order. Members read; advisory only.
     """
 
     serializer_class = GradingMatrixSerializer
@@ -571,6 +574,25 @@ class GradingMatrixView(APIView):
                 ),
             ),
             OpenApiParameter(
+                name="search",
+                type=str,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                description=(
+                    "Case-insensitive substring match on the visible student/group "
+                    "label across all matrix pages "
+                    f"(max {services.MATRIX_SEARCH_MAX_LENGTH} characters)."
+                ),
+            ),
+            OpenApiParameter(
+                name="sort",
+                type=str,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                enum=sorted(services.MATRIX_SORTS),
+                description="Student row sort: name_asc (default) or name_desc.",
+            ),
+            OpenApiParameter(
                 name="page",
                 type=int,
                 location=OpenApiParameter.QUERY,
@@ -595,6 +617,8 @@ class GradingMatrixView(APIView):
             assignment=assignment,
             state=request.query_params.get("state", "all"),
             result_status=request.query_params.get("result_status", "all"),
+            search=request.query_params.get("search", ""),
+            sort=request.query_params.get("sort", "name_asc"),
             page=page,
             page_size=page_size,
         )
