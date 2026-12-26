@@ -86,6 +86,12 @@ function StudentSearchForm({
   onClear: () => void;
 }) {
   const [draft, setDraft] = useState(initialSearch);
+  const [draftBase, setDraftBase] = useState(initialSearch);
+  if (draftBase !== initialSearch) {
+    setDraftBase(initialSearch);
+    setDraft(initialSearch);
+  }
+
   return (
     <form
       className="flex flex-wrap items-end gap-2"
@@ -141,10 +147,14 @@ export function GradingMatrixPage() {
   const sort: MatrixSort =
     searchParams.get("sort") === "name_desc" ? "name_desc" : "name_asc";
 
-  const [matrix, setMatrix] = useState<GradingMatrix | null>(null);
+  const routeKey = `${courseId ?? ""}:${aid}`;
+  const [matrixState, setMatrixState] = useState<{
+    key: string;
+    matrix: GradingMatrix;
+  } | null>(null);
+  const matrix = matrixState?.key === routeKey ? matrixState.matrix : null;
   const [progress, setProgress] = useState<GradingProgress | null>(null);
   const [canManage, setCanManage] = useState(false);
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ n: number; text: string }>({
     n: 0,
@@ -174,22 +184,17 @@ export function GradingMatrixPage() {
         // Progress is advisory — a failure must not block the matrix.
         getGradingProgress(courseId, aid).catch(() => null),
       ]);
-      setMatrix(m);
+      setMatrixState({ key: routeKey, matrix: m });
       setProgress(p);
       setCanManage(course.role === "instructor");
       setError(null);
     } catch (e) {
       setError(errorMessage(e, "Failed to load the grading matrix."));
-    } finally {
-      setLoading(false);
     }
-  }, [courseId, aid, state, resultStatus, search, sort, page]);
+  }, [courseId, aid, routeKey, state, resultStatus, search, sort, page]);
 
   useEffect(() => {
-    void Promise.resolve().then(() => {
-      setLoading(true);
-      void load();
-    });
+    void Promise.resolve().then(load);
   }, [load]);
 
   function updateParams(patch: Record<string, string | null>) {
@@ -260,7 +265,7 @@ export function GradingMatrixPage() {
   }
 
   if (error && !matrix) return <ErrorState detail={error} onRetry={() => void load()} />;
-  if (loading || !matrix) return <LoadingState label="Loading grading matrix…" />;
+  if (!matrix) return <LoadingState label="Loading grading matrix…" />;
 
   const s = matrix.summary;
   const progressByQuestion = new Map(
@@ -335,7 +340,6 @@ export function GradingMatrixPage() {
           </select>
         </label>
         <StudentSearchForm
-          key={search}
           initialSearch={search}
           onSearch={(value) => updateParams({ search: value || null, page: "1" })}
           onClear={() => updateParams({ search: null, page: "1" })}
@@ -497,7 +501,6 @@ export function GradingMatrixPage() {
         page={page}
         count={matrix.count}
         itemLabel="submissions"
-        focusOnPageChange={false}
         pageSize={matrix.page_size}
         onPageChange={(nextPage) => updateParams({ page: String(nextPage) })}
       />

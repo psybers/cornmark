@@ -13,7 +13,7 @@ export function AppShell() {
   const location = useLocation();
   const navigate = useNavigate();
   const mainRef = useRef<HTMLElement>(null);
-  const previousKey = useRef(location.key);
+  const previousPathname = useRef(location.pathname);
   const online = useOnlineStatus();
   // LTI tool pages (e.g. the deep-link picker) run inside the platform's
   // iframe with a signed state token, not a session — there is no account
@@ -54,18 +54,19 @@ export function AppShell() {
       window.removeEventListener("cornmark:unauthenticated", onUnauthenticated);
   }, [navigate, location.pathname, location.search, isLtiToolPage]);
 
-  // SPA navigations otherwise leave focus on the old control and keep
-  // the previous scroll offset. Moving focus to the main landmark on
-  // each route change lands keyboard/screen-reader users at the start
-  // of the new page and restores the top-of-content scroll position.
-  // The initial location is exempt (and StrictMode re-runs the effect
-  // with the same key): autofocusing <main> on load would move focus
-  // past the skip link, making it unreachable by keyboard.
+  // Pathname navigations otherwise leave focus on the old control and keep
+  // the previous scroll offset. Moving focus to the main landmark lands
+  // keyboard/screen-reader users at the start of the new page and restores
+  // the top-of-content scroll position. Search-parameter-only updates are
+  // not new pages: controls such as table filters, question navigation, and
+  // pagination remain responsible for their own focus preservation. The
+  // initial location is exempt: autofocusing <main> on load would move
+  // focus past the skip link, making it unreachable by keyboard.
   useEffect(() => {
-    if (previousKey.current === location.key) return;
-    previousKey.current = location.key;
+    if (previousPathname.current === location.pathname) return;
+    previousPathname.current = location.pathname;
     mainRef.current?.focus();
-  }, [location.key]);
+  }, [location.pathname]);
 
   return (
     <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900">

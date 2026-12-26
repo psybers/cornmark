@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link, useNavigationType, useParams, useSearchParams } from "react-router";
 import { InlineRouterLink } from "../components/InlineLink";
 
 import {
@@ -63,14 +63,23 @@ export function QuizGradingPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const state = searchParams.get("state") ?? "all";
   const resultStatus = searchParams.get("result_status") ?? "all";
-  const query = searchParams.get("q") ?? "";
+  const urlQuery = searchParams.get("q") ?? "";
   const sort = searchParams.get("sort") ?? "name_asc";
   const page = Math.max(1, Number(searchParams.get("page") ?? "1") || 1);
 
+  const [query, setQuery] = useState(urlQuery);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const navigationType = useNavigationType();
   const [quiz, setQuiz] = useState<Quiz | null>(null);
   const [attempts, setAttempts] = useState<QuizStaffAttemptView[] | null>(null);
   const [questions, setQuestions] = useState<QuestionsDocument | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (navigationType === "POP" || document.activeElement !== searchInputRef.current) {
+      setQuery(urlQuery);
+    }
+  }, [navigationType, urlQuery]);
 
   const load = useCallback(async () => {
     if (!courseId || Number.isNaN(qid)) return;
@@ -155,17 +164,19 @@ export function QuizGradingPage() {
   }
 
   const updateParams = (patch: Record<string, string>) => {
-    const next = new URLSearchParams(searchParams);
-    for (const [key, value] of Object.entries(patch)) {
-      const isDefault =
-        !value ||
-        ((key === "state" || key === "result_status") && value === "all") ||
-        (key === "page" && value === "1") ||
-        (key === "sort" && value === "name_asc");
-      if (isDefault) next.delete(key);
-      else next.set(key, value);
-    }
-    setSearchParams(next, { replace: true });
+    setSearchParams((previous) => {
+      const next = new URLSearchParams(previous);
+      for (const [key, value] of Object.entries(patch)) {
+        const isDefault =
+          !value ||
+          ((key === "state" || key === "result_status") && value === "all") ||
+          (key === "page" && value === "1") ||
+          (key === "sort" && value === "name_asc");
+        if (isDefault) next.delete(key);
+        else next.set(key, value);
+      }
+      return next;
+    }, { replace: true });
   };
 
   const fullyGraded = rows.filter(
@@ -197,8 +208,12 @@ export function QuizGradingPage() {
           <input
             type="search"
             className="mt-1 block w-56 max-w-full rounded border border-slate-300 px-2 py-1"
+            ref={searchInputRef}
             value={query}
-            onChange={(e) => updateParams({ q: e.target.value, page: "1" })}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              updateParams({ q: e.target.value, page: "1" });
+            }}
           />
         </label>
         <label className="text-sm">
@@ -325,7 +340,6 @@ export function QuizGradingPage() {
         page={currentPage}
         count={rows.length}
         itemLabel="submissions"
-        focusOnPageChange={false}
         onPageChange={(nextPage) => updateParams({ page: String(nextPage) })}
       />
     </div>

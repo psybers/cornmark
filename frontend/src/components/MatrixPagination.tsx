@@ -14,14 +14,12 @@ export function MatrixPagination({
   itemLabel,
   onPageChange,
   pageSize = MATRIX_PAGE_SIZE,
-  focusOnPageChange = true,
 }: {
   page: number;
   count: number;
   itemLabel: string;
   onPageChange: (page: number) => void;
   pageSize?: number;
-  focusOnPageChange?: boolean;
 }) {
   const totalPages = totalMatrixPages(count, pageSize);
   const currentPage = Math.min(Math.max(1, page), totalPages);
@@ -33,7 +31,7 @@ export function MatrixPagination({
   useEffect(() => {
     const direction = pendingDirection.current;
     pendingDirection.current = null;
-    if (!direction || !focusOnPageChange) return;
+    if (!direction) return;
     const activated = direction === "next" ? nextRef.current : previousRef.current;
     const alternate = direction === "next" ? previousRef.current : nextRef.current;
     const target =
@@ -43,7 +41,7 @@ export function MatrixPagination({
           ? alternate
           : statusRef.current;
     target?.focus();
-  }, [currentPage, totalPages, focusOnPageChange]);
+  }, [currentPage, totalPages]);
 
   function changePage(nextPage: number, direction: "previous" | "next") {
     pendingDirection.current = direction;

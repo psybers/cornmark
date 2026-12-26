@@ -31,4 +31,6 @@ test("skip link is keyboard reachable", async ({ page }) => {
   await expect(skipLink).toBeAttached();
   await page.keyboard.press("Tab");
   await expect(skipLink).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("main")).toBeFocused();
 });
