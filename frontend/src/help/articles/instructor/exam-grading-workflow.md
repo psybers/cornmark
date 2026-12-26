@@ -43,7 +43,7 @@ Open submissions from the grading matrix and grade leaf-by-leaf in the workspace
 
 **Review & export** summarizes the current results revision. An instructor approves that exact revision before LMS export; any later score or identity change invalidates the approval, and unresolved match issues block it.
 
-Separately, policy-authorized staff can **release grades to learners**, permanently exposing each learner's own per-question scores, rubric selections, and comments. Learners can then dispute a released grade per question; disputes appear under **Regrade requests** for staff to resolve — upheld, denied, or adjusted.
+Separately, policy-authorized staff can **release grades to learners**, permanently opening the course-wide released exam view. Active matched work and acknowledged-version state determine whether a learner sees their own per-question scores, rubric selections, and comments; see [Review, release, and export](grading-review-export.md) for the precise visibility rules. Learners can then dispute a released grade per question; disputes appear under **Regrade requests** for staff to resolve — upheld, denied, or adjusted.
 
 ## 7. Export
 

@@ -31,7 +31,7 @@ Open submissions from the grading matrix and grade leaf-by-leaf in the workspace
 
 **Review & export** summarizes the current results revision — eligible submissions, per-question statistics, and downloadable review/gradebook-import CSV files. You can view it and download either CSV at any time, but only an instructor can approve a revision for export. Starting or repairing the LMS export itself depends on the course grade-export policy.
 
-When the course grade-release policy allows all staff (the default), you can **release grades to learners**, permanently exposing each learner's own per-question scores, rubric selections, and comments on their exam view. Release cannot be undone.
+When the course grade-release policy allows all staff (the default), you can **release grades to learners**, permanently opening the course-wide released exam view. Active matched work and acknowledged-version state determine whether a learner sees their own per-question scores, rubric selections, and comments; see [Review, release, and export](grading-review-export.md) for the precise visibility rules. Release cannot be undone.
 
 ## Regrade requests
 

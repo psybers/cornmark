@@ -333,6 +333,35 @@ describe("ReviewPage", () => {
     ).toBeInTheDocument();
     expect(document.title).toBe("CornMark — Exam review & export");
 
+    // Evidence comes before consequential release/approval/export controls.
+    const studentTotalsHeading = await screen.findByRole("heading", {
+      name: "Student totals",
+    });
+    const releaseHeading = screen.getByRole("heading", {
+      name: "Learner grade release",
+    });
+    expect(
+      studentTotalsHeading.compareDocumentPosition(releaseHeading) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    // Readiness checklist summarizes the current action scope from existing payloads.
+    const readiness = screen.getByRole("region", {
+      name: "Release and export readiness",
+    });
+    expect(within(readiness).getByText("2 of 3 eligible submissions")).toBeInTheDocument();
+    expect(within(readiness).getByText("1 active submission")).toBeInTheDocument();
+    expect(within(readiness).getByText("1 missing · 1 excluded")).toBeInTheDocument();
+    expect(within(readiness).getByText("0 import failed · 0 pending attempts")).toBeInTheDocument();
+    expect(within(readiness).getByText("Not approved")).toBeInTheDocument();
+    expect(
+      within(readiness).getByText("Exam 1 (fake: ext-1)"),
+    ).toBeInTheDocument();
+    expect(
+      within(readiness).getByText("Preview matches current review revision 3"),
+    ).toBeInTheDocument();
+    expect(within(readiness).getByText("2 approved learner grade totals")).toBeInTheDocument();
+
     // Eligibility denominator and distinct non-eligible counts.
     expect(await screen.findByText("Eligible:")).toBeInTheDocument();
     expect(
@@ -364,11 +393,14 @@ describe("ReviewPage", () => {
     expect(screen.getAllByText("Amy First").length).toBeGreaterThan(0);
     expect(screen.getAllByText("14.00").length).toBeGreaterThan(0);
     expect(screen.getByText("Cid Third")).toBeInTheDocument();
-    expect(screen.getAllByText("Incomplete").length).toBeGreaterThan(0);
 
     // Student totals names link into the grading workspace — at the
     // first ungraded question when one exists, else the default view.
     const totals = screen.getByRole("region", { name: "Student totals" });
+    const totalsTable = within(totals).getByRole("region", {
+      name: "Student totals table",
+    });
+    expect(within(totalsTable).getByText("Incomplete")).toBeInTheDocument();
     expect(
       within(totals).getByRole("link", { name: "Amy First" }),
     ).toHaveAttribute(
@@ -401,9 +433,18 @@ describe("ReviewPage", () => {
       ),
     ).toBeInTheDocument();
 
-    // Export preview shows destination, revision, and score snapshot.
+    // Export preview shows destination, explicit scope, revision, and score snapshot.
     expect(screen.getByText("Export preview")).toBeInTheDocument();
-    expect(screen.getByText(/fake: ext-1/)).toBeInTheDocument();
+    expect(screen.getAllByText(/fake: ext-1/).length).toBeGreaterThan(0);
+    expect(
+      screen.getByText(/Export scope now: approved-total count is 2 approved learner grade totals at revision 3/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Writes are limited to the approved fully graded rows shown in the score snapshot/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Counted omissions include 1 active incomplete submission, 1 missing submission, and 1 excluded submission; this is not an exhaustive omission breakdown/),
+    ).toBeInTheDocument();
     expect(
       screen.getByText("Score snapshot (2)", { selector: "summary" }),
     ).toBeInTheDocument();
@@ -601,6 +642,15 @@ describe("ReviewPage", () => {
       name: "Export grades to LMS",
     });
     fireEvent.click(button);
+    expect(
+      screen.getByText(/Export 2 approved learner grade totals — the current approved-total count/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Writes are limited to those approved fully graded rows/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/other omissions can include learners without submissions, work without an active version, excused work, and otherwise ineligible work/),
+    ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Yes, export grades" }));
 
     await waitFor(() =>
@@ -746,6 +796,27 @@ describe("ReviewPage", () => {
       name: "Release grades to learners",
     });
     fireEvent.click(button);
+    expect(
+      screen.getByText(/permanent course-wide release state change/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/2 fully graded submissions in active eligible review rows/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/1 incomplete submission in active eligible review rows/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/1 missing submission and 1 excluded submission; this work is not made graded or zero-filled/),
+    ).toBeInTheDocument();
+    const confirmation = screen.getByRole("group", {
+      name: "Release grades to learners confirmation",
+    });
+    expect(
+      within(confirmation).getByText(/Only learners with active matched exam work can open the released exam view/),
+    ).toBeInTheDocument();
+    expect(
+      within(confirmation).getByText(/replacement awaiting staff acknowledgement can leave the view ungraded/),
+    ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Yes, release grades" }));
 
     await waitFor(() =>
@@ -889,5 +960,35 @@ describe("ReviewPage", () => {
       screen.getByRole("link", { name: /Help: review, release, and export/ }),
     ).toBeInTheDocument();
     expect(document.title).toBe("CornMark — Assignment review & export");
+  });
+
+  it("uses PDF-specific release visibility copy in the confirmation", async () => {
+    stubApi(REVIEW, CURRENT_APPROVAL, PREVIEW, COURSE, [], {
+      release: { ...RELEASE_STATE, pdf_id: 8 },
+    });
+    renderApp();
+
+    await screen.findByRole("button", { name: "Release grades to learners" });
+    expect(screen.getByText("Approved-total count")).toBeInTheDocument();
+    expect(
+      screen.getByText(/Export scope now: approved-total count is 2 approved learner\/group grade totals/),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Release grades to learners" }));
+    const confirmation = screen.getByRole("group", {
+      name: "Release grades to learners confirmation",
+    });
+    expect(
+      within(confirmation).getByText(/Approved learners can open the published assignment's released grade page even without eligible submitted work/),
+    ).toBeInTheDocument();
+    expect(
+      within(confirmation).getByText(/active individual or group attempt/),
+    ).toBeInTheDocument();
+    expect(
+      within(confirmation).getByText(/Learners whose work is missing or excluded, and learners with no active submitted work/),
+    ).toBeInTheDocument();
+    expect(
+      within(confirmation).queryByText(/staff acknowledgement|replacement/),
+    ).not.toBeInTheDocument();
   });
 });
