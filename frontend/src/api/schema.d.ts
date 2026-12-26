@@ -5972,6 +5972,8 @@ export interface components {
             readonly course_regrade_request_window_unlimited: boolean;
             readonly effective_kind: string;
             readonly effective_days: number | null;
+            readonly points_possible: string;
+            readonly lms_linked: boolean;
         };
         /** @description Runner sandbox debug record (staff-only; may contain code output). */
         AttemptDebug: {
@@ -6053,6 +6055,7 @@ export interface components {
             readonly assignment_name: string;
             readonly external_assignment_id: string;
             readonly points_possible: string;
+            readonly lms_linked: boolean;
             /**
              * @description * `draft` - Draft
              *     * `published` - Published
@@ -7708,6 +7711,7 @@ export interface components {
             readonly published_by_email: string | null;
             readonly revision: number | null;
             readonly grading_started: boolean;
+            readonly lms_linked: boolean;
             readonly supports_answer_groups: boolean;
         };
         /** @description Flat outline node in depth-first order; points are decimal strings. */
@@ -7949,6 +7953,8 @@ export interface components {
         PatchedAssignmentRegradeWindowUpdate: {
             regrade_request_window_days?: number | null;
             regrade_request_window_unlimited?: boolean;
+            /** Format: decimal */
+            points_possible?: string;
         };
         PatchedConnectionUpdate: {
             base_url?: string;
@@ -8073,6 +8079,8 @@ export interface components {
             late_penalty?: unknown;
             description?: string;
             expected_revision?: number;
+            /** Format: decimal */
+            points_possible?: string;
         };
         PatchedPdfExtensionUpdate: {
             /** Format: date-time */
@@ -8098,6 +8106,8 @@ export interface components {
             late_cutoff_at?: string | null;
             late_penalty?: unknown;
             expected_revision?: number;
+            /** Format: decimal */
+            points_possible?: string;
             language?: string;
             confirm_language_change?: boolean;
         };
@@ -8163,6 +8173,8 @@ export interface components {
             late_cutoff_at?: string | null;
             late_penalty?: unknown;
             expected_revision?: number;
+            /** Format: decimal */
+            points_possible?: string;
         };
         PatchedRubricConfigUpdate: {
             /**
@@ -8251,6 +8263,7 @@ export interface components {
             readonly assignment_name: string;
             readonly external_assignment_id: string;
             readonly points_possible: string;
+            readonly lms_linked: boolean;
             /** Format: date-time */
             readonly lms_open_at: string | null;
             /** Format: date-time */
@@ -8599,6 +8612,7 @@ export interface components {
             readonly assignment_id: number;
             readonly assignment_name: string;
             readonly points_possible: string;
+            readonly lms_linked: boolean;
             /**
              * @description * `draft` - Draft
              *     * `published` - Published
@@ -8903,6 +8917,7 @@ export interface components {
             readonly assignment_name: string;
             readonly external_assignment_id: string;
             readonly points_possible: string;
+            readonly lms_linked: boolean;
             /** Format: date-time */
             readonly lms_open_at: string | null;
             /** Format: date-time */

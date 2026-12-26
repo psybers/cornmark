@@ -21,7 +21,7 @@ When LMS assignment metadata changes (dates or points), a **LMS changes to revie
 
 ## Questions
 
-The **Outline** page authors a nested tree of groups and leaf questions in eight types — short answer, numeric, multiple choice, ordering, matching, true/false, essay, and file upload — with points, expected answers, Markdown bodies, and private images. Publishing requires the leaf total to match the LMS maximum, and the tree locks while published. See [Quiz questions and the outline](quiz-questions.md).
+The **Outline** page authors a nested tree of groups and leaf questions in eight types — short answer, numeric, multiple choice, ordering, matching, true/false, essay, and file upload — with points, expected answers, Markdown bodies, and private images. Publishing requires the leaf total to match the assignment maximum, and the tree locks while published. See [Quiz questions and the outline](quiz-questions.md).
 
 ## Attempts and submissions
 

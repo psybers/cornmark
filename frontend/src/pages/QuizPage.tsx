@@ -14,6 +14,8 @@ import {
 import { AnnotationMarkdown } from "../components/AnnotationMarkdown";
 import { PublishControls } from "../components/PublishControls";
 import { MarkdownField } from "../components/MarkdownField";
+import { MaxPointsField } from "../components/MaxPointsField";
+import { pointsPossibleValidationError } from "../components/LocalAssignmentFields";
 import {
   assessmentWindowPayload,
   RegradeWindowFields,
@@ -228,6 +230,7 @@ export function QuizPage() {
 
 
 const QUIZ_SETTINGS_FIELD_TARGETS = {
+  points_possible: { id: "quiz-settings-points-possible", label: "Max points" },
   open_at: { id: "quiz-settings-open", label: "Opens at" },
   due_at: { id: "quiz-settings-due", label: "Due at" },
   description: { id: "quiz-settings-description", label: "Description" },
@@ -257,6 +260,7 @@ function QuizSettingsForm({
   timeZone: string | null;
   onSaved: (quiz: Quiz) => void;
 }) {
+  const [maxPoints, setMaxPoints] = useState(quiz.points_possible);
   const [openAt, setOpenAt] = useState(
     quiz.open_at ? formatInTimeZone(quiz.open_at, timeZone) : "",
   );
@@ -293,6 +297,7 @@ function QuizSettingsForm({
     applyApiError,
   } = useFormErrors("Failed to save quiz settings.");
   const formValues = [
+    maxPoints,
     openAt,
     dueAt,
     description,
@@ -322,6 +327,14 @@ function QuizSettingsForm({
       setBusy(false);
       return;
     }
+    if (!quiz.lms_linked) {
+      const pointsError = pointsPossibleValidationError(maxPoints);
+      if (pointsError) {
+        setLocalFieldError("points_possible", pointsError);
+        setBusy(false);
+        return;
+      }
+    }
     const windowPayload = assessmentWindowPayload(windowMode, windowDays);
     if (windowPayload === null) {
       setLocalFieldError(
@@ -342,6 +355,7 @@ function QuizSettingsForm({
         shuffle_questions: shuffleQuestions,
         ...windowPayload,
         ...latePayloadFromForm(late, timeZone),
+        ...(quiz.lms_linked ? {} : { points_possible: maxPoints.trim() }),
         expected_revision: quiz.revision,
       });
       onSaved(updated);
@@ -368,6 +382,19 @@ function QuizSettingsForm({
         </p>
       ) : null}
       <div className="grid gap-4 sm:grid-cols-2">
+        <div>
+          <MaxPointsField
+            id="quiz-settings-points-possible"
+            value={maxPoints}
+            onChange={(value) => {
+              setMaxPoints(value);
+              clearFieldError("points_possible");
+            }}
+            lmsLinked={quiz.lms_linked}
+            editable
+            errors={fieldErrors.points_possible}
+          />
+        </div>
         <div>
           <label htmlFor="quiz-settings-open" className={labelClass}>
             Opens at (optional)

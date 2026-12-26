@@ -16,6 +16,8 @@ import {
   type ProjectVersionDetail,
 } from "../api/client";
 import { MarkdownField } from "../components/MarkdownField";
+import { MaxPointsField } from "../components/MaxPointsField";
+import { pointsPossibleValidationError } from "../components/LocalAssignmentFields";
 import { ProjectPublishControls } from "../components/ProjectPublishControls";
 import { StatusText } from "../components/StatusText";
 import {
@@ -204,7 +206,7 @@ export function CodeProjectPage() {
                 <StatusText as="span" className="text-slate-600">Draft — not accepting submissions</StatusText>
               )}
               {" · "}
-              LMS max {formatPoints(project.points_possible)}
+              {project.lms_linked ? "LMS max" : "Max points"} {formatPoints(project.points_possible)}
               {" · "}
               {getLanguageUi(project.language).label} project
             </p>
@@ -376,6 +378,7 @@ interface ProjectSettingsFormProps {
     allow_late_submissions: boolean;
     late_cutoff_at: string | null;
     late_penalty: Record<string, unknown>;
+    points_possible?: string;
     expected_revision: number;
   }) => Promise<boolean>;
 }
@@ -383,6 +386,7 @@ interface ProjectSettingsFormProps {
 
 const PROJECT_SETTINGS_FIELD_TARGETS = {
   language: { id: "ps-language", label: "Language" },
+  points_possible: { id: "ps-points-possible", label: "Max points" },
   open_at: { id: "ps-open", label: "Opens at" },
   due_at: { id: "ps-due", label: "Due at" },
   attempt_limit: { id: "ps-limit", label: "Attempt limit" },
@@ -415,6 +419,7 @@ function ProjectSettingsForm({
   onSave,
 }: ProjectSettingsFormProps) {
   const [language, setLanguage] = useState(project.language);
+  const [maxPoints, setMaxPoints] = useState(project.points_possible);
   const [confirmingLanguage, setConfirmingLanguage] = useState(false);
   const [openAt, setOpenAt] = useState(toDateTimeLocal(project.open_at, timeZone));
   const [dueAt, setDueAt] = useState(toDateTimeLocal(project.due_at, timeZone));
@@ -447,6 +452,7 @@ function ProjectSettingsForm({
   );
   const formValues = [
     language,
+    maxPoints,
     openAt,
     dueAt,
     attemptLimit,
@@ -494,6 +500,13 @@ function ProjectSettingsForm({
       setLocalFieldError("group_max_size", "Enter a whole-number maximum group size of at least 2.");
       return;
     }
+    if (!project.lms_linked) {
+      const pointsError = pointsPossibleValidationError(maxPoints);
+      if (pointsError) {
+        setLocalFieldError("points_possible", pointsError);
+        return;
+      }
+    }
     const windowPayload = assessmentWindowPayload(windowMode, windowDays);
     if (windowPayload === null) {
       setLocalFieldError(
@@ -531,6 +544,7 @@ function ProjectSettingsForm({
         group_max_size: groupSubmissions ? maxSize : null,
         ...windowPayload,
         ...latePayloadFromForm(late, timeZone),
+        ...(project.lms_linked ? {} : { points_possible: maxPoints.trim() }),
         language: languageChanged ? language : undefined,
         confirm_language_change: languageChanged ? true : undefined,
         expected_revision: project.revision,
@@ -618,6 +632,19 @@ function ProjectSettingsForm({
               : (project.language_change_blocker ??
                 "The language cannot be changed.")}
           </p>
+        </div>
+        <div>
+          <MaxPointsField
+            id="ps-points-possible"
+            value={maxPoints}
+            onChange={(value) => {
+              setMaxPoints(value);
+              clearFieldError("points_possible");
+            }}
+            lmsLinked={project.lms_linked}
+            editable
+            errors={fieldErrors.points_possible}
+          />
         </div>
         <div>
           <label htmlFor="ps-open" className={labelClass}>

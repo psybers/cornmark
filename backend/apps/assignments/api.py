@@ -61,6 +61,7 @@ def _outline_response(assignment: Assignment) -> dict[str, Any]:
             else None
         ),
         "grading_started": assignment.grading_started_at is not None,
+        "lms_linked": assignment.lms_linked,
         "supports_answer_groups": pdf_services.supports_answer_groups(assignment),
     }
 
@@ -95,6 +96,7 @@ class OutlineSerializer(serializers.Serializer[dict[str, Any]]):
     published_by_email = serializers.CharField(allow_null=True, read_only=True)
     revision = serializers.IntegerField(allow_null=True, read_only=True)
     grading_started = serializers.BooleanField(read_only=True)
+    lms_linked = serializers.BooleanField(read_only=True)
     supports_answer_groups = serializers.BooleanField(read_only=True)
 
 
@@ -277,6 +279,8 @@ class AssignmentRegradeWindowSerializer(serializers.Serializer[dict[str, Any]]):
     course_regrade_request_window_unlimited = serializers.BooleanField(read_only=True)
     effective_kind = serializers.CharField(read_only=True)
     effective_days = serializers.IntegerField(allow_null=True, read_only=True)
+    points_possible = serializers.CharField(read_only=True)
+    lms_linked = serializers.BooleanField(read_only=True)
 
 
 class AssignmentRegradeWindowUpdateSerializer(serializers.Serializer[dict[str, Any]]):
@@ -284,6 +288,7 @@ class AssignmentRegradeWindowUpdateSerializer(serializers.Serializer[dict[str, A
         min_value=0, allow_null=True, required=False
     )
     regrade_request_window_unlimited = serializers.BooleanField(required=False)
+    points_possible = serializers.DecimalField(max_digits=8, decimal_places=2, required=False)
 
 
 def _regrade_window_document(course: Course, assignment: Assignment) -> dict[str, Any]:
@@ -299,6 +304,8 @@ def _regrade_window_document(course: Course, assignment: Assignment) -> dict[str
         "course_regrade_request_window_unlimited": course.regrade_request_window_unlimited,
         "effective_kind": policy.kind,
         "effective_days": policy.days,
+        "points_possible": str(assignment.points_possible),
+        "lms_linked": assignment.lms_linked,
     }
 
 
@@ -325,12 +332,18 @@ class AssignmentRegradeWindowView(APIView):
         serializer = AssignmentRegradeWindowUpdateSerializer(data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         data = cast(dict[str, Any], serializer.validated_data)
+        if "points_possible" in data:
+            grading_setup.require_grading_setup_editor(
+                membership=membership, course=course, assignment=assignment
+            )
         services.update_assignment_regrade_window(
             assignment=assignment,
             regrade_request_window_days=data.get("regrade_request_window_days"),
             regrade_request_window_days_set="regrade_request_window_days" in data,
             regrade_request_window_unlimited=data.get("regrade_request_window_unlimited"),
             regrade_request_window_unlimited_set=("regrade_request_window_unlimited" in data),
+            points_possible=data.get("points_possible"),
+            points_possible_set="points_possible" in data,
         )
         assignment.refresh_from_db()
         return Response(_regrade_window_document(course, assignment))

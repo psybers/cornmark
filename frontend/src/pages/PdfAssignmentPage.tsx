@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import {
   ApiError,
   deletePdfAssignment,
+  getAssignmentGradingSetupPolicy,
   getCourse,
   getPdfAssignmentByAssignmentId,
   publishPdfAssignment,
@@ -16,6 +17,8 @@ import {
 } from "../api/client";
 import { InlineLink } from "../components/InlineLink";
 import { MarkdownField } from "../components/MarkdownField";
+import { MaxPointsField } from "../components/MaxPointsField";
+import { pointsPossibleValidationError } from "../components/LocalAssignmentFields";
 import { PdfAssignmentGroupsPanel } from "../components/PdfAssignmentGroupsPanel";
 import { PublishControls } from "../components/PublishControls";
 import {
@@ -78,6 +81,7 @@ export function PdfAssignmentPage() {
   const [pdf, setPdf] = useState<PdfAssignment | null>(null);
   const [isStaff, setIsStaff] = useState(false);
   const [isInstructor, setIsInstructor] = useState(false);
+  const [canEditGradingSetup, setCanEditGradingSetup] = useState(false);
   const [lmsTimeZone, setLmsTimeZone] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -87,10 +91,15 @@ export function PdfAssignmentPage() {
   const load = useCallback(async () => {
     if (!courseId || Number.isNaN(aid)) return;
     try {
-      const [p, c] = await Promise.all([getPdfAssignmentByAssignmentId(courseId, aid), getCourse(courseId)]);
+      const [p, c, gradingPolicy] = await Promise.all([
+        getPdfAssignmentByAssignmentId(courseId, aid),
+        getCourse(courseId),
+        getAssignmentGradingSetupPolicy(courseId, aid),
+      ]);
       setPdf(p);
       setIsStaff(c.role === "instructor" || c.role === "ta");
       setIsInstructor(c.role === "instructor");
+      setCanEditGradingSetup(gradingPolicy.can_edit_grading_setup);
       setLmsTimeZone(c.lms_time_zone ?? null);
       setError(null);
     } catch (e) {
@@ -206,6 +215,7 @@ export function PdfAssignmentPage() {
           courseId={courseId}
           pdf={pdf}
           timeZone={lmsTimeZone}
+          canEditGradingSetup={canEditGradingSetup}
           onSaved={setPdf}
         />
       ) : (
@@ -353,6 +363,7 @@ function FixedTemplateSection({
 
 
 const PDF_SETTINGS_FIELD_TARGETS = {
+  points_possible: { id: "pdfs-points-possible", label: "Max points" },
   open_at: { id: "pdfs-open", label: "Opens at" },
   due_at: { id: "pdfs-due", label: "Due at" },
   description: { id: "pdfs-description", label: "Description" },
@@ -374,13 +385,16 @@ function PdfAssignmentSettingsForm({
   courseId,
   pdf,
   timeZone,
+  canEditGradingSetup,
   onSaved,
 }: {
   courseId: string;
   pdf: PdfAssignment;
   timeZone: string | null;
+  canEditGradingSetup: boolean;
   onSaved: (pdf: PdfAssignment) => void;
 }) {
+  const [maxPoints, setMaxPoints] = useState(pdf.points_possible);
   const [openAt, setOpenAt] = useState(
     pdf.open_at ? formatInTimeZone(pdf.open_at, timeZone) : "",
   );
@@ -416,6 +430,7 @@ function PdfAssignmentSettingsForm({
     applyApiError,
   } = useFormErrors("Failed to save settings.");
   const formValues = [
+    maxPoints,
     openAt,
     dueAt,
     groupSubmissions,
@@ -446,6 +461,14 @@ function PdfAssignmentSettingsForm({
       );
       return;
     }
+    const canEditMaxPoints = !pdf.lms_linked && canEditGradingSetup;
+    if (canEditMaxPoints) {
+      const pointsError = pointsPossibleValidationError(maxPoints);
+      if (pointsError) {
+        setLocalFieldError("points_possible", pointsError);
+        return;
+      }
+    }
     const windowPayload = assessmentWindowPayload(windowMode, windowDays);
     if (windowPayload === null) {
       setLocalFieldError(
@@ -466,6 +489,7 @@ function PdfAssignmentSettingsForm({
         description,
         ...windowPayload,
         ...latePayloadFromForm(late, timeZone),
+        ...(canEditMaxPoints ? { points_possible: maxPoints.trim() } : {}),
         expected_revision: pdf.revision,
       });
       onSaved(saved);
@@ -492,6 +516,20 @@ function PdfAssignmentSettingsForm({
             Settings saved.
           </StatusText>
         ) : null}
+        <div>
+          <MaxPointsField
+            id="pdfs-points-possible"
+            value={maxPoints}
+            onChange={(value) => {
+              setMaxPoints(value);
+              clearFieldError("points_possible");
+            }}
+            lmsLinked={pdf.lms_linked}
+            editable={canEditGradingSetup}
+            readOnlyReason="The current grading-setup policy allows only course instructors to change max points."
+            errors={fieldErrors.points_possible}
+          />
+        </div>
         <div>
           <label htmlFor="pdfs-open" className={labelClass}>
             Opens at (blank = LMS date)

@@ -20,6 +20,6 @@ Template upload and region marking are instructor-only; TAs can read the resulti
 
 ## Outline and rubric
 
-Assignments reuse the exam outline and rubric machinery: build a nested question tree down to **leaf questions**, each with points and a rubric (additive, deductive, or manual scoring). Only leaf questions score. Publishing requires the leaf total to match the LMS assignment maximum, and setup locks once grading begins — the same rules as [exam outlines](exam-template-outline.md). Outline and rubric editing is instructor-only by default; you can delegate it to all staff in the course or assignment grading-setup editing policy (see the [staff permissions matrix](staff-permissions.md)). TAs can always read the published structure for grading.
+Assignments reuse the exam outline and rubric machinery: build a nested question tree down to **leaf questions**, each with points and a rubric (additive, deductive, or manual scoring). Only leaf questions score. Publishing requires the leaf total to match the assignment maximum, and setup locks once grading begins — the same rules as [exam outlines](exam-template-outline.md). Outline and rubric editing is instructor-only by default; you can delegate it to all staff in the course or assignment grading-setup editing policy (see the [staff permissions matrix](staff-permissions.md)). TAs can always read the published structure for grading.
 
 See [Assignments for staff](pdf-assignments-staff.md) for the overall assignment workflow.

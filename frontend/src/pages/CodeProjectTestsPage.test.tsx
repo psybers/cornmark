@@ -26,6 +26,7 @@ function makeProject(overrides: Partial<CodeProject> = {}): CodeProject {
     assignment_name: "Project 1",
     external_assignment_id: "ext-5",
     points_possible: "10.00",
+    lms_linked: true,
     state: "draft",
     language: "python",
     open_at: null,
@@ -155,6 +156,15 @@ describe("CodeProjectTestsPage", () => {
     ).toHaveAttribute("href", "/help/code-project-tests");
     expect(screen.getByText("Publication is managed on the Settings tab.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Publish version/ })).not.toBeInTheDocument();
+  });
+
+  it("uses plain max-points wording for an unlinked project", async () => {
+    stubFetch({ project: makeProject({ lms_linked: false }) });
+    renderPage();
+
+    await screen.findByText("Combined total matches the max points.");
+    expect(screen.getAllByText("Max points").some((el) => el.tagName === "DT")).toBe(true);
+    expect(screen.queryByText(/LMS maximum/)).not.toBeInTheDocument();
   });
 
   it("lists publish blockers when totals mismatch", async () => {

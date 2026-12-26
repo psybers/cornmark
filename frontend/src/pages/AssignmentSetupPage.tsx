@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import {
   ApiError,
   deleteExamTemplate,
+  getAssignmentGradingSetupPolicy,
   getAssignmentRegradeWindow,
   getCourse,
   getExamTemplate,
@@ -16,6 +17,8 @@ import {
   type CourseDetail,
   type ExamTemplate,
 } from "../api/client";
+import { MaxPointsField } from "../components/MaxPointsField";
+import { pointsPossibleValidationError } from "../components/LocalAssignmentFields";
 import {
   assessmentWindowPayload,
   RegradeWindowFields,
@@ -139,6 +142,7 @@ function SetupOption({
 
 
 const ASSIGNMENT_WINDOW_FIELD_TARGETS = {
+  points_possible: { id: "assignment-points-possible", label: "Max points" },
   regrade_request_window_days: {
     id: "assignment-regrade-window-days",
     label: "Days after grade release",
@@ -172,6 +176,8 @@ export function AssignmentSetupPage({
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [windowMode, setWindowMode] = useState<RegradeWindowMode>("inherit");
   const [windowDays, setWindowDays] = useState("");
+  const [maxPoints, setMaxPoints] = useState("");
+  const [canEditGradingSetup, setCanEditGradingSetup] = useState(false);
   const [windowSaving, setWindowSaving] = useState(false);
   const {
     fieldErrors: windowFieldErrors,
@@ -212,8 +218,13 @@ export function AssignmentSetupPage({
         setWorkflowEntities({ quizId: null, projectId: null });
       }
       if (found) {
-        const doc = await getAssignmentRegradeWindow(courseId, Number(found.id));
+        const [doc, gradingPolicy] = await Promise.all([
+          getAssignmentRegradeWindow(courseId, Number(found.id)),
+          getAssignmentGradingSetupPolicy(courseId, Number(found.id)),
+        ]);
         setWindowDoc(doc);
+        setCanEditGradingSetup(gradingPolicy.can_edit_grading_setup);
+        setMaxPoints(doc.points_possible);
         setWindowMode(windowModeFromAssessment(doc.regrade_request_window_days, doc.regrade_request_window_unlimited));
         setWindowDays(doc.regrade_request_window_days === null ? "" : String(doc.regrade_request_window_days));
         if (variant === "settings") {
@@ -253,8 +264,16 @@ export function AssignmentSetupPage({
     if (!courseId || !assignment || windowSaving) return;
     clearWindowErrors();
     setWindowSaved(false);
-    const payload = assessmentWindowPayload(windowMode, windowDays);
-    if (payload === null) {
+    const canEditMaxPoints = assignment.lms_linked === false && canEditGradingSetup;
+    if (canEditMaxPoints) {
+      const pointsError = pointsPossibleValidationError(maxPoints);
+      if (pointsError) {
+        setWindowFieldError("points_possible", pointsError);
+        return;
+      }
+    }
+    const windowPayload = assessmentWindowPayload(windowMode, windowDays);
+    if (windowPayload === null) {
       setWindowFieldError(
         "regrade_request_window_days",
         "Enter a whole number of days (0 or more).",
@@ -266,9 +285,14 @@ export function AssignmentSetupPage({
       const updated = await updateAssignmentRegradeWindow(
         courseId,
         Number(assignment.id),
-        payload,
+        {
+          ...windowPayload,
+          ...(canEditMaxPoints ? { points_possible: maxPoints.trim() } : {}),
+        },
       );
       setWindowDoc(updated);
+      setAssignment({ ...assignment, points_possible: updated.points_possible });
+      setMaxPoints(updated.points_possible);
       setWindowMode(
         windowModeFromAssessment(
           updated.regrade_request_window_days,
@@ -366,7 +390,7 @@ export function AssignmentSetupPage({
 
       {(isStaff || variant === "settings") && windowDoc ? (
         <section className="rounded-lg border border-slate-200 bg-white p-4">
-          <h2 className="text-lg font-semibold">Regrade request window</h2>
+          <h2 className="text-lg font-semibold">Assignment settings</h2>
           <p className="mt-1 text-sm text-slate-600">
             Effective now:{" "}
             {windowDoc.effective_kind === "unlimited"
@@ -392,6 +416,21 @@ export function AssignmentSetupPage({
                 <FieldErrorSummary errors={windowFieldErrors} targets={ASSIGNMENT_WINDOW_FIELD_TARGETS} />
                 <FormError message={windowFormError} className="mt-3 text-sm text-red-700" />
               </div>
+              <div>
+                <MaxPointsField
+                  id="assignment-points-possible"
+                  value={maxPoints}
+                  onChange={(value) => {
+                    setMaxPoints(value);
+                    setWindowSaved(false);
+                    clearWindowFieldError("points_possible");
+                  }}
+                  lmsLinked={assignment.lms_linked !== false}
+                  editable={canEditGradingSetup}
+                  readOnlyReason="The current grading-setup policy allows only course instructors to change max points."
+                  errors={windowFieldErrors.points_possible}
+                />
+              </div>
               <RegradeWindowFields
                 idPrefix="assignment-regrade-window"
                 mode={windowMode}
@@ -411,7 +450,7 @@ export function AssignmentSetupPage({
               />
               {windowSaved ? (
                 <p role="status" className="text-sm text-emerald-700 sm:col-span-2">
-                  Regrade window saved.
+                  Settings saved.
                 </p>
               ) : null}
               <div className="sm:col-span-2">
@@ -421,7 +460,7 @@ export function AssignmentSetupPage({
                   type="submit"
                   disabled={windowSaving}
                 >
-                  {windowSaving ? "Saving…" : "Save regrade window"}
+                  {windowSaving ? "Saving…" : "Save settings"}
                 </Button>
               </div>
             </form>

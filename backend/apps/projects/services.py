@@ -30,6 +30,7 @@ from rest_framework import exceptions
 from apps.accounts.models import User
 from apps.courses import regrade_windows
 from apps.courses.models import Course
+from apps.lms.assignment_points import update_unlinked_assignment_points_possible
 from apps.lms.models import Assignment
 from apps.penalties import services as penalties_services
 from apps.projects import case_validation, languages
@@ -348,6 +349,8 @@ def update_project(
     allow_late_submissions_set: bool = False,
     late_cutoff_at: Any = None,
     late_cutoff_at_set: bool = False,
+    points_possible: Any = None,
+    points_possible_set: bool = False,
     late_penalty: Any = None,
     late_penalty_set: bool = False,
 ) -> CodeProject:
@@ -422,6 +425,13 @@ def update_project(
             raise exceptions.ValidationError({"attempt_limit": "Must be at least 1."})
         if cooldown_set and cooldown is not None and cooldown <= timedelta(0):
             raise exceptions.ValidationError({"cooldown": "Must be a positive duration."})
+        if points_possible_set:
+            updated_assignment = update_unlinked_assignment_points_possible(
+                assignment=locked.assignment,
+                points_possible=points_possible,
+            )
+            locked.assignment.points_possible = updated_assignment.points_possible
+
         eff_group_submissions = (
             bool(group_submissions) if group_submissions_set else locked.group_submissions
         )
@@ -870,8 +880,8 @@ def configuration_totals(project: CodeProject) -> dict[str, Any]:
     """Derived points totals and publish blockers for the draft config.
 
     The combined total (test points + manual-criterion maxima) must equal
-    the linked LMS assignment's ``points_possible`` — the same
-    publish rule as the outline's leaf-total/LMS-maximum match (PLAN.md
+    the assignment's ``points_possible`` — the same publish rule as the
+    outline's leaf-total/assignment-maximum match (PLAN.md
     §3 invariant 3 applied to the code-project score scale).
     """
     # Materialize once: with prefetch_related this stays query-free and
@@ -886,8 +896,9 @@ def configuration_totals(project: CodeProject) -> dict[str, Any]:
     if not tests and not criteria:
         blockers.append("the project has no tests or manual criteria")
     elif combined != possible:
+        maximum_label = "LMS maximum points" if project.assignment.lms_linked else "maximum points"
         blockers.append(
-            f"combined points {combined} do not match the LMS maximum {_decimal_str(possible)}"
+            f"combined points {combined} do not match the {maximum_label} {_decimal_str(possible)}"
         )
     return {
         "test_total": _decimal_str(test_total),

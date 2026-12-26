@@ -29,6 +29,7 @@ from apps.assignments.services import MAX_POINTS as _MAX_POINTS
 from apps.assignments.services import POINT_QUANTUM as _POINT_QUANTUM
 from apps.courses import regrade_windows
 from apps.courses.models import Course
+from apps.lms.assignment_points import update_unlinked_assignment_points_possible
 from apps.lms.models import Assignment
 from apps.penalties import services as penalties_services
 from apps.quizzes.models import (
@@ -327,6 +328,8 @@ def update_quiz(
     late_cutoff_at_set: bool = False,
     late_penalty: Any = None,
     late_penalty_set: bool = False,
+    points_possible: Any = None,
+    points_possible_set: bool = False,
 ) -> Quiz:
     """Apply a partial profile edit under the row lock."""
     with transaction.atomic():
@@ -358,6 +361,13 @@ def update_quiz(
                 locked.late_cutoff_at,
                 locked.late_penalty,
             )
+        if points_possible_set:
+            updated_assignment = update_unlinked_assignment_points_possible(
+                assignment=locked.assignment,
+                points_possible=points_possible,
+            )
+            locked.assignment.points_possible = updated_assignment.points_possible
+
         eff_window_days = (
             regrade_windows.validate_regrade_window_days(
                 regrade_request_window_days, field="regrade_request_window_days"
@@ -1665,8 +1675,9 @@ def _validate_publishable_tree(quiz: Quiz) -> list[str]:
     if leaf_count == 0:
         problems.append("The quiz has no questions.")
     elif leaf_total != quiz.assignment.points_possible:
+        maximum_label = "LMS maximum points" if quiz.assignment.lms_linked else "maximum points"
         problems.append(
-            f"Leaf points total {leaf_total} does not equal the LMS points "
+            f"Leaf points total {leaf_total} does not equal the {maximum_label} "
             f"({quiz.assignment.points_possible})."
         )
     return problems

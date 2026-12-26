@@ -24,6 +24,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.models import User
+from apps.courses import grading_setup
 from apps.courses import services as course_services
 from apps.courses.models import Course, CourseMember
 from apps.lms.models import Assignment, Enrollment, Submission
@@ -69,6 +70,7 @@ class PdfAssignmentSerializer(serializers.Serializer[dict[str, Any]]):
     assignment_name = serializers.CharField(read_only=True)
     external_assignment_id = serializers.CharField(read_only=True)
     points_possible = serializers.CharField(read_only=True)
+    lms_linked = serializers.BooleanField(read_only=True)
     lms_open_at = serializers.DateTimeField(allow_null=True, read_only=True)
     lms_due_at = serializers.DateTimeField(allow_null=True, read_only=True)
     open_at = serializers.DateTimeField(allow_null=True, read_only=True)
@@ -136,7 +138,7 @@ class PdfAssignmentCreateSerializer(_PdfFieldsMixin):
 
 
 class PdfAssignmentUpdateSerializer(_PdfFieldsMixin):
-    pass
+    points_possible = serializers.DecimalField(max_digits=8, decimal_places=2, required=False)
 
 
 class PdfAssignmentDuplicateSerializer(serializers.Serializer[dict[str, Any]]):
@@ -164,6 +166,7 @@ def pdf_document(pdf: PdfAssignment) -> dict[str, Any]:
         "assignment_name": pdf.assignment.name,
         "external_assignment_id": pdf.assignment.external_assignment_id,
         "points_possible": str(pdf.assignment.points_possible),
+        "lms_linked": pdf.assignment.lms_linked,
         "lms_open_at": pdf.assignment.unlock_at,
         "lms_due_at": pdf.assignment.due_at,
         "open_at": pdf.open_at,
@@ -363,10 +366,14 @@ class PdfAssignmentDetailView(APIView):
 
     @extend_schema(request=PdfAssignmentUpdateSerializer, responses={200: PdfAssignmentSerializer})
     def patch(self, request: Request, course_id: str, pdf_id: int) -> Response:
-        _course, pdf, _membership = _pdf(request, course_id, pdf_id)
+        _course, pdf, membership = _pdf(request, course_id, pdf_id)
         serializer = PdfAssignmentUpdateSerializer(data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         data = cast(dict[str, Any], serializer.validated_data)
+        if "points_possible" in data:
+            grading_setup.require_grading_setup_editor(
+                membership=membership, course=_course, assignment=pdf.assignment
+            )
         services.update_pdf_assignment(
             pdf=pdf,
             expected_revision=data.get("expected_revision"),
@@ -390,6 +397,8 @@ class PdfAssignmentDetailView(APIView):
             late_cutoff_at_set="late_cutoff_at" in data,
             late_penalty=data.get("late_penalty"),
             late_penalty_set="late_penalty" in data,
+            points_possible=data.get("points_possible"),
+            points_possible_set="points_possible" in data,
         )
         return Response(pdf_document(services.pdf_for(pdf.course, pdf.id)))
 

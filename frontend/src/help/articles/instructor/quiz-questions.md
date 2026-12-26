@@ -25,6 +25,6 @@ Each leaf has a point value, Markdown body, and an expected-answer configuration
 
 ## Points, publishing, and locking
 
-The header shows the **leaf total vs. LMS maximum** — publishing is blocked until they match. Once published, the question tree is read-only until you **Unpublish** from the **Settings** tab; after the first learner attempt, unpublish and delete are permanently blocked (attempts are retained academic records).
+The header shows the **leaf total vs. assignment maximum** — publishing is blocked until they match. For an unlinked CornMark assignment, staff can change the maximum points on the quiz **Settings** tab. Once published, the question tree is read-only until you **Unpublish** from the **Settings** tab; after the first learner attempt, unpublish and delete are permanently blocked (attempts are retained academic records).
 
 See [Quizzes for staff](quizzes-staff.md) for the overall quiz workflow.

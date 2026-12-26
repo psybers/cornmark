@@ -28,6 +28,7 @@ const ASSIGNMENT = {
   points_possible: "10.00",
   published: true,
   external_assignment_id: "ext-13",
+  lms_linked: true,
   unlock_at: null,
   due_at: null,
   has_template: false,
@@ -71,6 +72,8 @@ function stubApi(overrides: Record<string, unknown> = {}) {
       course_regrade_request_window_unlimited: false,
       effective_kind: "limited",
       effective_days: 14,
+      points_possible: "10.00",
+      lms_linked: true,
     },
     ...overrides,
   };
@@ -252,7 +255,7 @@ describe("AssignmentSetupPage", () => {
     renderApp("/courses/c1/assignments/13/setup");
 
     expect(
-      await screen.findByRole("heading", { name: "Regrade request window" }),
+      await screen.findByRole("heading", { name: "Assignment settings" }),
     ).toBeInTheDocument();
     expect(
       screen.getByText(/Effective now: 14 days after grade release/),
@@ -264,7 +267,7 @@ describe("AssignmentSetupPage", () => {
     fireEvent.change(screen.getByLabelText("Days after grade release"), {
       target: { value: "7" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Save regrade window" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
 
     await waitFor(() => {
       expect(
@@ -300,9 +303,9 @@ describe("AssignmentSetupPage", () => {
       screen.getByRole("link", { name: /Help: exam settings/ }),
     ).toHaveAttribute("href", "/help/exam-grading-workflow#settings");
     expect(
-      screen.getByRole("heading", { name: "Regrade request window" }),
+      screen.getByRole("heading", { name: "Assignment settings" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Save regrade window" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save settings" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Set up exam" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Set up assignment" })).not.toBeInTheDocument();
   });
@@ -312,7 +315,7 @@ describe("AssignmentSetupPage", () => {
     renderApp("/courses/c1/exams/13/settings");
 
     expect(
-      await screen.findByRole("heading", { name: "Regrade request window" }),
+      await screen.findByRole("heading", { name: "Assignment settings" }),
     ).toBeInTheDocument();
     expect(screen.getByText(/Effective now: 14 days after grade release/)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Regrade request window"), {
@@ -321,7 +324,7 @@ describe("AssignmentSetupPage", () => {
     fireEvent.change(screen.getByLabelText("Days after grade release"), {
       target: { value: "7" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Save regrade window" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
 
     await waitFor(() => {
       expect(
@@ -332,6 +335,65 @@ describe("AssignmentSetupPage", () => {
             (c.body as Record<string, unknown>).regrade_request_window_days === 7,
         ),
       ).toBe(true);
+    });
+  });
+
+  it("edits max points for an unlinked assignment", async () => {
+    const unlinked = { ...ASSIGNMENT, lms_linked: false };
+    const calls = stubApi({
+      "/api/v1/courses/c1/assignments/": {
+        count: 1,
+        next: null,
+        previous: null,
+        results: [unlinked],
+      },
+      "/api/v1/courses/c1/assignments/13/": unlinked,
+      "/api/v1/courses/c1/assignments/13/regrade-window/": {
+        regrade_request_window_days: null,
+        regrade_request_window_unlimited: false,
+        course_regrade_request_window_days: 14,
+        course_regrade_request_window_unlimited: false,
+        effective_kind: "limited",
+        effective_days: 14,
+        points_possible: "10.00",
+        lms_linked: false,
+      },
+    });
+    renderApp("/courses/c1/exams/13/settings");
+
+    const input = await screen.findByLabelText("Max points");
+    expect(input).not.toHaveAttribute("readonly");
+    fireEvent.change(input, { target: { value: "12.50" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
+
+    await waitFor(() => {
+      expect(
+        calls.some(
+          (c) =>
+            c.method === "PATCH" &&
+            c.url === "/api/v1/courses/c1/assignments/13/regrade-window/" &&
+            (c.body as Record<string, unknown>).points_possible === "12.50",
+        ),
+      ).toBe(true);
+    });
+  });
+
+  it("keeps max points read-only and out of the payload for a linked assignment", async () => {
+    const calls = stubApi();
+    renderApp("/courses/c1/exams/13/settings");
+
+    const input = await screen.findByLabelText("LMS max points");
+    expect(input).toHaveAttribute("readonly");
+    fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
+
+    await waitFor(() => {
+      const patch = calls.find(
+        (c) =>
+          c.method === "PATCH" &&
+          c.url === "/api/v1/courses/c1/assignments/13/regrade-window/",
+      );
+      expect(patch).toBeTruthy();
+      expect(patch?.body as Record<string, unknown>).not.toHaveProperty("points_possible");
     });
   });
 

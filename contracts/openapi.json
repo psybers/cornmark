@@ -44704,6 +44704,14 @@
                         "type": "integer",
                         "readOnly": true,
                         "nullable": true
+                    },
+                    "points_possible": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "lms_linked": {
+                        "type": "boolean",
+                        "readOnly": true
                     }
                 },
                 "required": [
@@ -44711,6 +44719,8 @@
                     "course_regrade_request_window_unlimited",
                     "effective_days",
                     "effective_kind",
+                    "lms_linked",
+                    "points_possible",
                     "regrade_request_window_days",
                     "regrade_request_window_unlimited"
                 ]
@@ -45012,6 +45022,10 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "lms_linked": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
                     "state": {
                         "enum": [
                             "draft",
@@ -45176,6 +45190,7 @@
                     "late_acceptance_deadline",
                     "late_cutoff_at",
                     "late_penalty",
+                    "lms_linked",
                     "manual_criteria",
                     "open_at",
                     "points_possible",
@@ -50898,6 +50913,10 @@
                         "type": "boolean",
                         "readOnly": true
                     },
+                    "lms_linked": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
                     "supports_answer_groups": {
                         "type": "boolean",
                         "readOnly": true
@@ -50905,6 +50924,7 @@
                 },
                 "required": [
                     "grading_started",
+                    "lms_linked",
                     "published_at",
                     "published_by_email",
                     "questions",
@@ -51565,6 +51585,11 @@
                     },
                     "regrade_request_window_unlimited": {
                         "type": "boolean"
+                    },
+                    "points_possible": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,6}(?:\\.\\d{0,2})?$"
                     }
                 }
             },
@@ -51837,6 +51862,11 @@
                     "expected_revision": {
                         "type": "integer",
                         "minimum": 0
+                    },
+                    "points_possible": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,6}(?:\\.\\d{0,2})?$"
                     }
                 }
             },
@@ -51915,6 +51945,11 @@
                     "expected_revision": {
                         "type": "integer",
                         "minimum": 0
+                    },
+                    "points_possible": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,6}(?:\\.\\d{0,2})?$"
                     },
                     "language": {
                         "type": "string",
@@ -52098,6 +52133,11 @@
                     "expected_revision": {
                         "type": "integer",
                         "minimum": 0
+                    },
+                    "points_possible": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,6}(?:\\.\\d{0,2})?$"
                     }
                 }
             },
@@ -52303,6 +52343,10 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "lms_linked": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
                     "lms_open_at": {
                         "type": "string",
                         "format": "date-time",
@@ -52431,6 +52475,7 @@
                     "late_cutoff_at",
                     "late_penalty",
                     "lms_due_at",
+                    "lms_linked",
                     "lms_open_at",
                     "open_at",
                     "points_possible",
@@ -53505,6 +53550,10 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "lms_linked": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
                     "state": {
                         "enum": [
                             "draft",
@@ -53592,6 +53641,7 @@
                     "group_submissions",
                     "id",
                     "language",
+                    "lms_linked",
                     "open_at",
                     "points_match",
                     "points_possible",
@@ -54820,6 +54870,10 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "lms_linked": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
                     "lms_open_at": {
                         "type": "string",
                         "format": "date-time",
@@ -54944,6 +54998,7 @@
                     "late_cutoff_at",
                     "late_penalty",
                     "lms_due_at",
+                    "lms_linked",
                     "lms_open_at",
                     "open_at",
                     "paginate_by_group",

@@ -17,6 +17,6 @@ Language notes: Python supports pip requirements and pytest unit tests; Java and
 
 ## Manual criteria and points
 
-Manual rubric criteria are configured separately for instructor-graded aspects. The combined test + criteria total must match the LMS assignment maximum before publishing; zero-point LMS assignments require all tests at 0 points and no manual criteria.
+Manual rubric criteria are configured separately for instructor-graded aspects. The combined test + criteria total must match the assignment maximum before publishing; zero-point assignments require all tests at 0 points and no manual criteria. For an unlinked CornMark assignment, staff can change the maximum points on the project **Settings** tab.
 
 See [Code projects for staff](code-projects-staff.md) for the overall project workflow.

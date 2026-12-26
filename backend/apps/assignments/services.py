@@ -27,6 +27,7 @@ from apps.assignments.models import (
 )
 from apps.courses import regrade_windows
 from apps.courses.models import Course
+from apps.lms.assignment_points import validate_local_points_possible
 from apps.lms.models import Assignment
 from config.exceptions import ConflictError
 
@@ -75,6 +76,8 @@ def update_assignment_regrade_window(
     regrade_request_window_days_set: bool = False,
     regrade_request_window_unlimited: bool | None = None,
     regrade_request_window_unlimited_set: bool = False,
+    points_possible: Any = None,
+    points_possible_set: bool = False,
 ) -> Assignment:
     """Apply the exam/assignment regrade-request window override.
 
@@ -94,6 +97,13 @@ def update_assignment_regrade_window(
         if regrade_request_window_unlimited_set:
             locked.regrade_request_window_unlimited = bool(regrade_request_window_unlimited)
             fields.append("regrade_request_window_unlimited")
+        if points_possible_set:
+            if locked.lms_linked:
+                raise exceptions.ValidationError(
+                    {"points_possible": "Maximum points are managed by the linked LMS."}
+                )
+            locked.points_possible = validate_local_points_possible(points_possible)
+            fields.append("points_possible")
         if fields:
             locked.save(update_fields=fields)
         return locked
@@ -602,7 +612,9 @@ def outline_document(
         "points_possible": _decimal_str(possible) if possible is not None else None,
         "points_match": possible is not None and leaf_total == possible,
     }
-    summary["publish_blockers"] = _publication_blockers(flat, summary, leaf_states)
+    summary["publish_blockers"] = _publication_blockers(
+        flat, summary, leaf_states, lms_linked=assignment.lms_linked
+    )
     return flat, summary
 
 
@@ -610,12 +622,14 @@ def _publication_blockers(
     questions: list[dict[str, Any]],
     summary: dict[str, Any],
     leaf_states: dict[int, tuple[str, bool, bool]],
+    *,
+    lms_linked: bool,
 ) -> list[str]:
     """Collect publish-blocking problems (PLAN.md §3 publish rule, P05-03).
 
     A publishable setup needs at least one positive-point leaf, every
     leaf pointed and rubric-ready (manual-scored with a base score or
-    >=1 rubric item), and a leaf total exactly equal to the LMS maximum
+    >=1 rubric item), and a leaf total exactly equal to the assignment maximum
     — the Phase 4 gate's "mismatch cannot be published" plus the Phase 5
     gate's "incomplete leaves fail" criteria.
     """
@@ -645,8 +659,9 @@ def _publication_blockers(
         )
     if not summary["points_match"]:
         possible = summary["points_possible"] or "unknown"
+        maximum_label = "LMS maximum points" if lms_linked else "maximum points"
         problems.append(
-            f"leaf total {summary['leaf_total']} does not match the LMS maximum {possible}"
+            f"leaf total {summary['leaf_total']} does not match the {maximum_label} {possible}"
         )
     return problems
 
