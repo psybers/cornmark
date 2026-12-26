@@ -16,7 +16,7 @@ CornMark courses have two staff roles: **instructor** and **TA**. Some boundarie
 | On | Allowed **by default**; an instructor can restrict it to instructors only in course settings. |
 | Off | Not allowed **by default**; an instructor can delegate it to all staff in course settings. |
 
-Only instructors can change these settings — including when a setting is already open to all staff, so TAs can never widen or narrow a permission boundary themselves. The current values are visible to all course staff. The settings live in the **Course permissions** section of the course's **Settings** page; grading-setup editing also has a per-assignment override in each assignment's settings that inherits the course default until changed.
+Only instructors can change these settings — including when a setting is already open to all staff, so TAs can never widen or narrow a permission boundary themselves. The current values are visible to all course staff. The settings live in the **Permissions** tab of the course's **Settings** page; grading-setup editing also has a per-assignment override in each assignment's settings that inherits the course default until changed.
 
 Instructors can always do everything listed below, so the matrix focuses on what TAs can do.
 

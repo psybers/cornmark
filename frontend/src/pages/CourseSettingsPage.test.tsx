@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -107,6 +107,10 @@ function renderApp(path: string) {
   );
 }
 
+function selectSettingsSection(name: string) {
+  fireEvent.click(screen.getByRole("tab", { name }));
+}
+
 beforeEach(() => {
   stubApi();
 });
@@ -121,14 +125,34 @@ describe("CourseSettingsPage", () => {
     expect(await screen.findByLabelText("Course name")).toHaveValue("Bio 101");
     expect(screen.getByRole("heading", { name: "Course settings", level: 1 })).toBeInTheDocument();
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    const settingsTabs = screen.getByRole("tablist", {
+      name: "Course settings sections",
+    });
+    expect(
+      within(settingsTabs).getAllByRole("tab").map((tab) => tab.textContent),
+    ).toEqual(["Course", "Permissions", "Grading", "Rubric defaults"]);
+    const courseTab = within(settingsTabs).getByRole("tab", { name: "Course" });
+    expect(courseTab).toHaveAttribute("aria-selected", "true");
+    expect(courseTab).toHaveAttribute("tabindex", "0");
+    expect(within(settingsTabs).getByRole("tab", { name: "Permissions" })).toHaveAttribute(
+      "tabindex",
+      "-1",
+    );
+    const coursePanel = screen.getByRole("tabpanel", { name: "Course" });
+    expect(coursePanel).toHaveAttribute("id", courseTab.getAttribute("aria-controls"));
+    expect(coursePanel).toHaveAttribute("tabindex", "0");
     expect(
       screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent),
-    ).toEqual([
-      "Course settings",
-      "Course permissions",
-      "Grading settings",
-      "Rubric defaults",
-    ]);
+    ).toEqual(["Course settings"]);
+    expect(
+      screen.queryByRole("button", { name: "Save course permissions" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Save grading settings" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Save rubric defaults" }),
+    ).not.toBeInTheDocument();
     expect(screen.getByLabelText("Description")).toHaveValue(
       "Cells and genetics (from Canvas).",
     );
@@ -164,6 +188,7 @@ describe("CourseSettingsPage", () => {
     expect(
       screen.queryByRole("button", { name: "Reset to LMS defaults" }),
     ).not.toBeInTheDocument();
+    selectSettingsSection("Permissions");
     expect(
       screen.queryByLabelText(/who can export grades/i),
     ).not.toBeInTheDocument();
@@ -192,7 +217,9 @@ describe("CourseSettingsPage", () => {
     });
     renderApp("/courses/c1/settings");
 
-    expect(await screen.findByText("Outline and rubric editing")).toBeInTheDocument();
+    await screen.findByRole("tab", { name: "Permissions" });
+    selectSettingsSection("Permissions");
+    expect(screen.getByText("Outline and rubric editing")).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/LMS/i);
   });
 
@@ -224,6 +251,8 @@ describe("CourseSettingsPage", () => {
   it("lets an instructor toggle anonymous grading", async () => {
     const fetchMock = stubApi();
     renderApp("/courses/c1/settings");
+    await screen.findByRole("tab", { name: "Grading" });
+    selectSettingsSection("Grading");
     const checkbox = await screen.findByRole("checkbox", {
       name: /anonymous grading/i,
     });
@@ -249,6 +278,8 @@ describe("CourseSettingsPage", () => {
   it("lets an instructor change the outline/rubric editing policy", async () => {
     const fetchMock = stubApi();
     renderApp("/courses/c1/settings");
+    await screen.findByRole("tab", { name: "Permissions" });
+    selectSettingsSection("Permissions");
     const select = await screen.findByLabelText(
       /who can create and edit outlines and rubrics/i,
     );
@@ -274,6 +305,8 @@ describe("CourseSettingsPage", () => {
   it("lets an instructor change staff-action policies", async () => {
     const fetchMock = stubApi();
     renderApp("/courses/c1/settings");
+    await screen.findByRole("tab", { name: "Permissions" });
+    selectSettingsSection("Permissions");
 
     fireEvent.change(await screen.findByLabelText(/who can release grades to learners/i), {
       target: { value: "instructors_only" },
@@ -304,26 +337,33 @@ describe("CourseSettingsPage", () => {
 
   it("keeps unsaved grading edits when course details are saved", async () => {
     renderApp("/courses/c1/settings");
-    const checkbox = await screen.findByRole("checkbox", {
-      name: /anonymous grading/i,
-    });
-    fireEvent.click(checkbox);
+    await screen.findByRole("tab", { name: "Grading" });
+    selectSettingsSection("Grading");
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: /anonymous grading/i }),
+    );
+    selectSettingsSection("Course");
     fireEvent.change(await screen.findByLabelText("Course name"), {
       target: { value: "Bio 101 (renamed)" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
 
     expect(await screen.findByText("Settings saved.")).toBeInTheDocument();
-    expect(checkbox).toBeChecked();
+    selectSettingsSection("Grading");
+    expect(
+      screen.getByRole("checkbox", { name: /anonymous grading/i }),
+    ).toBeChecked();
     expect(screen.queryByText("Grading settings saved.")).not.toBeInTheDocument();
   });
 
   it("keeps unsaved grading edits when course permissions are saved", async () => {
     renderApp("/courses/c1/settings");
-    const checkbox = await screen.findByRole("checkbox", {
-      name: /anonymous grading/i,
-    });
-    fireEvent.click(checkbox);
+    await screen.findByRole("tab", { name: "Grading" });
+    selectSettingsSection("Grading");
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: /anonymous grading/i }),
+    );
+    selectSettingsSection("Permissions");
     fireEvent.change(
       screen.getByLabelText(/who can create and edit outlines and rubrics/i),
       { target: { value: "all_staff" } },
@@ -331,13 +371,18 @@ describe("CourseSettingsPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save course permissions" }));
 
     expect(await screen.findByText("Course permissions saved.")).toBeInTheDocument();
-    expect(checkbox).toBeChecked();
+    selectSettingsSection("Grading");
+    expect(
+      screen.getByRole("checkbox", { name: /anonymous grading/i }),
+    ).toBeChecked();
     expect(screen.queryByText("Grading settings saved.")).not.toBeInTheDocument();
   });
 
   it("lets an instructor save rubric defaults", async () => {
     const fetchMock = stubApi();
     renderApp("/courses/c1/settings");
+    await screen.findByRole("tab", { name: "Rubric defaults" });
+    selectSettingsSection("Rubric defaults");
     const select = await screen.findByLabelText("Scoring method");
     expect(select).toHaveValue("deductive");
     fireEvent.change(select, { target: { value: "manual" } });
@@ -403,18 +448,64 @@ describe("CourseSettingsPage", () => {
     stubApi({ "/api/v1/courses/c1/": { ...COURSE, role: "ta" } });
     renderApp("/courses/c1/settings");
     expect(await screen.findByText("Cells and genetics (from Canvas).")).toBeInTheDocument();
-    expect(screen.getByText("Deductive")).toBeInTheDocument();
     expect(screen.queryByLabelText("Course name")).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("Scoring method")).not.toBeInTheDocument();
+
+    selectSettingsSection("Rubric defaults");
+    const rubricPanel = screen.getByRole("tabpanel", { name: "Rubric defaults" });
+    expect(within(rubricPanel).getByText("Deductive")).toBeInTheDocument();
+    expect(within(rubricPanel).queryByLabelText("Scoring method")).not.toBeInTheDocument();
+
     // TAs can see the editing policy but not change it.
-    expect(screen.getByText("Outline and rubric editing")).toBeInTheDocument();
-    expect(screen.getAllByText("Instructors only").length).toBeGreaterThan(0);
+    selectSettingsSection("Permissions");
+    const permissionsPanel = screen.getByRole("tabpanel", { name: "Permissions" });
     expect(
-      screen.queryByLabelText(/who can create and edit outlines and rubrics/i),
+      within(permissionsPanel).getByText("Outline and rubric editing"),
+    ).toBeInTheDocument();
+    expect(within(permissionsPanel).getAllByText("Instructors only").length).toBeGreaterThan(0);
+    expect(
+      within(permissionsPanel).queryByLabelText(/who can create and edit outlines and rubrics/i),
     ).not.toBeInTheDocument();
     expect(
-      screen.getAllByText("Only course instructors can change these settings."),
-    ).toHaveLength(4);
+      within(permissionsPanel).getAllByText("Only course instructors can change these settings."),
+    ).toHaveLength(1);
+  });
+
+  it("shows one section at a time and supports tab keyboard navigation", async () => {
+    renderApp("/courses/c1/settings");
+    const courseTab = await screen.findByRole("tab", { name: "Course" });
+    expect(courseTab).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("button", { name: "Save settings" })).toBeInTheDocument();
+
+    selectSettingsSection("Grading");
+    const gradingTab = screen.getByRole("tab", { name: "Grading" });
+    expect(gradingTab).toHaveAttribute("aria-selected", "true");
+    expect(
+      screen.getByRole("button", { name: "Save grading settings" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Save settings" }),
+    ).not.toBeInTheDocument();
+
+    gradingTab.focus();
+    fireEvent.keyDown(gradingTab, { key: "ArrowRight" });
+    const rubricTab = screen.getByRole("tab", { name: "Rubric defaults" });
+    expect(rubricTab).toHaveAttribute("aria-selected", "true");
+    expect(rubricTab).toHaveFocus();
+    expect(
+      screen.getByRole("button", { name: "Save rubric defaults" }),
+    ).toBeInTheDocument();
+
+    fireEvent.keyDown(rubricTab, { key: "ArrowRight" });
+    expect(courseTab).toHaveAttribute("aria-selected", "true");
+    expect(courseTab).toHaveFocus();
+
+    fireEvent.keyDown(courseTab, { key: "End" });
+    expect(rubricTab).toHaveAttribute("aria-selected", "true");
+    expect(rubricTab).toHaveFocus();
+
+    fireEvent.keyDown(rubricTab, { key: "Home" });
+    expect(courseTab).toHaveAttribute("aria-selected", "true");
+    expect(courseTab).toHaveFocus();
   });
 
   it("shows an error state when settings cannot load", async () => {
