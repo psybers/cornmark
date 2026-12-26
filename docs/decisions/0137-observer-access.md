@@ -4,7 +4,13 @@
 - Source: User decisions on 2026-12-21 — add course-scoped observers who strictly read what a selected student can see; instructors alone manage manual observer access; an LMS observer role means observing everyone in the course; observers receive no email notifications; LMS-reported observers whose provider login ID is a valid email are backed by a new or reused active passwordless CornMark account, with reset delivery queued for newly created accounts.
 - Affected phases: Phase 34 observer access; learner exam/PDF-assignment/quiz/code-project surfaces, roster management, LMS roster synchronization, authentication/account lifecycle, private file authorization.
 - Supersedes: None.
-- Superseded by: None.
+- Superseded by: Provider-backed `observe_all` target semantics are superseded by [ADR 0143](0143-lms-observer-explicit-targets.md); the remaining observer access model remains accepted.
+
+> **Amendment notice:** ADR 0143 replaces the provider-backed course-wide
+> `observe_all` semantics described below. Provider-backed observers now start
+> with zero explicit student targets, and instructors must select observable
+> students in CornMark. The rest of this record remains the historical and
+> architectural basis for observer access.
 
 ## Context and problem
 

@@ -12,7 +12,6 @@ import { HelpLink } from "./HelpLink";
 import { InlineError } from "./states";
 
 function targetSummary(grant: CourseObserverGrant): string {
-  if (grant.observe_all) return "All active students in the course";
   if (grant.targets.length === 0) return "No active students selected";
   return grant.targets.map((target) => target.student_name).join(", ");
 }
@@ -152,7 +151,7 @@ export function ObserverRosterPanel({
             <HelpLink slug="courses-and-roles" hash="observers" topic="managing observer access" />
           </div>
           <p className="text-sm text-slate-600">
-            Observers see selected students&apos; coursework in read-only mode. LMS observers can see all active students.
+            Observers see selected students&apos; coursework in read-only mode. LMS observers start with no students selected.
           </p>
         </div>
         {!adding ? (
@@ -225,7 +224,7 @@ export function ObserverRosterPanel({
                       {grant.source === "provider" ? "LMS observer" : "Manual observer"} · {grant.state}
                     </p>
                   </div>
-                  {grant.source === "manual" ? (
+                  {grant.source === "manual" || grant.state === "active" ? (
                     <div className="flex gap-2">
                       <Button
                         variant="secondary"
@@ -241,7 +240,7 @@ export function ObserverRosterPanel({
                       >
                         Edit students
                       </Button>
-                      {grant.state === "active" ? (
+                      {grant.source === "manual" && grant.state === "active" ? (
                         <Button
                           variant="danger"
                           size="xs"
@@ -261,7 +260,7 @@ export function ObserverRosterPanel({
                   <div className="mt-3 space-y-3 rounded-md border border-slate-200 bg-slate-50 p-3">
                     <SelectionCheckboxes students={activeStudents} selected={selected} onChange={setSelected} />
                     <div className="flex gap-2">
-                      <Button variant="primary" size="sm" type="button" disabled={busy || selected.size === 0} onClick={() => void saveEdit(grant)}>
+                      <Button variant="primary" size="sm" type="button" disabled={busy} onClick={() => void saveEdit(grant)}>
                         {busy ? "Saving…" : "Save students"}
                       </Button>
                       <Button variant="secondary" size="sm" type="button" disabled={busy} onClick={resetForm}>

@@ -39,7 +39,7 @@ Instructors can always do everything listed below, so the matrix focuses on what
 | Change course settings, including every permission setting | Yes | No |
 | Manage the join invite — code, approval mode, rotation | Yes | No |
 | Decide student join requests — approve, reject, revoke | Yes | Yes |
-| Add, edit, or revoke observer access | Yes | No |
+| Add observers, edit observer student selections, or revoke manual observer access | Yes | No |
 | Manually add students to the roster | Yes | On |
 | Edit or delete student roster rows | Yes | On |
 | Mark roster changes reviewed after a sync | Yes | On |

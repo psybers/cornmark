@@ -154,12 +154,13 @@ This directory records important architectural decisions for CornMark. [PLAN.md]
 | [0134](0134-software-version-stamping.md) | Software version stamping (git tags, image build arg, config endpoint) | Accepted |
 | [0135](0135-duplication-target-staff-and-instructor-sources.md) | Duplication target staff and instructor-only sources | Accepted |
 | [0136](0136-course-staff-action-policies.md) | Course staff-action policies | Accepted |
-| [0137](0137-observer-access.md) | Observer access to learner-facing workflows | Accepted |
+| [0137](0137-observer-access.md) | Observer access to learner-facing workflows | Accepted; provider target semantics superseded by [0143](0143-lms-observer-explicit-targets.md) |
 | [0138](0138-quiz-extension-extra-time.md) | Quiz extra time in learner extensions | Accepted |
 | [0139](0139-quiz-linking-with-existing-lms-submissions.md) | Quiz linking on assignments with existing LMS submission rows | Accepted |
 | [0140](0140-learner-decision-and-submission-email-outbox.md) | Durable learner decision and submission emails | Accepted |
 | [0141](0141-learner-deadline-reminders-and-digest.md) | Opt-in learner deadline reminders and digests | Accepted |
 | [0142](0142-portable-assessment-packages.md) | Portable assessment-package export/import | Accepted |
+| [0143](0143-lms-observer-explicit-targets.md) | LMS observers require explicit student targets | Accepted |
 
 ## Pending decisions
 

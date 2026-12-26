@@ -2020,7 +2020,7 @@ def test_roster_api_denies_non_member(csrf_client: Client, linked_course: Course
     assert csrf_client.get(f"/api/v1/courses/{linked_course.pk}/roster/").status_code == 404
 
 
-# --- provider observer synchronization (ADR 0137) ----------------------------
+# --- provider observer synchronization (ADRs 0137/0143) ----------------------
 
 
 def _observer(
@@ -2039,10 +2039,11 @@ def _observer(
 
 
 @pytest.mark.django_db
-def test_roster_sync_provisions_course_wide_observer_account(
+def test_roster_sync_provisions_untargeted_observer_account(
     linked_course: Course, connection: LmsConnection, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from apps.accounts.models import PasswordResetRequest
+    from apps.courses import services as course_services
     from apps.courses.models import CourseObserverGrant
     from apps.lms.models import Enrollment
 
@@ -2063,15 +2064,18 @@ def test_roster_sync_provisions_course_wide_observer_account(
     assert PasswordResetRequest.objects.filter(user=user).count() == 1
     grant = CourseObserverGrant.objects.get(course=linked_course, user=user)
     assert grant.source == CourseObserverGrant.Source.PROVIDER
-    assert grant.observe_all is True
+    assert grant.targets.count() == 0
     assert grant.state == CourseObserverGrant.State.ACTIVE
     assert grant.provider_user_id == "po1"
     assert grant.provider_name == "Sam Observer"
 
-    # Observer rows are not learner roster identities.
+    # Observer rows are not learner roster identities, and provisioning alone
+    # does not expose any student to the observer.
+    enrollment = Enrollment.objects.get(course=linked_course, student__provider_user_id="s1")
     assert not Enrollment.objects.filter(
         course=linked_course, student__provider_user_id="po1"
     ).exists()
+    assert course_services.observer_enrollment_for(user, linked_course, enrollment.pk) is None
 
     # Idempotent re-run: no duplicate user/grant/reset intent.
     sync.sync_course_roster(item, job)
@@ -2149,6 +2153,36 @@ def test_observer_reconciliation_preserves_independent_manual_grant(
 
 
 @pytest.mark.django_db
+def test_roster_sync_preserves_staff_selected_provider_observer_targets(
+    linked_course: Course, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Roster sync owns provider grant lifecycle, never staff target choices."""
+    from apps.courses.models import CourseObserverGrant, CourseObserverTarget
+    from apps.lms.models import Enrollment
+
+    adapter = _FakeSyncAdapter(
+        rosters={
+            "c1": [
+                _student("s1", "Alex Doe"),
+                _observer("po1", "Sam Observer", "observer@example.com"),
+            ]
+        }
+    )
+    _install_adapter(monkeypatch, adapter)
+    job, item = _roster_job(linked_course)
+    sync.sync_course_roster(item, job)
+    grant = CourseObserverGrant.objects.get(course=linked_course)
+    enrollment = Enrollment.objects.get(course=linked_course, student__provider_user_id="s1")
+    CourseObserverTarget.objects.create(grant=grant, enrollment=enrollment)
+
+    sync.sync_course_roster(item, job)
+
+    grant.refresh_from_db()
+    assert grant.state == CourseObserverGrant.State.ACTIVE
+    assert list(grant.targets.values_list("enrollment_id", flat=True)) == [enrollment.pk]
+
+
+@pytest.mark.django_db
 def test_observer_role_overlap_with_staff_is_independent(
     linked_course: Course, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -2173,7 +2207,7 @@ def test_observer_role_overlap_with_staff_is_independent(
 
     assert StaffEnrollment.objects.get(course=linked_course).role == "instructor"
     grant = CourseObserverGrant.objects.get(course=linked_course)
-    assert grant.observe_all is True
+    assert grant.targets.count() == 0
     assert grant.user.email == "observer@example.com"
 
 
@@ -2192,7 +2226,6 @@ def test_partial_roster_fetch_does_not_revoke_existing_provider_observer(
         connection=connection,
         provider_user_id="po1",
         source=CourseObserverGrant.Source.PROVIDER,
-        observe_all=True,
     )
     adapter = _FakeSyncAdapter(rosters={"c1": [[_observer("po1")], [_student("s2")]]})
 

@@ -57,10 +57,18 @@ def test_extra_time_migration_copies_existing_attempt_grant() -> None:
     executor = MigrationExecutor(connection)
     executor.migrate(MIGRATE_TO)
 
-    new_apps = executor.loader.project_state(MIGRATE_TO).apps
-    extension = new_apps.get_model("quizzes", "QuizExtension").objects.get(
-        quiz_id=quiz.pk,
-        enrollment_id=enrollment.pk,
-    )
-    assert extension.extra_time_minutes == 45
-    assert extension.extended_due_at is None
+    try:
+        new_apps = executor.loader.project_state(MIGRATE_TO).apps
+        extension = new_apps.get_model("quizzes", "QuizExtension").objects.get(
+            quiz_id=quiz.pk,
+            enrollment_id=enrollment.pk,
+        )
+        assert extension.extra_time_minutes == 45
+        assert extension.extended_due_at is None
+    finally:
+        # Migration regression tests share each xdist worker database with
+        # later test files. Return that database to the current leaf migrations
+        # after exercising the historical migration, so current models never run
+        # against a rolled-back schema.
+        executor = MigrationExecutor(connection)
+        executor.migrate(executor.loader.graph.leaf_nodes())

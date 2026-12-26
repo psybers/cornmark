@@ -2863,7 +2863,6 @@ export interface CourseObserverGrant {
   user_email: string;
   source: "manual" | "provider";
   state: "active" | "inactive";
-  observe_all: boolean;
   provider_user_id: string;
   provider_name: string;
   targets: ObserverTarget[];

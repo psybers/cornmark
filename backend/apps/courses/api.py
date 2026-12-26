@@ -580,7 +580,6 @@ class CourseObserverGrantSerializer(serializers.ModelSerializer[CourseObserverGr
             "user_email",
             "source",
             "state",
-            "observe_all",
             "provider_user_id",
             "provider_name",
             "targets",
@@ -594,8 +593,6 @@ class CourseObserverGrantSerializer(serializers.ModelSerializer[CourseObserverGr
         return obj.user.get_full_name() or obj.provider_name or obj.user.email
 
     def get_targets(self, obj: CourseObserverGrant) -> list[dict[str, Any]]:
-        if obj.observe_all:
-            return []
         return [
             {
                 "enrollment_id": target.enrollment_id,
@@ -616,9 +613,11 @@ class ManualObserverSerializer(serializers.Serializer[Any]):
     )
 
 
-class ManualObserverUpdateSerializer(serializers.Serializer[Any]):
+class ObserverTargetUpdateSerializer(serializers.Serializer[Any]):
+    """Replacement staff-selected target list; empty means observe nobody."""
+
     enrollment_ids = serializers.ListField(
-        child=serializers.IntegerField(min_value=1), min_length=1, max_length=500
+        child=serializers.IntegerField(min_value=1), max_length=500
     )
 
 
@@ -629,7 +628,7 @@ class ManualObserverResponseSerializer(serializers.Serializer[Any]):
 
 
 class CourseObserverListCreateView(APIView):
-    """Instructor-only observer roster management (ADR 0137)."""
+    """Instructor-only observer roster management (ADRs 0137/0143)."""
 
     def initial(self, request: Request, *args: Any, **kwargs: Any) -> None:
         super().initial(request, *args, **kwargs)
@@ -677,7 +676,7 @@ class CourseObserverListCreateView(APIView):
 
 
 class CourseObserverDetailView(APIView):
-    """Edit or revoke one manual observer grant (instructor-only)."""
+    """PATCH edits observer targets; DELETE revokes manual access (instructor-only)."""
 
     def _resolve(self, request: Request, course_id: str, grant_id: str) -> CourseObserverGrant:
         _course, membership = _course_and_member(request, course_id)
@@ -695,13 +694,13 @@ class CourseObserverDetailView(APIView):
         )
 
     @extend_schema(
-        request=ManualObserverUpdateSerializer, responses={200: CourseObserverGrantSerializer}
+        request=ObserverTargetUpdateSerializer, responses={200: CourseObserverGrantSerializer}
     )
     def patch(self, request: Request, course_id: str, grant_id: str) -> Response:
         grant = self._resolve(request, course_id, grant_id)
-        serializer = ManualObserverUpdateSerializer(data=request.data)
+        serializer = ObserverTargetUpdateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        updated = services.update_manual_observer(
+        updated = services.update_observer_targets(
             grant=grant,
             enrollment_ids=serializer.validated_data["enrollment_ids"],
             actor=cast(User, request.user),
@@ -731,14 +730,6 @@ class ObserverCourseListView(APIView):
         user = cast(User, request.user)
         rows: dict[int, dict[str, Any]] = {}
         grants = services.observer_grants_for_user(user)
-        course_ids = [grant.course_id for grant in grants]
-        active_by_course: dict[int, list[Enrollment]] = {}
-        for enrollment in (
-            Enrollment.objects.filter(course_id__in=course_ids, state=Enrollment.State.ACTIVE)
-            .select_related("student")
-            .order_by("student__name", "id")
-        ):
-            active_by_course.setdefault(enrollment.course_id, []).append(enrollment)
         for grant in grants:
             row = rows.setdefault(
                 grant.course_id,
@@ -748,14 +739,11 @@ class ObserverCourseListView(APIView):
                     "targets": {},
                 },
             )
-            if grant.observe_all:
-                candidates = active_by_course.get(grant.course_id, [])
-            else:
-                candidates = [
-                    target.enrollment
-                    for target in grant.targets.all()
-                    if target.enrollment.state == Enrollment.State.ACTIVE
-                ]
+            candidates = [
+                target.enrollment
+                for target in grant.targets.all()
+                if target.enrollment.state == Enrollment.State.ACTIVE
+            ]
             for enrollment in candidates:
                 row["targets"][enrollment.pk] = {
                     "enrollment_id": enrollment.pk,

@@ -4258,10 +4258,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Instructor-only observer roster management (ADR 0137). */
+        /** @description Instructor-only observer roster management (ADRs 0137/0143). */
         get: operations["courses_roster_observers_list"];
         put?: never;
-        /** @description Instructor-only observer roster management (ADR 0137). */
+        /** @description Instructor-only observer roster management (ADRs 0137/0143). */
         post: operations["courses_roster_observers_create"];
         delete?: never;
         options?: never;
@@ -4279,11 +4279,11 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** @description Edit or revoke one manual observer grant (instructor-only). */
+        /** @description PATCH edits observer targets; DELETE revokes manual access (instructor-only). */
         delete: operations["courses_roster_observers_destroy"];
         options?: never;
         head?: never;
-        /** @description Edit or revoke one manual observer grant (instructor-only). */
+        /** @description PATCH edits observer targets; DELETE revokes manual access (instructor-only). */
         patch: operations["courses_roster_observers_partial_update"];
         trace?: never;
     };
@@ -6252,7 +6252,6 @@ export interface components {
              * @enum {string}
              */
             readonly state: "active" | "inactive";
-            readonly observe_all: boolean;
             readonly provider_user_id: string;
             readonly provider_name: string;
             readonly targets: {
@@ -8003,9 +8002,6 @@ export interface components {
             /** Format: date-time */
             extended_due_at?: string | null;
         };
-        PatchedManualObserverUpdate: {
-            enrollment_ids?: number[];
-        };
         /** @description Email toggles; PATCH sends ``partial=True`` so subsets validate. */
         PatchedNotificationPreferences: {
             staff_join_request?: boolean;
@@ -8023,6 +8019,10 @@ export interface components {
              * @enum {string}
              */
             learner_digest_frequency?: "off" | "daily" | "weekly";
+        };
+        /** @description Replacement staff-selected target list; empty means observe nobody. */
+        PatchedObserverTargetUpdate: {
+            enrollment_ids?: number[];
         };
         /** @description Shared profile-config input fields. */
         PatchedPdfAssignmentUpdate: {
@@ -34901,9 +34901,9 @@ export interface operations {
         };
         requestBody?: {
             content: {
-                "application/json": components["schemas"]["PatchedManualObserverUpdate"];
-                "application/x-www-form-urlencoded": components["schemas"]["PatchedManualObserverUpdate"];
-                "multipart/form-data": components["schemas"]["PatchedManualObserverUpdate"];
+                "application/json": components["schemas"]["PatchedObserverTargetUpdate"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedObserverTargetUpdate"];
+                "multipart/form-data": components["schemas"]["PatchedObserverTargetUpdate"];
             };
         };
         responses: {

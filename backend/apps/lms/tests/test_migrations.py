@@ -103,21 +103,29 @@ def test_garbage_page_text_rows_are_reset_for_reextraction() -> None:
         row.refresh_from_db()
         return row.page_text_status, row.page_texts
 
-    # Garbage-carrying rows: reset to the never-extracted state with the
-    # garbage evicted, so the next read re-extracts through the
-    # quality-gated pipeline. Re-extraction is whole-file, so the mixed
-    # row is reset wholesale — its clean page is re-extracted, not lost.
-    for row in (garbage_embedded, mixed, thin_garbage_none, control_soup):
-        status, pages = state(row)
-        assert status == SubmissionFile.PageTextStatus.NONE
-        assert pages == []
-        row.refresh_from_db()
-        assert row.page_text_dispatched_at is None
+    try:
+        # Garbage-carrying rows: reset to the never-extracted state with the
+        # garbage evicted, so the next read re-extracts through the
+        # quality-gated pipeline. Re-extraction is whole-file, so the mixed
+        # row is reset wholesale — its clean page is re-extracted, not lost.
+        for row in (garbage_embedded, mixed, thin_garbage_none, control_soup):
+            status, pages = state(row)
+            assert status == SubmissionFile.PageTextStatus.NONE
+            assert pages == []
+            row.refresh_from_db()
+            assert row.page_text_dispatched_at is None
 
-    # Clean rows are byte-for-byte untouched.
-    status, pages = state(clean)
-    assert status == SubmissionFile.PageTextStatus.COMPLETE
-    assert pages == [_page(REAL_TEXT)]
-    status, pages = state(empty_complete)
-    assert status == SubmissionFile.PageTextStatus.COMPLETE
-    assert pages == []
+        # Clean rows are byte-for-byte untouched.
+        status, pages = state(clean)
+        assert status == SubmissionFile.PageTextStatus.COMPLETE
+        assert pages == [_page(REAL_TEXT)]
+        status, pages = state(empty_complete)
+        assert status == SubmissionFile.PageTextStatus.COMPLETE
+        assert pages == []
+    finally:
+        # Migration regression tests share each xdist worker database with
+        # later test files. Return that database to the current leaf migrations
+        # after exercising the historical migration, so current models never run
+        # against a rolled-back schema.
+        executor = MigrationExecutor(connection)
+        executor.migrate(executor.loader.graph.leaf_nodes())
