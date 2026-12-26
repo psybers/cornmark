@@ -23,7 +23,7 @@ import {
 } from "../components/formErrors";
 import { DuplicateExamDialog } from "../components/DuplicateExamDialog";
 import { PageHeader, PageState } from "../components/PageHeader";
-import { PhaseLink } from "../components/PhaseLink";
+import { PhaseStepper } from "../components/PhaseStepper";
 import { StatusBadge } from "../components/StatusBadge";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { deriveDisplayState, displayStateLabel } from "../lib/displayState";
@@ -224,52 +224,46 @@ export function CourseDetailPage() {
                   </td>
                   <td className="px-3 py-2 whitespace-nowrap">{formatPoints(a.points_possible)}</td>
                   <td className="px-3 py-2">
-                    <span className="flex gap-3">
-                      <PhaseLink
-                        to={`/courses/${courseId}/exams/${a.id}/outline`}
-                      >
-                        Outline
-                      </PhaseLink>
-                      {isStaff ? (
-                        <PhaseLink
-                          to={`/courses/${courseId}/exams/${a.id}/exam-template`}
-                        >
-                          Template
-                        </PhaseLink>
-                      ) : null}
-                      {isStaff ? (
-                        <PhaseLink
-                          to={`/courses/${courseId}/exams/${a.id}/scan-batches`}
-                          enabled={a.has_template}
-                          hint="Upload an exam template first"
-                        >
-                          Batches
-                        </PhaseLink>
-                      ) : null}
-                      {isStaff ? (
-                        <PhaseLink
-                          to={`/courses/${courseId}/exams/${a.id}/verify-matches`}
-                          enabled={a.has_batches}
-                          hint="Upload and split a scan batch first"
-                        >
-                          Matches
-                        </PhaseLink>
-                      ) : null}
-                      <PhaseLink
-                        to={`/courses/${courseId}/assignments/${a.id}/grading-matrix`}
-                        enabled={a.has_confirmed_matches}
-                        hint="Confirm at least one packet match first"
-                      >
-                        Grading
-                      </PhaseLink>
-                      <PhaseLink
-                        to={`/courses/${courseId}/assignments/${a.id}/review`}
-                        enabled={a.has_grades}
-                        hint="Save at least one grade first"
-                      >
-                        Review
-                      </PhaseLink>
-                    </span>
+                    <PhaseStepper
+                      steps={[
+                        {
+                          label: "Outline",
+                          to: `/courses/${courseId}/exams/${a.id}/outline`,
+                        },
+                        ...(isStaff
+                          ? [
+                              {
+                                label: "Template",
+                                to: `/courses/${courseId}/exams/${a.id}/exam-template`,
+                              },
+                              {
+                                label: "Batches",
+                                to: `/courses/${courseId}/exams/${a.id}/scan-batches`,
+                                enabled: a.has_template,
+                                hint: "Upload an exam template",
+                              },
+                              {
+                                label: "Matches",
+                                to: `/courses/${courseId}/exams/${a.id}/verify-matches`,
+                                enabled: a.has_batches,
+                                hint: "Upload and split a scan batch",
+                              },
+                            ]
+                          : []),
+                        {
+                          label: "Grading",
+                          to: `/courses/${courseId}/assignments/${a.id}/grading-matrix`,
+                          enabled: a.has_confirmed_matches,
+                          hint: "Confirm at least one packet match",
+                        },
+                        {
+                          label: "Review",
+                          to: `/courses/${courseId}/assignments/${a.id}/review`,
+                          enabled: a.has_grades,
+                          hint: "Save at least one grade",
+                        },
+                      ]}
+                    />
                   </td>
                 </tr>
                 );

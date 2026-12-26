@@ -650,16 +650,21 @@ describe("CourseExamsPage", () => {
       expect(screen.getByText(label)).toHaveAttribute("aria-disabled", "true");
       expect(screen.getByText(label)).not.toHaveAttribute("title");
     }
-    // The disabled reasons are persistent visible text in the page.
+    // The blocker phase's remediation is persistent visible text in the
+    // page, not a tooltip; transitively locked phases carry their reason in
+    // visually-hidden text instead of repeating visible noise.
     expect(
-      screen.getByText("(Upload and split a scan batch first)"),
+      screen.getByText("Upload and split a scan batch"),
     ).toBeInTheDocument();
     expect(
-      screen.getByText("(Confirm at least one packet match first)"),
-    ).toBeInTheDocument();
+      screen.queryByText("Confirm at least one packet match"),
+    ).not.toBeInTheDocument();
     expect(
-      screen.getByText("(Save at least one grade first)"),
-    ).toBeInTheDocument();
+      screen.queryByText("Save at least one grade"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getAllByText("(locked: complete the earlier phases first)"),
+    ).toHaveLength(2);
   });
 
   it("shows New exam guidance when no exams are mapped", async () => {

@@ -243,9 +243,14 @@ describe("PdfAssignmentsPage", () => {
     // Assignment 5 has no outline/grades yet, so those phase links are disabled.
     expect(screen.getByText("Grading")).toHaveAttribute("aria-disabled", "true");
     expect(screen.getByText("Review")).toHaveAttribute("aria-disabled", "true");
-    // Disabled reasons are persistent visible text, not `title` tooltips.
-    expect(screen.getByText("(Set up the outline first)")).toBeInTheDocument();
-    expect(screen.getByText("(Save at least one grade first)")).toBeInTheDocument();
+    // The blocker phase's remediation is persistent visible text, not a
+    // `title` tooltip; the transitively locked Review phase does not repeat
+    // its own hint as visible noise.
+    expect(screen.getByText("Set up the outline")).toBeInTheDocument();
+    expect(screen.queryByText("Save at least one grade")).not.toBeInTheDocument();
+    expect(
+      screen.getByText("(locked: complete the earlier phases first)"),
+    ).toBeInTheDocument();
     expect(screen.getByText("Grading")).not.toHaveAttribute("title");
     expect(screen.getByText("Review")).not.toHaveAttribute("title");
   });

@@ -66,7 +66,7 @@ covers the remaining one-off occurrences.
 
 | Location | Count | Treatment |
 | --- | --- | --- |
-| `components/PhaseLink.tsx` (workflow-phase links used across overview pages) | 1 (shared) | `InlineRouterLink` |
+| `components/PhaseStepper.tsx` (workflow-phase stepper links used across overview pages) | 1 (shared) | `InlineRouterLink` |
 | `pages/ProjectManualGradePage.tsx` (previous/next student, next-ungraded navigation) | 3 | `InlineRouterLink`; next-ungraded keeps its amber tone |
 | `pages/QuizQuestionGradePage.tsx` (previous/next question navigation) | 2 | `InlineRouterLink` |
 | `pages/GradingPage.tsx` (answer-groups toolbar link) | 1 | `InlineRouterLink` |
