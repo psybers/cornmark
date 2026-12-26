@@ -42,6 +42,7 @@ export function QuizReviewPage() {
   const [isStaff, setIsStaff] = useState(false);
   const [canReleaseGrades, setCanReleaseGrades] = useState(false);
   const [canExportGrades, setCanExportGrades] = useState(false);
+  const [courseLmsLinked, setCourseLmsLinked] = useState(false);
   const [timeZone, setTimeZone] = useState<string | null>(null);
   const [release, setRelease] = useState<QuizReleaseState | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -58,6 +59,7 @@ export function QuizReviewPage() {
       setIsStaff(c.role === "instructor" || c.role === "ta");
       setCanReleaseGrades(c.can_release_grades);
       setCanExportGrades(c.can_export_grades);
+      setCourseLmsLinked(c.has_lms);
       setTimeZone(c.lms_time_zone ?? null);
       setRelease(rel);
       setError(null);
@@ -105,6 +107,7 @@ export function QuizReviewPage() {
             quizId={quiz.id}
             release={release}
             timeZone={timeZone}
+            courseLmsLinked={courseLmsLinked}
             onChange={setRelease}
           />
         ) : null}
@@ -129,7 +132,12 @@ export function QuizReviewPage() {
       ) : null}
 
       {isStaff ? (
-        <QuizExportsPanel courseId={courseId} quiz={quiz} canExport={canExportGrades} />
+        <QuizExportsPanel
+          courseId={courseId}
+          quiz={quiz}
+          canExport={canExportGrades}
+          courseLmsLinked={courseLmsLinked}
+        />
       ) : null}
     </div>
   );

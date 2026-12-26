@@ -270,4 +270,29 @@ describe("QuizExportsPanel", () => {
       screen.queryByRole("button", { name: "Retry failed items" }),
     ).not.toBeInTheDocument();
   });
+
+
+  it("shows only the responses CSV for a disconnected course", async () => {
+    const requests = stubFetch();
+    render(
+      <QuizExportsPanel
+        courseId="1"
+        quiz={makeQuiz()}
+        canExport
+        courseLmsLinked={false}
+      />,
+    );
+
+    expect(screen.getByRole("heading", { name: "CSV export" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Download responses CSV" }),
+    ).toHaveAttribute("href", "/api/v1/courses/1/quizzes/7/responses.csv");
+    expect(screen.queryByText("LMS export")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Export grades to LMS" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/export batch/i)).not.toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/LMS/);
+    expect(requests).toEqual([]);
+  });
 });

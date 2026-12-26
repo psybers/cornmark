@@ -26,12 +26,14 @@ export function QuizReleaseControl({
   quizId,
   release,
   timeZone = null,
+  courseLmsLinked,
   onChange,
 }: {
   courseId: string;
   quizId: number;
   release: QuizReleaseState | null;
   timeZone?: string | null;
+  courseLmsLinked: boolean;
   onChange: (r: QuizReleaseState) => void;
 }) {
   const [busy, setBusy] = useState(false);
@@ -67,9 +69,7 @@ export function QuizReleaseControl({
       busyLabel="Releasing…"
       description={
         <p>
-          Release all current grades to learners? They will see per-question
-          scores and comments. This does not send anything to the LMS and
-          cannot be undone.
+          {`Release all current grades to learners? They will see per-question scores and comments. ${courseLmsLinked ? "This does not send anything to the LMS and cannot be undone." : "This cannot be undone."}`}
         </p>
       }
       busy={busy}
