@@ -13,6 +13,7 @@ from apps.grading.api import (
     GradeExportReexportView,
     GradeExportRetryView,
     GradeReleaseView,
+    GradingClaimView,
     GradingMatrixView,
     GradingProgressView,
     GradingQueueView,
@@ -78,6 +79,11 @@ urlpatterns = [
         "courses/<str:course_id>/assignments/<int:assignment_id>/grading/queue/",
         GradingQueueView.as_view(),
         name="grading-queue",
+    ),
+    path(
+        "courses/<str:course_id>/assignments/<int:assignment_id>/grading/claims/",
+        GradingClaimView.as_view(),
+        name="grading-claim",
     ),
     path(
         "courses/<str:course_id>/assignments/<int:assignment_id>/grading/matrix/",

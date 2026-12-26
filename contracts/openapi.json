@@ -9431,6 +9431,150 @@
                 }
             }
         },
+        "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/claims/": {
+            "post": {
+                "operationId": "courses_assignments_grading_claims_create",
+                "description": "POST create/renew a five-minute soft grading-work claim.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "assignment_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "course_id",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "courses"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/GradingClaimCreate"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/GradingClaimCreate"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/GradingClaimCreate"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "sessionCookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/GradingClaim"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/export/": {
             "get": {
                 "operationId": "courses_assignments_grading_export_list",
@@ -10536,8 +10680,16 @@
         "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/next-ungraded/": {
             "get": {
                 "operationId": "courses_assignments_grading_next_ungraded_retrieve",
-                "description": "GET the advisory next-ungraded target (members read).\n\n``question_id`` scopes to one scored leaf; omitted, returns the\nfirst queue submission's first ungraded leaf — the first-ungraded\nentry point. ``exhausted`` reports clearly when nothing remains.\nAdvisory only: it reserves no work.",
+                "description": "GET the advisory next-ungraded target (members read).\n\n``question_id`` scopes to one scored leaf; omitted, returns the\nfirst queue submission's first ungraded leaf without an active\nclaim by another grader. ``exhausted`` means no unclaimed target\nremains; ``claimed_ungraded_count`` reports how much ungraded work\nwas skipped because of other graders' active soft claims. Claims\nare advisory only and never lock direct grading or result saves.",
                 "parameters": [
+                    {
+                        "in": "query",
+                        "name": "after_version_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "Gradable queue version after which the cyclic search starts; unknown or ineligible versions are ignored."
+                    },
                     {
                         "in": "path",
                         "name": "assignment_id",
@@ -46734,6 +46886,46 @@
                     "supported"
                 ]
             },
+            "GradingClaim": {
+                "type": "object",
+                "description": "Soft-claim lease; advisory only and never a grading-write lock.",
+                "properties": {
+                    "submission_version_id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "question_id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "expires_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "expires_at",
+                    "question_id",
+                    "submission_version_id"
+                ]
+            },
+            "GradingClaimCreate": {
+                "type": "object",
+                "description": "Acquire/renew the current member's soft claim on one grading cell.",
+                "properties": {
+                    "submission_version_id": {
+                        "type": "integer"
+                    },
+                    "question_id": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "question_id",
+                    "submission_version_id"
+                ]
+            },
             "GradingGroup": {
                 "type": "object",
                 "description": "A finalized group with members and their current results.",
@@ -50514,10 +50706,15 @@
                     "total": {
                         "type": "integer",
                         "readOnly": true
+                    },
+                    "claimed_ungraded_count": {
+                        "type": "integer",
+                        "readOnly": true
                     }
                 },
                 "required": [
                     "attempt",
+                    "claimed_ungraded_count",
                     "exhausted",
                     "position",
                     "question_id",

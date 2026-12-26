@@ -5,13 +5,14 @@ from typing import Any
 
 import pytest
 from django.test import Client
+from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.assignments import services as outline_services
 from apps.assignments.models import Question
 from apps.courses.models import Course, CourseMember
 from apps.grading import services
-from apps.grading.models import GradingResult
+from apps.grading.models import GradingClaim, GradingResult
 from apps.lms.models import (
     Assignment,
     Enrollment,
@@ -23,6 +24,7 @@ from apps.lms.models import (
 
 MATRIX_URL = "/api/v1/courses/{course}/assignments/{assignment}/grading/matrix/"
 NEXT_URL = "/api/v1/courses/{course}/assignments/{assignment}/grading/next-ungraded/"
+CLAIM_URL = "/api/v1/courses/{course}/assignments/{assignment}/grading/claims/"
 
 
 @pytest.fixture
@@ -129,6 +131,10 @@ def _url(course: Course, assignment: Assignment) -> str:
 
 def _next(course: Course, assignment: Assignment) -> str:
     return NEXT_URL.format(course=course.pk, assignment=assignment.pk)
+
+
+def _claim(course: Course, assignment: Assignment) -> str:
+    return CLAIM_URL.format(course=course.pk, assignment=assignment.pk)
 
 
 # --- matrix -----------------------------------------------------------------
@@ -530,3 +536,184 @@ def test_result_history_endpoint(
     assert client.get(url).status_code == 200
     client.force_login(outsider)
     assert client.get(url).status_code == 404
+
+
+# --- soft grading claims ----------------------------------------------------
+
+
+def test_grading_claim_create_and_renew(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    leaf_a: Question,
+    instructor: User,
+    ta: User,
+    members: None,
+    published: None,
+) -> None:
+    client.force_login(instructor)
+    _submission_obj, version = _submission(assignment, course, instructor, name="Anna")
+
+    resp = client.post(
+        _claim(course, assignment),
+        {"submission_version_id": version.pk, "question_id": leaf_a.pk},
+        content_type="application/json",
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["submission_version_id"] == version.pk
+    assert body["question_id"] == leaf_a.pk
+    first_expiry = body["expires_at"]
+    assert GradingClaim.objects.count() == 1
+
+    resp = client.post(
+        _claim(course, assignment),
+        {"submission_version_id": version.pk, "question_id": leaf_a.pk},
+        content_type="application/json",
+    )
+    assert resp.status_code == 200
+    assert GradingClaim.objects.count() == 1
+    assert resp.json()["expires_at"] >= first_expiry
+
+    # Soft claims do not lock the cell: another member may explicitly open
+    # and claim the same version/question while the first claim is active.
+    client.force_login(ta)
+    resp = client.post(
+        _claim(course, assignment),
+        {"submission_version_id": version.pk, "question_id": leaf_a.pk},
+        content_type="application/json",
+    )
+    assert resp.status_code == 200
+    assert GradingClaim.objects.count() == 2
+
+
+def test_grading_claim_rejects_ineligible_and_foreign_members(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    leaf_a: Question,
+    instructor: User,
+    outsider: User,
+    members: None,
+    published: None,
+) -> None:
+    _submission_obj, missing = _submission(
+        assignment, course, instructor, name="Anna", state=Submission.State.MISSING
+    )
+    client.force_login(instructor)
+    resp = client.post(
+        _claim(course, assignment),
+        {"submission_version_id": missing.pk, "question_id": leaf_a.pk},
+        content_type="application/json",
+    )
+    assert resp.status_code == 409
+    assert GradingClaim.objects.count() == 0
+
+    client.force_login(outsider)
+    resp = client.post(
+        _claim(course, assignment),
+        {"submission_version_id": missing.pk, "question_id": leaf_a.pk},
+        content_type="application/json",
+    )
+    assert resp.status_code == 404
+
+
+def test_next_ungraded_skips_other_active_claims_but_not_own_or_expired(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    leaf_a: Question,
+    instructor: User,
+    ta: User,
+    members: None,
+    published: None,
+) -> None:
+    _s1, v1 = _submission(assignment, course, instructor, name="Anna")
+    _s2, v2 = _submission(assignment, course, instructor, name="Bob")
+    claim = GradingClaim.objects.create(
+        user=ta,
+        version=v1,
+        question=leaf_a,
+        expires_at=timezone.now() + services.GRADING_CLAIM_TTL,
+    )
+
+    client.force_login(instructor)
+    resp = client.get(f"{_next(course, assignment)}?question_id={leaf_a.pk}")
+    body = resp.json()
+    assert body["exhausted"] is False
+    assert body["version_id"] == v2.pk
+    assert body["claimed_ungraded_count"] == 1
+
+    # The claimant may still navigate to their own claimed cell; claims only
+    # steer other graders away.
+    client.force_login(ta)
+    resp = client.get(f"{_next(course, assignment)}?question_id={leaf_a.pk}")
+    body = resp.json()
+    assert body["version_id"] == v1.pk
+    assert body["claimed_ungraded_count"] == 0
+
+    # Expired leases no longer affect distribution.
+    claim.expires_at = timezone.now() - services.GRADING_CLAIM_TTL
+    claim.save(update_fields=["expires_at"])
+    client.force_login(instructor)
+    resp = client.get(f"{_next(course, assignment)}?question_id={leaf_a.pk}")
+    body = resp.json()
+    assert body["version_id"] == v1.pk
+    assert body["claimed_ungraded_count"] == 0
+
+
+def test_next_ungraded_reports_when_only_claimed_ungraded_work_remains(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    leaf_a: Question,
+    instructor: User,
+    ta: User,
+    members: None,
+    published: None,
+) -> None:
+    _s1, v1 = _submission(assignment, course, instructor, name="Anna")
+    GradingClaim.objects.create(
+        user=ta,
+        version=v1,
+        question=leaf_a,
+        expires_at=timezone.now() + services.GRADING_CLAIM_TTL,
+    )
+
+    client.force_login(instructor)
+    resp = client.get(f"{_next(course, assignment)}?question_id={leaf_a.pk}")
+    body = resp.json()
+    assert body["exhausted"] is True
+    assert body["claimed_ungraded_count"] == 1
+    assert "version_id" not in body
+
+
+def test_next_ungraded_after_version_starts_after_current_and_wraps(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    leaf_a: Question,
+    instructor: User,
+    members: None,
+    published: None,
+) -> None:
+    client.force_login(instructor)
+    _s1, v1 = _submission(assignment, course, instructor, name="Anna")
+    _s2, v2 = _submission(assignment, course, instructor, name="Bob")
+    _s3, v3 = _submission(assignment, course, instructor, name="Cara")
+    _result(v2, leaf_a, instructor, GradingResult.Status.GRADED)
+
+    resp = client.get(
+        f"{_next(course, assignment)}?question_id={leaf_a.pk}&after_version_id={v1.pk}"
+    )
+    body = resp.json()
+    assert body["version_id"] == v3.pk
+    assert body["position"] == 3
+
+    # Bob is graded, so after Cara the cyclic search wraps to Anna.
+    resp = client.get(
+        f"{_next(course, assignment)}?question_id={leaf_a.pk}&after_version_id={v3.pk}"
+    )
+    assert resp.json()["version_id"] == v1.pk
+
+    assert client.get(f"{_next(course, assignment)}?after_version_id=not-an-int").status_code == 400

@@ -24,6 +24,7 @@ import { STAFF_HELP } from "../lib/helpTargets";
 import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
 import { ScrollRegion } from "../components/ScrollRegion";
+import { StatusText } from "../components/StatusText";
 
 function errorMessage(e: unknown, fallback: string): string {
   return e instanceof ApiError ? e.message : fallback;
@@ -99,6 +100,7 @@ export function GradingMatrixPage() {
 
   const [busyId, setBusyId] = useState<number | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [nextExhaustion, setNextExhaustion] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!courseId || !aid) return;
@@ -142,13 +144,19 @@ export function GradingMatrixPage() {
 
   async function goNextUngraded(questionId?: number) {
     if (!courseId || !aid) return;
+    setNextExhaustion(null);
     try {
       const target: NextUngraded = await getNextUngraded(courseId, aid, questionId);
       if (target.exhausted) {
-        announce(
-          questionId
-            ? "All submissions are graded for this question."
-            : "All submissions are fully graded.",
+        const claimed = target.claimed_ungraded_count ?? 0;
+        setNextExhaustion(
+          claimed > 0
+            ? `No unclaimed ungraded work remains. ${claimed} ungraded ${
+                claimed === 1 ? "cell is" : "cells are"
+              } currently claimed by other graders.`
+            : questionId
+              ? "All submissions are graded for this question."
+              : "All submissions are fully graded.",
         );
         return;
       }
@@ -207,7 +215,8 @@ export function GradingMatrixPage() {
           replacement · {s.leaf_question_count} questions
         </p>
         <p className="mt-1 text-xs text-slate-600">
-          Next-ungraded suggestions are advisory — they do not reserve work.
+          Next-ungraded skips questions with another grader’s active soft
+          claim. Claims are advisory and never lock direct grading.
         </p>
       </div>
 
@@ -253,6 +262,7 @@ export function GradingMatrixPage() {
       {actionError ? (
         <InlineError>{actionError}</InlineError>
       ) : null}
+      <StatusText className="text-sm text-amber-800">{nextExhaustion}</StatusText>
       <p aria-live="polite" className="sr-only" data-testid="matrix-announcement">
         {notice.text}
       </p>

@@ -47,7 +47,7 @@ M2 is a usable internal grading pilot. M3 is required before production use. M4,
 - Scanner hardware integration and non-PDF image uploads. Scanners produce PDFs uploaded by instructors.
 - Automatic/AI grading, plagiarism detection, annotations drawn on PDFs, and student-facing portals — except the authorized M10 observer read-only workflows (ADRs 0137, 0143), the authorized M5 code-project student workflows (self-registration, submission, and post-release feedback), the M7 direct-upload PDF-assignment student workflows (self-service upload/resubmission and group management, plus released-grade visibility and regrade requests per ADR 0115), the M8 quiz student workflows (self-service quiz taking and post-release grade visibility), matched-work learner exam visibility (exam entries appear only for learners with active matched exam work; grades/feedback appear after course-wide release; ADRs 0070, 0125), the Phase 19 regrade-request surfaces, and source annotations on code attempts. Answer-content recognition is in scope only for the Phases 11–13 similar-answer grouping aid — review and grade-propagation support, never automatic scoring. OCR/recognition otherwise remains limited to identity assistance; handwriting recognition quality is not guaranteed.
 - Non-PDF submissions — except M5 Python source-file/ZIP code-project submissions — multiple independent assessments of the same answer, and grader-score aggregation.
-- Live collaborative text editing, automatic work claiming, WebSockets, and automatic export.
+- Live collaborative text editing, WebSockets, automatic export, and hard or automatic work locking/claiming — except the user-approved advisory, time-limited soft grading claims in ADR 0144 that steer next-ungraded distribution without locking grading writes.
 - Multi-institution tenancy, institutional SSO, additional LMS implementations, LMS rubric passback, and localized interfaces.
 
 ## 2. Architecture and implementation defaults
@@ -156,6 +156,7 @@ Use UUIDs (or equivalent opaque internal IDs), timestamps, foreign keys, indexes
 | GradingResult | Unique `(submissionVersionId, questionId)` current result, selected items, manual score, adjustment, comment, status, computed score, revision, first/last grader and timestamps |
 | GradingResultItem | Relational selected-item links; enforce that items belong to the result's question revision |
 | GradingResultEntry | Append-only audit of each save: actor, before/after values or snapshots, revision, timestamp |
+| GradingClaim | User + submission version + question, expiry and renewal timestamps; advisory next-ungraded coordination only, never a grading-write lock (ADR 0144) |
 | ViewerState | User + submission version + question, file/page, zoom, normalized viewport anchor; separate user + file rotation preference |
 | SavedComment | Course + question + author, text, usage metadata; course-authorized suggestions only |
 | Job / JobItem | Sync/download/export status, attempts, progress, deduplication key, sanitized errors |
@@ -529,7 +530,7 @@ Tasks:
 Tasks:
 - Build paginated submission/question status matrix with filters, missing/import-error states, exclusions, and next-ungraded navigation.
 - Add progress refresh and same-question conflict comparison/reload/reapply UX.
-- Show first/last grader and authorized audit history. Keep “next ungraded” advisory; it does not reserve work.
+- Show first/last grader and authorized audit history. Keep “next ungraded” advisory; soft claims may steer distribution but never lock grading writes (ADR 0144).
 
 **Gate:** A two-session browser test proves separate questions save independently and competing edits cannot silently overwrite each other. Local edits survive a conflict. Progress updates after refresh, and next-ungraded reports exhaustion clearly. Missing and excluded submissions remain distinct.
 

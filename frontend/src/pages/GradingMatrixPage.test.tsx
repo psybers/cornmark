@@ -485,11 +485,27 @@ describe("GradingMatrixPage", () => {
       screen.getByRole("button", { name: "Next ungraded →" }),
     );
     expect(
-      await screen.findByTestId("matrix-announcement"),
-    ).toHaveTextContent("All submissions are fully graded");
+      await screen.findByText("All submissions are fully graded."),
+    ).toBeInTheDocument();
     expect(
       calls.some((c) => c.url.includes("/grading/versions/101/")),
     ).toBe(false);
+  });
+
+  it("announces claimed ungraded work distinctly from full completion", async () => {
+    stubApi({
+      next: { exhausted: true, total: 2, claimed_ungraded_count: 2 },
+    });
+    renderApp();
+    await screen.findByText("Amy First");
+    await userEvent.click(
+      screen.getByRole("button", { name: "Next ungraded →" }),
+    );
+    expect(
+      await screen.findByText(
+        "No unclaimed ungraded work remains. 2 ungraded cells are currently claimed by other graders.",
+      ),
+    ).toBeInTheDocument();
   });
 
   it("applies state filters through the URL and refetches", async () => {

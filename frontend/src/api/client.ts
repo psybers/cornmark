@@ -1885,10 +1885,35 @@ export function getNextUngraded(
   courseId: string,
   assignmentId: number,
   questionId?: number,
+  afterVersionId?: number,
 ): Promise<NextUngraded> {
-  const suffix = questionId ? `?question_id=${questionId}` : "";
+  const qs = new URLSearchParams();
+  if (questionId) qs.set("question_id", String(questionId));
+  if (afterVersionId) qs.set("after_version_id", String(afterVersionId));
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
   return apiFetch<NextUngraded>(
     `/api/v1/courses/${courseId}/assignments/${assignmentId}/grading/next-ungraded/${suffix}`,
+  );
+}
+
+export type GradingClaim =
+  paths["/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/claims/"]["post"]["responses"][200]["content"]["application/json"];
+
+export function acquireGradingClaim(
+  courseId: string,
+  assignmentId: number,
+  submissionVersionId: number,
+  questionId: number,
+): Promise<GradingClaim> {
+  return apiFetch<GradingClaim>(
+    `/api/v1/courses/${courseId}/assignments/${assignmentId}/grading/claims/`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        submission_version_id: submissionVersionId,
+        question_id: questionId,
+      }),
+    },
   );
 }
 

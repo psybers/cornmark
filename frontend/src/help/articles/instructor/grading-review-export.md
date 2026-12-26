@@ -23,7 +23,7 @@ Results autosave after a short debounce; every persisted result is graded on sav
 
 Several staff can grade the same assignment at once:
 
-- The matrix's **Next ungraded →** button and each question column's next-ungraded link jump to the first unfinished cell; in the workspace, `z` or the **Next ungraded** button does the same for the current question. It's advisory only — it never reserves work, and it reports clearly when nothing remains.
+- The matrix's **Next ungraded →** button and each question column's next-ungraded link jump to the first unfinished cell without another grader’s active claim; in the workspace, `z` or the **Next ungraded** button does the same for the current question. While you have a question open, CornMark holds a five-minute soft claim that is renewed automatically. Next-ungraded skips ungraded cells currently claimed by other graders and reports when only claimed ungraded work remains. Claims are advisory coordination only — they never lock direct grading, and revision conflicts still protect simultaneous saves.
 - Each saved result shows who graded it last. If a teammate saves the same result while you have unsaved edits, a conflict panel compares your edits field-by-field against the server version — choose **Use server version**, **Reapply my edits**, or **Keep editing**. Nothing is silently overwritten and your local edits are preserved.
 - Every result keeps an append-only save history (who saved what, when) that course staff can open from the grading controls.
 

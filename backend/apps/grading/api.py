@@ -473,6 +473,53 @@ class NextUngradedSerializer(serializers.Serializer[dict[str, Any]]):
     question_title = serializers.CharField(required=False, read_only=True)
     position = serializers.IntegerField(required=False, read_only=True)
     total = serializers.IntegerField(read_only=True)
+    claimed_ungraded_count = serializers.IntegerField(read_only=True)
+
+
+class GradingClaimCreateSerializer(_StrictSerializer):
+    """Acquire/renew the current member's soft claim on one grading cell."""
+
+    submission_version_id = serializers.IntegerField()
+    question_id = serializers.IntegerField()
+
+
+class GradingClaimSerializer(serializers.Serializer[dict[str, Any]]):
+    """Soft-claim lease; advisory only and never a grading-write lock."""
+
+    submission_version_id = serializers.IntegerField(read_only=True)
+    question_id = serializers.IntegerField(read_only=True)
+    expires_at = serializers.DateTimeField(read_only=True)
+
+
+class GradingClaimView(APIView):
+    """POST create/renew a five-minute soft grading-work claim."""
+
+    serializer_class = GradingClaimCreateSerializer
+
+    @extend_schema(request=GradingClaimCreateSerializer, responses={200: GradingClaimSerializer})
+    def post(self, request: Request, course_id: str, assignment_id: int) -> Response:
+        _course, assignment, _membership = _course_assignment(request, course_id, assignment_id)
+        serializer = GradingClaimCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = cast(dict[str, Any], serializer.validated_data)
+        version = get_object_or_404(
+            SubmissionVersion.objects.select_related("submission"),
+            pk=data["submission_version_id"],
+            submission__assignment=assignment,
+        )
+        question = get_object_or_404(Question, pk=data["question_id"], assignment=assignment)
+        claim = services.acquire_grading_claim(
+            version=version, question=question, actor=cast(User, request.user)
+        )
+        return Response(
+            GradingClaimSerializer(
+                {
+                    "submission_version_id": claim.version_id,
+                    "question_id": claim.question_id,
+                    "expires_at": claim.expires_at,
+                }
+            ).data
+        )
 
 
 def _positive_int_param(request: Request, name: str, default: int, maximum: int) -> int:
@@ -558,9 +605,11 @@ class NextUngradedView(APIView):
     """GET the advisory next-ungraded target (members read).
 
     ``question_id`` scopes to one scored leaf; omitted, returns the
-    first queue submission's first ungraded leaf — the first-ungraded
-    entry point. ``exhausted`` reports clearly when nothing remains.
-    Advisory only: it reserves no work.
+    first queue submission's first ungraded leaf without an active
+    claim by another grader. ``exhausted`` means no unclaimed target
+    remains; ``claimed_ungraded_count`` reports how much ungraded work
+    was skipped because of other graders' active soft claims. Claims
+    are advisory only and never lock direct grading or result saves.
     """
 
     serializer_class = NextUngradedSerializer
@@ -576,7 +625,17 @@ class NextUngradedView(APIView):
                     "Scored leaf question to scope the search to; omit for "
                     "the first-ungraded entry point."
                 ),
-            )
+            ),
+            OpenApiParameter(
+                name="after_version_id",
+                type=int,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                description=(
+                    "Gradable queue version after which the cyclic search starts; "
+                    "unknown or ineligible versions are ignored."
+                ),
+            ),
         ],
         responses={200: NextUngradedSerializer},
     )
@@ -589,7 +648,21 @@ class NextUngradedView(APIView):
                 question_id = int(raw_question)
             except ValueError:
                 raise exceptions.ValidationError({"question_id": "Must be an integer."}) from None
-        target = services.next_ungraded(assignment=assignment, question_id=question_id)
+        raw_after = request.query_params.get("after_version_id")
+        after_version_id: int | None = None
+        if raw_after is not None:
+            try:
+                after_version_id = int(raw_after)
+            except ValueError:
+                raise exceptions.ValidationError(
+                    {"after_version_id": "Must be an integer."}
+                ) from None
+        target = services.next_ungraded(
+            assignment=assignment,
+            actor=cast(User, request.user),
+            question_id=question_id,
+            after_version_id=after_version_id,
+        )
         return Response(NextUngradedSerializer(target).data)
 
 

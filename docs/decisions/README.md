@@ -161,6 +161,7 @@ This directory records important architectural decisions for CornMark. [PLAN.md]
 | [0141](0141-learner-deadline-reminders-and-digest.md) | Opt-in learner deadline reminders and digests | Accepted |
 | [0142](0142-portable-assessment-packages.md) | Portable assessment-package export/import | Accepted |
 | [0143](0143-lms-observer-explicit-targets.md) | LMS observers require explicit student targets | Accepted |
+| [0144](0144-time-limited-soft-grading-claims.md) | Time-limited soft grading claims | Accepted |
 
 ## Pending decisions
 

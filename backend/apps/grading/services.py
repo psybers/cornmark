@@ -15,6 +15,7 @@ import io
 import logging
 from collections.abc import Iterable
 from dataclasses import dataclass
+from datetime import timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import TYPE_CHECKING, Any
 
@@ -37,6 +38,7 @@ from apps.grading.models import (
     ExamGradeRelease,
     ExportBatch,
     ExportItem,
+    GradingClaim,
     GradingResult,
     GradingResultEntry,
     GradingResultItem,
@@ -254,6 +256,12 @@ def compute_score(
         max_points=max_points,
         selected_item_ids=chosen,
     )
+
+
+# --- time-limited soft grading claims ----------------------------------------
+
+
+GRADING_CLAIM_TTL = timedelta(minutes=5)
 
 
 # --- transactional result saves (P06-02) ------------------------------------
@@ -1188,14 +1196,76 @@ def grading_matrix(
     }
 
 
-def next_ungraded(*, assignment: Assignment, question_id: int | None = None) -> dict[str, Any]:
-    """Advisory next-ungraded target in queue order (P08-01).
+def acquire_grading_claim(
+    *, version: SubmissionVersion, question: Question, actor: User
+) -> GradingClaim:
+    """Create or renew the actor's short-lived soft claim on one grading cell.
+
+    Claims never lock grading writes; they only coordinate advisory
+    next-ungraded assignment. The same eligibility and exam-version
+    applicability rules as result saves apply so unusable rows cannot
+    affect work distribution.
+    """
+    submission = version.submission
+    if submission.assignment_id != question.assignment_id:
+        raise exceptions.ValidationError(
+            {"detail": "Submission version and question must belong to this assignment."}
+        )
+    if question.children.exists() or question.points is None:
+        raise exceptions.ValidationError({"question_id": "Not a scored leaf question."})
+    ineligibility = _version_ineligibility(version, submission)
+    if ineligibility is not None:
+        raise ConflictError(ineligibility)
+    applicable = _exam_version_applicable_ids(version)
+    if applicable is not None and question.pk not in applicable:
+        raise exceptions.ValidationError(
+            {"question_id": "This question is not on the student's exam version."}
+        )
+    claim, _created = GradingClaim.objects.update_or_create(
+        user=actor,
+        version=version,
+        question=question,
+        defaults={"expires_at": timezone.now() + GRADING_CLAIM_TTL},
+    )
+    return claim
+
+
+def _active_other_claimed_cells(
+    *, version_ids: list[int], question_ids: list[int], actor: User
+) -> set[tuple[int, int]]:
+    """Active claimed (version, question) cells claimed by someone else."""
+    if not version_ids or not question_ids:
+        return set()
+    return {
+        (int(version_id), int(question_id))
+        for version_id, question_id in GradingClaim.objects.filter(
+            version_id__in=version_ids,
+            question_id__in=question_ids,
+            expires_at__gt=timezone.now(),
+        )
+        .exclude(user_id=actor.pk)
+        .values_list("version_id", "question_id")
+    }
+
+
+def next_ungraded(
+    *,
+    assignment: Assignment,
+    actor: User,
+    question_id: int | None = None,
+    after_version_id: int | None = None,
+) -> dict[str, Any]:
+    """Advisory next-ungraded, unclaimed target in queue order.
 
     ``question_id`` scopes the search to one scored leaf; without it the
-    first submission with any ungraded leaf and that leaf's first
-    ungraded question are returned — the "first-ungraded question"
-    entry point. ``exhausted`` reports clearly when nothing remains.
-    This is advisory only: it neither reserves nor locks work.
+    first submission with any ungraded, unclaimed leaf and that leaf's
+    first ungraded question are returned. Cells with active claims by
+    other users are skipped but never locked: direct navigation and
+    result saves remain allowed. ``exhausted`` means no unclaimed target
+    remains; ``claimed_ungraded_count`` reports ungraded cells skipped
+    because another grader holds an active claim. ``after_version_id``
+    starts the cyclic search after that queue position when it is still
+    gradable, preserving workspace "next" semantics while allowing wrap.
     """
     leaves = _scored_leaves(assignment)
     leaf_ids = [pk for pk, _t, _p in leaves]
@@ -1214,9 +1284,9 @@ def next_ungraded(*, assignment: Assignment, question_id: int | None = None) -> 
     pairs = _sorted_gradable_pairs(submissions)
     version_ids = [v.pk for _s, v in pairs]
 
+    wanted = [question_id] if question_id is not None else leaf_ids
     graded_qids: dict[int, set[int]] = {}
-    if version_ids and leaf_ids:
-        wanted = [question_id] if question_id is not None else leaf_ids
+    if version_ids and wanted:
         for version_id, qid in (
             GradingResult.objects.filter(
                 version_id__in=version_ids,
@@ -1227,6 +1297,9 @@ def next_ungraded(*, assignment: Assignment, question_id: int | None = None) -> 
             .values_list("version_id", "question_id")
         ):
             graded_qids.setdefault(version_id, set()).add(qid)
+    claimed_cells = _active_other_claimed_cells(
+        version_ids=version_ids, question_ids=[q for q in wanted if q is not None], actor=actor
+    )
 
     applicable_cache: dict[int, set[int]] = {}
 
@@ -1238,31 +1311,27 @@ def next_ungraded(*, assignment: Assignment, question_id: int | None = None) -> 
             )
         return applicable_cache[version.pk]
 
-    if question_id is not None:
-        for index, (submission, version) in enumerate(pairs):
-            if question_id not in _applicable(version):
-                continue
-            if question_id not in graded_qids.get(version.pk, set()):
-                return {
-                    "exhausted": False,
-                    "version_id": version.pk,
-                    "submission_id": submission.pk,
-                    "student_name": submission.display_name,
-                    "attempt": version.attempt,
-                    "question_id": question_id,
-                    "question_title": leaf_titles[question_id],
-                    "position": index + 1,
-                    "total": len(pairs),
-                }
-        return {"exhausted": True, "total": len(pairs)}
+    positions = {version.pk: index for index, (_s, version) in enumerate(pairs)}
+    ordered_pairs = pairs
+    if after_version_id in positions:
+        start = positions[after_version_id] + 1
+        ordered_pairs = pairs[start:] + pairs[:start]
 
-    for index, (submission, version) in enumerate(pairs):
+    target: dict[str, Any] | None = None
+    claimed_ungraded_count = 0
+    for submission, version in ordered_pairs:
+        index = positions[version.pk]
         done = graded_qids.get(version.pk, set())
-        for qid in leaf_ids:
-            if qid not in _applicable(version):
+        applicable = _applicable(version)
+        for qid in wanted:
+            assert qid is not None
+            if qid not in applicable or qid in done:
                 continue
-            if qid not in done:
-                return {
+            if (version.pk, qid) in claimed_cells:
+                claimed_ungraded_count += 1
+                continue
+            if target is None:
+                target = {
                     "exhausted": False,
                     "version_id": version.pk,
                     "submission_id": submission.pk,
@@ -1273,7 +1342,16 @@ def next_ungraded(*, assignment: Assignment, question_id: int | None = None) -> 
                     "position": index + 1,
                     "total": len(pairs),
                 }
-    return {"exhausted": True, "total": len(pairs)}
+        # Keep scanning even after selecting a target so the response can
+        # accurately report how much remaining ungraded work is claimed.
+    if target is not None:
+        target["claimed_ungraded_count"] = claimed_ungraded_count
+        return target
+    return {
+        "exhausted": True,
+        "total": len(pairs),
+        "claimed_ungraded_count": claimed_ungraded_count,
+    }
 
 
 # --- review totals, statistics, CSV (P09-01) ---------------------------------

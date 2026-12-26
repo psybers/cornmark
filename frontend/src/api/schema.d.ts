@@ -1257,6 +1257,23 @@ export interface paths {
         patch: operations["courses_assignments_grading_setup_edit_policy_partial_update"];
         trace?: never;
     };
+    "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/claims/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description POST create/renew a five-minute soft grading-work claim. */
+        post: operations["courses_assignments_grading_claims_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/export/": {
         parameters: {
             query?: never;
@@ -1436,9 +1453,11 @@ export interface paths {
          * @description GET the advisory next-ungraded target (members read).
          *
          *     ``question_id`` scopes to one scored leaf; omitted, returns the
-         *     first queue submission's first ungraded leaf — the first-ungraded
-         *     entry point. ``exhausted`` reports clearly when nothing remains.
-         *     Advisory only: it reserves no work.
+         *     first queue submission's first ungraded leaf without an active
+         *     claim by another grader. ``exhausted`` means no unclaimed target
+         *     remains; ``claimed_ungraded_count`` reports how much ungraded work
+         *     was skipped because of other graders' active soft claims. Claims
+         *     are advisory only and never lock direct grading or result saves.
          */
         get: operations["courses_assignments_grading_next_ungraded_retrieve"];
         put?: never;
@@ -6607,6 +6626,18 @@ export interface components {
             readonly supported: boolean;
             readonly pdf_id: number | null;
         };
+        /** @description Soft-claim lease; advisory only and never a grading-write lock. */
+        GradingClaim: {
+            readonly submission_version_id: number;
+            readonly question_id: number;
+            /** Format: date-time */
+            readonly expires_at: string;
+        };
+        /** @description Acquire/renew the current member's soft claim on one grading cell. */
+        GradingClaimCreate: {
+            submission_version_id: number;
+            question_id: number;
+        };
         /** @description A finalized group with members and their current results. */
         GradingGroup: {
             readonly run_id: number;
@@ -7632,6 +7663,7 @@ export interface components {
             readonly question_title: string;
             readonly position: number;
             readonly total: number;
+            readonly claimed_ungraded_count: number;
         };
         /** @description Which notification audiences the caller can receive mail for. */
         NotificationAudiences: {
@@ -16987,6 +17019,106 @@ export interface operations {
             };
         };
     };
+    courses_assignments_grading_claims_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignment_id: number;
+                course_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GradingClaimCreate"];
+                "application/x-www-form-urlencoded": components["schemas"]["GradingClaimCreate"];
+                "multipart/form-data": components["schemas"]["GradingClaimCreate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GradingClaim"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     courses_assignments_grading_export_list: {
         parameters: {
             query?: never;
@@ -17742,6 +17874,8 @@ export interface operations {
     courses_assignments_grading_next_ungraded_retrieve: {
         parameters: {
             query?: {
+                /** @description Gradable queue version after which the cyclic search starts; unknown or ineligible versions are ignored. */
+                after_version_id?: number;
                 /** @description Scored leaf question to scope the search to; omit for the first-ungraded entry point. */
                 question_id?: number;
             };
