@@ -160,7 +160,7 @@ export function QuizGradingPage() {
       if (!value || value === "all" || value === "1" || (key === "sort" && value === "name_asc")) next.delete(key);
       else next.set(key, value);
     }
-    setSearchParams(next);
+    setSearchParams(next, { replace: true });
   };
 
   const fullyGraded = rows.filter(
