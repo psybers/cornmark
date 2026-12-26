@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router";
 
 import {
+  getAssignment,
   getCodeProject,
   getCourse,
   getPdfAssignment,
@@ -175,15 +176,17 @@ function chainStates(
   steps: { label: string; done: boolean; available: boolean }[],
 ): Map<string, "done" | "current" | "locked"> {
   const states = new Map<string, "done" | "current" | "locked">();
-  let currentAssigned = false;
   for (const step of steps) {
     if (!step.available) {
       states.set(step.label, "locked");
     } else if (step.done) {
       states.set(step.label, "done");
-    } else if (!currentAssigned) {
+    } else {
+      // Every available-but-incomplete step is current: independent setup
+      // steps (exam outline/template) can be worked in parallel, and in a
+      // strictly chained pipeline everything past the first incomplete step
+      // is locked anyway, so this collapses to a single current step there.
       states.set(step.label, "current");
-      currentAssigned = true;
     }
   }
   return states;
@@ -666,6 +669,15 @@ export function CourseNav() {
   // does.
   const sectionKey = context ? sectionKeyFor(context) : null;
 
+  // Section identity is cached per key, but workflow flags go stale the
+  // moment the user makes progress (template upload, outline publish,
+  // match confirmation, first grade). Refresh them from the single
+  // assignment resource on every navigation so the nav never lags reality.
+  const [liveFlags, setLiveFlags] = useState<{
+    key: string;
+    flags: WorkflowFlags;
+  } | null>(null);
+
   useEffect(() => {
     if (!context || !sectionKey) return;
     let cancelled = false;
@@ -681,6 +693,27 @@ export function CourseNav() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sectionKey]);
+
+  useEffect(() => {
+    if (!courseId || !sectionKey) return;
+    const section =
+      resolved && resolved.key === sectionKey ? resolved.section : null;
+    if (!section || (section.kind !== "exam" && section.kind !== "pdf")) return;
+    const aid = section.kind === "pdf" ? section.assignmentId : section.entityId;
+    const numericAid = Number(aid);
+    if (!aid || Number.isNaN(numericAid)) return;
+    let cancelled = false;
+    void getAssignment(courseId, numericAid)
+      .then((assignment) => {
+        if (!cancelled) {
+          setLiveFlags({ key: sectionKey, flags: workflowFlags(assignment) });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [pathname, sectionKey, resolved, courseId]);
 
   if (!context) return null;
 
@@ -701,11 +734,16 @@ export function CourseNav() {
       ? sectionTabs(
           section.kind,
           context.courseId,
-          section,
+          liveFlags && liveFlags.key === sectionKey
+            ? { ...section, flags: liveFlags.flags }
+            : section,
           pathname,
           includeExamTemplate,
         )
       : null;
+  const lockedHint = sectionNav?.tabs.find(
+    (tab) => tab.state === "locked" && tab.hint,
+  )?.hint;
 
   return (
     <div className={activeTab === "settings" ? "mb-2" : "mb-6"}>
@@ -775,6 +813,9 @@ export function CourseNav() {
                 <span
                   key={tab.to}
                   aria-disabled="true"
+                  // Direct URLs can still land on a locked page; keep "you
+                  // are here" programmatically even though the tab is not a link.
+                  aria-current={tab.active ? "page" : undefined}
                   className="cursor-not-allowed rounded px-2.5 py-1 text-sm text-slate-600"
                 >
                   {icon}
@@ -801,6 +842,12 @@ export function CourseNav() {
             );
           })}
         </nav>
+      ) : null}
+      {/* Sighted users cannot rely on the lock glyph or screen-reader text:
+          the first locked step's remediation is persistent visible content
+          (A11Y-25), same as the overview stepper's blocker hint. */}
+      {lockedHint ? (
+        <p className="mt-1 text-xs text-slate-600">{lockedHint}</p>
       ) : null}
     </div>
   );

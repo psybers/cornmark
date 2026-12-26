@@ -93,6 +93,17 @@ function stubApi({
         jsonResponse({ count: assignments.length, next: null, previous: null, results: assignments }),
       );
     }
+    const detailMatch = /^\/api\/v1\/courses\/1\/assignments\/([^/]+)\/$/.exec(url);
+    if (detailMatch) {
+      const found = (assignments as { id?: unknown }[]).find(
+        (a) => String(a.id) === detailMatch[1],
+      );
+      return Promise.resolve(
+        found
+          ? jsonResponse(found)
+          : jsonResponse({ detail: "not found", code: "not_found", request_id: "t" }, 404),
+      );
+    }
     if (url === "/api/v1/courses/1/quizzes/") {
       return Promise.resolve(jsonResponse([]));
     }
@@ -258,6 +269,58 @@ describe("CourseNav", () => {
     ).toHaveAttribute("href", "/courses/1/code-projects/4/review");
   });
 
+  it("locks pdf grading and review until the outline and grades exist", async () => {
+    stubApi({
+      assignments: [assignment({ has_pdf_assignment: true })],
+    });
+    renderNav("/courses/1/assignments/5/outline");
+    const sectionNav = await screen.findByRole("navigation", {
+      name: "Assignment sections",
+    });
+    // Outline is the current step; grading and review are locked non-links
+    // whose reasons are persistent text, never tooltips.
+    expect(
+      within(sectionNav).getByRole("link", { name: "Outline (current step)" }),
+    ).toHaveAttribute("aria-current", "page");
+    for (const label of ["Grading", "Review & export"]) {
+      expect(
+        within(sectionNav).queryByRole("link", { name: new RegExp(`^${label}`) }),
+      ).not.toBeInTheDocument();
+      expect(
+        within(sectionNav).getByText(label, { exact: true }).closest("[aria-disabled]"),
+      ).toHaveAttribute("aria-disabled", "true");
+    }
+    expect(
+      within(sectionNav).getByText("(locked: Set up the outline)"),
+    ).toBeInTheDocument();
+    expect(
+      within(sectionNav).getByText("(locked: Save at least one grade)"),
+    ).toBeInTheDocument();
+    // Once the outline exists and grades are saved, the chain completes:
+    // grading is done and review becomes the current step.
+  });
+
+  it("marks pdf review as the current step once grades exist", async () => {
+    stubApi({
+      assignments: [
+        assignment({ has_pdf_assignment: true, has_outline: true, has_grades: true }),
+      ],
+    });
+    renderNav("/courses/1/assignments/5/outline");
+    const sectionNav = await screen.findByRole("navigation", {
+      name: "Assignment sections",
+    });
+    expect(
+      within(sectionNav).getByRole("link", { name: "Outline (completed)" }),
+    ).toBeInTheDocument();
+    expect(
+      within(sectionNav).getByRole("link", { name: "Grading (completed)" }),
+    ).toBeInTheDocument();
+    expect(
+      within(sectionNav).getByRole("link", { name: "Review & export (current step)" }),
+    ).toBeInTheDocument();
+  });
+
   it("marks project Grading active on matrix and focused manual-entry pages", async () => {
     stubApi();
     const { unmount } = renderNav("/courses/1/code-projects/4/grading");
@@ -380,6 +443,11 @@ describe("CourseNav", () => {
     for (const el of within(sectionNav).getAllByText(/\(locked:/)) {
       expect(el.closest("[title]")).toBeNull();
     }
+    // The first locked step's remediation is persistent visible content
+    // beneath the navigation, not only iconography or screen-reader text.
+    expect(
+      screen.getByText("Upload and split a scan batch"),
+    ).toBeInTheDocument();
     expect(
       within(sectionNav).getByRole("link", { name: "Outline (completed)" }),
     ).toBeInTheDocument();
@@ -534,7 +602,7 @@ describe("CourseNav", () => {
       name: "Exam sections",
     });
     expect(
-      within(sectionNav).getByRole("link", { name: "Review & export" }),
+      within(sectionNav).getByRole("link", { name: /^Review & export/ }),
     ).toHaveAttribute("aria-current", "page");
   });
 
