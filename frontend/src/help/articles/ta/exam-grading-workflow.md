@@ -5,7 +5,7 @@ category: Exam grading
 order: 10
 ---
 
-As a TA you work inside the same exam pipeline instructors use — **Outline → Template → Batches → Matches → Grading → Review**. You can create an exam for an existing assignment by uploading its initial blank PDF, edit its regrade-request window, delete the configuration while it has no scan batches or learner submission work, upload scan batches, inspect and correct packet/page order, review OCR suggestions, verify or override student matches, grade, review totals, and download CSVs. Later template replacement/region/version management, post-grading identity correction, and review approval remain instructor-only. LMS export depends on the course grade-export policy.
+As a TA you work inside the same exam pipeline instructors use — **Outline → Template → Batches → Matches → Grading → Review**. You can create an exam for an existing assignment by uploading its initial blank PDF, edit its regrade-request window, delete the configuration while it has no scan batches or learner submission work, upload scan batches, inspect and correct packet/page order, review OCR suggestions, verify or override student matches, grade, review totals, and download CSVs. Later template replacement/region/version management, post-grading identity correction, and review approval remain instructor-only. LMS export depends on the course grade-export policy. In the section navigation, a filled green check marks completed steps, an empty circle marks the current step, and steps whose prerequisite output does not exist yet stay disabled with a lock.
 
 ## Settings
 

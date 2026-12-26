@@ -7,7 +7,7 @@ order: 10
 
 Assignments are take-home work where students upload a **PDF** — a problem set, lab report, or scanned worksheet — instead of an in-person exam or a code submission. Behind the scenes, each one is attached to one course assignment record; on LMS-linked courses it normally comes from the LMS, while LTI-linked and disconnected courses can also create a CornMark assignment inline via **+ New CornMark assignment…**. An assignment already used by an exam, code project, or another direct-upload assignment can't be linked again.
 
-A section nav under the course tabs — **Settings**, **Outline**, **Template** for fixed-length assignments, **Submissions**, **Grading**, and **Review & export** — stays visible on every page of the assignment.
+A section nav under the course tabs — **Settings**, **Outline**, **Template** for fixed-length assignments, **Submissions**, **Grading**, and **Review & export** — stays visible on every page of the assignment. A filled green check marks completed workflow steps and an empty circle the current one; **Grading** stays locked until the outline is set up and **Review & export** until at least one grade is saved.
 
 ## Creating and configuring
 
