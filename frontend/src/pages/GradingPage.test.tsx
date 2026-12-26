@@ -1374,6 +1374,24 @@ describe("GradingPage", () => {
     ).toBe(true);
   });
 
+  it("suppresses duplicate and auto-repeat z requests while one is in flight", async () => {
+    const { calls } = stubApi({ nextUngradedDelayMs: 25 });
+    renderApp();
+    await screen.findByText(/Stu Dent/);
+    await screen.findByText("1 / 2");
+    await waitFor(() => expect(screen.getByLabelText("Question")).toHaveValue("2"));
+
+    fireEvent.keyDown(window, { key: "z", repeat: true });
+    fireEvent.keyDown(window, { key: "z" });
+    fireEvent.keyDown(window, { key: "z" });
+    await waitFor(() => expect(screen.getByText("2 / 2")).toBeInTheDocument(), {
+      timeout: 5000,
+    });
+    expect(
+      calls.filter((c) => c.url.includes("/grading/next-ungraded/")),
+    ).toHaveLength(1);
+  });
+
   it("acquires a soft claim for the open grading cell", async () => {
     const { calls } = stubApi();
     renderApp();

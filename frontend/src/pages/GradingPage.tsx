@@ -256,6 +256,7 @@ export function GradingPage() {
     questionId?: number;
   } | null>(null);
   const nextUngradedRequestSeq = useRef(0);
+  const nextUngradedInFlightCellRef = useRef<string | null>(null);
   const currentGradingCellRef = useRef<{
     versionId: number;
     questionId: number | null;
@@ -673,6 +674,9 @@ export function GradingPage() {
 
   const goToNextUngraded = useCallback(() => {
     if (!courseId || !aid || questionId === null) return;
+    const cellKey = `${vid}:${questionId}`;
+    if (nextUngradedInFlightCellRef.current === cellKey) return;
+    nextUngradedInFlightCellRef.current = cellKey;
     const seq = ++nextUngradedRequestSeq.current;
     const requestedCell = { versionId: vid, questionId };
     setNextNotice(null);
@@ -711,6 +715,11 @@ export function GradingPage() {
       .catch((e) => {
         if (seq !== nextUngradedRequestSeq.current) return;
         setActionError(errorMessage(e, "Failed to find the next ungraded submission."));
+      })
+      .finally(() => {
+        if (nextUngradedInFlightCellRef.current === cellKey) {
+          nextUngradedInFlightCellRef.current = null;
+        }
       });
   }, [courseId, aid, questionId, vid, goToVersion, navigate]);
 
@@ -834,7 +843,7 @@ export function GradingPage() {
           stepPage(1);
           return;
         case "z":
-          if (characterShortcutsEnabled) goToNextUngraded();
+          if (characterShortcutsEnabled && !e.repeat) goToNextUngraded();
           return;
         case ",":
           if (characterShortcutsEnabled) stepQuestion(-1);

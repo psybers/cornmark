@@ -1434,6 +1434,29 @@ describe("AnswerGroupsPage", () => {
     ).toBeDefined();
   });
 
+  it("explains when remaining ungraded work is claimed by other graders", async () => {
+    stubApi({
+      nextUngraded: { exhausted: true, total: 4, claimed_ungraded_count: 2 },
+    });
+    const user = userEvent.setup();
+    renderApp();
+
+    await screen.findByRole("article", { name: "Group Hand grouped" });
+    await user.click(
+      screen.getByRole("button", { name: "Grade this question →" }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Some groups are not finalized",
+    });
+    await user.click(within(dialog).getByRole("button", { name: "Grade anyway" }));
+
+    expect(
+      await screen.findByText(
+        "No unclaimed ungraded work remains for this question. 2 ungraded cells are currently claimed by other graders.",
+      ),
+    ).toBeInTheDocument();
+  });
+
   it("announces when every submission is already graded", async () => {
     stubApi({ nextUngraded: { exhausted: true, total: 4 } });
     const user = userEvent.setup();
