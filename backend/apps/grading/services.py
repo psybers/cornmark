@@ -1050,6 +1050,7 @@ def _matrix_row(
         "excluded_at": submission.excluded_at,
         "first_ungraded_question_id": first_ungraded,
         "cells": cells,
+        "active_claimant_emails": {},
     }
 
 
@@ -1089,7 +1090,9 @@ def grading_matrix(
 
     Rows are submissions in roster order (student name, then id); each
     row's ``cells`` maps scored-leaf question ids to ``graded`` /
-    ``draft`` / ``ungraded`` for the active acknowledged attempt.
+    ``draft`` / ``ungraded`` for the active acknowledged attempt, and
+    ``active_claimant_emails`` maps those ids to the staff emails holding
+    unexpired soft claims on the returned page.
     ``state`` filters submission-level conditions (missing, excluded,
     import-failed, pending replacement); ``result_status`` keeps rows
     whose eligible cells include the given state — advisory navigation
@@ -1208,6 +1211,26 @@ def grading_matrix(
     total = len(rows)
     start = (page - 1) * page_size
     page_rows = rows[start : start + page_size]
+
+    # Soft-claim ownership is staff coordination metadata. Attach only the
+    # current page's active display versions so claimant visibility does not
+    # make the paginated matrix scan every historical claim row.
+    rows_by_version = {row["version_id"]: row for row in page_rows if row["version_id"] is not None}
+    if rows_by_version and leaf_ids:
+        active_claims = (
+            GradingClaim.objects.filter(
+                version_id__in=list(rows_by_version),
+                question_id__in=leaf_ids,
+                expires_at__gt=timezone.now(),
+            )
+            .order_by("question_id", "user__email")
+            .values_list("version_id", "question_id", "user__email")
+        )
+        for version_id, question_id, email in active_claims:
+            row = rows_by_version.get(version_id)
+            if row is None:
+                continue
+            row["active_claimant_emails"].setdefault(str(question_id), []).append(email)
 
     return {
         "count": total,

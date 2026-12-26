@@ -197,6 +197,7 @@ test.describe("scroll-container keyboard access", () => {
               excluded_at: null,
               first_ungraded_question_id: 100,
               cells,
+              active_claimant_emails: {},
             },
           ],
         },

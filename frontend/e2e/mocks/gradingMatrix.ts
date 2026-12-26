@@ -47,6 +47,7 @@ const SMALL_MATRIX = {
       excluded_at: null,
       first_ungraded_question_id: 12,
       cells: { "11": "graded", "12": "ungraded" },
+      active_claimant_emails: { "12": ["ta@example.com"] },
     },
     {
       submission_id: 6,
@@ -63,6 +64,7 @@ const SMALL_MATRIX = {
       excluded_at: null,
       first_ungraded_question_id: null,
       cells: {},
+      active_claimant_emails: {},
     },
   ],
 };
@@ -102,6 +104,7 @@ function denseRows(questions: { id: number; title: string; points: string }[]) {
       excluded_at: excluded ? "2026-01-02T00:00:00Z" : null,
       first_ungraded_question_id: firstUngraded,
       cells,
+      active_claimant_emails: {},
     };
   });
 }

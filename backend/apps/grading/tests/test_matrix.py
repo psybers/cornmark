@@ -1,6 +1,7 @@
 """P08-01 tests: submission/question status matrix + advisory next-ungraded."""
 
 import threading
+from datetime import timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -177,6 +178,45 @@ def test_matrix_rows_cells_and_order(
     assert all(r["gradable"] for r in rows)
     assert body["summary"]["eligible"] == 3
     assert body["summary"]["leaf_question_count"] == 2
+
+
+def test_matrix_exposes_only_unexpired_soft_claimants_for_returned_cells(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    leaf_a: Question,
+    leaf_b: Question,
+    instructor: User,
+    ta: User,
+    members: None,
+    published: None,
+) -> None:
+    client.force_login(instructor)
+    _amy, v_amy = _submission(assignment, course, instructor, name="Amy First")
+    _zed, v_zed = _submission(assignment, course, instructor, name="Zed Last")
+    now = timezone.now()
+    GradingClaim.objects.create(
+        user=ta, version=v_amy, question=leaf_a, expires_at=now + timedelta(minutes=5)
+    )
+    GradingClaim.objects.create(
+        user=instructor, version=v_amy, question=leaf_a, expires_at=now + timedelta(minutes=4)
+    )
+    GradingClaim.objects.create(
+        user=ta, version=v_amy, question=leaf_b, expires_at=now - timedelta(seconds=1)
+    )
+    GradingClaim.objects.create(
+        user=ta, version=v_zed, question=leaf_a, expires_at=now + timedelta(minutes=5)
+    )
+
+    resp = client.get(_url(course, assignment))
+    assert resp.status_code == 200
+    rows = resp.json()["results"]
+    amy = next(r for r in rows if r["student_name"] == "Amy First")
+    zed = next(r for r in rows if r["student_name"] == "Zed Last")
+    assert amy["active_claimant_emails"] == {
+        str(leaf_a.pk): [instructor.email, ta.email],
+    }
+    assert zed["active_claimant_emails"] == {str(leaf_a.pk): [ta.email]}
 
 
 def test_matrix_search_matches_visible_labels_across_pages(
