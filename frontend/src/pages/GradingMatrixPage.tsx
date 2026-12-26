@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { InlineRouterLink } from "../components/InlineLink";
 
@@ -148,6 +148,7 @@ export function GradingMatrixPage() {
     searchParams.get("sort") === "name_desc" ? "name_desc" : "name_asc";
 
   const routeKey = `${courseId ?? ""}:${aid}`;
+  const requestSeq = useRef(0);
   const [matrixState, setMatrixState] = useState<{
     key: string;
     matrix: GradingMatrix;
@@ -171,6 +172,7 @@ export function GradingMatrixPage() {
 
   const load = useCallback(async () => {
     if (!courseId || !aid) return;
+    const request = ++requestSeq.current;
     try {
       const [m, course, p] = await Promise.all([
         getGradingMatrix(courseId, aid, {
@@ -184,12 +186,15 @@ export function GradingMatrixPage() {
         // Progress is advisory — a failure must not block the matrix.
         getGradingProgress(courseId, aid).catch(() => null),
       ]);
+      if (request !== requestSeq.current) return;
       setMatrixState({ key: routeKey, matrix: m });
       setProgress(p);
       setCanManage(course.role === "instructor");
       setError(null);
     } catch (e) {
-      setError(errorMessage(e, "Failed to load the grading matrix."));
+      if (request === requestSeq.current) {
+        setError(errorMessage(e, "Failed to load the grading matrix."));
+      }
     }
   }, [courseId, aid, routeKey, state, resultStatus, search, sort, page]);
 

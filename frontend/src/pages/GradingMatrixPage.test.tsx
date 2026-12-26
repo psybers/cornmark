@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   createMemoryRouter,
@@ -160,6 +160,7 @@ function stubApi(opts: {
   next?: unknown;
   progress?: unknown;
   release?: unknown;
+  matrixResponse?: (url: string) => Promise<Response>;
 } = {}) {
   const calls: RecordedCall[] = [];
   const matrix = opts.matrix ?? MATRIX;
@@ -187,7 +188,7 @@ function stubApi(opts: {
       return Promise.resolve(jsonResponse(course));
     }
     if (url.includes("/grading/matrix/")) {
-      return Promise.resolve(jsonResponse(matrix));
+      return opts.matrixResponse?.(url) ?? Promise.resolve(jsonResponse(matrix));
     }
     if (url.includes("/grading/next-ungraded/")) {
       return Promise.resolve(jsonResponse(next));
@@ -246,6 +247,38 @@ function renderMatrixOnly() {
 }
 
 describe("GradingMatrixPage", () => {
+  it("ignores a stale matrix response after a newer page request", async () => {
+    type Resolver = () => void;
+    const resolvers: Resolver[] = [];
+    const pageOneMatrix = { ...MATRIX, count: 51 };
+    const pageTwoMatrix = {
+      ...MATRIX,
+      count: 51,
+      page: 2,
+      results: [{ ...MATRIX.results[0], student_name: "Stale Second" }],
+    };
+    stubApi({
+      matrixResponse: (url) => new Promise((resolve) => {
+        const page = new URL(url, "http://test").searchParams.get("page") ?? "1";
+        resolvers.push(() => resolve(jsonResponse(page === "2" ? pageTwoMatrix : pageOneMatrix)));
+      }),
+    });
+    renderMatrixOnly();
+    await waitFor(() => expect(resolvers).toHaveLength(1));
+    await act(async () => resolvers[0]?.());
+    expect(await screen.findByText("Amy First")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Next →" }));
+    await waitFor(() => expect(resolvers).toHaveLength(2));
+    await userEvent.click(screen.getByRole("button", { name: "← Previous" }));
+    await waitFor(() => expect(resolvers).toHaveLength(3));
+    await act(async () => resolvers[2]?.());
+    await act(async () => resolvers[1]?.());
+
+    expect(screen.queryByText("Stale Second")).not.toBeInTheDocument();
+    expect(screen.getByText("Amy First")).toBeInTheDocument();
+  });
+
   it("keeps task-specific contextual help in the grading matrix", async () => {
     stubApi();
     renderMatrixOnly();
