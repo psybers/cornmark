@@ -63,12 +63,54 @@ function comparisonOutcome(
   return "missing value — cannot compare";
 }
 
+interface IdentifierComparison {
+  kind: MatchKind;
+  locations: string[];
+}
+
+/** Compare one claimed identifier with both roster identifier fields. ADR
+ * 0110 treats login ID and SIS ID as valid evidence for either the claimed
+ * email or the claimed student ID; limiting evidence to same-field pairs
+ * would misleadingly report valid cross-field matches as different. */
+function identifierComparison(
+  claimed: string | null | undefined,
+  enrollment: RosterEnrollment,
+): IdentifierComparison {
+  const results = [
+    { label: "login ID", value: enrollment.login_id },
+    { label: "SIS ID", value: enrollment.sis_user_id },
+  ].map((candidate) => ({
+    ...candidate,
+    kind: comparisonKind(claimed, candidate.value),
+  }));
+  if (!normalizeComparison(claimed) || results.every((r) => r.kind === "missing")) {
+    return { kind: "missing", locations: [] };
+  }
+  const exact = results.filter((r) => r.kind === "exact").map((r) => r.label);
+  if (exact.length > 0) return { kind: "exact", locations: exact };
+  const partial = results.filter((r) => r.kind === "partial").map((r) => r.label);
+  if (partial.length > 0) return { kind: "partial", locations: partial };
+  return { kind: "different", locations: [] };
+}
+
+function identifierOutcome(comparison: IdentifierComparison): string {
+  if (comparison.kind === "exact" || comparison.kind === "partial") {
+    return `${comparison.kind} match in ${comparison.locations.join(" and ")}`;
+  }
+  if (comparison.kind === "different") return "different values";
+  return "missing value — cannot compare";
+}
+
 function evidenceSummary(joinRequest: CourseJoinRequest, enrollment: RosterEnrollment): string {
   const pieces: string[] = [];
-  const email = comparisonKind(joinRequest.email, enrollment.login_id);
-  if (email === "exact" || email === "partial") pieces.push(`email ${email}`);
-  const studentId = comparisonKind(joinRequest.student_id, enrollment.sis_user_id);
-  if (studentId === "exact" || studentId === "partial") pieces.push(`student ID ${studentId}`);
+  const email = identifierComparison(joinRequest.email, enrollment);
+  if (email.kind === "exact" || email.kind === "partial") {
+    pieces.push(`email ${email.kind} in ${email.locations.join(" and ")}`);
+  }
+  const studentId = identifierComparison(joinRequest.student_id, enrollment);
+  if (studentId.kind === "exact" || studentId.kind === "partial") {
+    pieces.push(`student ID ${studentId.kind} in ${studentId.locations.join(" and ")}`);
+  }
   const name = comparisonKind(joinRequest.name, enrollment.student_name);
   if (name === "exact" || name === "partial") pieces.push(`name ${name}`);
   return pieces.length > 0 ? `evidence: ${pieces.join(", ")}` : "no exact/partial claim evidence";
@@ -224,17 +266,17 @@ function RosterEnrollmentPicker({
           </p>
           <dl className="mt-2 space-y-1">
             <div>
-              <dt className="inline font-medium">Email/login ID: </dt>
+              <dt className="inline font-medium">Email identifier evidence: </dt>
               <dd className="inline">
-                claim {present(joinRequest.email)}; roster {present(selectedEnrollment.login_id)} —{" "}
-                {comparisonOutcome(joinRequest.email, selectedEnrollment.login_id)}
+                claim {present(joinRequest.email)}; roster login ID {present(selectedEnrollment.login_id)}; roster SIS ID {present(selectedEnrollment.sis_user_id)} —{" "}
+                {identifierOutcome(identifierComparison(joinRequest.email, selectedEnrollment))}
               </dd>
             </div>
             <div>
-              <dt className="inline font-medium">Student/SIS ID: </dt>
+              <dt className="inline font-medium">Student ID evidence: </dt>
               <dd className="inline">
-                claim {present(joinRequest.student_id)}; roster {present(selectedEnrollment.sis_user_id)} —{" "}
-                {comparisonOutcome(joinRequest.student_id, selectedEnrollment.sis_user_id)}
+                claim {present(joinRequest.student_id)}; roster login ID {present(selectedEnrollment.login_id)}; roster SIS ID {present(selectedEnrollment.sis_user_id)} —{" "}
+                {identifierOutcome(identifierComparison(joinRequest.student_id, selectedEnrollment))}
               </dd>
             </div>
             <div>

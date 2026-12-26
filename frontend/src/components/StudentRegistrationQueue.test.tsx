@@ -193,7 +193,7 @@ describe("StudentRegistrationQueue", () => {
 
     expect(
       await screen.findByRole("option", {
-        name: /Ada Lovelace · login ID student@example\.com · SIS ID S00001 · provider ID 42 · section not recorded · provider · active · evidence: email exact, student ID exact/,
+        name: /Ada Lovelace · login ID student@example\.com · SIS ID S00001 · provider ID 42 · section not recorded · provider · active · evidence: email exact in login ID, student ID exact in SIS ID/,
       }),
     ).toBeInTheDocument();
     expect(
@@ -218,10 +218,10 @@ describe("StudentRegistrationQueue", () => {
       "11",
     );
     expect(
-      screen.getByText(/claim student@example\.com; roster student@example\.com — exact match/),
+      screen.getByText(/claim student@example\.com; roster login ID student@example\.com; roster SIS ID S00001 — exact match in login ID/),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/claim S00001; roster S00001 — exact match/),
+      screen.getByText(/claim S00001; roster login ID student@example\.com; roster SIS ID S00001 — exact match in SIS ID/),
     ).toBeInTheDocument();
     expect(
       screen.getByText(/Match evidence is informational only; it does not infer or confirm identity/),
@@ -239,10 +239,40 @@ describe("StudentRegistrationQueue", () => {
       "13",
     );
     expect(
-      screen.getByText(/claim student@example\.com; roster ada-second@example\.com — different values/),
+      screen.getByText(/claim student@example\.com; roster login ID ada-second@example\.com; roster SIS ID 00999 — different values/),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/claim S00001; roster 00999 — different values/),
+      screen.getByText(/claim S00001; roster login ID ada-second@example\.com; roster SIS ID 00999 — different values/),
+    ).toBeInTheDocument();
+  });
+
+  it("shows ADR 0110 cross-field identifier evidence without auto-selecting it", async () => {
+    const user = userEvent.setup();
+    stubFetch();
+    renderQueue(true, undefined, [
+      {
+        ...ENROLLMENTS[0],
+        login_id: "S00001",
+        sis_user_id: "institutional-id",
+      },
+    ]);
+
+    expect(
+      await screen.findByRole("option", {
+        name: /evidence: student ID exact in login ID/,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("combobox", { name: "Roster enrollment for Claimed Student" }),
+    ).toHaveValue("");
+    expect(screen.getByRole("button", { name: "Approve" })).toBeDisabled();
+
+    await user.selectOptions(
+      screen.getByRole("combobox", { name: "Roster enrollment for Claimed Student" }),
+      "11",
+    );
+    expect(
+      screen.getByText(/claim S00001; roster login ID S00001; roster SIS ID institutional-id — exact match in login ID/),
     ).toBeInTheDocument();
   });
 
@@ -262,10 +292,10 @@ describe("StudentRegistrationQueue", () => {
       "11",
     );
     expect(
-      screen.getByText(/claim student@example\.com; roster not recorded — missing value — cannot compare/),
+      screen.getByText(/claim student@example\.com; roster login ID not recorded; roster SIS ID not recorded — missing value — cannot compare/),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/claim S00001; roster not recorded — missing value — cannot compare/),
+      screen.getByText(/claim S00001; roster login ID not recorded; roster SIS ID not recorded — missing value — cannot compare/),
     ).toBeInTheDocument();
   });
 
