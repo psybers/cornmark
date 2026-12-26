@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useParams, useSearchParams } from "react-router";
 import { pdfjs } from "react-pdf";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 
@@ -188,6 +188,9 @@ function ScanBatchesPanel({
 }) {
   const [batches, setBatches] = useState<ScanBatch[]>([]);
   const [detail, setDetail] = useState<ScanBatchDetail | null>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const lastRequestedBatchRef = useRef<string | null>(null);
+  const detailRequestRef = useRef(0);
   const [versions, setVersions] = useState<TemplateVersion[]>([]);
   const [file, setFile] = useState<File | null>(null);
   const [filePageCount, setFilePageCount] = useState<number | null>(null);
@@ -225,14 +228,58 @@ function ScanBatchesPanel({
 
   const openBatch = useCallback(
     async (batchId: number) => {
+      const requestId = detailRequestRef.current + 1;
+      detailRequestRef.current = requestId;
       try {
-        setDetail(await getScanBatch(courseId, aid, batchId));
+        const nextDetail = await getScanBatch(courseId, aid, batchId);
+        if (detailRequestRef.current === requestId) setDetail(nextDetail);
       } catch (err) {
-        setError(err instanceof ApiError ? err.message : "Failed to load batch.");
+        if (detailRequestRef.current === requestId) {
+          setError(err instanceof ApiError ? err.message : "Failed to load batch.");
+        }
       }
     },
     [courseId, aid],
   );
+
+  // Batch details are addressable as ?batch=<database id> so review blockers
+  // can link directly to the batch staff need to inspect. Only react when the
+  // parameter itself changes; closing the detail removes the parameter and
+  // therefore does not immediately reopen it.
+  useEffect(() => {
+    const raw = searchParams.get("batch");
+    if (raw === lastRequestedBatchRef.current) return;
+    lastRequestedBatchRef.current = raw;
+    if (raw && /^\d+$/.test(raw) && Number(raw) > 0) {
+      // The detail request itself is external synchronization; deferring it
+      // keeps the effect from synchronously cascading a detail state update.
+      void Promise.resolve().then(() => openBatch(Number(raw)));
+    } else {
+      // Browser back/forward navigation that removes or invalidates the
+      // parameter closes the detail as well as manual close controls.
+      detailRequestRef.current += 1;
+      void Promise.resolve().then(() => setDetail(null));
+    }
+  }, [searchParams, openBatch]);
+
+  const showBatch = (batchId: number) => {
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current);
+      next.set("batch", String(batchId));
+      return next;
+    });
+  };
+
+  const closeBatch = useCallback(() => {
+    detailRequestRef.current += 1;
+    setDetail(null);
+    setSearchParams((current) => {
+      if (!current.has("batch")) return current;
+      const next = new URLSearchParams(current);
+      next.delete("batch");
+      return next;
+    });
+  }, [setSearchParams]);
 
   // Poll while any batch is queued/processing so packets appear as the
   // splitter discovers them and the list counts stay current.
@@ -310,7 +357,7 @@ function ScanBatchesPanel({
       setFilePageCount(null);
       setFilePageCounting(false);
       await refresh();
-      await openBatch(batch.id);
+      showBatch(batch.id);
     } catch (err) {
       setError(scanUploadErrorMessage(err));
     } finally {
@@ -404,7 +451,7 @@ function ScanBatchesPanel({
             <Button variant="text" size="sm"
               type="button"
               onClick={() =>
-                detail?.id === b.id ? setDetail(null) : void openBatch(b.id)
+                detail?.id === b.id ? closeBatch() : showBatch(b.id)
               }
               aria-expanded={detail?.id === b.id}
             >
@@ -438,9 +485,9 @@ function ScanBatchesPanel({
           versions={versions}
           canEdit={canEdit}
           canDelete={canDelete}
-          onClose={() => setDetail(null)}
+          onClose={closeBatch}
           onDeleted={() => {
-            setDetail(null);
+            closeBatch();
             void refresh();
           }}
           onChanged={() => {

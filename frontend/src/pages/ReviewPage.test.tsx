@@ -494,6 +494,13 @@ describe("ReviewPage", () => {
             match_status: "processing",
           },
           {
+            packet_id: null,
+            batch_id: 10,
+            packet_index: null,
+            code: "batch_failed",
+            match_status: "failed",
+          },
+          {
             packet_id: 41,
             batch_id: 2,
             packet_index: 0,
@@ -513,6 +520,13 @@ describe("ReviewPage", () => {
             match_status: "processing",
           },
           {
+            packet_id: null,
+            batch_id: 10,
+            packet_index: null,
+            code: "batch_failed",
+            match_status: "failed",
+          },
+          {
             packet_id: 41,
             batch_id: 2,
             packet_index: 0,
@@ -526,10 +540,41 @@ describe("ReviewPage", () => {
     renderApp();
 
     expect(
-      await screen.findByText(/2 unresolved exam match issues block approval/),
+      await screen.findByText(/3 unresolved exam match issues block approval/),
     ).toBeInTheDocument();
-    expect(screen.getByText(/Scan batch 9 — processing/)).toBeInTheDocument();
+    const batchLink = screen.getByRole("link", { name: "Batch 9" });
+    expect(batchLink).toHaveAttribute(
+      "href",
+      "/courses/c1/exams/7/scan-batches?batch=9",
+    );
+    expect(screen.getByText(/scan batch is processing/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Next step: Open the scan batch to monitor splitting/),
+    ).toBeInTheDocument();
+
+    const failedBatchLink = screen.getByRole("link", { name: "Batch 10" });
+    expect(failedBatchLink).toHaveAttribute(
+      "href",
+      "/courses/c1/exams/7/scan-batches?batch=10",
+    );
+    expect(screen.getByText(/scan splitting failed/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Next step: Open the scan batch and read the splitting error/),
+    ).toBeInTheDocument();
+
+    const packetLink = screen.getByRole("link", { name: "Batch 2, packet 1" });
+    expect(packetLink).toHaveAttribute(
+      "href",
+      "/courses/c1/exams/7/verify-matches?batch=2&packet_number=1",
+    );
     expect(screen.getByText(/ambiguous match awaiting verification/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Next step: Open the filtered packet in Verify Matches/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/2\/0/)).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/Batch numbers are system record identifiers/),
+    ).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: /Approve/ }),
     ).not.toBeInTheDocument();

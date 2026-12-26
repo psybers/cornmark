@@ -228,12 +228,23 @@ function stubUploadApi({
   return calls;
 }
 
-function renderApp() {
+function renderApp(initialEntry = "/courses/c1/exams/7/scan-batches") {
   const router = createMemoryRouter(createRoutesFromElements(appRoutes), {
-    initialEntries: ["/courses/c1/exams/7/scan-batches"],
+    initialEntries: [initialEntry],
   });
   return render(<RouterProvider router={router} />);
 }
+
+describe("ScanBatchesPage batch deep links", () => {
+  it("opens the requested batch detail from the shareable batch query parameter", async () => {
+    stubApi();
+    renderApp("/courses/c1/exams/7/scan-batches?batch=1");
+
+    expect(
+      await screen.findByRole("heading", { name: /Batch 1 — scan-week3.pdf/ }),
+    ).toBeInTheDocument();
+  });
+});
 
 describe("ScanBatchesPage PDF viewer", () => {
   it("opens the full-window viewer at the clicked packet page", async () => {

@@ -91,6 +91,44 @@ function outcomeSummary(counts: Record<string, unknown>): string {
   return parts.join(" · ") || "no items";
 }
 
+type ReviewBlocker = ReviewApprovalState["blockers"][number];
+
+function blockerPresentation(
+  blocker: ReviewBlocker,
+  courseId: string,
+  assignmentId: number,
+): { to: string; linkLabel: string; summary: string; nextStep: string } {
+  const examBase = `/courses/${courseId}/exams/${assignmentId}`;
+  if (blocker.packet_id !== null && blocker.packet_index !== null) {
+    const packetNumber = blocker.packet_index + 1;
+    const label = `Batch ${blocker.batch_id}, packet ${packetNumber}`;
+    return {
+      to: `${examBase}/verify-matches?batch=${blocker.batch_id}&packet_number=${packetNumber}`,
+      linkLabel: label,
+      summary: `${blocker.match_status} match awaiting verification`,
+      nextStep:
+        "Open the filtered packet in Verify Matches, inspect the identity evidence, then confirm the correct roster student or override the match.",
+    };
+  }
+  const label = `Batch ${blocker.batch_id}`;
+  if (blocker.code === "batch_failed") {
+    return {
+      to: `${examBase}/scan-batches?batch=${blocker.batch_id}`,
+      linkLabel: label,
+      summary: "scan splitting failed",
+      nextStep:
+        "Open the scan batch and read the splitting error. Correct the scan if needed, then upload the complete PDF again from the Batches page; re-uploading a failed batch retries splitting.",
+    };
+  }
+  return {
+    to: `${examBase}/scan-batches?batch=${blocker.batch_id}`,
+    linkLabel: label,
+    summary: `scan batch is ${blocker.match_status}`,
+    nextStep:
+      "Open the scan batch to monitor splitting; once it finishes, return here. If it fails, inspect the batch error and correct or replace the scan.",
+  };
+}
+
 export function ReviewPage() {
   const { courseId, assignmentId } = useParams<{
     courseId: string;
@@ -547,15 +585,30 @@ export function ReviewPage() {
             )}
           </div>
           {approval.blockers.length > 0 && (
-            <ul className="list-disc pl-5 text-sm text-red-800">
-              {approval.blockers.map((b) => (
-                <li key={`${b.code}-${b.packet_id ?? b.batch_id}`}>
-                  {b.packet_id === null
-                    ? `Scan batch ${b.batch_id} — ${b.match_status}; matches are not yet verified`
-                    : `Packet ${b.batch_id}/${b.packet_index} — ${b.match_status} match awaiting verification`}
-                </li>
-              ))}
+            <ul className="list-disc space-y-2 pl-5 text-sm text-red-800">
+              {approval.blockers.map((b) => {
+                const presentation = blockerPresentation(b, courseId!, aid);
+                return (
+                  <li key={`${b.code}-${b.packet_id ?? b.batch_id}`}>
+                    <div>
+                      <InlineRouterLink to={presentation.to}>
+                        {presentation.linkLabel}
+                      </InlineRouterLink>{" "}
+                      — {presentation.summary}.
+                      <p className="mt-0.5 text-xs text-slate-700">
+                        Next step: {presentation.nextStep}
+                      </p>
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
+          )}
+          {approval.blockers.length > 0 && (
+            <p className="text-xs text-slate-600">
+              Batch numbers are system record identifiers (database IDs), not
+              upload-order positions.
+            </p>
           )}
           {approveError && (
             <InlineError>{approveError}</InlineError>

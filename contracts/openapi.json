@@ -6524,7 +6524,7 @@
         "/api/v1/courses/{course_id}/assignments/{assignment_id}/exam-packets/": {
             "get": {
                 "operationId": "courses_assignments_exam_packets_list",
-                "description": "All candidate packets for an assignment's uploaded exams.\n\nFilters: ``status`` (candidate/confirmed), ``batch`` (id),\n``q`` (confirmed student name search). Paginated via DRF defaults.",
+                "description": "All candidate packets for an assignment's uploaded exams.\n\nFilters: ``status`` (candidate/confirmed), ``batch`` (database id),\n``packet_number`` (one-based number within the batch), ``q``\n(confirmed student name search), and OCR ``suggestion`` state.\nPaginated via DRF defaults.",
                 "parameters": [
                     {
                         "in": "path",
@@ -6535,6 +6535,13 @@
                         "required": true
                     },
                     {
+                        "in": "query",
+                        "name": "batch",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
                         "in": "path",
                         "name": "course_id",
                         "schema": {
@@ -6543,12 +6550,41 @@
                         "required": true
                     },
                     {
+                        "in": "query",
+                        "name": "packet_number",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "One-based packet number within its scan batch."
+                    },
+                    {
                         "name": "page",
                         "required": false,
                         "in": "query",
                         "description": "A page number within the paginated result set.",
                         "schema": {
                             "type": "integer"
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "q",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "status",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "in": "query",
+                        "name": "suggestion",
+                        "schema": {
+                            "type": "string"
                         }
                     }
                 ],

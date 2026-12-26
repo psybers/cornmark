@@ -1314,6 +1314,7 @@ export function listExamPackets(
   params: {
     status?: string;
     batch?: number;
+    packetNumber?: number;
     q?: string;
     suggestion?: string;
     page?: number;
@@ -1322,6 +1323,7 @@ export function listExamPackets(
   const qs = new URLSearchParams();
   if (params.status) qs.set("status", params.status);
   if (params.batch) qs.set("batch", String(params.batch));
+  if (params.packetNumber) qs.set("packet_number", String(params.packetNumber));
   if (params.q) qs.set("q", params.q);
   if (params.suggestion) qs.set("suggestion", params.suggestion);
   if (params.page) qs.set("page", String(params.page));

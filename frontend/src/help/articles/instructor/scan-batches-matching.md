@@ -11,13 +11,13 @@ Upload scanned exam PDFs from the assignment's **Batches** page — no version s
 
 When the exam has multiple template versions, CornMark reads the version marker during upload: a unique match that fits the scan starts splitting immediately, while an ambiguous, missing, or page-count-incompatible match creates a held batch. Open the batch and choose a version to start splitting; the batch version can still be changed before packets exist. The batch version locks once packets exist, but batch and packet page order can still be corrected before matching.
 
-Batches that are still queued/processing — or failed mid-split — block review and export until they resolve. Unconfirmed packets do **not** block those steps: they're simply ignored for grading.
+Batches that are still queued/processing — or failed mid-split — block review and export until they resolve. Unconfirmed packets do **not** block those steps: they're simply ignored for grading. Opening a batch stores its database identifier in the page URL as `?batch=<id>`, so staff can share a direct link to that batch detail.
 
 ![Scan batches page](images/scan-batches.png)
 
 ## Verifying matches
 
-On **Verify Matches**, each candidate card shows the name/ID crop images, OCR text, and a suggested roster student. Under anonymous grading, the identity crops/text are redacted and packet labels use random identifiers, while the roster picker remains the real-name identity reference. OCR only *suggests* — a human always confirms:
+On **Verify Matches**, each candidate card shows the name/ID crop images, OCR text, and a suggested roster student. Use the visible **Batch** filter and **Packet number** jump to narrow the list; both are encoded in the page URL together with status, OCR, student-search filters, and the current result page so staff can share exactly the same filtered view. Batch numbers are system record identifiers (database IDs) rather than upload-order positions, while packet numbers are the one-based positions staff see within each batch. Under anonymous grading, the identity crops/text are redacted and packet labels use random identifiers, while the roster picker remains the real-name identity reference. OCR only *suggests* — a human always confirms:
 
 - **Confirm** a correct suggestion, **override** a wrong one, or manually assign an unmatched packet.
 - **Unconfirm** returns a confirmed packet to unmatched; its prior submission work is preserved but no longer gradable under that match.
