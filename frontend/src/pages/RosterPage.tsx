@@ -34,6 +34,7 @@ import { Button } from "../components/Button";
 import { InlineRouterLink } from "../components/InlineLink";
 import { ScrollRegion } from "../components/ScrollRegion";
 import { MATRIX_PAGE_SIZE, MatrixPagination, totalMatrixPages } from "../components/MatrixPagination";
+import { visibleLearnerEnrollments } from "../lib/rosterVisibility";
 
 function missingIds(e: RosterEnrollment): string[] {
   const missing: string[] = [];
@@ -118,12 +119,7 @@ function buildStaffRows(
   enrollments: RosterEnrollment[],
 ): { staffRows: StaffRow[]; visibleEnrollments: RosterEnrollment[] } {
   const enrollmentIds = new Set(enrollments.map((e) => e.provider_user_id));
-  const activeStaffIds = new Set(
-    staff.filter((s) => s.state === "active").map((s) => s.provider_user_id),
-  );
-  const visibleEnrollments = enrollments.filter(
-    (e) => !activeStaffIds.has(e.provider_user_id),
-  );
+  const visibleEnrollments = visibleLearnerEnrollments(enrollments, staff);
   const memberByEmail = new Map(members.map((m) => [m.user.email.toLowerCase(), m]));
   const matched = new Set<string>();
   const rows: StaffRow[] = staff
@@ -283,14 +279,6 @@ export function RosterPage() {
   useEffect(() => {
     void Promise.resolve().then(load);
   }, [load]);
-
-  useEffect(() => {
-    if (location.hash !== "#student-join-requests" || !canManageStudentJoins || !rows) return;
-    const target = document.getElementById("student-join-requests");
-    if (!(target instanceof HTMLElement)) return;
-    target.scrollIntoView();
-    target.focus({ preventScroll: true });
-  }, [location.hash, canManageStudentJoins, rows]);
 
   const acknowledge = useCallback(
     async (body: RosterReviewRequest) => {
@@ -463,7 +451,8 @@ export function RosterPage() {
                 aria-current={current ? "true" : undefined}
                 className={current ? "font-semibold" : undefined}
               >
-                {label} ({count}){current ? " — current filter" : ""}
+                {label} ({count})
+                {current ? <span aria-hidden="true"> — current filter</span> : null}
               </InlineRouterLink>
             );
           })}
@@ -851,6 +840,8 @@ export function RosterPage() {
           timeZone={timeZone}
           hasLms={hasLms}
           onChanged={load}
+          locationHash={location.hash}
+          locationKey={location.key}
         />
       ) : null}
     </div>

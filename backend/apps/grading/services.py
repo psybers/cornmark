@@ -1550,50 +1550,141 @@ def _formula_escape(value: str) -> str:
 def review_completion_counts(*, assignment: Assignment) -> dict[str, int]:
     """Eligible/complete/incomplete counts using review eligibility rules.
 
-    This is the lightweight counterpart to ``review_dataset`` for overview
+    This is the lightweight counterpart to ``review_dataset`` for detail
     rows: it uses the same scored-leaf, active-version, applicability, and
     graded-on-save definitions without materializing student names,
-    per-question distributions, or CSV detail.
+    per-question distributions, or CSV detail. The implementation is shared
+    with the batched course-overview path so the two cannot diverge.
     """
-    leaves = _scored_leaves(assignment)
-    leaf_ids = [pk for pk, _title, _points in leaves]
+    return review_completion_counts_for_assignments(assignments=[assignment])[assignment.pk]
+
+
+def review_completion_counts_for_assignments(
+    *, assignments: Iterable[Assignment]
+) -> dict[int, dict[str, int]]:
+    """Bulk counterpart to ``review_completion_counts`` for overview rows.
+
+    The per-assignment helper is correct for one detail surface but makes
+    course-level summaries perform repeated question, submission, version,
+    and result scans. This implementation keeps the same eligibility and
+    applicability rules while batching those scans across the assignment
+    set. Ordering is irrelevant because only aggregate counts are returned.
+    """
+    assignment_list = list(assignments)
+    assignment_ids = [assignment.pk for assignment in assignment_list]
+    if not assignment_ids:
+        return {}
+
+    question_rows = list(
+        Question.objects.filter(assignment_id__in=assignment_ids).values(
+            "id", "assignment_id", "parent_id", "points"
+        )
+    )
+    parent_ids = {row["parent_id"] for row in question_rows if row["parent_id"] is not None}
+    leaf_ids_by_assignment: dict[int, set[int]] = {pk: set() for pk in assignment_ids}
+    for row in question_rows:
+        if row["points"] is not None and row["id"] not in parent_ids:
+            leaf_ids_by_assignment[row["assignment_id"]].add(row["id"])
+
     submissions = list(
-        Submission.objects.filter(assignment=assignment).prefetch_related(
+        Submission.objects.filter(assignment_id__in=assignment_ids).prefetch_related(
             _submission_versions_prefetch()
         )
     )
-    # Ordering is irrelevant for counts; avoiding the queue's display-name
-    # sort also avoids loading student identities for this aggregate path.
-    pairs = _gradable_versions(submissions)
-    version_ids = [version.pk for _submission, version in pairs]
+
+    pairs_by_assignment: dict[int, list[tuple[Submission, SubmissionVersion]]] = {
+        pk: [] for pk in assignment_ids
+    }
+    version_ids: list[int] = []
+    active_versions: list[SubmissionVersion] = []
+    for submission in submissions:
+        if submission.state != Submission.State.SUBMITTED:
+            continue
+        active = active_version(submission)
+        if active is None or active.excused:
+            continue
+        pairs_by_assignment[submission.assignment_id].append((submission, active))
+        version_ids.append(active.pk)
+        active_versions.append(active)
+
+    # Legacy packets can resolve through the batch template's default
+    # version. Load those versions once rather than letting each row hit
+    # the template versions relation independently.
+    template_ids = {
+        version.exam_packet.batch.template_id
+        for version in active_versions
+        if version.exam_packet_id is not None
+        and version.exam_packet is not None
+        and version.exam_packet.version_id is None
+        and version.exam_packet.batch is not None
+        and not version.exam_packet.batch.version_hold
+        and version.exam_packet.batch.version_id is None
+    }
+    default_versions: dict[int, Any] = {}
+    if template_ids:
+        from apps.exams.models import TemplateVersion
+
+        template_versions = TemplateVersion.objects.filter(template_id__in=template_ids).order_by(
+            "template_id", "position", "id"
+        )
+        for template_version in template_versions:
+            default_versions.setdefault(template_version.template_id, template_version)
+
     graded: set[tuple[int, int]] = set()
-    if version_ids and leaf_ids:
+    all_leaf_ids = set().union(*leaf_ids_by_assignment.values())
+    if version_ids and all_leaf_ids:
         graded = set(
             GradingResult.objects.filter(
                 version_id__in=version_ids,
-                question_id__in=leaf_ids,
+                question_id__in=all_leaf_ids,
                 status=GradingResult.Status.GRADED,
             ).values_list("version_id", "question_id")
         )
 
-    applicable_cache: dict[int, set[int]] = {}
-    complete = 0
-    incomplete = 0
-    leaf_id_set = set(leaf_ids)
-    for _submission, version in pairs:
-        if version.pk not in applicable_cache:
-            applicable = _exam_version_applicable_ids(version)
-            applicable_cache[version.pk] = (
-                leaf_id_set if applicable is None else applicable & leaf_id_set
-            )
-        applicable_ids = applicable_cache[version.pk]
-        if applicable_ids and all(
-            (version.pk, question_id) in graded for question_id in applicable_ids
-        ):
-            complete += 1
+    def applicable_ids(version: SubmissionVersion) -> set[int] | None:
+        if version.exam_packet_id is None or version.exam_packet is None:
+            return None
+        packet = version.exam_packet
+        template_version = None
+        if packet.version_id is not None:
+            template_version = packet.version
         else:
-            incomplete += 1
-    return {"eligible": len(pairs), "complete": complete, "incomplete": incomplete}
+            batch = packet.batch
+            if batch is not None and not batch.version_hold:
+                if batch.version_id is not None:
+                    template_version = batch.version
+                else:
+                    template_version = default_versions.get(batch.template_id)
+        if template_version is None:
+            return None
+        return {int(q) for q in (template_version.applicable_questions or [])}
+
+    counts: dict[int, dict[str, int]] = {}
+    for assignment in assignment_list:
+        leaf_ids = leaf_ids_by_assignment[assignment.pk]
+        complete = 0
+        incomplete = 0
+        pairs = pairs_by_assignment[assignment.pk]
+        applicable_cache: dict[int, set[int]] = {}
+        for _submission, version in pairs:
+            if version.pk not in applicable_cache:
+                applicable = applicable_ids(version)
+                applicable_cache[version.pk] = (
+                    leaf_ids if applicable is None else applicable & leaf_ids
+                )
+            required_ids = applicable_cache[version.pk]
+            if required_ids and all(
+                (version.pk, question_id) in graded for question_id in required_ids
+            ):
+                complete += 1
+            else:
+                incomplete += 1
+        counts[assignment.pk] = {
+            "eligible": len(pairs),
+            "complete": complete,
+            "incomplete": incomplete,
+        }
+    return counts
 
 
 def review_dataset(*, assignment: Assignment) -> dict[str, Any]:

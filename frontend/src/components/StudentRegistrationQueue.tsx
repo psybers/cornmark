@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
   ApiError,
@@ -170,6 +170,9 @@ interface StudentRegistrationQueueProps {
    * page can refresh roster/member data that the action may have changed
    * (e.g. an approved learner appearing in the roster). */
   onChanged?: () => void;
+  /** Optional router location values used to target overview hash links. */
+  locationHash?: string;
+  locationKey?: string;
 }
 
 interface RosterEnrollmentPickerProps {
@@ -319,6 +322,8 @@ export function StudentRegistrationQueue({
   timeZone = null,
   hasLms,
   onChanged,
+  locationHash = "",
+  locationKey = "",
 }: StudentRegistrationQueueProps) {
   const [joinRequests, setJoinRequests] = useState<CourseJoinRequest[] | null>(
     null,
@@ -332,6 +337,9 @@ export function StudentRegistrationQueue({
     joinRequestId: string;
     action: PendingAction;
   } | null>(null);
+  const sectionRef = useRef<HTMLElement | null>(null);
+  const targetedNavigationRef = useRef<string | null>(null);
+  const navigationKey = `${locationKey}:${locationHash}`;
 
   const load = useCallback(async () => {
     try {
@@ -346,6 +354,19 @@ export function StudentRegistrationQueue({
   useEffect(() => {
     void Promise.resolve().then(load);
   }, [load]);
+
+  // Overview hash links target this asynchronously loaded panel. Wait for
+  // the first successful render, then move focus/scroll exactly once for
+  // that navigation; later queue refreshes must not steal focus again.
+  useEffect(() => {
+    if (locationHash !== "#student-join-requests" || joinRequests === null) return;
+    if (targetedNavigationRef.current === navigationKey) return;
+    const target = sectionRef.current;
+    if (!target) return;
+    targetedNavigationRef.current = navigationKey;
+    if (typeof target.scrollIntoView === "function") target.scrollIntoView();
+    target.focus({ preventScroll: true });
+  }, [joinRequests, locationHash, navigationKey]);
 
   async function runAction(
     joinRequest: CourseJoinRequest,
@@ -423,6 +444,7 @@ export function StudentRegistrationQueue({
 
   return (
     <section
+      ref={sectionRef}
       id="student-join-requests"
       tabIndex={-1}
       aria-labelledby="join-requests-heading"

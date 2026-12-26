@@ -3,7 +3,9 @@
 from decimal import Decimal
 
 import pytest
+from django.db import connection
 from django.test import Client
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from apps.accounts.models import User
@@ -157,8 +159,8 @@ def test_exam_attention_counts_work_without_student_identifiers(
     ExportItem.objects.create(
         batch=export_batch,
         position=2,
-        student_name="Alex Doe",
-        provider_user_id="attention-one",
+        student_name="Casey Doe",
+        provider_user_id="attention-three",
         intended_total=Decimal("8.00"),
         status=ExportItem.Status.ACCEPTED,
         needs_reexport=True,
@@ -184,6 +186,116 @@ def test_exam_attention_counts_work_without_student_identifiers(
     ]
     assert "Alex Doe" not in response.content.decode()
     assert "attention-one" not in response.content.decode()
+
+
+@pytest.mark.django_db
+def test_export_attention_survives_newer_clean_partial_reexport(
+    client: Client, course: Course, instructor: User
+) -> None:
+    """A narrow successful re-export does not erase other recipients' failures."""
+    assignment = Assignment.objects.create(
+        course=course,
+        external_assignment_id="attention-export-history",
+        name="Attention export history exam",
+        points_possible=Decimal("10.00"),
+        ingestion_mode="uploaded_scans",
+    )
+    ExamTemplate.objects.create(assignment=assignment)
+
+    full_batch = ExportBatch.objects.create(
+        assignment=assignment,
+        grading_revision=0,
+        destination={},
+    )
+    ExportItem.objects.create(
+        batch=full_batch,
+        position=0,
+        student_name="Alex Doe",
+        provider_user_id="attention-one",
+        intended_total=Decimal("8.00"),
+        status=ExportItem.Status.FAILED,
+    )
+    ExportItem.objects.create(
+        batch=full_batch,
+        position=1,
+        student_name="Casey Doe",
+        provider_user_id="attention-three",
+        intended_total=Decimal("7.00"),
+        status=ExportItem.Status.UNCERTAIN,
+    )
+
+    # This newer batch intentionally omits both unresolved recipients: a
+    # targeted re-export only contains previously accepted diverged targets.
+    partial_reexport = ExportBatch.objects.create(
+        assignment=assignment,
+        grading_revision=0,
+        destination={},
+        reexport=True,
+    )
+    ExportItem.objects.create(
+        batch=partial_reexport,
+        position=0,
+        student_name="Blair Doe",
+        provider_user_id="attention-two",
+        intended_total=Decimal("9.00"),
+        status=ExportItem.Status.ACCEPTED,
+    )
+
+    client.force_login(instructor)
+    response = client.get(attention_url(course))
+    assert response.status_code == 200, response.content
+    row = next(row for row in response.json() if row["assignment_id"] == assignment.pk)
+    assert row["export_failed_count"] == 1
+    assert row["export_uncertain_count"] == 1
+
+
+def _complete_exam_submission(course: Course, suffix: str) -> Assignment:
+    assignment = Assignment.objects.create(
+        course=course,
+        external_assignment_id=f"attention-scaling-{suffix}",
+        name=f"Attention scaling exam {suffix}",
+        points_possible=Decimal("10.00"),
+        ingestion_mode="uploaded_scans",
+    )
+    question = Question.objects.create(
+        assignment=assignment, title="Question 1", points=Decimal("10.00"), position=0
+    )
+    version = _submission(assignment, _student(course, suffix=f"scaling-{suffix}"), attempt=1)
+    GradingResult.objects.create(
+        version=version,
+        question=question,
+        status=GradingResult.Status.GRADED,
+        score=Decimal("10.00"),
+        revision=1,
+    )
+    return assignment
+
+
+@pytest.mark.django_db
+def test_exam_attention_query_count_does_not_scale_per_exam(
+    client: Client, course: Course, instructor: User
+) -> None:
+    first = _complete_exam_submission(course, "one")
+    client.force_login(instructor)
+
+    with CaptureQueriesContext(connection) as baseline_queries:
+        response = client.get(attention_url(course))
+    assert response.status_code == 200, response.content
+    assert response.json()[0]["assignment_id"] == first.pk
+    baseline_count = len(baseline_queries)
+
+    second = _complete_exam_submission(course, "two")
+    third = _complete_exam_submission(course, "three")
+    with CaptureQueriesContext(connection) as scaled_queries:
+        response = client.get(attention_url(course))
+    assert response.status_code == 200, response.content
+    assert {row["assignment_id"] for row in response.json()} == {
+        first.pk,
+        second.pk,
+        third.pk,
+    }
+    assert all(row["complete_count"] == 1 for row in response.json())
+    assert len(scaled_queries) == baseline_count
 
 
 @pytest.mark.django_db

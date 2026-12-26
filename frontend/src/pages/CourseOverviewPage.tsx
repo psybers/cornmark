@@ -10,6 +10,7 @@ import {
   listAllCourseJobs,
   listAllCourseJoinRequests,
   listAllRoster,
+  listAllRosterStaff,
   listCodeProjectSyncPrompts,
   listCodeProjects,
   listPdfAssignments,
@@ -41,6 +42,7 @@ import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
 import { InlineRouterLink } from "../components/InlineLink";
 import { formatPoints } from "../lib/points";
+import { visibleLearnerEnrollments } from "../lib/rosterVisibility";
 import {
   codeProjectWorkflowSteps,
   examWorkflowSteps,
@@ -378,9 +380,10 @@ export function CourseOverviewPage() {
       const isInstructor = courseDetail.role === "instructor";
       const canManageStudentJoins =
         courseDetail.role === "instructor" || courseDetail.role === "ta";
-      const [a, r, p, pdfs, qs, j, inv, courseJobs, prompts] = await Promise.all([
+      const [a, r, providerStaff, p, pdfs, qs, j, inv, courseJobs, prompts] = await Promise.all([
         listAllAssignments(courseId),
         listAllRoster(courseId),
+        listAllRosterStaff(courseId),
         listCodeProjects(courseId),
         listPdfAssignments(courseId),
         listQuizzes(courseId),
@@ -400,7 +403,7 @@ export function CourseOverviewPage() {
       ]);
       setCourse(courseDetail);
       setAssignments(a);
-      setRoster(r);
+      setRoster(visibleLearnerEnrollments(r, providerStaff));
       setProjects(p);
       setPdfAssignments(pdfs);
       setQuizzes(qs);

@@ -94,7 +94,7 @@ function examAttentionLinks(
   if (attention.unresolved_batch_count > 0) {
     links.push({
       to: `${examBase}/scan-batches`,
-      label: `${attention.unresolved_batch_count} scan ${plural(attention.unresolved_batch_count, "batch", "batches")} still processing or failed`,
+      label: `${attention.unresolved_batch_count} scan ${plural(attention.unresolved_batch_count, "batch", "batches")} awaiting processing or failed`,
     });
   }
   if (attention.unverified_packet_count > 0) {
@@ -143,8 +143,10 @@ function nextExamStep(
   courseId: string,
   assignment: Assignment,
   attention: ExamAttention | undefined,
+  access: { role: string | null; canExportGrades: boolean },
 ): ExamAttentionLink | null {
   if (!attention) return null;
+  const canApproveReview = access.role === "instructor";
   const sharedBase = `/courses/${courseId}/assignments/${assignment.id}`;
   const examBase = `/courses/${courseId}/exams/${assignment.id}`;
   if (attention.unresolved_batch_count > 0) {
@@ -159,20 +161,39 @@ function nextExamStep(
   if (examApprovalNeedsAttention(assignment, attention)) {
     return {
       to: `${sharedBase}/review`,
-      label:
-        attention.approval_state === "stale"
+      label: canApproveReview
+        ? attention.approval_state === "stale"
           ? "Next: re-approve the current review"
-          : "Next: review and approve grades",
+          : "Next: review and approve grades"
+        : attention.approval_state === "stale"
+          ? "Next: instructor re-approval of the current review is needed"
+          : "Next: instructor review approval is needed",
     };
   }
   if (attention.export_uncertain_count > 0) {
-    return { to: `${sharedBase}/review`, label: "Next: reconcile uncertain exports" };
+    return {
+      to: `${sharedBase}/review`,
+      label: access.canExportGrades
+        ? "Next: reconcile uncertain exports"
+        : "Next: uncertain exports await export-permitted staff",
+    };
   }
   if (attention.export_failed_count > 0) {
-    return { to: `${sharedBase}/review`, label: "Next: retry failed exports" };
+    return {
+      to: `${sharedBase}/review`,
+      label: access.canExportGrades
+        ? "Next: retry failed exports"
+        : "Next: failed exports await export-permitted staff",
+    };
   }
   if (attention.needs_reexport_count > 0) {
-    return { to: `${sharedBase}/review`, label: "Next: review changed grades for re-export" };
+    return {
+      to: `${sharedBase}/review`,
+      label:
+        canApproveReview && access.canExportGrades
+          ? "Next: review changed grades for re-export"
+          : "Next: changed grades await instructor approval and export-permitted re-export",
+    };
   }
   return null;
 }
@@ -187,6 +208,8 @@ export function CourseDetailPage() {
   const [courses, setCourses] = useState<DuplicationCourseRow[] | null>(null);
   const [isInstructor, setIsInstructor] = useState(false);
   const [isStaff, setIsStaff] = useState(false);
+  const [courseRole, setCourseRole] = useState<string | null>(null);
+  const [canExportGrades, setCanExportGrades] = useState(false);
   const [canCreateLocal, setCanCreateLocal] = useState(false);
   const [hasLms, setHasLms] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -215,6 +238,8 @@ export function CourseDetailPage() {
       setCourses(courseRows);
       setIsInstructor(course.role === "instructor");
       setIsStaff(course.role === "instructor" || course.role === "ta");
+      setCourseRole(course.role);
+      setCanExportGrades(course.can_export_grades === true);
       setCanCreateLocal(
         course.role === "instructor" &&
           (course.lms_provider === "lti" || !course.has_lms),
@@ -349,7 +374,10 @@ export function CourseDetailPage() {
                 const attentionLinks = attentionRow
                   ? examAttentionLinks(courseId ?? "", a, attentionRow)
                   : [];
-                const nextStep = nextExamStep(courseId ?? "", a, attentionRow);
+                const nextStep = nextExamStep(courseId ?? "", a, attentionRow, {
+                  role: courseRole,
+                  canExportGrades,
+                });
                 return (
                 <tr key={a.id} className="border-b border-slate-100 last:border-0">
                   <td className="px-3 py-2 whitespace-nowrap">

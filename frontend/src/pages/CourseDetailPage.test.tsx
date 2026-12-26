@@ -22,6 +22,7 @@ const COURSE = {
   last_sync_error: "",
   last_roster_sync_at: null,
   sync_stale: false,
+  can_export_grades: true,
 };
 
 const ASSIGNMENT_BASE = {
@@ -118,6 +119,7 @@ function stubFetch(
   course: unknown = COURSE,
   courseRows: unknown = COURSES,
   examAttention: unknown = EMPTY_EXAM_ATTENTION,
+  assignmentRows: unknown = ASSIGNMENTS,
 ) {
   const requests: { url: string; method: string; body: unknown }[] = [];
   const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
@@ -151,7 +153,7 @@ function stubFetch(
       return Promise.resolve(jsonResponse(examAttention));
     }
     if (url === "/api/v1/courses/1/assignments/" && method === "GET") {
-      return Promise.resolve(jsonResponse(ASSIGNMENTS));
+      return Promise.resolve(jsonResponse(assignmentRows));
     }
     return Promise.resolve(jsonResponse({ code: "nf", detail: "nf", request_id: "" }, 404));
   });
@@ -229,7 +231,7 @@ describe("CourseDetailPage exams", () => {
     renderPage();
 
     expect(
-      await screen.findByRole("link", { name: "1 scan batch still processing or failed" }),
+      await screen.findByRole("link", { name: "1 scan batch awaiting processing or failed" }),
     ).toHaveAttribute("href", "/courses/1/exams/5/scan-batches");
     expect(
       screen.getByRole("link", { name: "2 unverified packet matches" }),
@@ -245,6 +247,93 @@ describe("CourseDetailPage exams", () => {
     expect(
       screen.getByRole("link", { name: "Next: resolve scan batch blockers" }),
     ).toHaveAttribute("href", "/courses/1/exams/5/scan-batches");
+  });
+
+  it("uses instructor-only approval wording for instructors and neutral wording for TAs", async () => {
+    const attention = [
+      {
+        assignment_id: 5,
+        unresolved_batch_count: 0,
+        unverified_packet_count: 0,
+        eligible_count: 2,
+        complete_count: 2,
+        incomplete_count: 0,
+        approval_state: "missing",
+        export_failed_count: 0,
+        export_uncertain_count: 0,
+        needs_reexport_count: 0,
+      },
+    ];
+    const gradedAssignments = {
+      ...ASSIGNMENTS,
+      results: ASSIGNMENTS.results.map((a) =>
+        a.id === "5" ? { ...a, has_grades: true } : a,
+      ),
+    };
+
+    stubFetch(undefined, "instructor", COURSE, COURSES, attention, gradedAssignments);
+    const { unmount } = renderPage();
+    expect(
+      await screen.findByRole("link", { name: "Next: review and approve grades" }),
+    ).toBeInTheDocument();
+    unmount();
+
+    stubFetch(
+      undefined,
+      "ta",
+      { ...COURSE, can_export_grades: false },
+      { results: [{ ...COURSE, id: "1", role: "ta" }], next: null },
+      attention,
+      gradedAssignments,
+    );
+    renderPage();
+    expect(
+      await screen.findByRole("link", { name: "Next: instructor review approval is needed" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Next: review and approve grades" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("uses export-capability wording for failed export follow-up", async () => {
+    const attention = [
+      {
+        assignment_id: 5,
+        unresolved_batch_count: 0,
+        unverified_packet_count: 0,
+        eligible_count: 2,
+        complete_count: 2,
+        incomplete_count: 0,
+        approval_state: "current",
+        export_failed_count: 1,
+        export_uncertain_count: 0,
+        needs_reexport_count: 0,
+      },
+    ];
+
+    stubFetch(undefined, "instructor", COURSE, COURSES, attention);
+    const { unmount } = renderPage();
+    expect(
+      await screen.findByRole("link", { name: "Next: retry failed exports" }),
+    ).toBeInTheDocument();
+    unmount();
+
+    stubFetch(
+      undefined,
+      "ta",
+      { ...COURSE, can_export_grades: false },
+      { results: [{ ...COURSE, id: "1", role: "ta" }], next: null },
+      attention,
+    );
+    renderPage();
+    expect(
+      await screen.findByRole("link", {
+        name: "Next: failed exports await export-permitted staff",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Next: retry failed exports" }),
+    ).not.toBeInTheDocument();
   });
 
   it("shows exam creation and template links and keeps package import available to a TA", async () => {
