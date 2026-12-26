@@ -39,7 +39,7 @@ For **multiple-choice** questions, the answer configuration's option mark region
 
 ## Review, learner release, and export
 
-**Review & export** summarizes eligible submissions, complete/incomplete/missing/excluded counts, per-question statistics, and downloadable review/gradebook-import CSV files. Statistics cover only fully graded eligible submissions — missing and incomplete work is never counted as zero. Course staff, including TAs, may download either CSV.
+**Review & export** summarizes eligible submissions, complete/incomplete/missing/excluded counts, per-question statistics, and downloadable review/gradebook-import CSV files. The student-totals table supports visible-name search, complete/incomplete filtering, name/total sorting, and 50-row pagination. Statistics cover only fully graded eligible submissions — missing and incomplete work is never counted as zero. Course staff, including TAs, may download either CSV.
 
 - **Review approval** records that an instructor reviewed the current results revision. Any later score or identity change makes it stale. Unresolved exam-match issues block approval.
 - **Release grades to learners** is a separate, permanent action controlled by the course grade-release policy (all staff by default). It moves the exam to **Grades released** for learners with matched exam work and exposes each learner's own per-question scores, applied rubric items, and comments on the learner exam view; it requires inline confirmation, does not send anything to the LMS, and cannot be undone.

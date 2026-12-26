@@ -1,3 +1,5 @@
+import { useState } from "react";
+
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -22,4 +24,32 @@ describe("MatrixPagination", () => {
     );
     expect(screen.getByText("Page 1 of 1 (2 submissions)")).toBeInTheDocument();
   });
+
+
+  it("announces page state and keeps focus on an enabled paging control", async () => {
+    function Harness() {
+      const [page, setPage] = useState(1);
+      return (
+        <MatrixPagination
+          page={page}
+          count={51}
+          itemLabel="submissions"
+          onPageChange={setPage}
+        />
+      );
+    }
+    render(<Harness />);
+
+    const status = screen.getByRole("status");
+    expect(status).toHaveTextContent("Page 1 of 2 (51 submissions)");
+    await userEvent.click(screen.getByRole("button", { name: "Next →" }));
+    expect(status).toHaveTextContent("Page 2 of 2 (51 submissions)");
+    await screen.findByText("Page 2 of 2 (51 submissions)");
+    expect(screen.getByRole("button", { name: "← Previous" })).toHaveFocus();
+
+    await userEvent.click(screen.getByRole("button", { name: "← Previous" }));
+    expect(status).toHaveTextContent("Page 1 of 2 (51 submissions)");
+    expect(screen.getByRole("button", { name: "Next →" })).toHaveFocus();
+  });
+
 });

@@ -761,7 +761,7 @@ export function CourseOverviewPage() {
           <StatCard
             label="Synced students"
             value={String(roster.length)}
-            action={{ to: rosterPath, label: "View all roster rows" }}
+            action={{ to: rosterFilterPath("all"), label: "View all learner rows" }}
           />
           <StatCard
             label="Active"

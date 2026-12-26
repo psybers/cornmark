@@ -427,17 +427,76 @@ describe("RosterPage", () => {
 
     expect(await screen.findByText("Alex Doe")).toBeInTheDocument();
     expect(screen.queryByText("Blair Doe")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Role")).toHaveValue("student");
+    expect(screen.getByLabelText("State")).toHaveValue("missing_ids");
     expect(
       screen.getByRole("link", { name: "Missing IDs (1) — current filter" }),
     ).toHaveAttribute("href", "/courses/c1/roster?filter=missing-ids");
     expect(screen.getByRole("link", { name: "All learners (2)" })).toHaveAttribute(
       "href",
-      "/courses/c1/roster",
+      "/courses/c1/roster?filter=all",
     );
     expect(screen.getByRole("link", { name: "Show rows missing IDs" })).toHaveAttribute(
       "href",
       "/courses/c1/roster?filter=missing-ids",
     );
+
+    await userEvent.click(screen.getByRole("link", { name: "All learners (2)" }));
+    expect(await screen.findByText("Blair Doe")).toBeInTheDocument();
+    expect(screen.getByText("Alex Doe")).toBeInTheDocument();
+    expect(screen.getByLabelText("Role")).toHaveValue("student");
+    expect(screen.getByLabelText("State")).toHaveValue("all");
+  });
+
+  it("searches and filters roster rows", async () => {
+    const inactive = {
+      ...ENROLLMENT,
+      id: "e2",
+      student_name: "Bob Example",
+      state: "inactive",
+      needs_review: false,
+      review_changes: [],
+    };
+    stubApi({
+      "/api/v1/courses/c1/roster/": paginated([ENROLLMENT, inactive]),
+      "/api/v1/courses/c1/roster/staff/": paginated([STAFF]),
+    });
+    renderApp("/courses/c1/roster");
+
+    await screen.findByText("Ada Lovelace");
+    await userEvent.type(screen.getByLabelText("Search roster"), "ada");
+    expect(screen.getByText("Ada Lovelace")).toBeInTheDocument();
+    expect(screen.queryByText("Bob Example")).not.toBeInTheDocument();
+    expect(screen.queryByText("Prof Canvas")).not.toBeInTheDocument();
+
+    await userEvent.clear(screen.getByLabelText("Search roster"));
+    await userEvent.selectOptions(screen.getByLabelText("Role"), "student");
+    expect(screen.queryByText("Prof Canvas")).not.toBeInTheDocument();
+    expect(screen.getByText("Ada Lovelace")).toBeInTheDocument();
+
+    await userEvent.selectOptions(screen.getByLabelText("State"), "needs_review");
+    expect(screen.getByText("Ada Lovelace")).toBeInTheDocument();
+    expect(screen.queryByText("Bob Example")).not.toBeInTheDocument();
+    expect(screen.getByText(/Showing 1 of 2 learners/)).toBeInTheDocument();
+  });
+
+  it("paginates learner roster rows", async () => {
+    const many = Array.from({ length: 51 }, (_, index) => ({
+      ...ENROLLMENT,
+      id: `e${index + 1}`,
+      student_name: index === 50 ? "Zed Last" : `Student ${String(index + 1).padStart(2, "0")}`,
+      needs_review: false,
+      review_changes: [],
+    }));
+    stubApi({ "/api/v1/courses/c1/roster/": paginated(many) });
+    renderApp("/courses/c1/roster");
+
+    await screen.findByText("Student 01");
+    expect(screen.queryByText("Zed Last")).not.toBeInTheDocument();
+    expect(screen.getByText(/Page 1 of 2/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /Next/ }));
+    expect(await screen.findByText("Zed Last")).toBeInTheDocument();
+    expect(screen.getByText(/Page 2 of 2/)).toBeInTheDocument();
   });
 
   it("fetches all roster pages, not just the first", async () => {

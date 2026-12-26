@@ -25,7 +25,7 @@ The **Outline** page authors a nested tree of groups and leaf questions in eight
 
 ## Attempts and submissions
 
-Learners get one autosaving attempt per quiz inside the open window; timed attempts auto-submit at their deadline. The **Submissions** page lists every attempt with per-question responses and read-only timing details. Timed-quiz **extra time** is granted per learner through quiz extensions and can re-open submitted attempts. See [Quiz attempts and submissions](quiz-submissions.md).
+Learners get one autosaving attempt per quiz inside the open window; timed attempts auto-submit at their deadline. The **Submissions** page lists every attempt with per-question responses and read-only timing details, plus visible-name search, submission-state filtering, and 50-row pagination. Timed-quiz **extra time** is granted per learner through quiz extensions and can re-open submitted attempts. See [Quiz attempts and submissions](quiz-submissions.md).
 
 ## Grading
 
