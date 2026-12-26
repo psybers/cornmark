@@ -25,7 +25,7 @@ The **Tests** tab authors automated tests — unit-test source, CLI cases, and f
 
 ## Submissions
 
-The **Submissions** tab tracks upload processing, attempt state, and staff submissions on behalf of students; group submissions share attempts, limits, and the exported grade, and staff authorized by the course extension-management policy can grant extra attempts or later due dates through course extensions. See [Project submissions and groups](code-project-submissions.md).
+The **Submissions** tab tracks upload processing, attempt state, and staff submissions on behalf of students, with student/group search, triage filters, and 50-row pagination for large courses; group submissions share attempts, limits, and the exported grade, and staff authorized by the course extension-management policy can grant extra attempts or later due dates through course extensions. See [Project submissions and groups](code-project-submissions.md).
 
 ## Grading
 

@@ -202,6 +202,23 @@ describe("QuizGradingPage", () => {
     expect(screen.queryByText("Learner Two")).not.toBeInTheDocument();
   });
 
+  it("searches and sorts attempts by visible student name", async () => {
+    stubFetch();
+    renderPage();
+    await screen.findByText("Learner One");
+
+    await userEvent.type(screen.getByLabelText("Search student"), "two");
+    expect(screen.queryByText("Learner One")).not.toBeInTheDocument();
+    expect(screen.getByText("Learner Two")).toBeInTheDocument();
+    expect(screen.getByText("Showing 1 of 2 attempts.")).toBeInTheDocument();
+
+    await userEvent.clear(screen.getByLabelText("Search student"));
+    await userEvent.selectOptions(screen.getByLabelText("Sort students"), "name_desc");
+    const rows = screen.getAllByRole("row");
+    expect(rows[1]).toHaveTextContent("Learner Two");
+    expect(rows[2]).toHaveTextContent("Learner One");
+  });
+
   it("shows the empty state when there are no leaf questions", async () => {
     const fetchMock = vi.fn().mockImplementation((url: string) => {
       if (url === "/api/v1/auth/csrf/") return Promise.resolve(jsonResponse({ csrf_token: "t" }));

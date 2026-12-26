@@ -32,6 +32,7 @@ import { ObserverRosterPanel } from "../components/ObserverRosterPanel";
 import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
 import { ScrollRegion } from "../components/ScrollRegion";
+import { MATRIX_PAGE_SIZE, MatrixPagination, totalMatrixPages } from "../components/MatrixPagination";
 
 function missingIds(e: RosterEnrollment): string[] {
   const missing: string[] = [];
@@ -174,6 +175,16 @@ export function RosterPage() {
   const [editingEnrollment, setEditingEnrollment] = useState<RosterEnrollment | null>(null);
   const [editingStaffRow, setEditingStaffRow] = useState<StaffRow | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<DeleteRosterTarget | null>(null);
+  const [rosterQuery, setRosterQuery] = useState("");
+  const [roleFilter, setRoleFilter] = useState("all");
+  const [stateFilter, setStateFilter] = useState("all");
+  const [rosterSort, setRosterSort] = useState("name_asc");
+  const [learnerPage, setLearnerPage] = useState(1);
+
+  function updateRosterFilters(action: () => void) {
+    action();
+    setLearnerPage(1);
+  }
 
   const load = useCallback(async () => {
     if (!courseId) return;
@@ -223,6 +234,55 @@ export function RosterPage() {
       }
     },
     [courseId, reviewPending, load],
+  );
+
+
+  const normalizedRosterQuery = rosterQuery.trim().toLowerCase();
+  const matchesRosterQuery = (values: Array<string | null | undefined>) =>
+    !normalizedRosterQuery ||
+    values.some((value) => value?.toLowerCase().includes(normalizedRosterQuery));
+  const filteredStaffRows = (staffRows ?? [])
+    .filter((row) => {
+      if (roleFilter === "student") return false;
+      if (roleFilter !== "all" && row.role !== roleFilter) return false;
+      if (stateFilter === "needs_review") return false;
+      if (stateFilter === "active" && row.state === "inactive") return false;
+      if (stateFilter === "inactive" && row.state !== "inactive") return false;
+      return matchesRosterQuery([
+        row.name,
+        row.detail,
+        row.providerUserId,
+        row.sisUserId,
+        row.loginId,
+      ]);
+    })
+    .sort((a, b) =>
+      rosterSort === "name_desc" ? b.name.localeCompare(a.name) : a.name.localeCompare(b.name),
+    );
+  const filteredLearnerRows = (learnerRows ?? [])
+    .filter((row) => {
+      if (roleFilter !== "all" && roleFilter !== "student") return false;
+      if (stateFilter === "needs_review" && !row.needs_review) return false;
+      if ((stateFilter === "active" || stateFilter === "inactive") && row.state !== stateFilter) {
+        return false;
+      }
+      return matchesRosterQuery([
+        row.student_name,
+        row.provider_user_id,
+        row.sis_user_id,
+        row.login_id,
+        row.section,
+      ]);
+    })
+    .sort((a, b) =>
+      rosterSort === "name_desc"
+        ? b.student_name.localeCompare(a.student_name)
+        : a.student_name.localeCompare(b.student_name),
+    );
+  const currentLearnerPage = Math.min(learnerPage, totalMatrixPages(filteredLearnerRows.length));
+  const pageLearnerRows = filteredLearnerRows.slice(
+    (currentLearnerPage - 1) * MATRIX_PAGE_SIZE,
+    currentLearnerPage * MATRIX_PAGE_SIZE,
   );
 
   if (error && (!rows || !learnerRows || !staffRows)) {
@@ -309,6 +369,66 @@ export function RosterPage() {
           }
         />
       ) : (
+        <>
+          <div className="flex flex-wrap items-end gap-3 rounded-lg border border-slate-200 bg-white p-4">
+            <label className="text-sm">
+              <span className="font-medium text-slate-700">Search roster</span>
+              <input
+                type="search"
+                className="mt-1 block w-64 max-w-full rounded border border-slate-300 px-2 py-1"
+                value={rosterQuery}
+                onChange={(e) => updateRosterFilters(() => setRosterQuery(e.target.value))}
+              />
+            </label>
+            <label className="text-sm">
+              <span className="font-medium text-slate-700">Role</span>
+              <select
+                className="mt-1 block rounded border border-slate-300 px-2 py-1"
+                value={roleFilter}
+                onChange={(e) => updateRosterFilters(() => setRoleFilter(e.target.value))}
+              >
+                <option value="all">All roles</option>
+                <option value="student">Students</option>
+                <option value="instructor">Instructors</option>
+                <option value="ta">Teaching assistants</option>
+              </select>
+            </label>
+            <label className="text-sm">
+              <span className="font-medium text-slate-700">State</span>
+              <select
+                className="mt-1 block rounded border border-slate-300 px-2 py-1"
+                value={stateFilter}
+                onChange={(e) => updateRosterFilters(() => setStateFilter(e.target.value))}
+              >
+                <option value="all">Any state</option>
+                <option value="active">Active</option>
+                <option value="inactive">Inactive</option>
+                <option value="needs_review">Needs review</option>
+              </select>
+            </label>
+            <label className="text-sm">
+              <span className="font-medium text-slate-700">Sort</span>
+              <select
+                className="mt-1 block rounded border border-slate-300 px-2 py-1"
+                value={rosterSort}
+                onChange={(e) => updateRosterFilters(() => setRosterSort(e.target.value))}
+              >
+                <option value="name_asc">Name A–Z</option>
+                <option value="name_desc">Name Z–A</option>
+              </select>
+            </label>
+            <p role="status" className="pb-1 text-sm text-slate-600">
+              Showing {filteredLearnerRows.length} of {learnerRows.length} learners
+              and {filteredStaffRows.length} of {staffRows.length} staff.
+            </p>
+          </div>
+          {filteredLearnerRows.length === 0 && filteredStaffRows.length === 0 ? (
+            <EmptyState
+              title="No roster rows match"
+              description="Adjust the search or filters to see roster rows."
+            />
+          ) : (
+            <>
         <ScrollRegion label="Course roster table" className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
           <table className="w-full text-left text-sm tabular-nums">
             <thead className="border-b border-slate-200 bg-slate-50">
@@ -342,7 +462,7 @@ export function RosterPage() {
               </tr>
             </thead>
             <tbody>
-              {staffRows.map((s) => (
+              {filteredStaffRows.map((s) => (
                 <tr key={s.key} className="border-b border-slate-100">
                   <td className="px-3 py-2">
                     {s.name}
@@ -395,7 +515,7 @@ export function RosterPage() {
                   ) : null}
                 </tr>
               ))}
-              {learnerRows.map((r) => {
+              {pageLearnerRows.map((r) => {
                 const missing = missingIds(r);
                 const latestReviewChange = r.review_changes.at(-1);
                 return (
@@ -509,6 +629,17 @@ export function RosterPage() {
             </tbody>
           </table>
         </ScrollRegion>
+              <div className="mt-3">
+                <MatrixPagination
+                  page={currentLearnerPage}
+                  count={filteredLearnerRows.length}
+                  itemLabel="learners"
+                  onPageChange={setLearnerPage}
+                />
+              </div>
+            </>
+          )}
+        </>
       )}
 
       {editingEnrollment && courseId ? (

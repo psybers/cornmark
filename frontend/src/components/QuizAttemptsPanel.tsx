@@ -14,6 +14,7 @@ import { AnnotationMarkdown } from "./AnnotationMarkdown";
 import { EmptyState, ErrorState, LoadingState } from "./states";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { formatPoints, formatScoreOutOf } from "../lib/points";
+import { MATRIX_PAGE_SIZE, MatrixPagination, totalMatrixPages } from "./MatrixPagination";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -154,6 +155,14 @@ export function QuizAttemptsPanel({
   const [attempts, setAttempts] = useState<QuizStaffAttemptView[] | null>(null);
   const [questions, setQuestions] = useState<QuestionsDocument | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const [stateFilter, setStateFilter] = useState("all");
+  const [page, setPage] = useState(1);
+
+  function updateFilters(action: () => void) {
+    action();
+    setPage(1);
+  }
 
   const load = useCallback(async () => {
     try {
@@ -179,6 +188,17 @@ export function QuizAttemptsPanel({
     return map;
   }, [questions]);
 
+  const filteredAttempts = useMemo(() => {
+    const normalizedQuery = query.trim().toLowerCase();
+    return (attempts ?? []).filter((attempt) => {
+      if (stateFilter !== "all" && attempt.state !== stateFilter) return false;
+      const name = attempt.student_name || `Learner #${attempt.enrollment_id}`;
+      return !normalizedQuery || name.toLowerCase().includes(normalizedQuery);
+    });
+  }, [attempts, query, stateFilter]);
+  const currentPage = Math.min(page, totalMatrixPages(filteredAttempts.length));
+  const pageAttempts = filteredAttempts.slice((currentPage - 1) * MATRIX_PAGE_SIZE, currentPage * MATRIX_PAGE_SIZE);
+
   return (
     <section className="space-y-3" aria-label="Quiz attempts">
       <h2 className="text-lg font-semibold">Learner attempts</h2>
@@ -192,19 +212,62 @@ export function QuizAttemptsPanel({
           description="Learner attempts will appear here once students start the quiz."
         />
       ) : (
-        <ul className="space-y-3">
-          {attempts.map((a) => (
-            <AttemptReview
-              key={a.id}
-              courseId={courseId}
-              quizId={quizId}
-              attempt={a}
-              questionsById={questionsById}
-              timeZone={timeZone}
-              onSaved={() => void load()}
+        <>
+          <div className="flex flex-wrap items-end gap-3 rounded-lg border border-slate-200 bg-white p-4">
+            <label className="text-sm">
+              <span className="font-medium text-slate-700">Search student</span>
+              <input
+                type="search"
+                className="mt-1 block w-56 max-w-full rounded border border-slate-300 px-2 py-1"
+                value={query}
+                onChange={(e) => updateFilters(() => setQuery(e.target.value))}
+              />
+            </label>
+            <label className="text-sm">
+              <span className="font-medium text-slate-700">Submission state</span>
+              <select
+                className="mt-1 block rounded border border-slate-300 px-2 py-1"
+                value={stateFilter}
+                onChange={(e) => updateFilters(() => setStateFilter(e.target.value))}
+              >
+                <option value="all">Submitted and in progress</option>
+                <option value="submitted">Submitted</option>
+                <option value="in_progress">In progress</option>
+              </select>
+            </label>
+            <p role="status" className="pb-1 text-sm text-slate-600">
+              Showing {filteredAttempts.length} of {attempts.length} attempts.
+            </p>
+          </div>
+          {filteredAttempts.length === 0 ? (
+            <EmptyState
+              title="No attempts match"
+              description="Adjust the search or submission-state filter to see learner attempts."
             />
-          ))}
-        </ul>
+          ) : (
+            <>
+              <ul className="space-y-3">
+                {pageAttempts.map((a) => (
+                  <AttemptReview
+                    key={a.id}
+                    courseId={courseId}
+                    quizId={quizId}
+                    attempt={a}
+                    questionsById={questionsById}
+                    timeZone={timeZone}
+                    onSaved={() => void load()}
+                  />
+                ))}
+              </ul>
+              <MatrixPagination
+                page={currentPage}
+                count={filteredAttempts.length}
+                itemLabel="attempts"
+                onPageChange={setPage}
+              />
+            </>
+          )}
+        </>
       )}
       <p className="text-xs text-slate-600">
         For question-by-question grading with same-answer groups, use the
