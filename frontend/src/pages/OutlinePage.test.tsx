@@ -48,6 +48,7 @@ function q(
 }
 
 const OUTLINE = {
+  lms_linked: true,
   questions: [
     q(1, null, "Section A", null, 0, 0, 2),
     q(2, 1, "Question 1", "5.00", 0, 1, 0),

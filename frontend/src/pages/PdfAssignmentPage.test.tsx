@@ -30,6 +30,7 @@ const PDF = {
   assignment_name: "Lab report",
   external_assignment_id: "ext-5",
   points_possible: "25.00",
+  lms_linked: true,
   lms_open_at: "2026-02-01T10:00:00Z",
   lms_due_at: "2026-02-10T23:59:00Z",
   open_at: null,
@@ -410,6 +411,39 @@ describe("PdfAssignmentPage", () => {
     const del = requests.find((r) => r.method === "DELETE");
     expect(del?.body).toEqual({ expected_revision: 2 });
     expect(await screen.findByText("assignments list")).toBeInTheDocument();
+  });
+
+  it("edits max points for an unlinked assignment", async () => {
+    const requests = stubFetch({ ...(PDF as object), lms_linked: false });
+    renderPage();
+
+    const input = await screen.findByLabelText("Max points");
+    expect(input).not.toHaveAttribute("readonly");
+    fireEvent.change(input, { target: { value: "30.50" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
+
+    await waitFor(() => {
+      const patch = requests.find(
+        (r) => r.url === "/api/v1/courses/1/pdf-assignments/7/" && r.method === "PATCH",
+      );
+      expect(patch?.body).toMatchObject({ points_possible: "30.50" });
+    });
+  });
+
+  it("keeps max points read-only for a linked assignment", async () => {
+    const requests = stubFetch();
+    renderPage();
+
+    const input = await screen.findByLabelText("LMS max points");
+    expect(input).toHaveAttribute("readonly");
+    fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
+
+    await waitFor(() => {
+      const patch = requests.find(
+        (r) => r.url === "/api/v1/courses/1/pdf-assignments/7/" && r.method === "PATCH",
+      );
+      expect(patch?.body as Record<string, unknown>).not.toHaveProperty("points_possible");
+    });
   });
 
   it("keeps edited settings when the save conflicts", async () => {

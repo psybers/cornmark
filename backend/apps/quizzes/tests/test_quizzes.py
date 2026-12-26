@@ -1,5 +1,6 @@
 """P25-01 quiz tests: profile invariants, effective window, API authz."""
 
+import json
 from datetime import timedelta
 from decimal import Decimal
 
@@ -581,3 +582,103 @@ def test_learner_with_approved_link_gets_404(db: None, course: Course, quiz: Qui
     approved_learner_link(user=learner, enrollment=enrollment)
     assert _client(learner).get(_url(course)).status_code == 404
     assert _client(learner).get(_detail(course, quiz)).status_code == 404
+
+
+def test_patch_unlinked_quiz_max_points(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    quiz: Quiz,
+    instructor: User,
+    members: None,
+) -> None:
+    assignment.lms_linked = False
+    assignment.save(update_fields=["lms_linked"])
+    client.force_login(instructor)
+
+    response = client.patch(
+        _detail(course, quiz),
+        data=json.dumps({"points_possible": "12.5", "expected_revision": quiz.revision}),
+        content_type="application/json",
+    )
+
+    assert response.status_code == 200, response.content
+    assert response.json()["points_possible"] == "12.50"
+    assert response.json()["lms_linked"] is False
+    assignment.refresh_from_db()
+    assert assignment.points_possible == Decimal("12.50")
+
+
+def test_patch_linked_quiz_max_points_rejected(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    quiz: Quiz,
+    instructor: User,
+    members: None,
+) -> None:
+    client.force_login(instructor)
+    response = client.patch(
+        _detail(course, quiz),
+        data=json.dumps({"points_possible": "12.50", "expected_revision": quiz.revision}),
+        content_type="application/json",
+    )
+
+    assert response.status_code == 400, response.content
+    assert "points_possible" in response.json()["field_errors"]
+    assignment.refresh_from_db()
+    assert assignment.points_possible == Decimal("10.00")
+
+
+def test_ta_can_patch_unlinked_quiz_max_points(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    quiz: Quiz,
+    ta: User,
+    members: None,
+) -> None:
+    assignment.lms_linked = False
+    assignment.save(update_fields=["lms_linked"])
+    client.force_login(ta)
+
+    response = client.patch(
+        _detail(course, quiz),
+        data=json.dumps({"points_possible": "11.00", "expected_revision": quiz.revision}),
+        content_type="application/json",
+    )
+
+    assert response.status_code == 200, response.content
+    assignment.refresh_from_db()
+    assert assignment.points_possible == Decimal("11.00")
+
+
+def test_patch_unlinked_quiz_max_points_rejects_after_attempt(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    quiz: Quiz,
+    instructor: User,
+    members: None,
+) -> None:
+    assignment.lms_linked = False
+    assignment.save(update_fields=["lms_linked"])
+    connection = LmsConnection.objects.create(
+        owner=instructor,
+        provider=LmsConnection.Provider.FAKE,
+        base_url="https://points-attempt.fake.invalid",
+    )
+    student = Student.objects.create(connection=connection, provider_user_id="s1", name="Learner")
+    enrollment = Enrollment.objects.create(course=course, student=student)
+    QuizAttempt.objects.create(quiz=quiz, enrollment=enrollment)
+    client.force_login(instructor)
+
+    response = client.patch(
+        _detail(course, quiz),
+        data=json.dumps({"points_possible": "11.00", "expected_revision": quiz.revision}),
+        content_type="application/json",
+    )
+
+    assert response.status_code == 400, response.content
+    assignment.refresh_from_db()
+    assert assignment.points_possible == Decimal("10.00")

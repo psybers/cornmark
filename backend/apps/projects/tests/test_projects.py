@@ -2153,3 +2153,100 @@ def test_duplicate_project_rejects_linked_assignment(
         content_type="application/json",
     )
     assert resp.status_code == 409
+
+
+def test_patch_unlinked_assignment_max_points(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    project: CodeProject,
+    instructor: User,
+    members: None,
+) -> None:
+    assignment.lms_linked = False
+    assignment.save(update_fields=["lms_linked"])
+    client.force_login(instructor)
+
+    response = client.patch(
+        _detail(course, project),
+        data=json.dumps({"points_possible": "12.5", "expected_revision": project.revision}),
+        content_type="application/json",
+    )
+
+    assert response.status_code == 200, response.content
+    body = response.json()
+    assert body["points_possible"] == "12.50"
+    assert body["lms_linked"] is False
+    assignment.refresh_from_db()
+    assert assignment.points_possible == Decimal("12.50")
+    project.refresh_from_db()
+    assert project.revision == body["revision"]
+
+
+def test_patch_linked_assignment_max_points_rejected(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    project: CodeProject,
+    instructor: User,
+    members: None,
+) -> None:
+    client.force_login(instructor)
+    response = client.patch(
+        _detail(course, project),
+        data=json.dumps({"points_possible": "12.50", "expected_revision": project.revision}),
+        content_type="application/json",
+    )
+
+    assert response.status_code == 400, response.content
+    assert "points_possible" in response.json()["field_errors"]
+    assignment.refresh_from_db()
+    assert assignment.points_possible == Decimal("10.00")
+
+
+def test_ta_can_patch_unlinked_project_max_points(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    project: CodeProject,
+    ta: User,
+    members: None,
+) -> None:
+    assignment.lms_linked = False
+    assignment.save(update_fields=["lms_linked"])
+    client.force_login(ta)
+
+    response = client.patch(
+        _detail(course, project),
+        data=json.dumps({"points_possible": "11.00", "expected_revision": project.revision}),
+        content_type="application/json",
+    )
+
+    assert response.status_code == 200, response.content
+    assignment.refresh_from_db()
+    assert assignment.points_possible == Decimal("11.00")
+
+
+def test_patch_unlinked_project_max_points_rejects_after_attempt(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    project: CodeProject,
+    instructor: User,
+    members: None,
+) -> None:
+    assignment.lms_linked = False
+    assignment.save(update_fields=["lms_linked"])
+    _submission(project, instructor)
+    client.force_login(instructor)
+    project.refresh_from_db()
+
+    response = client.patch(
+        _detail(course, project),
+        data=json.dumps({"points_possible": "11.00", "expected_revision": project.revision}),
+        content_type="application/json",
+    )
+
+    assert response.status_code == 400, response.content
+    assignment.refresh_from_db()
+    assert assignment.points_possible == Decimal("10.00")

@@ -106,6 +106,7 @@ export function CodeProjectTestsPage() {
   const revision = project.revision;
   const doc = project;
   const totals = project.totals;
+  const maximumLabel = project.lms_linked ? "LMS maximum" : "max points";
   const zeroPointAssignment =
     project.points_possible === "0.00" || project.points_possible === "0";
 
@@ -364,15 +365,15 @@ export function CodeProjectTestsPage() {
           <dd className="text-right font-medium">{formatPoints(totals.criteria_total)}</dd>
           <dt className="text-slate-600">Combined</dt>
           <dd className="text-right font-medium">{formatPoints(totals.combined_total)}</dd>
-          <dt className="text-slate-600">LMS assignment max</dt>
+          <dt className="text-slate-600">{project.lms_linked ? "LMS assignment max" : "Max points"}</dt>
           <dd className="text-right font-medium">{formatPoints(totals.points_possible)}</dd>
         </dl>
         {totals.points_match ? (
-          <p className="text-sm text-emerald-700">Combined total matches the LMS maximum.</p>
+          <p className="text-sm text-emerald-700">Combined total matches the {maximumLabel}.</p>
         ) : (
           <div className="text-sm text-amber-700">
             <p>
-              Combined total does not match the LMS maximum; publishing is blocked until
+              Combined total does not match the {maximumLabel}; publishing is blocked until
               they agree.
             </p>
             {totals.publish_blockers.length > 0 ? (
@@ -386,7 +387,7 @@ export function CodeProjectTestsPage() {
         )}
         {zeroPointAssignment ? (
           <p className="text-sm text-amber-700">
-            This LMS assignment is worth 0 points. Publishing requires every test at 0
+            This assignment is worth 0 points. Publishing requires every test at 0
             points and no manual criteria (criteria must have a positive maximum).
           </p>
         ) : null}

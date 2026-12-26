@@ -78,6 +78,7 @@ class QuizSerializer(serializers.Serializer[dict[str, Any]]):
     assignment_name = serializers.CharField(read_only=True)
     external_assignment_id = serializers.CharField(read_only=True)
     points_possible = serializers.CharField(read_only=True)
+    lms_linked = serializers.BooleanField(read_only=True)
     lms_open_at = serializers.DateTimeField(allow_null=True, read_only=True)
     lms_due_at = serializers.DateTimeField(allow_null=True, read_only=True)
     open_at = serializers.DateTimeField(allow_null=True, read_only=True)
@@ -139,7 +140,7 @@ class QuizCreateSerializer(_QuizFieldsMixin):
 
 
 class QuizUpdateSerializer(_QuizFieldsMixin):
-    pass
+    points_possible = serializers.DecimalField(max_digits=8, decimal_places=2, required=False)
 
 
 class QuizDuplicateSerializer(serializers.Serializer[dict[str, Any]]):
@@ -167,6 +168,7 @@ def quiz_document(quiz: Quiz) -> dict[str, Any]:
         "assignment_name": quiz.assignment.name,
         "external_assignment_id": quiz.assignment.external_assignment_id,
         "points_possible": str(quiz.assignment.points_possible),
+        "lms_linked": quiz.assignment.lms_linked,
         "lms_open_at": quiz.assignment.unlock_at,
         "lms_due_at": quiz.assignment.due_at,
         "open_at": quiz.open_at,
@@ -348,6 +350,8 @@ class QuizDetailView(APIView):
             late_cutoff_at_set=("late_cutoff_at" in data),
             late_penalty=data.get("late_penalty"),
             late_penalty_set=("late_penalty" in data),
+            points_possible=data.get("points_possible"),
+            points_possible_set="points_possible" in data,
         )
         return Response(quiz_document(services.quiz_for(quiz.course, quiz.id)))
 

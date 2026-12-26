@@ -71,6 +71,19 @@ export function LocalAssignmentFields({
 
 /** Validate the inline new-assignment fields. Mirrors the backend rules
  * (non-empty name, positive decimal points) and keys messages by API field. */
+export function pointsPossibleValidationError(points: string): string | null {
+  const trimmed = points.trim();
+  if (
+    trimmed === "" ||
+    !/^\d+(\.\d{1,2})?$/.test(trimmed) ||
+    Number(trimmed) <= 0 ||
+    Number(trimmed) > 999999.99
+  ) {
+    return "Enter a positive number up to 999999.99 with at most two decimals.";
+  }
+  return null;
+}
+
 export function localAssignmentFieldErrors(
   name: string,
   points: string,
@@ -78,17 +91,8 @@ export function localAssignmentFieldErrors(
   if (!name.trim()) return { name: ["Enter an assignment name."] };
   const trimmed = points.trim();
   if (trimmed !== "") {
-    if (
-      !/^\d+(\.\d{1,2})?$/.test(trimmed) ||
-      Number(trimmed) <= 0 ||
-      Number(trimmed) > 999999.99
-    ) {
-      return {
-        points_possible: [
-          "Enter a positive number up to 999999.99 with at most two decimals.",
-        ],
-      };
-    }
+    const error = pointsPossibleValidationError(trimmed);
+    if (error) return { points_possible: [error] };
   }
   return {};
 }

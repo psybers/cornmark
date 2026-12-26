@@ -137,6 +137,7 @@ class ProjectListItemSerializer(serializers.Serializer[dict[str, Any]]):
     assignment_id = serializers.IntegerField(read_only=True)
     assignment_name = serializers.CharField(read_only=True)
     points_possible = serializers.CharField(read_only=True)
+    lms_linked = serializers.BooleanField(read_only=True)
     state = serializers.ChoiceField(choices=CodeProject.State.choices, read_only=True)
     language = serializers.CharField(read_only=True)
     open_at = serializers.DateTimeField(allow_null=True, read_only=True)
@@ -178,6 +179,7 @@ class CodeProjectSerializer(serializers.Serializer[dict[str, Any]]):
     assignment_name = serializers.CharField(read_only=True)
     external_assignment_id = serializers.CharField(read_only=True)
     points_possible = serializers.CharField(read_only=True)
+    lms_linked = serializers.BooleanField(read_only=True)
     state = serializers.ChoiceField(choices=CodeProject.State.choices, read_only=True)
     language = serializers.CharField(read_only=True)
     open_at = serializers.DateTimeField(allow_null=True, read_only=True)
@@ -250,6 +252,7 @@ class ProjectCreateSerializer(_ProjectFieldsMixin):
 
 
 class ProjectUpdateSerializer(_ProjectFieldsMixin):
+    points_possible = serializers.DecimalField(max_digits=8, decimal_places=2, required=False)
     # Optional language change; validated against the registry and the
     # enabled-language gate in the service. Changing the language deletes
     # all draft tests, so a project with tests requires
@@ -380,6 +383,7 @@ def project_document(project: CodeProject) -> dict[str, Any]:
         "assignment_name": project.assignment.name,
         "external_assignment_id": project.assignment.external_assignment_id,
         "points_possible": totals["points_possible"],
+        "lms_linked": project.assignment.lms_linked,
         "state": project.state,
         "language": project.language,
         "open_at": project.open_at,
@@ -432,6 +436,7 @@ def _project_list_item(
         "assignment_id": project.assignment_id,
         "assignment_name": project.assignment.name,
         "points_possible": totals["points_possible"],
+        "lms_linked": project.assignment.lms_linked,
         "state": project.state,
         "language": project.language,
         "open_at": project.open_at,
@@ -615,6 +620,8 @@ class ProjectDetailView(APIView):
             late_cutoff_at_set="late_cutoff_at" in data,
             late_penalty=data.get("late_penalty"),
             late_penalty_set="late_penalty" in data,
+            points_possible=data.get("points_possible"),
+            points_possible_set="points_possible" in data,
         )
         return Response(project_document(services.project_for(project.course, project.id)))
 

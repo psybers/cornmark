@@ -26,11 +26,7 @@ from rest_framework import exceptions
 
 from apps.accounts.models import User
 from apps.assignments.models import OutlinePublication, Question, RubricEntry
-from apps.assignments.services import (
-    MAX_POINTS,
-    POINT_QUANTUM,
-    leaf_questions_in_outline_order,
-)
+from apps.assignments.services import leaf_questions_in_outline_order
 from apps.courses import regrade_windows
 from apps.courses.models import CourseMember
 from apps.exams import services as exam_services
@@ -46,6 +42,7 @@ from apps.grading.models import (
     SavedComment,
     SavedCommentUsage,
 )
+from apps.lms.assignment_points import MAX_POINTS, POINT_QUANTUM
 from apps.lms.models import (
     Assignment,
     Enrollment,
