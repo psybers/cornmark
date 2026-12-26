@@ -30,6 +30,7 @@ import {
 import { CopyIconButton } from "../components/CopyIconButton";
 import { CoursePackageExportDialog, CoursePackageImportDialog } from "../components/CoursePackageDialogs";
 import { PageHeader, PageState } from "../components/PageHeader";
+import { PhaseStepper } from "../components/PhaseStepper";
 import { StatusBadge, type StatusTone } from "../components/StatusBadge";
 import { StatusText } from "../components/StatusText";
 import { SyncPromptsPanel } from "../components/SyncPromptsPanel";
@@ -40,6 +41,12 @@ import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
 import { InlineRouterLink } from "../components/InlineLink";
 import { formatPoints } from "../lib/points";
+import {
+  codeProjectWorkflowSteps,
+  examWorkflowSteps,
+  pdfAssignmentWorkflowSteps,
+  quizWorkflowSteps,
+} from "../lib/assessmentWorkflows";
 import { ScrollRegion } from "../components/ScrollRegion";
 
 const ACTIVE_STATUSES = new Set(["pending", "running"]);
@@ -104,20 +111,79 @@ function AssignmentMappingBadge({ mapping }: { mapping: AssignmentMapping }) {
   );
 }
 
-// The overview action is the last enabled phase link on the exams page:
-// Review needs grades, Grading confirmed matches, Matches batches,
-// Batches a template; Outline and initial Template setup are always
-// enabled for staff when shown. Returns [label, path suffix].
-function examStage(
-  a: Assignment,
-  isStaff: boolean,
-): readonly [string, string] {
-  if (a.has_grades) return ["Review", "review"];
-  if (a.has_confirmed_matches) return ["Grading", "grading-matrix"];
-  if (isStaff && a.has_batches) return ["Matches", "verify-matches"];
-  if (isStaff && a.has_template) return ["Batches", "scan-batches"];
-  if (isStaff) return ["Template", "exam-template"];
-  return ["Outline", "outline"];
+function AssignmentWorkflow({
+  courseId,
+  assignment,
+  mapping,
+  project,
+  quiz,
+  isStaff,
+}: {
+  courseId: string;
+  assignment: Assignment;
+  mapping: AssignmentMapping;
+  project: CodeProjectListItem | undefined;
+  quiz: QuizListItem | undefined;
+  isStaff: boolean;
+}) {
+  if (mapping === "exam") {
+    return (
+      <PhaseStepper
+        steps={examWorkflowSteps(courseId, assignment, isStaff)}
+      />
+    );
+  }
+  if (mapping === "pdf-assignment") {
+    return (
+      <PhaseStepper
+        steps={pdfAssignmentWorkflowSteps(courseId, assignment.id, {
+          hasOutline: assignment.has_outline === true,
+          hasSubmissions: assignment.has_submissions === true,
+          hasGrades: assignment.has_grades === true,
+        })}
+      />
+    );
+  }
+  if (mapping === "quiz" && quiz) {
+    return (
+      <PhaseStepper
+        steps={quizWorkflowSteps(courseId, quiz.id, {
+          published: quiz.state === "published",
+          hasSubmissions: assignment.has_submissions === true,
+          hasGrades: assignment.has_grades === true,
+        })}
+      />
+    );
+  }
+  if (mapping === "code-project" && project) {
+    return (
+      <PhaseStepper
+        steps={codeProjectWorkflowSteps(courseId, project.id, {
+          published: project.state === "published",
+          hasSubmissions: assignment.has_submissions === true,
+          hasGrades: assignment.has_grades === true,
+        })}
+      />
+    );
+  }
+  if (mapping === "unmapped") {
+    return (
+      <InlineRouterLink to={`/courses/${courseId}/assignments/${assignment.id}/setup`}>
+        Set up
+      </InlineRouterLink>
+    );
+  }
+  return (
+    <InlineRouterLink
+      to={
+        mapping === "quiz"
+          ? `/courses/${courseId}/quizzes`
+          : `/courses/${courseId}/code-projects`
+      }
+    >
+      View
+    </InlineRouterLink>
+  );
 }
 
 function isActiveJob(job: Job): boolean {
@@ -606,7 +672,7 @@ export function CourseOverviewPage() {
                     Points
                   </th>
                   <th scope="col" className="px-3 py-2 text-left font-semibold">
-                    Action
+                    Actions
                   </th>
                 </tr>
               </thead>
@@ -616,8 +682,6 @@ export function CourseOverviewPage() {
                   const pdf = pdfByAssignmentId.get(a.id);
                   const quiz = quizByAssignmentId.get(a.id);
                   const mapping = assignmentMapping(a, project);
-                  const stage =
-                    mapping === "exam" ? examStage(a, isStaff) : null;
                   const chip = assignmentStateChip(a, project, pdf, quiz);
                   return (
                     <tr key={a.id} className="border-b border-slate-100 last:border-0">
@@ -637,64 +701,14 @@ export function CourseOverviewPage() {
                         {formatPoints(a.points_possible)}
                       </td>
                       <td className="px-3 py-2">
-                        {mapping === "code-project" ? (
-                          <>
-                            <InlineRouterLink
-                              to={
-                                project
-                                  ? `/courses/${courseId}/code-projects/${project.id}`
-                                  : `/courses/${courseId}/code-projects`
-                              }
-                            >
-                              View
-                            </InlineRouterLink>
-                            {project?.state === "published" &&
-                              project.submitted_count > 0 && (
-                                <InlineRouterLink
-                                  to={`/courses/${courseId}/code-projects/${project.id}/submissions`}
-                                  className="ml-3"
-                                >
-                                  Grade
-                                </InlineRouterLink>
-                              )}
-                          </>
-                        ) : mapping === "pdf-assignment" ? (
-                          <InlineRouterLink
-                            to={
-                              pdf
-                                ? `/courses/${courseId}/assignments/${pdf.assignment_id}`
-                                : `/courses/${courseId}/assignments`
-                            }
-                          >
-                            View
-                          </InlineRouterLink>
-                        ) : mapping === "exam" && stage ? (
-                          <InlineRouterLink
-                            to={`/courses/${courseId}/${
-                              stage[1] === "review" || stage[1] === "grading-matrix"
-                                ? "assignments"
-                                : "exams"
-                            }/${a.id}/${stage[1]}`}
-                          >
-                            {stage[0]}
-                          </InlineRouterLink>
-                        ) : mapping === "quiz" ? (
-                          <InlineRouterLink
-                            to={
-                              quiz
-                                ? `/courses/${courseId}/quizzes/${quiz.id}`
-                                : `/courses/${courseId}/quizzes`
-                            }
-                          >
-                            View
-                          </InlineRouterLink>
-                        ) : (
-                          <InlineRouterLink
-                            to={`/courses/${courseId}/assignments/${a.id}/setup`}
-                          >
-                            Set up
-                          </InlineRouterLink>
-                        )}
+                        <AssignmentWorkflow
+                          courseId={courseId ?? ""}
+                          assignment={a}
+                          mapping={mapping}
+                          project={project}
+                          quiz={quiz}
+                          isStaff={isStaff}
+                        />
                       </td>
                     </tr>
                   );

@@ -33,6 +33,7 @@ import { ModalDialog } from "../components/ModalDialog";
 import { DuplicateAction } from "../components/DuplicateAction";
 import { InlineRouterLink } from "../components/InlineLink";
 import { formatPoints } from "../lib/points";
+import { examWorkflowSteps } from "../lib/assessmentWorkflows";
 import { type DuplicationCourseRow } from "../lib/duplication";
 import { ScrollRegion } from "../components/ScrollRegion";
 
@@ -225,44 +226,7 @@ export function CourseDetailPage() {
                   <td className="px-3 py-2 whitespace-nowrap">{formatPoints(a.points_possible)}</td>
                   <td className="px-3 py-2">
                     <PhaseStepper
-                      steps={[
-                        {
-                          label: "Outline",
-                          to: `/courses/${courseId}/exams/${a.id}/outline`,
-                        },
-                        ...(isStaff
-                          ? [
-                              {
-                                label: "Template",
-                                to: `/courses/${courseId}/exams/${a.id}/exam-template`,
-                              },
-                              {
-                                label: "Batches",
-                                to: `/courses/${courseId}/exams/${a.id}/scan-batches`,
-                                enabled: a.has_template,
-                                hint: "Upload an exam template",
-                              },
-                              {
-                                label: "Matches",
-                                to: `/courses/${courseId}/exams/${a.id}/verify-matches`,
-                                enabled: a.has_batches,
-                                hint: "Upload and split a scan batch",
-                              },
-                            ]
-                          : []),
-                        {
-                          label: "Grading",
-                          to: `/courses/${courseId}/assignments/${a.id}/grading-matrix`,
-                          enabled: a.has_confirmed_matches,
-                          hint: "Confirm at least one packet match",
-                        },
-                        {
-                          label: "Review",
-                          to: `/courses/${courseId}/assignments/${a.id}/review`,
-                          enabled: a.has_grades,
-                          hint: "Save at least one grade",
-                        },
-                      ]}
+                      steps={examWorkflowSteps(courseId ?? "", a, isStaff)}
                     />
                   </td>
                 </tr>

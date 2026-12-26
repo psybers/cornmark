@@ -17,6 +17,8 @@ See [Course settings](course-settings.md) for the tab-by-tab details.
 
 ![Course overview page](images/course-overview.png)
 
+The overview's coursework table shows each assignment's state and type badges and provides the same workflow phase navigation as the type-specific exam, assignment, quiz, and code-project pages. Unmapped assignments link to the setup chooser instead.
+
 The course overview also has portable assessment-package actions. Instructors can use **Export** to choose any subset of the course's configured exams, PDF assignments, quizzes, and code projects (all are selected by default) and download a `.cornmark.zip` file containing their reusable structure, rubrics, templates, questions, tests, images, and optionally availability/policy settings. Instructors and TAs can use **Import** to inspect a package, select some or all assessments, and map each one to a clean target assignment; imports always create unpublished drafts. Packages never contain students, roster or membership data, submissions, attempts, grades, review state, extensions, comments, credentials, or history. Treat downloaded packages as sensitive because they can contain answer keys and hidden test expectations.
 
 ## Staff roles
