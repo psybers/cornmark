@@ -41,11 +41,21 @@ cell is open, then renews it once per minute. A claim expires five minutes
 after its last renewal. Claims are scoped to gradable active versions and
 scored leaf questions applicable to that version.
 
-Next-ungraded skips ungraded cells with unexpired claims held by users other
-than the requester. Its response reports the number of ungraded cells skipped
-for that reason. The workspace passes its current version so the cyclic
-search starts after that queue position, preserving prior next-submission
-semantics; matrix entry points continue to start at the head of the queue.
+Matrix/head-of-queue next-ungraded first prefers unfinished cells with
+unexpired claims held by the requester, so interrupted work can be resumed
+rather than abandoned. This resume priority applies even when another grader
+also holds a soft claim on the same cell: because claims are advisory rather
+than locks, completing already-started work takes precedence over
+redistributing it. It then uses the ordinary queue scan and skips ungraded
+cells with unexpired claims held only by users other than the requester.
+Its response reports the number of ungraded cells skipped for that reason.
+
+The workspace passes its current version so the cyclic search starts after
+that queue position. Workspace searches deliberately do not use the resume
+priority pass; they preserve forward movement through never-started work,
+while the requester's own unfinished claims remain eligible in ordinary
+cyclic order and can be reached on wrap. This prevents stale claims behind
+the current cell from causing ping-pong navigation.
 
 Claims are deliberately soft. Multiple users may hold claims on the same cell
 if they navigate there directly. Claims never authorize, block, or serialize
@@ -70,7 +80,9 @@ coordination among staff.
   user/version/question combinations because renewal updates the same row.
 - Claim renewal adds small periodic write traffic per active grading cell.
 - A grader who leaves a cell may still indirectly steer others away for up to
-  five minutes; this is intentional staleness bounded by the lease.
+  five minutes; this is intentional staleness bounded by the lease. The same
+  lease intentionally makes their own unfinished claimed cell the preferred
+  resume target during that interval.
 - If every remaining ungraded cell is claimed, next-ungraded reports
   exhaustion plus the aggregate claimed-ungraded count rather than implying
   grading is complete.
