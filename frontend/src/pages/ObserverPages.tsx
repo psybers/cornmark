@@ -55,7 +55,7 @@ export function ObserverCourseList({ compact = false }: { compact?: boolean }) {
     return (
       <EmptyState
         title="No observed students"
-        description="When an instructor or LMS gives you observer access, the students you can view will appear here."
+        description="When an instructor selects students for your observer access, those students will appear here."
       />
     );
   }

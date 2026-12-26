@@ -34561,7 +34561,7 @@
         "/api/v1/courses/{course_id}/roster/observers/": {
             "get": {
                 "operationId": "courses_roster_observers_list",
-                "description": "Instructor-only observer roster management (ADR 0137).",
+                "description": "Instructor-only observer roster management (ADRs 0137/0143).",
                 "parameters": [
                     {
                         "in": "path",
@@ -34648,7 +34648,7 @@
             },
             "post": {
                 "operationId": "courses_roster_observers_create",
-                "description": "Instructor-only observer roster management (ADR 0137).",
+                "description": "Instructor-only observer roster management (ADRs 0137/0143).",
                 "parameters": [
                     {
                         "in": "path",
@@ -34784,7 +34784,7 @@
         "/api/v1/courses/{course_id}/roster/observers/{grant_id}/": {
             "patch": {
                 "operationId": "courses_roster_observers_partial_update",
-                "description": "Edit or revoke one manual observer grant (instructor-only).",
+                "description": "PATCH edits observer targets; DELETE revokes manual access (instructor-only).",
                 "parameters": [
                     {
                         "in": "path",
@@ -34810,17 +34810,17 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/PatchedManualObserverUpdate"
+                                "$ref": "#/components/schemas/PatchedObserverTargetUpdate"
                             }
                         },
                         "application/x-www-form-urlencoded": {
                             "schema": {
-                                "$ref": "#/components/schemas/PatchedManualObserverUpdate"
+                                "$ref": "#/components/schemas/PatchedObserverTargetUpdate"
                             }
                         },
                         "multipart/form-data": {
                             "schema": {
-                                "$ref": "#/components/schemas/PatchedManualObserverUpdate"
+                                "$ref": "#/components/schemas/PatchedObserverTargetUpdate"
                             }
                         }
                     }
@@ -34925,7 +34925,7 @@
             },
             "delete": {
                 "operationId": "courses_roster_observers_destroy",
-                "description": "Edit or revoke one manual observer grant (instructor-only).",
+                "description": "PATCH edits observer targets; DELETE revokes manual access (instructor-only).",
                 "parameters": [
                     {
                         "in": "path",
@@ -45498,10 +45498,6 @@
                         "x-spec-enum-id": "a3e272c4b9d7822a",
                         "readOnly": true
                     },
-                    "observe_all": {
-                        "type": "boolean",
-                        "readOnly": true
-                    },
                     "provider_user_id": {
                         "type": "string",
                         "readOnly": true
@@ -45539,7 +45535,6 @@
                     "created_at",
                     "id",
                     "last_synced_at",
-                    "observe_all",
                     "provider_name",
                     "provider_user_id",
                     "source",
@@ -51539,20 +51534,6 @@
                     }
                 }
             },
-            "PatchedManualObserverUpdate": {
-                "type": "object",
-                "properties": {
-                    "enrollment_ids": {
-                        "type": "array",
-                        "items": {
-                            "type": "integer",
-                            "minimum": 1
-                        },
-                        "maxItems": 500,
-                        "minItems": 1
-                    }
-                }
-            },
             "PatchedNotificationPreferences": {
                 "type": "object",
                 "description": "Email toggles; PATCH sends ``partial=True`` so subsets validate.",
@@ -51590,6 +51571,20 @@
                         "type": "string",
                         "description": "* `off` - off\n* `daily` - daily\n* `weekly` - weekly",
                         "x-spec-enum-id": "5d273adae5e5d4d8"
+                    }
+                }
+            },
+            "PatchedObserverTargetUpdate": {
+                "type": "object",
+                "description": "Replacement staff-selected target list; empty means observe nobody.",
+                "properties": {
+                    "enrollment_ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer",
+                            "minimum": 1
+                        },
+                        "maxItems": 500
                     }
                 }
             },

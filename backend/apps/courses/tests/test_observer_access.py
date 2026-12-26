@@ -230,33 +230,40 @@ def test_observer_unsafe_learner_requests_are_rejected_before_mutation(
 
 
 @pytest.mark.django_db
-def test_provider_observe_all_is_dynamic_and_unions_with_manual_targets(
+def test_provider_observer_has_no_default_targets_and_uses_explicit_targets(
     csrf_client: Client, course: Course
 ) -> None:
     first = _enrollment(course, "Alex Doe")
     second = _enrollment(course, "Blake Doe")
     observer = _observer_user()
-    CourseObserverGrant.objects.create(
+    grant = CourseObserverGrant.objects.create(
         course=course,
         user=observer,
         source=CourseObserverGrant.Source.PROVIDER,
-        observe_all=True,
         provider_user_id="provider-observer-1",
     )
     _login(csrf_client, observer.email)
 
-    assert csrf_client.get(_exams_url(course, first)).status_code == 200
-    assert csrf_client.get(_exams_url(course, second)).status_code == 200
+    # LMS provisioning alone deliberately observes nobody.
+    assert csrf_client.get(_exams_url(course, first)).status_code == 404
+    assert csrf_client.get(_exams_url(course, second)).status_code == 404
+    response = csrf_client.get("/api/v1/observer/courses/")
+    assert response.status_code == 200
+    assert _json(response)[0]["targets"] == []
 
-    # New active learners are covered without rewriting target rows.
+    CourseObserverTarget.objects.create(grant=grant, enrollment=first)
+    assert csrf_client.get(_exams_url(course, first)).status_code == 200
+    assert csrf_client.get(_exams_url(course, second)).status_code == 404
+
+    # New active learners are not covered unless staff explicitly target them.
     third = _enrollment(course, "Casey Doe")
-    assert services.observer_enrollment_for(observer, course, third.pk) is not None
+    assert services.observer_enrollment_for(observer, course, third.pk) is None
 
     response = csrf_client.get("/api/v1/observer/courses/")
     assert response.status_code == 200
-    targets = _json(response)[0]["targets"]
-    assert len(targets) == 3
-    assert len({row["enrollment_id"] for row in targets}) == 3
+    assert _json(response)[0]["targets"] == [
+        {"enrollment_id": first.pk, "student_name": "Alex Doe"}
+    ]
 
 
 @pytest.mark.django_db
@@ -301,7 +308,7 @@ def test_sync_provider_observer_validates_email_and_reuses_accounts(course: Cour
     assert PasswordResetRequest.objects.filter(user=user).exists()
     grant = CourseObserverGrant.objects.get(course=course, user=user)
     assert grant.source == CourseObserverGrant.Source.PROVIDER
-    assert grant.observe_all is True
+    assert grant.targets.count() == 0
 
     # Re-sync reuses the account/grant and does not queue another first-account reset.
     reset_count = PasswordResetRequest.objects.filter(user=user).count()
@@ -349,6 +356,93 @@ def test_observer_representative_project_pdf_and_exam_mutations_are_rejected(
         statuses.append(response.status_code)
 
     assert statuses == [403] * len(cases)
+
+
+@pytest.mark.django_db
+def test_instructor_can_edit_provider_observer_targets_and_clear_selection(
+    csrf_client: Client, course: Course, instructor: User
+) -> None:
+    first = _enrollment(course, "Alex Doe")
+    second = _enrollment(course, "Blake Doe")
+    observer = _observer_user()
+    grant = CourseObserverGrant.objects.create(
+        course=course,
+        user=observer,
+        source=CourseObserverGrant.Source.PROVIDER,
+        provider_user_id="provider-observer-1",
+    )
+    _login(csrf_client, instructor.email)
+    url = f"/api/v1/courses/{course.pk}/roster/observers/{grant.pk}/"
+
+    response = _send(csrf_client, "PATCH", url, {"enrollment_ids": [first.pk, second.pk]})
+    assert response.status_code == 200
+    assert list(
+        grant.targets.order_by("enrollment_id").values_list("enrollment_id", flat=True)
+    ) == [
+        first.pk,
+        second.pk,
+    ]
+    event = grant.events.filter(action="updated").latest("id")
+    assert event.target_enrollment_ids == [first.pk, second.pk]
+
+    # An empty replacement is valid: it returns the observer to the default
+    # no-student state without deleting the LMS-backed grant lifecycle row.
+    response = _send(csrf_client, "PATCH", url, {"enrollment_ids": []})
+    assert response.status_code == 200
+    assert grant.targets.count() == 0
+    assert _json(response)["targets"] == []
+
+
+@pytest.mark.django_db
+def test_inactive_provider_observer_cannot_be_reactivated_by_target_edit(
+    csrf_client: Client, course: Course, instructor: User
+) -> None:
+    enrollment = _enrollment(course, "Alex Doe")
+    observer = _observer_user()
+    grant = CourseObserverGrant.objects.create(
+        course=course,
+        user=observer,
+        source=CourseObserverGrant.Source.PROVIDER,
+        state=CourseObserverGrant.State.INACTIVE,
+        provider_user_id="provider-observer-1",
+    )
+    _login(csrf_client, instructor.email)
+
+    response = _send(
+        csrf_client,
+        "PATCH",
+        f"/api/v1/courses/{course.pk}/roster/observers/{grant.pk}/",
+        {"enrollment_ids": [enrollment.pk]},
+    )
+
+    assert response.status_code == 400
+    grant.refresh_from_db()
+    assert grant.state == CourseObserverGrant.State.INACTIVE
+    assert grant.targets.count() == 0
+
+
+@pytest.mark.django_db
+def test_provider_observer_cannot_be_revoked_through_manual_revoke_endpoint(
+    csrf_client: Client, course: Course, instructor: User
+) -> None:
+    observer = _observer_user()
+    grant = CourseObserverGrant.objects.create(
+        course=course,
+        user=observer,
+        source=CourseObserverGrant.Source.PROVIDER,
+        provider_user_id="provider-observer-1",
+    )
+    _login(csrf_client, instructor.email)
+
+    response = _send(
+        csrf_client,
+        "DELETE",
+        f"/api/v1/courses/{course.pk}/roster/observers/{grant.pk}/",
+    )
+
+    assert response.status_code == 400
+    grant.refresh_from_db()
+    assert grant.state == CourseObserverGrant.State.ACTIVE
 
 
 @pytest.mark.django_db

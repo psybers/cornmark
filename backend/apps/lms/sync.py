@@ -440,9 +440,10 @@ def sync_course_roster(item: JobItem, job: Job) -> None:
     (marking absent enrollments inactive) only runs after a successful full
     sync. Upserts are idempotent; identity-field or state changes set
     ``Enrollment.needs_review`` for instructor review. Learner records never
-    create login users. Explicit provider observer roles are the ADR 0137
+    create login users. Explicit provider observer roles are the ADR 0137/0143
     exception: when their login ID is a valid email, synchronization reuses
-    or creates a passwordless login account for course-wide read-only access.
+    or creates a passwordless login account and an untargeted read-only
+    observer grant; course instructors separately select observable students.
     Provider-reported instructor/TA rows are cached as
     ``StaffEnrollment`` for the roster page — provider roster state only,
     never login users or ``CourseMember`` rows. Empty rosters are valid and
@@ -683,7 +684,9 @@ def sync_course_roster(item: JobItem, job: Job) -> None:
                 grant=stale_grant,
                 actor=None,
                 action=CourseObserverEvent.Action.REVOKED,
-                target_enrollment_ids=[],
+                target_enrollment_ids=list(
+                    stale_grant.targets.values_list("enrollment_id", flat=True)
+                ),
             )
         # Roster freshness is tracked separately — assignment-metadata
         # last_sync_at/last_sync_error must not be refreshed or cleared by

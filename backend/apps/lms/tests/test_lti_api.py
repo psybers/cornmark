@@ -781,7 +781,6 @@ class TestLaunch:
             course=link.course,
             user=observer,
             source=CourseObserverGrant.Source.PROVIDER,
-            observe_all=True,
             provider_user_id="lti-observer-1",
         )
         _cookie, state, nonce = _oidc_cookie_and_state(client, deployment)

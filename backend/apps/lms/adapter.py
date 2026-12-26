@@ -93,8 +93,8 @@ PageToken = int | str
 # CornMark does not model as staff/learners (designers, observers, ...).
 # Observer-type roles remain ``other`` for staff/learner inference but
 # must additionally set ``is_observer`` so roster synchronization can
-# create course-wide delegated read access (ADR 0137). Unrecognized
-# roles must not set that flag.
+# provision explicitly targeted delegated read access (ADRs 0137/0143).
+# Unrecognized roles must not set that flag.
 ProviderRole = Literal["instructor", "ta", "student", "other"]
 
 

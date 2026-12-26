@@ -680,7 +680,7 @@ def remove_member(*, member: CourseMember) -> None:
         locked_member.delete()
 
 
-# --- Observer access (ADR 0137) ---------------------------------------------
+# --- Observer access (ADRs 0137/0143) --------------------------------------
 
 
 def observer_grants_for_user(user: User) -> "QuerySet[Any]":
@@ -698,9 +698,8 @@ def observer_grants_for_user(user: User) -> "QuerySet[Any]":
 def observer_enrollment_for(user: User, course: Course, enrollment_id: int) -> Enrollment | None:
     """Return an active target enrollment the user may observe, else None.
 
-    Effective access is the union of active manual and provider grants.
-    ``observe_all`` is dynamic over active enrollments; explicit manual
-    targets must also still be active roster rows.
+    Effective access is the union of explicit targets on active manual and
+    provider grants. Target enrollments must also still be active roster rows.
     """
     from apps.courses.models import CourseObserverGrant
 
@@ -714,8 +713,6 @@ def observer_enrollment_for(user: User, course: Course, enrollment_id: int) -> E
     grants = CourseObserverGrant.objects.filter(
         user=user, course=course, state=CourseObserverGrant.State.ACTIVE
     )
-    if grants.filter(observe_all=True).exists():
-        return enrollment
     if grants.filter(targets__enrollment=enrollment).exists():
         return enrollment
     return None
@@ -743,10 +740,14 @@ def learner_enrollment_for_request(user: User, course: Course, request: Any) -> 
     return observer_enrollment_for(user, course, enrollment_id)
 
 
-def _observer_target_enrollments(course: Course, enrollment_ids: list[int]) -> list[Enrollment]:
-    """Validate explicit manual targets as distinct active rows in course."""
+def _observer_target_enrollments(
+    course: Course, enrollment_ids: list[int], *, allow_empty: bool = False
+) -> list[Enrollment]:
+    """Validate explicit observer targets as distinct active rows in course."""
     ids = list(dict.fromkeys(enrollment_ids))
     if not ids:
+        if allow_empty:
+            return []
         raise exceptions.ValidationError({"enrollment_ids": "Select at least one student."})
     rows = list(
         Enrollment.objects.filter(course=course, pk__in=ids, state=Enrollment.State.ACTIVE)
@@ -811,7 +812,6 @@ def add_manual_observer(
             course=locked_course,
             user=user,
             source=CourseObserverGrant.Source.MANUAL,
-            observe_all=False,
             created_by=actor,
         )
         from apps.courses.models import CourseObserverTarget
@@ -825,8 +825,14 @@ def add_manual_observer(
         return grant, account_created
 
 
-def update_manual_observer(*, grant: Any, enrollment_ids: list[int], actor: User) -> Any:
-    """Replace a manual grant's targets, reactivating it if needed."""
+def update_observer_targets(*, grant: Any, enrollment_ids: list[int], actor: User) -> Any:
+    """Replace a grant's staff-selected targets within its lifecycle rules.
+
+    Manual grants remain instructor-owned and editing an inactive manual grant
+    reactivates it. Provider grants are lifecycle-owned by roster sync: an
+    inactive provider row cannot be reactivated locally, but an active row's
+    target list is staff-managed and roster sync never overwrites it.
+    """
     from apps.courses.models import CourseObserverGrant, CourseObserverTarget
 
     with transaction.atomic():
@@ -835,17 +841,23 @@ def update_manual_observer(*, grant: Any, enrollment_ids: list[int], actor: User
             .select_related("course")
             .get(pk=grant.pk)
         )
-        if locked.source != CourseObserverGrant.Source.MANUAL:
+        if (
+            locked.source == CourseObserverGrant.Source.PROVIDER
+            and locked.state != CourseObserverGrant.State.ACTIVE
+        ):
             raise exceptions.ValidationError(
-                {"detail": "Only manually added observer access can be edited."}
+                {"detail": "Inactive LMS observer access cannot be edited locally."}
             )
-        targets = _observer_target_enrollments(locked.course, enrollment_ids)
+        targets = _observer_target_enrollments(locked.course, enrollment_ids, allow_empty=True)
         locked.targets.all().delete()
         CourseObserverTarget.objects.bulk_create(
             [CourseObserverTarget(grant=locked, enrollment=enrollment) for enrollment in targets]
         )
         action = locked.events.model.Action.UPDATED
-        if locked.state != CourseObserverGrant.State.ACTIVE:
+        if (
+            locked.source == CourseObserverGrant.Source.MANUAL
+            and locked.state != CourseObserverGrant.State.ACTIVE
+        ):
             locked.state = CourseObserverGrant.State.ACTIVE
             locked.save(update_fields=["state", "updated_at"])
             action = locked.events.model.Action.REACTIVATED
@@ -875,11 +887,14 @@ def revoke_manual_observer(*, grant: Any, actor: User) -> Any:
 def sync_provider_observer(
     *, course: Course, connection: Any, provider_user: Any, now: Any
 ) -> bool:
-    """Provision/update one provider-backed course-wide observer grant.
+    """Provision/update one provider-backed explicitly targeted observer grant.
 
-    Provider login IDs are accepted as account emails only when they are
-    syntactically valid email addresses. Invalid values deliberately do not
-    create access. Returns whether a usable grant exists after the attempt.
+    The synchronized provider role controls only the grant identity/lifecycle;
+    it starts with no target students and roster sync never replaces the
+    staff-managed target list. Provider login IDs are accepted as account
+    emails only when they are syntactically valid email addresses. Invalid
+    values deliberately do not create access. Returns whether a usable grant
+    exists after the attempt.
     """
     from django.core.exceptions import ValidationError as DjangoValidationError
     from django.core.validators import validate_email
@@ -918,7 +933,6 @@ def sync_provider_observer(
     elif grant.state != CourseObserverGrant.State.ACTIVE or grant.user_id != user.pk:
         action = grant.events.model.Action.REACTIVATED
     grant.user = user
-    grant.observe_all = True
     grant.state = CourseObserverGrant.State.ACTIVE
     grant.provider_name = provider_user.name[:255]
     grant.last_synced_at = now

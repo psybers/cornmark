@@ -333,13 +333,14 @@ class CourseMemberRemoval(models.Model):
 
 
 class CourseObserverGrant(models.Model):
-    """Course-scoped delegated read access to learner-facing data (ADR 0137).
+    """Course-scoped delegated read access to learner-facing data (ADRs 0137/0143).
 
-    Manual grants carry explicit target enrollments. Provider-backed grants
-    mirror a normalized LMS observer role and use ``observe_all=True`` for
-    the approved course-wide semantics. A grant never confers staff or
-    student write authority; request-time authorization interprets it as
-    read-only delegated context only.
+    Both manual and provider-backed grants carry explicit target enrollments.
+    Provider-backed rows mirror a normalized LMS observer role's identity and
+    lifecycle, but course instructors choose which students — if any — the
+    observer may view. A grant never confers staff or student write authority;
+    request-time authorization interprets it as read-only delegated context
+    only.
     """
 
     class Source(models.TextChoices):
@@ -354,7 +355,6 @@ class CourseObserverGrant(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="observer_grants")
     source = models.CharField(max_length=20, choices=Source.choices)
     state = models.CharField(max_length=20, choices=State.choices, default=State.ACTIVE)
-    observe_all = models.BooleanField(default=False)
     connection = models.ForeignKey(
         "lms.LmsConnection",
         on_delete=models.CASCADE,
@@ -399,7 +399,7 @@ class CourseObserverGrant(models.Model):
 
 
 class CourseObserverTarget(models.Model):
-    """One explicit student target of a manual observer grant."""
+    """One explicit student target of an observer grant."""
 
     grant = models.ForeignKey(CourseObserverGrant, on_delete=models.CASCADE, related_name="targets")
     enrollment = models.ForeignKey(
