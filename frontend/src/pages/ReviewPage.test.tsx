@@ -437,7 +437,7 @@ describe("ReviewPage", () => {
     expect(screen.getByText("Export preview")).toBeInTheDocument();
     expect(screen.getAllByText(/fake: ext-1/).length).toBeGreaterThan(0);
     expect(
-      screen.getByText(/Export scope now: write count is 2 approved learner grade totals at revision 3/),
+      screen.getByText(/Export scope now: approved-total count is 2 approved learner grade totals at revision 3/),
     ).toBeInTheDocument();
     expect(
       screen.getByText(/Writes are limited to the approved fully graded rows shown in the score snapshot/),
@@ -643,7 +643,7 @@ describe("ReviewPage", () => {
     });
     fireEvent.click(button);
     expect(
-      screen.getByText(/Export 2 approved learner grade totals — the current write count/),
+      screen.getByText(/Export 2 approved learner grade totals — the current approved-total count/),
     ).toBeInTheDocument();
     expect(
       screen.getByText(/Writes are limited to those approved fully graded rows/),
@@ -969,7 +969,7 @@ describe("ReviewPage", () => {
     renderApp();
 
     await screen.findByRole("button", { name: "Release grades to learners" });
-    expect(screen.getByText("Exportable approved totals")).toBeInTheDocument();
+    expect(screen.getByText("Approved-total count")).toBeInTheDocument();
     expect(
       screen.getByText(/Export scope now: approved-total count is 2 approved learner\/group grade totals/),
     ).toBeInTheDocument();

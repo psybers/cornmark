@@ -413,14 +413,14 @@ export function ReviewPage() {
       ? `Preview matches current review revision ${preview.grading_revision}`
       : `Preview revision ${preview.grading_revision}; current review revision ${approval?.grading_revision ?? "unknown"}`
     : "Preview unavailable";
-  const exportWriteCount = preview?.students.length ?? 0;
-  const exportWriteLabel = isPdfAssignment
-    ? countLabel(exportWriteCount, "approved learner/group grade total")
-    : countLabel(exportWriteCount, "approved learner grade total");
-  // Scanned exams have one learner write per approved total. Grouped PDF
-  // submissions fan one approved total out to member writes, so the existing
-  // preview row count is an approved-total count rather than a write count.
-  const exportCountTerm = isPdfAssignment ? "approved-total count" : "write count";
+  const exportApprovedTotalCount = preview?.students.length ?? 0;
+  const exportApprovedTotalLabel = isPdfAssignment
+    ? countLabel(exportApprovedTotalCount, "approved learner/group grade total")
+    : countLabel(exportApprovedTotalCount, "approved learner grade total");
+  // Preview rows are approved totals, not guaranteed external writes: grouped
+  // PDF totals fan out to members, and manual/non-LMS roster people can end
+  // NOT_SENT without a provider write.
+  const exportCountTerm = "approved-total count";
   const exportScopeCounts = preview?.counts ?? counts;
   const fullyGradedLabel = countLabel(data.complete_count, "fully graded submission");
   const incompleteLabel = countLabel(counts.incomplete, "incomplete submission");
@@ -745,10 +745,10 @@ export function ReviewPage() {
           </div>
           <div className="rounded border border-slate-200 bg-slate-50 px-3 py-2">
             <dt className="text-xs font-semibold uppercase tracking-wide text-slate-600">
-              {isPdfAssignment ? "Exportable approved totals" : "Export write count"}
+              Approved-total count
             </dt>
             <dd className="mt-1 text-sm text-slate-900">
-              {preview ? exportWriteLabel : "Unavailable until the preview loads"}
+              {preview ? exportApprovedTotalLabel : "Unavailable until the preview loads"}
             </dd>
           </div>
         </dl>
@@ -907,7 +907,7 @@ export function ReviewPage() {
                   )}
                 </p>
                 <p>
-                  Export scope now: {exportCountTerm} is {exportWriteLabel} at revision{" "}
+                  Export scope now: {exportCountTerm} is {exportApprovedTotalLabel} at revision{" "}
                   {preview.grading_revision}.
                 </p>
                 <p>
@@ -967,7 +967,7 @@ export function ReviewPage() {
                   description={
                     <div className="space-y-2">
                       <p>
-                        Export {exportWriteLabel} — the current {exportCountTerm} — to{" "}
+                        Export {exportApprovedTotalLabel} — the current {exportCountTerm} — to{" "}
                         {preview?.destination ? <strong>{preview.destination.name}</strong> : "the linked LMS assignment"}?
                         This uses the totals approved for review revision{" "}
                         {preview?.grading_revision ?? approval.grading_revision}.
