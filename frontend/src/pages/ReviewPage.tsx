@@ -117,7 +117,7 @@ function blockerPresentation(
       linkLabel: label,
       summary: "scan splitting failed",
       nextStep:
-        "Open the scan batch and read the splitting error. Correct the scan if needed, then upload the complete PDF again from the Batches page; re-uploading a failed batch retries splitting.",
+        "Open the scan batch and read the splitting error. If the scan itself is unchanged and the failure was transient, re-upload the identical PDF to retry splitting. If you replace it with a corrected scan, delete the failed batch after the replacement is in place; if deletion is refused because packets were confirmed, unconfirm those packets first. Otherwise the original failed batch continues to block approval.",
     };
   }
   return {

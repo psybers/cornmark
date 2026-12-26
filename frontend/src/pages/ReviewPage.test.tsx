@@ -602,6 +602,9 @@ describe("ReviewPage", () => {
     expect(
       screen.getByText(/Next step: Open the scan batch and read the splitting error/),
     ).toBeInTheDocument();
+    expect(screen.getByText(/re-upload the identical PDF to retry splitting/)).toBeInTheDocument();
+    expect(screen.getByText(/delete the failed batch after the replacement is in place/)).toBeInTheDocument();
+    expect(screen.getByText(/original failed batch continues to block approval/)).toBeInTheDocument();
 
     const packetLink = screen.getByRole("link", { name: "Batch 2, packet 1" });
     expect(packetLink).toHaveAttribute(

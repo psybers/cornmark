@@ -11,7 +11,7 @@ Upload scanned exam PDFs from the assignment's **Batches** page — no version s
 
 When the exam has multiple template versions, CornMark reads the version marker during upload: a unique match that fits the scan starts splitting immediately, while an ambiguous, missing, or page-count-incompatible match creates a held batch. Open the batch and choose a version to start splitting; the batch version can still be changed before packets exist. The batch version locks once packets exist, but batch and packet page order can still be corrected before matching.
 
-Batches that are still queued/processing — or failed mid-split — block review and export until they resolve. Unconfirmed packets do **not** block those steps: they're simply ignored for grading. Opening a batch stores its database identifier in the page URL as `?batch=<id>`, so staff can share a direct link to that batch detail.
+Batches that are still queued/processing — or failed mid-split — block review and export until they resolve. Unconfirmed packets do **not** block those steps: they're simply ignored for grading. For a transient failure with an unchanged scan, re-uploading the identical PDF retries that failed batch. A corrected scan has different bytes and creates a new batch, so delete the original failed batch once the replacement is in place; if deletion is refused because packets were confirmed, unconfirm those packets first. Opening a batch stores its database identifier in the page URL as `?batch=<id>`, so staff can share a direct link to that batch detail.
 
 ![Scan batches page](images/scan-batches.png)
 

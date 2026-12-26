@@ -87,8 +87,10 @@ function stubApi(
     crops?: unknown[];
     packets?: (typeof PACKET)[];
     pageSize?: number;
+    totalCount?: number;
     onBulkMatch?: (body: unknown) => void;
     bulkResponse?: unknown;
+    onPacketRequest?: (url: string) => Promise<void>;
   } = {},
 ) {
   vi.stubGlobal(
@@ -165,26 +167,27 @@ function stubApi(
       }
       if (url.includes("/exam-packets/")) {
         const all = opts.packets ?? [PACKET];
-        const params = new URL(url, "https://cornmark.test").searchParams;
-        const batch = params.get("batch");
-        const packetNumber = params.get("packet_number");
-        const filtered = all.filter(
-          (packet) =>
-            (!batch || packet.batch_id === Number(batch)) &&
-            (!packetNumber || packet.packet_index + 1 === Number(packetNumber)),
-        );
-        const pageSize = opts.pageSize ?? filtered.length;
-        const page = Number(params.get("page") ?? "1");
-        const start = (page - 1) * pageSize;
-        const results = filtered.slice(start, start + pageSize);
-        return Promise.resolve(
-          jsonResponse({
-            count: filtered.length,
+        const respond = () => {
+          const params = new URL(url, "https://cornmark.test").searchParams;
+          const batch = params.get("batch");
+          const packetNumber = params.get("packet_number");
+          const filtered = all.filter(
+            (packet) =>
+              (!batch || packet.batch_id === Number(batch)) &&
+              (!packetNumber || packet.packet_index + 1 === Number(packetNumber)),
+          );
+          const pageSize = opts.pageSize ?? filtered.length;
+          const page = Number(params.get("page") ?? "1");
+          const start = (page - 1) * pageSize;
+          const results = filtered.slice(start, start + pageSize);
+          return jsonResponse({
+            count: opts.totalCount ?? filtered.length,
             next: start + pageSize < filtered.length ? "next" : null,
             previous: page > 1 ? "previous" : null,
             results,
-          }),
-        );
+          });
+        };
+        return (opts.onPacketRequest?.(url) ?? Promise.resolve()).then(respond);
       }
       return Promise.resolve(
         jsonResponse(
@@ -269,6 +272,51 @@ describe("VerifyMatchesPage shareable batch and packet filters", () => {
     expect(screen.getByText(/not upload-order positions/)).toBeInTheDocument();
   });
 
+  it("ignores a stale unfiltered response after the batch filter changes", async () => {
+    let releaseInitial!: () => void;
+    const initialGate = new Promise<void>((resolve) => {
+      releaseInitial = resolve;
+    });
+    let initialRequestSeen = false;
+    stubApi({
+      packets: filterPackets,
+      onPacketRequest: (url) => {
+        const hasBatch = new URL(url, "https://cornmark.test").searchParams.has("batch");
+        if (!hasBatch && !initialRequestSeen) {
+          initialRequestSeen = true;
+          return initialGate;
+        }
+        return Promise.resolve();
+      },
+    });
+    const user = userEvent.setup();
+    renderApp();
+
+    const batchSelect = await screen.findByLabelText("Batch");
+    await screen.findByRole("option", { name: /Batch 1/ });
+    await user.selectOptions(batchSelect, "1");
+    expect(await screen.findByRole("heading", { name: /Packet 1/ })).toBeInTheDocument();
+
+    releaseInitial();
+    await waitFor(() => {
+      expect(screen.queryByRole("heading", { name: /Packet 3/ })).not.toBeInTheDocument();
+    });
+    expect(screen.getByRole("heading", { name: /Packet 1/ })).toBeInTheDocument();
+  });
+
+  it("keeps fast multi-character student search input responsive while the URL catches up", async () => {
+    stubApi({ packets: filterPackets });
+    const user = userEvent.setup();
+    renderApp();
+
+    const search = await screen.findByLabelText("Search confirmed student");
+    search.focus();
+    await user.keyboard("Alice");
+
+    expect(search).toHaveValue("Alice");
+    expect(search).toHaveFocus();
+  });
+
   it("applies visible batch and packet-jump controls, including Enter-key packet submission", async () => {
     stubApi({ packets: filterPackets });
     const user = userEvent.setup();
@@ -339,7 +387,7 @@ describe("VerifyMatchesPage cross-page selection", () => {
       packet_index: 1,
       match_version: 3,
     };
-    stubApi({ packets: [PACKET, secondPacket], pageSize: 1 });
+    stubApi({ packets: [PACKET, secondPacket], pageSize: 1, totalCount: 51 });
     const user = userEvent.setup();
     renderApp();
 
@@ -432,6 +480,7 @@ describe("VerifyMatchesPage cross-page selection", () => {
     stubApi({
       packets: [suggestedPacket, secondPacket],
       pageSize: 1,
+      totalCount: 51,
       onBulkMatch: (body) => {
         bulkBody = body;
       },
@@ -486,6 +535,7 @@ describe("VerifyMatchesPage cross-page selection", () => {
     stubApi({
       packets: [suggestedPacket, secondPacket],
       pageSize: 1,
+      totalCount: 51,
       bulkResponse: {
         results: [{ packet_id: 11, ok: false, conflict: true }],
         applied: 0,

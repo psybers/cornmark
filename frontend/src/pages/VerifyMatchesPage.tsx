@@ -26,6 +26,7 @@ import {
   type ScanBatch,
 } from "../api/client";
 import { HelpLink } from "../components/HelpLink";
+import { MatrixPagination } from "../components/MatrixPagination";
 import { InkToggle } from "../components/InkToggle";
 import { NewTabLink } from "../components/NewTabLink";
 import { PdfPageThumb } from "../components/PdfPageThumb";
@@ -73,8 +74,6 @@ export function VerifyMatchesPage() {
   const [isStaff, setIsStaff] = useState(false);
   const [packets, setPackets] = useState<ExamPacketMatch[]>([]);
   const [count, setCount] = useState(0);
-  const [hasNext, setHasNext] = useState(false);
-  const [hasPrev, setHasPrev] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
   const status = STATUS_FILTERS.some((f) => f.value === searchParams.get("status"))
     ? searchParams.get("status") ?? ""
@@ -85,6 +84,8 @@ export function VerifyMatchesPage() {
     ? searchParams.get("suggestion") ?? ""
     : "";
   const q = searchParams.get("q") ?? "";
+  const [queryInput, setQueryInput] = useState(q);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const batchParam = searchParams.get("batch") ?? "";
   const batch = /^\d+$/.test(batchParam) && Number(batchParam) > 0
     ? Number(batchParam)
@@ -121,10 +122,13 @@ export function VerifyMatchesPage() {
   const [bulkDetails, setBulkDetails] = useState<
     BulkMatchResponse["results"] | null
   >(null);
+  const packetLoadRequestRef = useRef(0);
 
   const load = useCallback(
     async (silent = false) => {
       if (!courseId || !aid) return;
+      const requestId = packetLoadRequestRef.current + 1;
+      packetLoadRequestRef.current = requestId;
       if (!silent) setLoading(true);
       try {
         const [res, ver] = await Promise.all([
@@ -141,17 +145,21 @@ export function VerifyMatchesPage() {
             () => ({ ok: false as const, v: null }),
           ),
         ]);
+        if (packetLoadRequestRef.current !== requestId) return;
         setVerification(ver.ok ? ver.v : null);
         setVerificationError(!ver.ok);
         setPackets(res.results);
         setCount(res.count);
-        setHasNext(res.next !== null);
-        setHasPrev(res.previous !== null);
         setError(null);
       } catch (e) {
-        setError(e instanceof ApiError ? e.message : "Failed to load packets.");
+        if (packetLoadRequestRef.current === requestId) {
+          setError(e instanceof ApiError ? e.message : "Failed to load packets.");
+        }
       } finally {
-        if (!silent) setLoading(false);
+        // A silent poll that supersedes a visible load still fetches the same
+        // current filter state, so it must clear that load's pending state;
+        // otherwise the superseded visible request could leave loading stuck.
+        if (packetLoadRequestRef.current === requestId) setLoading(false);
       }
     },
     [courseId, aid, status, batch, packetNumber, suggestion, q, page],
@@ -190,6 +198,15 @@ export function VerifyMatchesPage() {
       setPacketInput(packetNumberText);
     }
   }, [navigationType, packetNumberText]);
+
+  useEffect(() => {
+    // The visible draft must stay responsive while replace-only router
+    // navigations catch up; synchronize external URL/history changes without
+    // overwriting focused multi-character keyboard input.
+    if (navigationType === "POP" || document.activeElement !== searchInputRef.current) {
+      setQueryInput(q);
+    }
+  }, [navigationType, q]);
 
   useEffect(() => {
     if (!courseId || !aid) return;
@@ -399,7 +416,7 @@ export function VerifyMatchesPage() {
                 key={f.value}
                 type="button"
                 aria-pressed={status === f.value}
-                onClick={() => changeFilter(f.value, q)}
+                onClick={() => changeFilter(f.value, queryInput)}
                 className={`rounded px-3 py-1 text-sm ${
                   status === f.value
                     ? "bg-sky-700 text-white"
@@ -456,8 +473,12 @@ export function VerifyMatchesPage() {
           <input
             type="search"
             placeholder="Search confirmed student…"
-            value={q}
-            onChange={(e) => changeFilter(status, e.target.value)}
+            ref={searchInputRef}
+            value={queryInput}
+            onChange={(e) => {
+              setQueryInput(e.target.value);
+              changeFilter(status, e.target.value);
+            }}
             className="rounded border border-slate-300 px-2 py-1 text-sm"
             aria-label="Search confirmed student"
           />
@@ -478,15 +499,17 @@ export function VerifyMatchesPage() {
               variant="secondary"
               size="sm"
               type="button"
-              onClick={() =>
+              onClick={() => {
+                setQueryInput("");
+                setPacketInput("");
                 updateFilterParams({
                   status: null,
                   suggestion: null,
                   q: null,
                   batch: null,
                   packet_number: null,
-                })
-              }
+                });
+              }}
             >
               Clear filters
             </Button>
@@ -766,21 +789,12 @@ export function VerifyMatchesPage() {
       </div>
 
 
-      <div className="flex items-center gap-3 text-sm">
-        <Button variant="secondary" size="sm"
-          disabled={!hasPrev}
-          onClick={() => updatePage(Math.max(1, page - 1))}
-        >
-          ← Prev
-        </Button>
-        <span>Page {page}</span>
-        <Button variant="secondary" size="sm"
-          disabled={!hasNext}
-          onClick={() => updatePage(page + 1)}
-        >
-          Next →
-        </Button>
-      </div>
+      <MatrixPagination
+        page={page}
+        count={count}
+        itemLabel="packets"
+        onPageChange={updatePage}
+      />
       {selectedPackets.length > 0 && isStaff ? <div className="h-40" /> : null}
     </div>
   );

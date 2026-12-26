@@ -1321,17 +1321,23 @@ class ExamPacketListView(generics.ListAPIView[ExamPacket]):
         if status_filter in PacketStatus.values:
             qs = qs.filter(status=status_filter)
         batch_id = self.request.query_params.get("batch")
-        if batch_id and batch_id.isdigit():
+        if batch_id and batch_id.isascii() and batch_id.isdigit():
             qs = qs.filter(batch_id=int(batch_id))
         packet_number = self.request.query_params.get("packet_number")
         if packet_number is not None:
-            if not packet_number.isdigit() or len(packet_number) > 10 or int(packet_number) < 1:
+            if (
+                not packet_number.isascii()
+                or not packet_number.isdigit()
+                or len(packet_number) > 10
+                or int(packet_number) < 1
+            ):
                 raise exceptions.ValidationError({"packet_number": "Enter a positive integer."})
             value = int(packet_number)
             # Packet numbers are one-based in staff workflows; packet_index is
             # the zero-based storage field used for page-order calculations.
-            # Values beyond the database integer range cannot match a row.
-            qs = qs.none() if value > 2_147_483_647 else qs.filter(packet_index=value - 1)
+            # The largest storable positive index is 2_147_483_647, so the
+            # largest meaningful one-based packet number is one greater.
+            qs = qs.none() if value > 2_147_483_648 else qs.filter(packet_index=value - 1)
         q = (self.request.query_params.get("q") or "").strip()
         if q:
             # See CourseRosterView: with anonymous grading on, only the
