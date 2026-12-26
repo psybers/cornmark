@@ -1,5 +1,6 @@
 """P20-01 PDF-assignment tests: profile invariants, effective window, API authz."""
 
+import json
 from datetime import timedelta
 from decimal import Decimal
 
@@ -652,3 +653,81 @@ def test_learner_exam_list_excludes_pdf_assignment(
     resp = client.get(f"/api/v1/learner/courses/{course.pk}/exams/")
     assert resp.status_code == 200
     assert all(int(row["id"]) != assignment.pk for row in resp.json())
+
+
+def test_patch_unlinked_pdf_assignment_max_points(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    pdf: PdfAssignment,
+    instructor: User,
+    members: None,
+) -> None:
+    assignment.lms_linked = False
+    assignment.save(update_fields=["lms_linked"])
+    client.force_login(instructor)
+
+    response = client.patch(
+        _detail(course, pdf),
+        data=json.dumps({"points_possible": "12.5", "expected_revision": pdf.revision}),
+        content_type="application/json",
+    )
+
+    assert response.status_code == 200, response.content
+    assert response.json()["points_possible"] == "12.50"
+    assert response.json()["lms_linked"] is False
+    assignment.refresh_from_db()
+    assert assignment.points_possible == Decimal("12.50")
+
+
+def test_patch_linked_pdf_assignment_max_points_rejected(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    pdf: PdfAssignment,
+    instructor: User,
+    members: None,
+) -> None:
+    client.force_login(instructor)
+    response = client.patch(
+        _detail(course, pdf),
+        data=json.dumps({"points_possible": "12.50", "expected_revision": pdf.revision}),
+        content_type="application/json",
+    )
+
+    assert response.status_code == 400, response.content
+    assert "points_possible" in response.json()["field_errors"]
+    assignment.refresh_from_db()
+    assert assignment.points_possible == Decimal("10.00")
+
+
+def test_ta_pdf_max_points_follows_grading_setup_policy(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    pdf: PdfAssignment,
+    ta: User,
+    members: None,
+) -> None:
+    assignment.lms_linked = False
+    assignment.save(update_fields=["lms_linked"])
+    client.force_login(ta)
+
+    response = client.patch(
+        _detail(course, pdf),
+        data=json.dumps({"points_possible": "11.00", "expected_revision": pdf.revision}),
+        content_type="application/json",
+    )
+    assert response.status_code == 403, response.content
+
+    assignment.grading_setup_edit_policy = "all_staff"
+    assignment.save(update_fields=["grading_setup_edit_policy"])
+    pdf.refresh_from_db()
+    response = client.patch(
+        _detail(course, pdf),
+        data=json.dumps({"points_possible": "11.00", "expected_revision": pdf.revision}),
+        content_type="application/json",
+    )
+    assert response.status_code == 200, response.content
+    assignment.refresh_from_db()
+    assert assignment.points_possible == Decimal("11.00")

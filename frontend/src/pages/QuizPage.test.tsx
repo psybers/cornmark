@@ -30,6 +30,7 @@ const QUIZ = {
   assignment_name: "Chapter 3 quiz",
   external_assignment_id: "ext-5",
   points_possible: "20.00",
+  lms_linked: true,
   lms_open_at: null,
   lms_due_at: "2026-03-01T06:59:00Z",
   open_at: null,
@@ -176,6 +177,39 @@ describe("QuizPage", () => {
       expect(unpublish?.body).toEqual({ expected_revision: 3 });
     });
     expect(await screen.findByRole("button", { name: "Publish quiz" })).toBeInTheDocument();
+  });
+
+  it("edits max points for an unlinked quiz", async () => {
+    const requests = stubFetch({ ...QUIZ, lms_linked: false });
+    renderPage();
+
+    const input = await screen.findByLabelText("Max points");
+    expect(input).not.toHaveAttribute("readonly");
+    fireEvent.change(input, { target: { value: "24.50" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
+
+    await waitFor(() => {
+      const patch = requests.find(
+        (r) => r.url === "/api/v1/courses/1/quizzes/7/" && r.method === "PATCH",
+      );
+      expect(patch?.body).toMatchObject({ points_possible: "24.50" });
+    });
+  });
+
+  it("keeps max points read-only for a linked quiz", async () => {
+    const requests = stubFetch();
+    renderPage();
+
+    const input = await screen.findByLabelText("LMS max points");
+    expect(input).toHaveAttribute("readonly");
+    fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
+
+    await waitFor(() => {
+      const patch = requests.find(
+        (r) => r.url === "/api/v1/courses/1/quizzes/7/" && r.method === "PATCH",
+      );
+      expect(patch?.body as Record<string, unknown>).not.toHaveProperty("points_possible");
+    });
   });
 
   it("saves and clears the optional time limit", async () => {

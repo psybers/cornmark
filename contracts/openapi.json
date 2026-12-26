@@ -10700,7 +10700,7 @@
         "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/next-ungraded/": {
             "get": {
                 "operationId": "courses_assignments_grading_next_ungraded_retrieve",
-                "description": "GET the advisory next-ungraded target (members read).\n\n``question_id`` scopes to one scored leaf; omitted, returns the\nfirst queue submission's first ungraded leaf without an active\nclaim by another grader. ``exhausted`` means no unclaimed target\nremains; ``claimed_ungraded_count`` reports how much ungraded work\nwas skipped because of other graders' active soft claims. Claims\nare advisory only and never lock direct grading or result saves.",
+                "description": "GET the advisory next-ungraded target (members read).\n\n``question_id`` scopes to one scored leaf; omitted, returns the\nfirst queue submission's first ungraded leaf without an active\nclaim by another grader. At head-of-queue matrix entry points,\nunfinished cells actively claimed by the caller are prioritized —\nincluding jointly claimed cells — so interrupted work can be finished;\nworkspace searches using ``after_version_id`` keep cyclic forward order.\n``exhausted``\nmeans no unclaimed target remains; ``claimed_ungraded_count`` reports\nhow much ungraded work was skipped because of other graders' active\nsoft claims. Claims are advisory only and never lock direct grading or\nresult saves.",
                 "parameters": [
                     {
                         "in": "query",
@@ -44724,6 +44724,14 @@
                         "type": "integer",
                         "readOnly": true,
                         "nullable": true
+                    },
+                    "points_possible": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "lms_linked": {
+                        "type": "boolean",
+                        "readOnly": true
                     }
                 },
                 "required": [
@@ -44731,6 +44739,8 @@
                     "course_regrade_request_window_unlimited",
                     "effective_days",
                     "effective_kind",
+                    "lms_linked",
+                    "points_possible",
                     "regrade_request_window_days",
                     "regrade_request_window_unlimited"
                 ]
@@ -45032,6 +45042,10 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "lms_linked": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
                     "state": {
                         "enum": [
                             "draft",
@@ -45196,6 +45210,7 @@
                     "late_acceptance_deadline",
                     "late_cutoff_at",
                     "late_penalty",
+                    "lms_linked",
                     "manual_criteria",
                     "open_at",
                     "points_possible",
@@ -50918,6 +50933,10 @@
                         "type": "boolean",
                         "readOnly": true
                     },
+                    "lms_linked": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
                     "supports_answer_groups": {
                         "type": "boolean",
                         "readOnly": true
@@ -50925,6 +50944,7 @@
                 },
                 "required": [
                     "grading_started",
+                    "lms_linked",
                     "published_at",
                     "published_by_email",
                     "questions",
@@ -51585,6 +51605,11 @@
                     },
                     "regrade_request_window_unlimited": {
                         "type": "boolean"
+                    },
+                    "points_possible": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,6}(?:\\.\\d{0,2})?$"
                     }
                 }
             },
@@ -51857,6 +51882,11 @@
                     "expected_revision": {
                         "type": "integer",
                         "minimum": 0
+                    },
+                    "points_possible": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,6}(?:\\.\\d{0,2})?$"
                     }
                 }
             },
@@ -51935,6 +51965,11 @@
                     "expected_revision": {
                         "type": "integer",
                         "minimum": 0
+                    },
+                    "points_possible": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,6}(?:\\.\\d{0,2})?$"
                     },
                     "language": {
                         "type": "string",
@@ -52118,6 +52153,11 @@
                     "expected_revision": {
                         "type": "integer",
                         "minimum": 0
+                    },
+                    "points_possible": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,6}(?:\\.\\d{0,2})?$"
                     }
                 }
             },
@@ -52323,6 +52363,10 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "lms_linked": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
                     "lms_open_at": {
                         "type": "string",
                         "format": "date-time",
@@ -52451,6 +52495,7 @@
                     "late_cutoff_at",
                     "late_penalty",
                     "lms_due_at",
+                    "lms_linked",
                     "lms_open_at",
                     "open_at",
                     "points_possible",
@@ -53525,6 +53570,10 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "lms_linked": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
                     "state": {
                         "enum": [
                             "draft",
@@ -53612,6 +53661,7 @@
                     "group_submissions",
                     "id",
                     "language",
+                    "lms_linked",
                     "open_at",
                     "points_match",
                     "points_possible",
@@ -54840,6 +54890,10 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "lms_linked": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
                     "lms_open_at": {
                         "type": "string",
                         "format": "date-time",
@@ -54964,6 +55018,7 @@
                     "late_cutoff_at",
                     "late_penalty",
                     "lms_due_at",
+                    "lms_linked",
                     "lms_open_at",
                     "open_at",
                     "paginate_by_group",

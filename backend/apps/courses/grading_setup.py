@@ -51,3 +51,29 @@ def require_grading_setup_editor(
             "The current grading-setup policy allows only course instructors "
             "to edit outlines and rubrics."
         )
+
+
+def can_edit_local_max_points(
+    *, membership: "CourseMember", course: "Course", assignment: "Assignment"
+) -> bool:
+    """Whether this staff member may edit an unlinked assignment maximum.
+
+    Quiz and code-project configuration is deliberately staff-wide, so their
+    maximum follows that boundary. Scanned exams and PDF assignments use the
+    shared outline/rubric pipeline, so their maximum follows grading setup.
+    """
+    if membership.role not in (membership.Role.INSTRUCTOR, membership.Role.TA):
+        return False
+    if hasattr(assignment, "quiz") or hasattr(assignment, "code_project"):
+        return True
+    return can_edit_grading_setup(membership=membership, course=course, assignment=assignment)
+
+
+def require_local_max_points_editor(
+    *, membership: "CourseMember", course: "Course", assignment: "Assignment"
+) -> None:
+    """Raise 403 when this staff member may not edit local maximum points."""
+    if not can_edit_local_max_points(membership=membership, course=course, assignment=assignment):
+        raise exceptions.PermissionDenied(
+            "The current permissions do not allow you to change assignment max points."
+        )

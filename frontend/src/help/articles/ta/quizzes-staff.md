@@ -17,7 +17,7 @@ When LMS assignment metadata changes, review prompts on the quizzes page let you
 
 ## Questions
 
-The **Outline** page authors groups and leaf questions in all eight types: short answer, essay, numeric, file upload, multiple choice, ordering, matching, and true/false. Leaves carry expected-answer configuration where the type supports one, points, Markdown bodies, and private images. Publishing requires the leaf total to match the LMS maximum; the tree locks while published and permanently once attempts exist. See [Quiz questions and the outline](quiz-questions.md).
+The **Outline** page authors groups and leaf questions in all eight types: short answer, essay, numeric, file upload, multiple choice, ordering, matching, and true/false. Leaves carry expected-answer configuration where the type supports one, points, Markdown bodies, and private images. Publishing requires the leaf total to match the assignment maximum; the tree locks while published and permanently once attempts exist. See [Quiz questions and the outline](quiz-questions.md).
 
 ## Attempts and submissions
 

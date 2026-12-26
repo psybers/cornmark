@@ -14,11 +14,12 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.accounts.models import User
-from apps.assignments.services import POINT_QUANTUM, leaf_questions_in_outline_order
+from apps.assignments.services import leaf_questions_in_outline_order
 from apps.courses import regrade_windows
 from apps.grading import services as grading_services
 from apps.grading.models import GradingResult
 from apps.grading.services import ZERO
+from apps.lms.assignment_points import POINT_QUANTUM
 from apps.lms.models import Enrollment, Submission
 from apps.pdfassignments import answer_crops, uploads
 from apps.pdfassignments.models import PdfAssignment, PdfAssignmentGradeRelease

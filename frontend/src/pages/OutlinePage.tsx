@@ -726,6 +726,7 @@ export function OutlinePage({
   const canEdit = canAuthorSetup && !published;
   const canAmendRubrics = canAuthorSetup && published && gradingStarted;
   const s = outline.summary;
+  const maximumLabel = outline.lms_linked ? "LMS maximum" : "max points";
   const missingPoints = outline.questions.filter(
     (q) => q.descendant_count === 0 && q.points === null,
   ).length;
@@ -751,7 +752,7 @@ export function OutlinePage({
           ) : null}
         </div>
         <p className="mt-1 text-sm text-slate-600">
-          Leaf total <strong>{formatPoints(s.leaf_total)}</strong> / LMS maximum{" "}
+          Leaf total <strong>{formatPoints(s.leaf_total)}</strong> / {maximumLabel}{" "}
           <strong>{s.points_possible ? formatPoints(s.points_possible) : "—"}</strong>
           {s.points_match ? " — totals match" : " — totals differ"}
           {!canEdit ? (published ? " (published — unpublish to edit)" : " (read-only)") : ""}
@@ -784,7 +785,7 @@ export function OutlinePage({
           : s.leaf_count === 0
             ? "Add at least one leaf question with points to complete the outline."
             : !s.points_match
-              ? `Leaf total ${formatPoints(s.leaf_total)} does not match the LMS maximum ${s.points_possible ? formatPoints(s.points_possible) : "—"}; it must match before publishing.`
+              ? `Leaf total ${formatPoints(s.leaf_total)} does not match the ${maximumLabel} ${s.points_possible ? formatPoints(s.points_possible) : "—"}; it must match before publishing.`
               : `${formatCount(missingPoints, "leaf question")} ${missingPoints === 1 ? "has" : "have"} no points; every leaf needs points before publishing.`}
       </div>
 

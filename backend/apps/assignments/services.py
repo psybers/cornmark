@@ -27,11 +27,14 @@ from apps.assignments.models import (
 )
 from apps.courses import regrade_windows
 from apps.courses.models import Course
+from apps.lms.assignment_points import (
+    MAX_POINTS,
+    POINT_QUANTUM,
+    update_unlinked_assignment_points_possible,
+)
 from apps.lms.models import Assignment
 from config.exceptions import ConflictError
 
-POINT_QUANTUM = Decimal("0.01")
-MAX_POINTS = Decimal("999999.99")
 ZERO = Decimal("0")
 
 # Parked positions must exceed any real sibling index (groups are far
@@ -68,6 +71,14 @@ def _lock_assignment(assignment: Assignment) -> None:
     Assignment.objects.select_for_update().get(pk=assignment.pk)
 
 
+def _lock_quiz_or_project_profile(assignment: Assignment) -> None:
+    """Serialize quiz/project maximum edits with learner-work creation."""
+    for relation in ("quiz", "code_project"):
+        profile = getattr(assignment, relation, None)
+        if profile is not None:
+            type(profile).objects.select_for_update().get(pk=profile.pk)
+
+
 def update_assignment_regrade_window(
     *,
     assignment: Assignment,
@@ -75,6 +86,8 @@ def update_assignment_regrade_window(
     regrade_request_window_days_set: bool = False,
     regrade_request_window_unlimited: bool | None = None,
     regrade_request_window_unlimited_set: bool = False,
+    points_possible: Any = None,
+    points_possible_set: bool = False,
 ) -> Assignment:
     """Apply the exam/assignment regrade-request window override.
 
@@ -84,6 +97,7 @@ def update_assignment_regrade_window(
     and wins over the day count while set.
     """
     with transaction.atomic():
+        _lock_quiz_or_project_profile(assignment)
         locked = Assignment.objects.select_for_update().get(pk=assignment.pk)
         fields: list[str] = []
         if regrade_request_window_days_set:
@@ -94,6 +108,12 @@ def update_assignment_regrade_window(
         if regrade_request_window_unlimited_set:
             locked.regrade_request_window_unlimited = bool(regrade_request_window_unlimited)
             fields.append("regrade_request_window_unlimited")
+        if points_possible_set:
+            updated_assignment = update_unlinked_assignment_points_possible(
+                assignment=locked,
+                points_possible=points_possible,
+            )
+            locked.points_possible = updated_assignment.points_possible
         if fields:
             locked.save(update_fields=fields)
         return locked
@@ -602,7 +622,9 @@ def outline_document(
         "points_possible": _decimal_str(possible) if possible is not None else None,
         "points_match": possible is not None and leaf_total == possible,
     }
-    summary["publish_blockers"] = _publication_blockers(flat, summary, leaf_states)
+    summary["publish_blockers"] = _publication_blockers(
+        flat, summary, leaf_states, lms_linked=assignment.lms_linked
+    )
     return flat, summary
 
 
@@ -610,12 +632,14 @@ def _publication_blockers(
     questions: list[dict[str, Any]],
     summary: dict[str, Any],
     leaf_states: dict[int, tuple[str, bool, bool]],
+    *,
+    lms_linked: bool,
 ) -> list[str]:
     """Collect publish-blocking problems (PLAN.md §3 publish rule, P05-03).
 
     A publishable setup needs at least one positive-point leaf, every
     leaf pointed and rubric-ready (manual-scored with a base score or
-    >=1 rubric item), and a leaf total exactly equal to the LMS maximum
+    >=1 rubric item), and a leaf total exactly equal to the assignment maximum
     — the Phase 4 gate's "mismatch cannot be published" plus the Phase 5
     gate's "incomplete leaves fail" criteria.
     """
@@ -645,8 +669,9 @@ def _publication_blockers(
         )
     if not summary["points_match"]:
         possible = summary["points_possible"] or "unknown"
+        maximum_label = "LMS maximum points" if lms_linked else "maximum points"
         problems.append(
-            f"leaf total {summary['leaf_total']} does not match the LMS maximum {possible}"
+            f"leaf total {summary['leaf_total']} does not match the {maximum_label} {possible}"
         )
     return problems
 

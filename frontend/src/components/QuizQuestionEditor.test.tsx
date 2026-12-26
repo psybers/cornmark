@@ -17,6 +17,7 @@ const QUIZ: Quiz = {
   assignment_name: "Chapter 3 quiz",
   external_assignment_id: "ext-5",
   points_possible: "10.00",
+  lms_linked: true,
   lms_open_at: null,
   lms_due_at: null,
   open_at: null,

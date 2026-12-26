@@ -26,6 +26,7 @@ from rest_framework import exceptions
 from apps.assignments.models import Question
 from apps.courses import regrade_windows
 from apps.courses.models import Course
+from apps.lms.assignment_points import update_unlinked_assignment_points_possible
 from apps.lms.models import Assignment, Enrollment, Submission
 from apps.pdfassignments.models import (
     PdfAssignment,
@@ -353,6 +354,8 @@ def update_pdf_assignment(
     late_cutoff_at_set: bool = False,
     late_penalty: Any = None,
     late_penalty_set: bool = False,
+    points_possible: Any = None,
+    points_possible_set: bool = False,
 ) -> PdfAssignment:
     """Apply a partial profile edit under the row lock."""
     with transaction.atomic():
@@ -384,6 +387,13 @@ def update_pdf_assignment(
                 locked.late_cutoff_at,
                 locked.late_penalty,
             )
+        if points_possible_set:
+            updated_assignment = update_unlinked_assignment_points_possible(
+                assignment=locked.assignment,
+                points_possible=points_possible,
+            )
+            locked.assignment.points_possible = updated_assignment.points_possible
+
         eff_window_days = (
             regrade_windows.validate_regrade_window_days(
                 regrade_request_window_days, field="regrade_request_window_days"

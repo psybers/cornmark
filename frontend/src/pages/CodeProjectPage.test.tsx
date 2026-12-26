@@ -26,6 +26,7 @@ function makeProject(overrides: Partial<CodeProject> = {}): CodeProject {
     assignment_name: "Project 1",
     external_assignment_id: "ext-5",
     points_possible: "10.00",
+    lms_linked: true,
     state: "draft",
     language: "python",
     open_at: null,
@@ -291,6 +292,62 @@ describe("CodeProjectPage", () => {
     expect(await screen.findByText("Settings saved.")).toBeInTheDocument();
     fireEvent.change(description, { target: { value: "Revised brief" } });
     expect(screen.queryByText("Settings saved.")).not.toBeInTheDocument();
+  });
+
+  it("edits max points for an unlinked project", async () => {
+    const { requests } = stubFetch({ project: makeProject({ lms_linked: false }) });
+    renderPage();
+
+    const input = await screen.findByLabelText("Max points");
+    expect(input).not.toHaveAttribute("readonly");
+    fireEvent.change(input, { target: { value: "12.50" } });
+    fireEvent.submit(document.getElementById("ps-description")!.closest("form")!);
+
+    await waitFor(() => {
+      const patch = requests.find(
+        (r) => r.url === "/api/v1/courses/1/code-projects/2/" && r.method === "PATCH",
+      );
+      expect(patch?.body).toMatchObject({ points_possible: "12.50" });
+    });
+  });
+
+  it("rejects invalid unlinked max points accessibly before saving", async () => {
+    const { requests } = stubFetch({ project: makeProject({ lms_linked: false }) });
+    renderPage();
+
+    const input = await screen.findByLabelText("Max points");
+    fireEvent.change(input, { target: { value: "1.234" } });
+    fireEvent.submit(document.getElementById("ps-description")!.closest("form")!);
+
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(input).toHaveAttribute(
+      "aria-describedby",
+      "ps-points-possible-help ps-points-possible-error",
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Enter a positive number up to 999999.99 with at most two decimals.",
+    );
+    expect(
+      requests.some(
+        (r) => r.url === "/api/v1/courses/1/code-projects/2/" && r.method === "PATCH",
+      ),
+    ).toBe(false);
+  });
+
+  it("keeps max points read-only for a linked project", async () => {
+    const { requests } = stubFetch();
+    renderPage();
+
+    const input = await screen.findByLabelText("LMS max points");
+    expect(input).toHaveAttribute("readonly");
+    fireEvent.submit(document.getElementById("ps-description")!.closest("form")!);
+
+    await waitFor(() => {
+      const patch = requests.find(
+        (r) => r.url === "/api/v1/courses/1/code-projects/2/" && r.method === "PATCH",
+      );
+      expect(patch?.body as Record<string, unknown>).not.toHaveProperty("points_possible");
+    });
   });
 
   it("requires a max group size when enabling group submissions", async () => {
