@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor , within} from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -211,6 +211,7 @@ function stubFetch(
   projects: unknown[] = [PROJECT_LIST_ITEM],
   course: unknown = COURSE,
   courseRows: unknown = COURSES,
+  assignments: unknown = ASSIGNMENTS,
 ) {
   const requests: { url: string; method: string; body: unknown }[] = [];
   const remainingPrompts = [...syncPrompts];
@@ -254,7 +255,7 @@ function stubFetch(
       );
     }
     if (url === "/api/v1/courses/1/assignments/" && method === "GET") {
-      return Promise.resolve(jsonResponse(ASSIGNMENTS));
+      return Promise.resolve(jsonResponse(assignments));
     }
     if (url === "/api/v1/courses/1/code-project-sync-prompts/" && method === "GET") {
       return Promise.resolve(jsonResponse([...remainingPrompts]));
@@ -293,11 +294,18 @@ afterEach(() => {
 
 describe("CodeProjectsPage", () => {
   it("lists projects with state and points", async () => {
-    stubFetch();
+    const gradedAssignments = {
+      results: (ASSIGNMENTS.results as Record<string, unknown>[]).map((a) =>
+        a.id === "5" ? { ...a, has_submissions: true, has_grades: true } : a,
+      ),
+      next: null,
+    };
+    stubFetch(undefined, DEFAULT_LANGUAGES, [], [
+      { ...PROJECT_LIST_ITEM, state: "published" },
+    ], COURSE, COURSES, gradedAssignments);
     renderPage();
     expect(await screen.findByText("Project 1")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Code projects", level: 1 })).toBeInTheDocument();
-    expect(screen.getByText("Draft")).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "Code Project" })).toHaveClass("whitespace-nowrap");
     expect(screen.getByText("Project 1").closest("td")).toHaveClass("whitespace-nowrap");
     expect(screen.queryByRole("columnheader", { name: "Attempts" })).not.toBeInTheDocument();
@@ -327,6 +335,32 @@ describe("CodeProjectsPage", () => {
     );    const duplicate = screen.getByRole("button", { name: "Duplicate / import" });
     const create = screen.getByRole("button", { name: "New code project" });
     expect(duplicate.compareDocumentPosition(create) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("locks downstream steps for a draft project with no submissions", async () => {
+    const quietAssignments = {
+      results: (ASSIGNMENTS.results as Record<string, unknown>[]).map((a) => ({
+        ...a,
+        has_grades: false,
+        has_submissions: false,
+      })),
+      next: null,
+    };
+    stubFetch(undefined, DEFAULT_LANGUAGES, [], [
+      { ...PROJECT_LIST_ITEM, state: "draft", submitted_count: 0 },
+    ], COURSE, COURSES, quietAssignments);
+    renderPage();
+    expect(await screen.findByText("Project 1")).toBeInTheDocument();
+    expect(screen.getByText("Draft")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Tests" })).toBeInTheDocument();
+    const row = screen.getByText("Project 1").closest("tr");
+    expect(row).not.toBeNull();
+    for (const step of ["Submissions", "Grading", "Review"]) {
+      expect(screen.queryByRole("link", { name: step })).not.toBeInTheDocument();
+      expect(within(row as HTMLElement).getByText(step)).toBeInTheDocument();
+    }
+    // The first locked step names the remedy as persistent visible text.
+    expect(screen.getByText("Publish the project")).toBeInTheDocument();
   });
 
   it("shows published projects as published/open/closed by schedule", async () => {

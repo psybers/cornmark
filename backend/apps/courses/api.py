@@ -60,8 +60,8 @@ from apps.lms.models import (
 )
 from apps.lms.page_text import page_text_document
 from apps.pdfassignments.models import PdfAssignment
-from apps.projects.models import CodeProject, ProjectSyncPrompt
-from apps.quizzes.models import Quiz
+from apps.projects.models import CodeAttempt, CodeProject, ManualScore, ProjectSyncPrompt, TestRun
+from apps.quizzes.models import Quiz, QuizAnswerGrade, QuizAttempt
 from apps.storage import UnsafeObjectKeyError, default_store
 from config.exceptions import ConflictError
 
@@ -397,6 +397,7 @@ class AssignmentSerializer(serializers.ModelSerializer[Assignment]):
     has_confirmed_matches = serializers.BooleanField(read_only=True)
     has_outline = serializers.BooleanField(read_only=True)
     has_grades = serializers.BooleanField(read_only=True)
+    has_submissions = serializers.BooleanField(read_only=True)
     has_code_project = serializers.BooleanField(read_only=True)
     has_pdf_assignment = serializers.BooleanField(read_only=True)
     has_quiz = serializers.BooleanField(read_only=True)
@@ -418,6 +419,7 @@ class AssignmentSerializer(serializers.ModelSerializer[Assignment]):
             "has_confirmed_matches",
             "has_outline",
             "has_grades",
+            "has_submissions",
             "has_code_project",
             "has_pdf_assignment",
             "has_quiz",
@@ -945,12 +947,49 @@ def _assignment_exam_annotations() -> dict[str, Any]:
         "has_outline": Exists(Question.objects.filter(assignment=OuterRef("pk"))),
         # Only results on the live attempt count: superseded versions
         # keep their rows as audit history after batches are deleted or
-        # identities corrected, and must not re-enable Review.
-        "has_grades": Exists(
-            GradingResult.objects.filter(
-                version__submission__assignment=OuterRef("pk"),
-                version__superseded=False,
+        # identities corrected, and must not re-enable Review. Quizzes
+        # and code projects grade outside the unified submission
+        # pipeline, so their answer grades and automated/manual scores
+        # count as grades for Review gating too.
+        "has_grades": (
+            Exists(
+                GradingResult.objects.filter(
+                    version__submission__assignment=OuterRef("pk"),
+                    version__superseded=False,
+                )
             )
+            | Exists(
+                QuizAnswerGrade.objects.filter(
+                    attempt__quiz__assignment=OuterRef("pk"),
+                    state=QuizAnswerGrade.State.GRADED,
+                )
+            )
+            | Exists(TestRun.objects.filter(attempt__project__assignment=OuterRef("pk")))
+            | Exists(
+                ManualScore.objects.filter(
+                    attempt__project__assignment=OuterRef("pk"),
+                    score__isnull=False,
+                )
+            )
+        ),
+        # Grading is meaningful only once learner work exists. Direct
+        # submissions cover PDF uploads and LMS-imported work; quiz and
+        # project attempts live in their own models (any project attempt
+        # state counts — a pending/failed attempt is still a submission).
+        "has_submissions": (
+            Exists(
+                Submission.objects.filter(
+                    assignment=OuterRef("pk"),
+                    state=Submission.State.SUBMITTED,
+                )
+            )
+            | Exists(
+                QuizAttempt.objects.filter(
+                    quiz__assignment=OuterRef("pk"),
+                    state=QuizAttempt.State.SUBMITTED,
+                )
+            )
+            | Exists(CodeAttempt.objects.filter(project__assignment=OuterRef("pk")))
         ),
         "has_code_project": Exists(CodeProject.objects.filter(assignment=OuterRef("pk"))),
         "has_pdf_assignment": Exists(PdfAssignment.objects.filter(assignment=OuterRef("pk"))),

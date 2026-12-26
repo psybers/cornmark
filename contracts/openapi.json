@@ -44437,6 +44437,10 @@
                         "type": "boolean",
                         "readOnly": true
                     },
+                    "has_submissions": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
                     "has_code_project": {
                         "type": "boolean",
                         "readOnly": true
@@ -44460,6 +44464,7 @@
                     "has_outline",
                     "has_pdf_assignment",
                     "has_quiz",
+                    "has_submissions",
                     "has_template",
                     "id",
                     "ingestion_mode",

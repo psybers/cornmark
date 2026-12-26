@@ -135,6 +135,7 @@ export function CodeProjectsPage() {
 
   const isStaff = role === "instructor" || role === "ta";
   const linkedAssignmentIds = new Set(projects?.map((p) => p.assignment_id) ?? []);
+  const assignmentById = new Map(assignments.map((a) => [Number(a.id), a]));
 
   if (error && !projects) {
     return (
@@ -270,12 +271,32 @@ export function CodeProjectsPage() {
                   </td>
                   <td className="px-3 py-2">
                     <PhaseStepper
-                      steps={[
-                        { label: "Tests", to: `/courses/${courseId}/code-projects/${p.id}/tests` },
-                        { label: "Submissions", to: `/courses/${courseId}/code-projects/${p.id}/submissions` },
-                        { label: "Grading", to: `/courses/${courseId}/code-projects/${p.id}/grading` },
-                        { label: "Review", to: `/courses/${courseId}/code-projects/${p.id}/review` },
-                      ]}
+                      steps={(() => {
+                        const assignment = assignmentById.get(p.assignment_id);
+                        const published = p.state === "published";
+                        const hasSubmissions = assignment?.has_submissions === true;
+                        return [
+                          { label: "Tests", to: `/courses/${courseId}/code-projects/${p.id}/tests` },
+                          {
+                            label: "Submissions",
+                            to: `/courses/${courseId}/code-projects/${p.id}/submissions`,
+                            enabled: published,
+                            hint: "Publish the project",
+                          },
+                          {
+                            label: "Grading",
+                            to: `/courses/${courseId}/code-projects/${p.id}/grading`,
+                            enabled: published && hasSubmissions,
+                            hint: published ? "Receive a submission" : "Publish the project",
+                          },
+                          {
+                            label: "Review",
+                            to: `/courses/${courseId}/code-projects/${p.id}/review`,
+                            enabled: assignment?.has_grades === true,
+                            hint: "Save at least one grade",
+                          },
+                        ];
+                      })()}
                     />
                   </td>
                   <td className="px-3 py-2 whitespace-nowrap">

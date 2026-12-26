@@ -13,6 +13,7 @@ from typing import Any, cast
 import pytest
 from django.db import connection as db_connection
 from django.test import Client
+from django.utils import timezone
 
 from apps.accounts.models import (
     PasswordResetRequest,
@@ -418,6 +419,99 @@ def test_assignment_list_has_grades_ignores_superseded_versions(
     rows = {row["name"]: row for row in _json(response)["results"]}
     assert rows["Graded exam"]["has_grades"] is True
     assert rows["Stale grades"]["has_grades"] is False
+
+
+@pytest.mark.django_db
+def test_assignment_list_submission_and_grade_flags_across_types(
+    csrf_client: Client, course: Course, instructor: User
+) -> None:
+    """has_submissions / has_grades union the per-type work and grade
+    signals so workflow gating works for every coursework kind."""
+    from apps.projects import services as project_services
+    from apps.projects.models import ManualScore, ProjectVersion, TestRun
+    from apps.quizzes import services as quiz_services
+    from apps.quizzes.models import QuizAnswerGrade, QuizAttempt
+
+    conn = LmsConnection.objects.create(owner=instructor, provider="fake", base_url="fake://lms")
+    student = Student.objects.create(
+        connection=conn, provider_user_id="u-flags", name="Sam Student"
+    )
+    enrollment = Enrollment.objects.create(course=course, student=student)
+
+    def make_assignment(name: str) -> Assignment:
+        return Assignment.objects.create(
+            course=course,
+            external_assignment_id=f"ext-{name}",
+            name=name,
+            points_possible=Decimal("10.00"),
+        )
+
+    make_assignment("Plain")
+    pdfish = make_assignment("Pdfish")
+    quizzy = make_assignment("Quizzy")
+    projecty = make_assignment("Projecty")
+
+    # Direct (unified) submission only.
+    Submission.objects.create(
+        assignment=pdfish, enrollment=enrollment, state=Submission.State.SUBMITTED
+    )
+    # Quiz: a submitted attempt is the submission signal; the graded
+    # answer row supplies the grade signal.
+    quiz = quiz_services.create_quiz(course=course, assignment=quizzy)
+    question = quiz_services.create_question(
+        quiz=quiz,
+        title="Q1",
+        points="4",
+        question_type="short_answer",
+        expected={"accepted": ["x"]},
+    )
+    submitted_attempt = QuizAttempt.objects.create(
+        quiz=quiz, enrollment=enrollment, state=QuizAttempt.State.SUBMITTED
+    )
+    QuizAnswerGrade.objects.create(
+        attempt=submitted_attempt,
+        question=question,
+        state="graded",
+        points=Decimal("4"),
+        max_points=Decimal("4"),
+        source="auto",
+    )
+    # Project: any attempt is a submission; a test run is an automated grade.
+    project = project_services.create_project(course=course, assignment=projecty)
+    version = ProjectVersion.objects.create(
+        project=project,
+        version=1,
+        snapshot={},
+        checksum="0" * 64,
+        published_at=timezone.now(),
+    )
+    from apps.projects.models import CodeAttempt
+
+    attempt = CodeAttempt.objects.create(
+        project=project,
+        enrollment=enrollment,
+        submitted_by=instructor,
+        project_version=version,
+        attempt_number=1,
+    )
+    TestRun.objects.create(
+        attempt=attempt, project_version=version, test_ref="t1", status="passed", score=Decimal("2")
+    )
+    assert ManualScore.objects.count() == 0
+
+    _login(csrf_client, "instructor@example.com")
+    response = csrf_client.get(f"{COURSES_URL}{course.pk}/assignments/")
+
+    assert response.status_code == 200
+    rows = {row["name"]: row for row in _json(response)["results"]}
+    assert rows["Plain"]["has_submissions"] is False
+    assert rows["Plain"]["has_grades"] is False
+    assert rows["Pdfish"]["has_submissions"] is True
+    assert rows["Pdfish"]["has_grades"] is False
+    assert rows["Quizzy"]["has_submissions"] is True
+    assert rows["Quizzy"]["has_grades"] is True
+    assert rows["Projecty"]["has_submissions"] is True
+    assert rows["Projecty"]["has_grades"] is True
 
 
 @pytest.mark.django_db
