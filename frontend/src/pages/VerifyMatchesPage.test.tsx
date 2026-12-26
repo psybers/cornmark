@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   createMemoryRouter,
@@ -8,6 +8,7 @@ import {
 import { describe, expect, it, vi } from "vitest";
 
 import { appRoutes } from "../App";
+import type { ExamPacketMatch } from "../api/client";
 
 // react-pdf/pdf.js cannot run in jsdom; mock Document/Page so the
 // viewer dialog renders deterministically.
@@ -51,9 +52,10 @@ const COURSE = {
   sync_stale: false,
 };
 
-const PACKET = {
+const PACKET: ExamPacketMatch = {
   id: 11,
   batch_id: 1,
+  version_label: null,
   packet_index: 0,
   page_map: [0, 1, 2],
   page_order_version: 1,
@@ -78,11 +80,24 @@ const VERIFICATION = {
   complete: false,
 };
 
-function stubApi(opts: { deferCrops?: boolean; courseRole?: string; crops?: unknown[] } = {}) {
+function stubApi(
+  opts: {
+    deferCrops?: boolean;
+    courseRole?: string;
+    crops?: unknown[];
+    packets?: (typeof PACKET)[];
+    pageSize?: number;
+    onBulkMatch?: (body: unknown) => void;
+    bulkResponse?: unknown;
+  } = {},
+) {
   vi.stubGlobal(
     "fetch",
-    vi.fn((input: RequestInfo | URL) => {
+    vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
+      if (url === "/api/v1/auth/csrf/") {
+        return Promise.resolve(jsonResponse({ csrf_token: "test-csrf" }));
+      }
       if (url === "/api/v1/auth/me/") {
         return Promise.resolve(
           jsonResponse(
@@ -102,6 +117,22 @@ function stubApi(opts: { deferCrops?: boolean; courseRole?: string; crops?: unkn
       if (url.includes("/exam-verification/")) {
         return Promise.resolve(jsonResponse(VERIFICATION));
       }
+      if (url.includes("/exam-match-bulk/")) {
+        const body = JSON.parse(String(init?.body ?? "{}")) as {
+          items?: { packet_id: number }[];
+        };
+        opts.onBulkMatch?.(body);
+        const items = body.items ?? [];
+        return Promise.resolve(
+          jsonResponse(
+            opts.bulkResponse ?? {
+              results: items.map((item) => ({ packet_id: item.packet_id, ok: true })),
+              applied: items.length,
+              failed: 0,
+            },
+          ),
+        );
+      }
       if (url.includes("/crops/")) {
         if (opts.deferCrops) {
           return new Promise<Response>(() => {});
@@ -109,12 +140,19 @@ function stubApi(opts: { deferCrops?: boolean; courseRole?: string; crops?: unkn
         return Promise.resolve(jsonResponse({ crops: opts.crops ?? [] }));
       }
       if (url.includes("/exam-packets/")) {
+        const all = opts.packets ?? [PACKET];
+        const pageSize = opts.pageSize ?? all.length;
+        const page = Number(
+          new URL(url, "https://cornmark.test").searchParams.get("page") ?? "1",
+        );
+        const start = (page - 1) * pageSize;
+        const results = all.slice(start, start + pageSize);
         return Promise.resolve(
           jsonResponse({
-            count: 1,
-            next: null,
-            previous: null,
-            results: [PACKET],
+            count: all.length,
+            next: start + pageSize < all.length ? "next" : null,
+            previous: page > 1 ? "previous" : null,
+            results,
           }),
         );
       }
@@ -186,8 +224,10 @@ describe("VerifyMatchesPage staff permissions", () => {
     renderApp();
 
     expect(await screen.findByLabelText("Search roster")).toBeInTheDocument();
-    await user.click(screen.getByRole("checkbox", { name: "Select packet 1" }));
-    expect(await screen.findByText("1 selected")).toBeInTheDocument();
+    await user.click(screen.getByRole("checkbox", { name: "Select packet 1 from batch 1" }));
+    expect(
+      (await screen.findAllByText(/1 selected across pages/)).length,
+    ).toBeGreaterThan(0);
     expect(
       screen.getByRole("button", { name: "Confirm selected…" }),
     ).toBeInTheDocument();
@@ -199,8 +239,10 @@ describe("VerifyMatchesPage staff permissions", () => {
     renderApp();
 
     expect(await screen.findByLabelText("Search roster")).toBeInTheDocument();
-    await user.click(screen.getByRole("checkbox", { name: "Select packet 1" }));
-    expect(await screen.findByText("1 selected")).toBeInTheDocument();
+    await user.click(screen.getByRole("checkbox", { name: "Select packet 1 from batch 1" }));
+    expect(
+      (await screen.findAllByText(/1 selected across pages/)).length,
+    ).toBeGreaterThan(0);
     // The fixture packet has no OCR suggestion, so the bulk-confirm action is
     // disabled and its reason must be readable without a `title` tooltip.
     const confirm = screen.getByRole("button", {
@@ -210,6 +252,197 @@ describe("VerifyMatchesPage staff permissions", () => {
     expect(confirm).not.toHaveAttribute("title");
     expect(
       screen.getByText("No selected packet has an OCR suggestion to confirm."),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("VerifyMatchesPage cross-page selection", () => {
+  it("keeps the selection bar visible across pagination and supports review, removal, and clearing", async () => {
+    const secondPacket = {
+      ...PACKET,
+      id: 12,
+      batch_id: 2,
+      packet_index: 1,
+      match_version: 3,
+    };
+    stubApi({ packets: [PACKET, secondPacket], pageSize: 1 });
+    const user = userEvent.setup();
+    renderApp();
+
+    await user.click(
+      await screen.findByRole("button", { name: "Select visible packets" }),
+    );
+    expect(
+      (await screen.findAllByText(/1 selected across pages/)).length,
+    ).toBeGreaterThan(0);
+
+    await user.click(screen.getByRole("button", { name: "Next →" }));
+    expect(
+      await screen.findByRole("checkbox", { name: "Select packet 2 from batch 2" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Confirm selected…" }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText(/0 on this page/).length).toBeGreaterThan(0);
+
+    await user.click(screen.getByRole("button", { name: "Select visible packets" }));
+    expect(
+      (await screen.findAllByText(/2 selected across pages/)).length,
+    ).toBeGreaterThan(0);
+
+    await user.click(
+      screen.getByText("Review selected packets and remove mistakes"),
+    );
+    expect(
+      screen.getByRole("button", { name: "Remove packet 1 in batch 1 from selection" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Remove packet 2 in batch 2 from selection" }),
+    ).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", { name: "Remove packet 1 in batch 1 from selection" }),
+    );
+    expect(
+      (await screen.findAllByText(/1 selected across pages/)).length,
+    ).toBeGreaterThan(0);
+
+    await user.click(screen.getByRole("button", { name: "Clear selection" }));
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("button", { name: "Confirm selected…" }),
+      ).not.toBeInTheDocument();
+    });
+  });
+
+  it("selects only visible packets with confirmable OCR suggestions", async () => {
+    const suggestedPacket = {
+      ...PACKET,
+      id: 12,
+      packet_index: 1,
+      suggestion: { status: "suggested" },
+      suggested_enrollment_id: 101,
+      suggested_student_name: "Alex Doe",
+    };
+    stubApi({ packets: [PACKET, suggestedPacket] });
+    const user = userEvent.setup();
+    renderApp();
+
+    await user.click(
+      await screen.findByRole("button", {
+        name: "Select visible packets with suggestions",
+      }),
+    );
+
+    expect(
+      (await screen.findAllByText(/1 selected across pages/)).length,
+    ).toBeGreaterThan(0);
+    expect(screen.getByRole("checkbox", { name: "Select packet 1 from batch 1" })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Select packet 2 from batch 1" })).toBeChecked();
+  });
+
+  it("uses stored cross-page packet versions when confirming OCR suggestions", async () => {
+    const suggestedPacket = {
+      ...PACKET,
+      suggestion: { status: "suggested" },
+      suggested_enrollment_id: 101,
+      suggested_student_name: "Alex Doe",
+    };
+    const secondPacket = {
+      ...PACKET,
+      id: 12,
+      batch_id: 2,
+      packet_index: 1,
+    };
+    let bulkBody: unknown;
+    stubApi({
+      packets: [suggestedPacket, secondPacket],
+      pageSize: 1,
+      onBulkMatch: (body) => {
+        bulkBody = body;
+      },
+    });
+    const user = userEvent.setup();
+    renderApp();
+
+    await user.click(
+      await screen.findByRole("checkbox", { name: "Select packet 1 from batch 1" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Next →" }));
+    expect(
+      await screen.findByRole("checkbox", { name: "Select packet 2 from batch 2" }),
+    ).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", { name: /Confirm 1 suggestion/ }),
+    );
+
+    await waitFor(() => {
+      expect(bulkBody).toEqual({
+        items: [
+          {
+            packet_id: 11,
+            action: "confirm",
+            enrollment_id: 101,
+            expected_match_version: 1,
+          },
+        ],
+      });
+    });
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("button", { name: "Confirm selected…" }),
+      ).not.toBeInTheDocument();
+    });
+  });
+
+  it("keeps failed and unrelated selections available for recovery", async () => {
+    const suggestedPacket = {
+      ...PACKET,
+      suggestion: { status: "suggested" },
+      suggested_enrollment_id: 101,
+      suggested_student_name: "Alex Doe",
+    };
+    const secondPacket = {
+      ...PACKET,
+      id: 12,
+      batch_id: 2,
+      packet_index: 1,
+    };
+    stubApi({
+      packets: [suggestedPacket, secondPacket],
+      pageSize: 1,
+      bulkResponse: {
+        results: [{ packet_id: 11, ok: false, conflict: true }],
+        applied: 0,
+        failed: 1,
+      },
+    });
+    const user = userEvent.setup();
+    renderApp();
+
+    await user.click(
+      await screen.findByRole("checkbox", { name: "Select packet 1 from batch 1" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Next →" }));
+    await user.click(
+      await screen.findByRole("checkbox", { name: "Select packet 2 from batch 2" }),
+    );
+    expect(
+      (await screen.findAllByText(/2 selected across pages/)).length,
+    ).toBeGreaterThan(0);
+
+    await user.click(
+      screen.getByRole("button", { name: /Confirm 1 suggestion/ }),
+    );
+
+    expect(await screen.findByText(/1 packet failed/)).toBeInTheDocument();
+    expect(screen.getByText(/conflict — the packet changed/)).toBeInTheDocument();
+    expect(
+      (await screen.findAllByText(/2 selected across pages/)).length,
+    ).toBeGreaterThan(0);
+    expect(
+      screen.getByRole("button", { name: "Confirm selected…" }),
     ).toBeInTheDocument();
   });
 });

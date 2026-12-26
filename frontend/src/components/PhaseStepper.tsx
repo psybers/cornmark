@@ -66,8 +66,12 @@ export function PhaseStepper({
               {enabled ? (
                 <InlineRouterLink to={step.to}>{step.label}</InlineRouterLink>
               ) : (
+                /* `relative` keeps the absolutely-positioned sr-only reason
+                   inside the scroll-clipped table cell; without a positioned
+                   ancestor it escapes overflow clipping and widens the page
+                   at narrow viewports. */
                 <span
-                  className="cursor-not-allowed text-slate-600"
+                  className="relative cursor-not-allowed text-slate-600"
                   aria-disabled="true"
                 >
                   <LockGlyph />

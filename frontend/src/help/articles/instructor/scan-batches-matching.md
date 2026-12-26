@@ -22,7 +22,8 @@ On **Verify Matches**, each candidate card shows the name/ID crop images, OCR te
 - **Confirm** a correct suggestion, **override** a wrong one, or manually assign an unmatched packet.
 - **Unconfirm** returns a confirmed packet to unmatched; its prior submission work is preserved but no longer gradable under that match.
 - Search the roster to resolve collisions; unresolved duplicate-student conflicts block grading until fixed.
-- Bulk confirmation applies to an explicitly identified set of reviewed candidates and skips conflicts.
+- Packet selection is review staging only: use **Select visible packets** or **Select visible packets with suggestions** for the current filtered page, or tick individual cards. Selections persist while you move across pages or change filters; the selection bar shows the total and current-page counts, and its review list identifies each staged packet by packet number and batch with per-packet removal plus **Clear selection**.
+- Bulk confirmation still requires an explicit confirm action. CornMark rechecks each packet's expected match version; conflicting or failed packets remain selected for review/retry while successful packets leave the selection.
 
 Scores follow the packet: if an instructor later corrects an identity after grading, results move with it through an audited instructor-only correction — history is preserved and review/export are invalidated.
 
