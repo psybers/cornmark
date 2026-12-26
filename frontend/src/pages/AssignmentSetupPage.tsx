@@ -186,7 +186,7 @@ export function AssignmentSetupPage({
     clearFieldError: clearWindowFieldError,
     clearErrors: clearWindowErrors,
     applyApiError: applyWindowApiError,
-  } = useFormErrors("Could not save regrade window.");
+  } = useFormErrors("Could not save assignment settings.");
   const [windowSaved, setWindowSaved] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -264,7 +264,7 @@ export function AssignmentSetupPage({
     if (!courseId || !assignment || windowSaving) return;
     clearWindowErrors();
     setWindowSaved(false);
-    const canEditMaxPoints = assignment.lms_linked === false && canEditGradingSetup;
+    const canEditMaxPoints = windowDoc?.lms_linked === false && canEditGradingSetup;
     if (canEditMaxPoints) {
       const pointsError = pointsPossibleValidationError(maxPoints);
       if (pointsError) {
@@ -306,7 +306,11 @@ export function AssignmentSetupPage({
       );
       setWindowSaved(true);
     } catch (e) {
-      applyWindowApiError(e, ASSIGNMENT_WINDOW_FIELD_TARGETS, "Could not save regrade window.");
+      applyWindowApiError(
+        e,
+        ASSIGNMENT_WINDOW_FIELD_TARGETS,
+        "Could not save assignment settings.",
+      );
     } finally {
       setWindowSaving(false);
     }
@@ -425,7 +429,7 @@ export function AssignmentSetupPage({
                     setWindowSaved(false);
                     clearWindowFieldError("points_possible");
                   }}
-                  lmsLinked={assignment.lms_linked !== false}
+                  lmsLinked={windowDoc.lms_linked}
                   editable={canEditGradingSetup}
                   readOnlyReason="The current grading-setup policy allows only course instructors to change max points."
                   errors={windowFieldErrors.points_possible}

@@ -628,3 +628,26 @@ def test_patch_linked_quiz_max_points_rejected(
     assert "points_possible" in response.json()["field_errors"]
     assignment.refresh_from_db()
     assert assignment.points_possible == Decimal("10.00")
+
+
+def test_ta_can_patch_unlinked_quiz_max_points(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    quiz: Quiz,
+    ta: User,
+    members: None,
+) -> None:
+    assignment.lms_linked = False
+    assignment.save(update_fields=["lms_linked"])
+    client.force_login(ta)
+
+    response = client.patch(
+        _detail(course, quiz),
+        data=json.dumps({"points_possible": "11.00", "expected_revision": quiz.revision}),
+        content_type="application/json",
+    )
+
+    assert response.status_code == 200, response.content
+    assignment.refresh_from_db()
+    assert assignment.points_possible == Decimal("11.00")
