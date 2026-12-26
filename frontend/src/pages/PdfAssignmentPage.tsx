@@ -196,7 +196,7 @@ export function PdfAssignmentPage() {
             published={pdf.state === "published"}
             publishLabel="Publish assignment"
             publishDescription="Publish this assignment? Learners can open it when the open date arrives."
-            unpublishDescription="Unpublish? Learners lose access; blocked once submissions exist."
+            unpublishDescription="Unpublish? Learners lose access. Can't unpublish after a submission exists."
             busy={busy}
             error={publishError}
             canUnpublish={pdf.can_unpublish}
