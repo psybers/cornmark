@@ -791,16 +791,25 @@ describe("ReviewPage", () => {
     });
     fireEvent.click(button);
     expect(
-      screen.getByText(/Current release scope is 3 learners with active eligible submitted work/),
+      screen.getByText(/permanent course-wide release state change/),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/2 fully graded submissions will show complete scores/),
+      screen.getByText(/2 fully graded submissions in active eligible review rows/),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/1 incomplete submission is included/),
+      screen.getByText(/1 incomplete submission in active eligible review rows/),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/1 missing submission and 1 excluded submission: Learners with missing or excluded submissions do not receive a learner grade view/),
+      screen.getByText(/1 missing submission and 1 excluded submission; this work is not made graded or zero-filled/),
+    ).toBeInTheDocument();
+    const confirmation = screen.getByRole("group", {
+      name: "Release grades to learners confirmation",
+    });
+    expect(
+      within(confirmation).getByText(/Only learners with active matched exam work can open the released exam view/),
+    ).toBeInTheDocument();
+    expect(
+      within(confirmation).getByText(/replacement awaiting staff acknowledgement can leave the view ungraded/),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Yes, release grades" }));
 
@@ -947,7 +956,7 @@ describe("ReviewPage", () => {
     expect(document.title).toBe("CornMark — Assignment review & export");
   });
 
-  it("uses PDF-specific missing-work copy in the release confirmation", async () => {
+  it("uses PDF-specific release visibility copy in the confirmation", async () => {
     stubApi(REVIEW, CURRENT_APPROVAL, PREVIEW, COURSE, [], {
       release: { ...RELEASE_STATE, pdf_id: 8 },
     });
@@ -964,10 +973,13 @@ describe("ReviewPage", () => {
       name: "Release grades to learners confirmation",
     });
     expect(
-      within(confirmation).getByText(/Learners with missing or excluded submissions can open the released grade page/),
+      within(confirmation).getByText(/Approved learners can open the published assignment's released grade page even without eligible submitted work/),
     ).toBeInTheDocument();
     expect(
-      within(confirmation).getByText(/no attempt, score, or feedback is shown/),
+      within(confirmation).getByText(/active acknowledged individual or group attempt/),
+    ).toBeInTheDocument();
+    expect(
+      within(confirmation).getByText(/Learners whose work is missing or excluded, and learners with no submission or a replacement awaiting staff acknowledgement/),
     ).toBeInTheDocument();
   });
 });

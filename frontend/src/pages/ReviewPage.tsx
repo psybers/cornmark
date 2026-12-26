@@ -422,9 +422,6 @@ export function ReviewPage() {
   // preview row count is an approved-total count rather than a write count.
   const exportCountTerm = isPdfAssignment ? "approved-total count" : "write count";
   const exportScopeCounts = preview?.counts ?? counts;
-  const releaseScopeLabel = isPdfAssignment
-    ? countLabel(counts.eligible, "active eligible learner/group submission")
-    : `${counts.eligible} learner${counts.eligible === 1 ? "" : "s"} with active eligible submitted work`;
   const fullyGradedLabel = countLabel(data.complete_count, "fully graded submission");
   const incompleteLabel = countLabel(counts.incomplete, "incomplete submission");
   const missingLabel = countLabel(counts.missing, "missing submission");
@@ -435,9 +432,9 @@ export function ReviewPage() {
   );
   const exportMissingLabel = countLabel(exportScopeCounts.missing, "missing submission");
   const exportExcludedLabel = countLabel(exportScopeCounts.excluded, "excluded submission");
-  const missingReleaseBehavior = isPdfAssignment
-    ? "Learners with missing or excluded submissions can open the released grade page, but no attempt, score, or feedback is shown; questions remain ungraded with no total and no zero."
-    : "Learners with missing or excluded submissions do not receive a learner grade view.";
+  const releaseVisibilityBehavior = isPdfAssignment
+    ? "Approved learners can open the published assignment's released grade page even without eligible submitted work. Where an active acknowledged individual or group attempt exists, currently graded per-question scores, rubric selections, and comments are visible to the learner or group members. Learners whose work is missing or excluded, and learners with no submission or a replacement awaiting staff acknowledgement, see no attempt, score, or feedback."
+    : "Only learners with active matched exam work can open the released exam view. Where an active acknowledged version exists, currently graded per-question scores, rubric selections, and comments are visible. A replacement awaiting staff acknowledgement can leave the view ungraded until acknowledged; learners with missing or excluded work and learners without active matched work do not receive a grade view.";
 
   return (
     <div className="mx-auto space-y-6">
@@ -782,15 +779,15 @@ export function ReviewPage() {
             <>
               <div className="space-y-2 text-sm text-slate-700">
                 <p>
-                  Current release scope: {releaseScopeLabel}. Release affects the learner
-                  or learners attached to that work; each sees only their own
-                  per-question scores, applied rubric items, and comments on their coursework.
+                  Release is one permanent course-wide state change for this assessment;
+                  learner access then follows the visibility rules below. It does not
+                  send anything to the LMS.
                 </p>
+                <p>{releaseVisibilityBehavior}</p>
                 <p>
-                  Incomplete work is included: graded parts can appear as a partial
-                  score, while ungraded questions remain ungraded rather than zero.
-                  {" "}{missingReleaseBehavior} This does not send anything to the LMS
-                  and cannot be undone.
+                  Incomplete visible work can expose partial grading, while ungraded
+                  questions remain ungraded rather than zero. Missing, excluded, or
+                  unsubmitted work never becomes graded or zero-filled.
                 </p>
               </div>
               {canReleaseGrades && (
@@ -801,25 +798,26 @@ export function ReviewPage() {
                   description={
                     <div className="space-y-2">
                       <p>
-                        Release grades now? Current release scope is {releaseScopeLabel};
-                        the learner or learners attached to that work are affected.
+                        Release grades now? This is a permanent course-wide release
+                        state change for the assessment. It does not write anything
+                        to the LMS.
                       </p>
                       <ul className="list-disc space-y-1 pl-5">
-                        <li>{fullyGradedLabel} will show complete scores.</li>
                         <li>
-                          {incompleteLabel} {counts.incomplete === 1 ? "is" : "are"} included:
-                          graded parts become visible as partial scores, and ungraded questions
-                          remain ungraded — not zero.
+                          {fullyGradedLabel} in active eligible review rows; complete
+                          scores become visible when active acknowledged work is present.
                         </li>
                         <li>
-                          {missingLabel} and {excludedLabel}: {missingReleaseBehavior}
+                          {incompleteLabel} in active eligible review rows; partial
+                          grading can become visible when active acknowledged work is
+                          present, and ungraded questions remain ungraded — not zero.
+                        </li>
+                        <li>
+                          {missingLabel} and {excludedLabel}; this work is not made
+                          graded or zero-filled.
                         </li>
                       </ul>
-                      <p>
-                        Each affected learner sees only their own per-question scores,
-                        applied rubric items, and comments. This does not write to the LMS
-                        and cannot be undone.
-                      </p>
+                      <p>{releaseVisibilityBehavior}</p>
                     </div>
                   }
                   busy={releaseBusy}
