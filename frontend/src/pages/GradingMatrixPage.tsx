@@ -497,6 +497,7 @@ export function GradingMatrixPage() {
         page={page}
         count={matrix.count}
         itemLabel="submissions"
+        focusOnPageChange={false}
         pageSize={matrix.page_size}
         onPageChange={(nextPage) => updateParams({ page: String(nextPage) })}
       />

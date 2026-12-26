@@ -391,6 +391,7 @@ export function CodeProjectGradingPage() {
         page={currentPage}
         count={rows.length}
         itemLabel="submissions"
+        focusOnPageChange={false}
         onPageChange={(nextPage) => updateParams({ page: String(nextPage) })}
       />
     </div>

@@ -213,6 +213,13 @@ describe("QuizGradingPage", () => {
     expect(screen.getByText("Showing 1 of 2 attempts.")).toBeInTheDocument();
 
     await userEvent.clear(screen.getByLabelText("Search student"));
+    await userEvent.type(screen.getByLabelText("Search student"), "all");
+    expect(screen.getByLabelText("Search student")).toHaveValue("all");
+    await userEvent.clear(screen.getByLabelText("Search student"));
+    await userEvent.type(screen.getByLabelText("Search student"), "1");
+    expect(screen.getByLabelText("Search student")).toHaveValue("1");
+
+    await userEvent.clear(screen.getByLabelText("Search student"));
     await userEvent.selectOptions(screen.getByLabelText("Sort students"), "name_desc");
     const rows = screen.getAllByRole("row");
     expect(rows[1]).toHaveTextContent("Learner Two");

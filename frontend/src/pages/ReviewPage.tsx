@@ -74,6 +74,14 @@ const ITEM_STATUS_LABEL: Record<string, string> = {
   not_sent: "Not sent",
 };
 
+function decimalStringToCents(value: string): number {
+  const negative = value.startsWith("-");
+  const unsigned = negative ? value.slice(1) : value;
+  const [whole, fraction = ""] = unsigned.split(".");
+  const cents = Number(whole) * 100 + Number((fraction + "00").slice(0, 2));
+  return negative ? -cents : cents;
+}
+
 function outcomeSummary(counts: Record<string, unknown>): string {
   const parts: string[] = [];
   for (const key of ["accepted", "failed", "uncertain", "not_sent", "pending", "sent"]) {
@@ -355,8 +363,8 @@ export function ReviewPage() {
     .sort((a, b) => {
       if (studentSort === "name_desc") return b.student_name.localeCompare(a.student_name);
       if (studentSort === "total_desc" || studentSort === "total_asc") {
-        const aTotal = a.total === null ? null : Number(a.total);
-        const bTotal = b.total === null ? null : Number(b.total);
+        const aTotal = a.total === null ? null : decimalStringToCents(a.total);
+        const bTotal = b.total === null ? null : decimalStringToCents(b.total);
         if (aTotal === null && bTotal === null) return a.student_name.localeCompare(b.student_name);
         if (aTotal === null) return 1;
         if (bTotal === null) return -1;

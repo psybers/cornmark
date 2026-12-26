@@ -157,7 +157,12 @@ export function QuizGradingPage() {
   const updateParams = (patch: Record<string, string>) => {
     const next = new URLSearchParams(searchParams);
     for (const [key, value] of Object.entries(patch)) {
-      if (!value || value === "all" || value === "1" || (key === "sort" && value === "name_asc")) next.delete(key);
+      const isDefault =
+        !value ||
+        ((key === "state" || key === "result_status") && value === "all") ||
+        (key === "page" && value === "1") ||
+        (key === "sort" && value === "name_asc");
+      if (isDefault) next.delete(key);
       else next.set(key, value);
     }
     setSearchParams(next, { replace: true });
@@ -320,6 +325,7 @@ export function QuizGradingPage() {
         page={currentPage}
         count={rows.length}
         itemLabel="submissions"
+        focusOnPageChange={false}
         onPageChange={(nextPage) => updateParams({ page: String(nextPage) })}
       />
     </div>
