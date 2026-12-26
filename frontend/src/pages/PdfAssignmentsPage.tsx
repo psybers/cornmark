@@ -30,7 +30,7 @@ import {
 } from "../components/formErrors";
 import { InlineRouterLink } from "../components/InlineLink";
 import { PageHeader, PageState } from "../components/PageHeader";
-import { PhaseLink } from "../components/PhaseLink";
+import { PhaseStepper } from "../components/PhaseStepper";
 import { StatusBadge } from "../components/StatusBadge";
 import { SubmissionProgress } from "../components/SubmissionProgress";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
@@ -232,32 +232,30 @@ export function PdfAssignmentsPage() {
                       {`${open ? formatDateTimeInTimeZone(open, lmsTimeZone) : "—"} / ${due ? formatDateTimeInTimeZone(due, lmsTimeZone) : "—"}`}
                     </td>
                     <td className="px-3 py-2">
-                      <span className="flex gap-3">
-                        <PhaseLink
-                          to={`/courses/${courseId}/assignments/${p.assignment_id}/outline`}
-                        >
-                          Outline
-                        </PhaseLink>
-                        <PhaseLink
-                          to={`/courses/${courseId}/assignments/${p.assignment_id}/submissions`}
-                        >
-                          Submissions
-                        </PhaseLink>
-                        <PhaseLink
-                          to={`/courses/${courseId}/assignments/${p.assignment_id}/grading-matrix`}
-                          enabled={lmsAssignment?.has_outline === true}
-                          hint="Set up the outline first"
-                        >
-                          Grading
-                        </PhaseLink>
-                        <PhaseLink
-                          to={`/courses/${courseId}/assignments/${p.assignment_id}/review`}
-                          enabled={lmsAssignment?.has_grades === true}
-                          hint="Save at least one grade first"
-                        >
-                          Review
-                        </PhaseLink>
-                      </span>
+                      <PhaseStepper
+                        steps={[
+                          {
+                            label: "Outline",
+                            to: `/courses/${courseId}/assignments/${p.assignment_id}/outline`,
+                          },
+                          {
+                            label: "Submissions",
+                            to: `/courses/${courseId}/assignments/${p.assignment_id}/submissions`,
+                          },
+                          {
+                            label: "Grading",
+                            to: `/courses/${courseId}/assignments/${p.assignment_id}/grading-matrix`,
+                            enabled: lmsAssignment?.has_outline === true,
+                            hint: "Set up the outline",
+                          },
+                          {
+                            label: "Review",
+                            to: `/courses/${courseId}/assignments/${p.assignment_id}/review`,
+                            enabled: lmsAssignment?.has_grades === true,
+                            hint: "Save at least one grade",
+                          },
+                        ]}
+                      />
                     </td>
                     <td className="px-3 py-2 whitespace-nowrap">
                       <SubmissionProgress

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -207,6 +207,11 @@ describe("PdfTemplatePage", () => {
       "src",
       "/api/v1/courses/c1/pdf-assignments/7/template/revisions/30/pages/0/render/",
     );
+    // The overlay itself is lightly shaded and carries the question's
+    // concise visible label.
+    const box = screen.getByRole("group", { name: /^Question Problem 1 region on page 1,/ });
+    expect(box).toHaveClass("bg-sky-300/20");
+    expect(within(box).getByText("Problem 1")).toBeInTheDocument();
 
     await userEvent.click(
       screen.getByRole("button", { name: "Save as new revision" }),

@@ -215,6 +215,7 @@ export function RegionBox<R extends { id: number; kind: string; rect: Rect }>({
   region,
   canEdit,
   label,
+  displayLabel,
   instructionsId,
   onRemove,
   onResizeStart,
@@ -228,6 +229,8 @@ export function RegionBox<R extends { id: number; kind: string; rect: Rect }>({
   /** Accessible name including kind/question association and page, e.g.
    * "NAME region on page 1". Coordinates/dimensions are appended. */
   label?: string;
+  /** Concise visible text inside the shaded box, e.g. "Name" or "P2". */
+  displayLabel?: string;
   /** id of the visible keyboard-instructions element. */
   instructionsId?: string;
   onRemove: () => void;
@@ -291,7 +294,7 @@ export function RegionBox<R extends { id: number; kind: string; rect: Rect }>({
       aria-describedby={canEdit ? instructionsId : undefined}
       data-region-id={region.id}
       onKeyDown={onKeyDown}
-      className="pointer-events-none absolute border-2 border-dashed border-sky-500 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sky-700"
+      className="pointer-events-none absolute border-2 border-dashed border-sky-500 bg-sky-300/20 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sky-700"
       style={{
         left: `${x * 100}%`,
         top: `${y * 100}%`,
@@ -299,6 +302,16 @@ export function RegionBox<R extends { id: number; kind: string; rect: Rect }>({
         height: `${h * 100}%`,
       }}
     >
+      {displayLabel ? (
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 flex items-center justify-center overflow-hidden p-0.5"
+        >
+          <span className="max-w-full overflow-hidden text-ellipsis whitespace-nowrap bg-white/80 px-1 text-sm font-medium leading-5 text-sky-950">
+            {displayLabel}
+          </span>
+        </div>
+      ) : null}
       {canEdit ? (
         <>
           <Button

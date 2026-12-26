@@ -962,6 +962,14 @@ function VersionEditor({
     return `${what} on page ${r.page + 1}`;
   }
 
+  function regionDisplayLabel(r: { kind: string; question_id?: number }): string {
+    if (r.kind === "question") return questionTitle(r.question_id);
+    if (r.kind === "name") return "Name";
+    if (r.kind === "id") return "ID";
+    if (r.kind === "marker") return "Marker";
+    return r.kind;
+  }
+
   // Focus placement for created/removed regions once they render.
   // Region targets prefer the on-canvas box (present when the region is
   // on the visible page) and fall back to the region's numeric x input,
@@ -1332,6 +1340,7 @@ function VersionEditor({
                 region={r}
                 canEdit={canEdit}
                 label={regionLabel(r)}
+                displayLabel={regionDisplayLabel(r)}
                 instructionsId="template-keyboard-instructions"
                 onRemove={() => removeRegion(r.id)}
                 onResizeStart={onRegionResizeStart}

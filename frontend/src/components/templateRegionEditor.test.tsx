@@ -216,4 +216,39 @@ describe("RegionBox adaptive resize handles", () => {
     );
     expect(container.querySelectorAll(".hit-slop")).toHaveLength(0);
   });
+
+  it("lightly shades the region and shows its concise label inside", () => {
+    const { container } = render(
+      <RegionBox
+        region={{ id: 1, kind: "name", rect: [0.1, 0.1, 0.4, 0.3] }}
+        canEdit
+        displayLabel="Name"
+        onRemove={() => {}}
+        onResizeStart={() => {}}
+      />,
+    );
+    expect(container.firstElementChild).toHaveClass("bg-sky-300/20");
+    const label = screen.getByText("Name");
+    expect(label).toHaveClass(
+      "max-w-full",
+      "overflow-hidden",
+      "bg-white/80",
+      "text-sm",
+      "leading-5",
+    );
+    // The editable box's accessible name and the template image text
+    // equivalent already carry the region identity; the visual chip is
+    // hidden from AT to avoid duplicate announcement. It is centered and
+    // clipped by an inner overlay so even a shallow region cannot overflow
+    // its box.
+    expect(label.parentElement).toHaveAttribute("aria-hidden", "true");
+    expect(label.parentElement).toHaveClass(
+      "absolute",
+      "inset-0",
+      "flex",
+      "items-center",
+      "justify-center",
+      "overflow-hidden",
+    );
+  });
 });

@@ -31,7 +31,7 @@ import {
 } from "../components/formErrors";
 import { InlineRouterLink } from "../components/InlineLink";
 import { PageHeader, PageState } from "../components/PageHeader";
-import { PhaseLink } from "../components/PhaseLink";
+import { PhaseStepper } from "../components/PhaseStepper";
 import { QuizSyncPromptsPanel } from "../components/QuizSyncPromptsPanel";
 import { SubmissionProgress } from "../components/SubmissionProgress";
 import { StatusBadge } from "../components/StatusBadge";
@@ -251,20 +251,14 @@ export function QuizzesPage() {
                     {`${open ? formatDateTimeInTimeZone(open, lmsTimeZone) : "—"} / ${due ? formatDateTimeInTimeZone(due, lmsTimeZone) : "—"}`}
                   </td>
                   <td className="px-3 py-2">
-                    <span className="flex gap-3">
-                      <PhaseLink to={`/courses/${courseId}/quizzes/${q.id}/outline`}>
-                        Outline
-                      </PhaseLink>
-                      <PhaseLink to={`/courses/${courseId}/quizzes/${q.id}/submissions`}>
-                        Submissions
-                      </PhaseLink>
-                      <PhaseLink to={`/courses/${courseId}/quizzes/${q.id}/grading`}>
-                        Grading
-                      </PhaseLink>
-                      <PhaseLink to={`/courses/${courseId}/quizzes/${q.id}/review`}>
-                        Review
-                      </PhaseLink>
-                    </span>
+                    <PhaseStepper
+                      steps={[
+                        { label: "Outline", to: `/courses/${courseId}/quizzes/${q.id}/outline` },
+                        { label: "Submissions", to: `/courses/${courseId}/quizzes/${q.id}/submissions` },
+                        { label: "Grading", to: `/courses/${courseId}/quizzes/${q.id}/grading` },
+                        { label: "Review", to: `/courses/${courseId}/quizzes/${q.id}/review` },
+                      ]}
+                    />
                   </td>
                   <td className="px-3 py-2 whitespace-nowrap">
                     <SubmissionProgress
