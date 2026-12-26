@@ -1,9 +1,11 @@
 """P08-01 tests: submission/question status matrix + advisory next-ungraded."""
 
+import threading
 from decimal import Decimal
 from typing import Any
 
 import pytest
+from django.db import connection as db_connection
 from django.test import Client
 from django.utils import timezone
 
@@ -616,6 +618,81 @@ def test_grading_claim_rejects_ineligible_and_foreign_members(
         content_type="application/json",
     )
     assert resp.status_code == 404
+
+
+def test_grading_claim_rejects_cross_course_inputs(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    leaf_a: Question,
+    instructor: User,
+    members: None,
+    published: None,
+) -> None:
+    _submission_obj, version = _submission(assignment, course, instructor, name="Anna")
+    other_course = Course.objects.create(name="Other")
+    other_assignment = Assignment.objects.create(
+        course=other_course,
+        external_assignment_id="ext-other",
+        name="Other assignment",
+        points_possible=Decimal("10"),
+    )
+    other_question = outline_services.create_question(
+        assignment=other_assignment, title="Other", points=Decimal("10.00")
+    )
+    _other_submission, other_version = _submission(
+        other_assignment, other_course, instructor, name="Robin"
+    )
+
+    client.force_login(instructor)
+    for payload in (
+        {"submission_version_id": version.pk, "question_id": other_question.pk},
+        {"submission_version_id": other_version.pk, "question_id": leaf_a.pk},
+    ):
+        resp = client.post(_claim(course, assignment), payload, content_type="application/json")
+        assert resp.status_code == 404
+    assert GradingClaim.objects.count() == 0
+
+
+@pytest.mark.django_db(transaction=True)
+def test_concurrent_first_grading_claims_share_one_row(
+    course: Course,
+    assignment: Assignment,
+    leaf_a: Question,
+    instructor: User,
+    members: None,
+    published: None,
+) -> None:
+    """Simultaneous first renewals race on the unique cell but both succeed."""
+    _submission_obj, version = _submission(assignment, course, instructor, name="Anna")
+    barrier = threading.Barrier(2)
+    outcomes: list[str] = []
+
+    def worker() -> None:
+        try:
+            barrier.wait(timeout=10)
+            services.acquire_grading_claim(
+                version=SubmissionVersion.objects.get(pk=version.pk),
+                question=Question.objects.get(pk=leaf_a.pk),
+                actor=User.objects.get(pk=instructor.pk),
+            )
+            outcomes.append("ok")
+        except Exception as exc:
+            outcomes.append(type(exc).__name__)
+        finally:
+            db_connection.close()
+
+    threads = [threading.Thread(target=worker) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=30)
+
+    assert all(not thread.is_alive() for thread in threads)
+    assert sorted(outcomes) == ["ok", "ok"]
+    assert (
+        GradingClaim.objects.filter(user=instructor, version=version, question=leaf_a).count() == 1
+    )
 
 
 def test_next_ungraded_skips_other_active_claims_but_not_own_or_expired(

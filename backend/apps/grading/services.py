@@ -20,7 +20,7 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import TYPE_CHECKING, Any
 
 from django.db import transaction
-from django.db.models import Count, F
+from django.db.models import Count, F, Prefetch
 from django.utils import timezone
 from rest_framework import exceptions
 
@@ -565,7 +565,29 @@ def result_history(result: GradingResult) -> list[dict[str, Any]]:
 
 
 def _non_superseded_versions(submission: Submission) -> list[SubmissionVersion]:
+    if "versions" in getattr(submission, "_prefetched_objects_cache", {}):
+        versions = [version for version in submission.versions.all() if not version.superseded]
+        versions.sort(key=lambda version: (version.attempt, version.pk), reverse=True)
+        return versions
     return list(submission.versions.filter(superseded=False).order_by("-attempt", "-id"))
+
+
+def _submission_versions_prefetch() -> "Prefetch[Any]":
+    """Bulk active-version input for grading queues and matrices.
+
+    Exam-packet/template relations are joined here because applicability
+    checks otherwise add per-row lookups on large courses.
+    """
+    return Prefetch(
+        "versions",
+        queryset=SubmissionVersion.objects.filter(superseded=False)
+        .select_related(
+            "exam_packet__version",
+            "exam_packet__batch__version",
+            "exam_packet__batch__template",
+        )
+        .order_by("-attempt", "-id"),
+    )
 
 
 def active_version(submission: Submission) -> SubmissionVersion | None:
@@ -777,9 +799,9 @@ def grading_queue(*, assignment: Assignment) -> dict[str, Any]:
     next ungraded submission without extra requests.
     """
     submissions = list(
-        Submission.objects.filter(assignment=assignment).select_related(
-            "enrollment__student", "enrollment__course"
-        )
+        Submission.objects.filter(assignment=assignment)
+        .select_related("enrollment__student", "enrollment__course")
+        .prefetch_related(_submission_versions_prefetch())
     )
     pairs = _sorted_gradable_pairs(submissions)
     leaf_ids = [pk for pk, _title, _points in _scored_leaves(assignment)]
@@ -1083,7 +1105,7 @@ def grading_matrix(
     submissions_qs = (
         Submission.objects.filter(assignment=assignment)
         .select_related("enrollment__student", "enrollment__course", "excluded_by")
-        .prefetch_related("versions")
+        .prefetch_related(_submission_versions_prefetch())
     )
     submissions = sorted(
         submissions_qs,
@@ -1277,9 +1299,9 @@ def next_ungraded(
         )
 
     submissions = list(
-        Submission.objects.filter(assignment=assignment).select_related(
-            "enrollment__student", "enrollment__course"
-        )
+        Submission.objects.filter(assignment=assignment)
+        .select_related("enrollment__student", "enrollment__course")
+        .prefetch_related(_submission_versions_prefetch())
     )
     pairs = _sorted_gradable_pairs(submissions)
     version_ids = [v.pk for _s, v in pairs]
@@ -1328,7 +1350,6 @@ def next_ungraded(
             if qid not in applicable or qid in done:
                 continue
             if (version.pk, qid) in claimed_cells:
-                claimed_ungraded_count += 1
                 continue
             if target is None:
                 target = {
@@ -1342,8 +1363,21 @@ def next_ungraded(
                     "position": index + 1,
                     "total": len(pairs),
                 }
-        # Keep scanning even after selecting a target so the response can
-        # accurately report how much remaining ungraded work is claimed.
+                break
+        if target is not None:
+            break
+
+    # Count only active claimed cells rather than rescanning every
+    # submission/question pair after a target has already been found.
+    versions_by_id = {version.pk: version for _submission, version in pairs}
+    for claimed_version_id, claimed_question_id in claimed_cells:
+        claimed_version = versions_by_id.get(claimed_version_id)
+        if claimed_version is None:
+            continue
+        if claimed_question_id in _applicable(
+            claimed_version
+        ) and claimed_question_id not in graded_qids.get(claimed_version_id, set()):
+            claimed_ungraded_count += 1
     if target is not None:
         target["claimed_ungraded_count"] = claimed_ungraded_count
         return target
