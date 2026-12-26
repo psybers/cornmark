@@ -641,6 +641,7 @@ function TemplateEditor({
                 region={r}
                 canEdit={canEdit}
                 label={regionLabel(r)}
+                displayLabel={questionTitle(r.question_id)}
                 instructionsId="template-keyboard-instructions"
                 onRemove={() => removeRegion(r.id)}
                 onResizeStart={onRegionResizeStart}

@@ -2,6 +2,14 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## Template region shading and labels (branch `devin/template-region-labels`, 2026-12-25)
+
+- **Task** — user-requested template-editor usability improvement: after regions are drawn in the exam template or fixed-length PDF assignment template editor, make each overlay visually distinguishable by lightly shading it and labeling it inside the region (for example `Name` or a question label such as `P2`).
+- **Change** — the shared `RegionBox` overlay now has a light sky fill in addition to its existing dashed border, with a concise clipped text chip at the region's top-left. Exam identity regions use `Name`, `ID`, or `Marker`; question regions use the leaf question title in both editors. The visual chip is inside an overflow-clipped overlay so shallow regions do not spill text outside their boxes. It is hidden from assistive technology to avoid duplicate announcements because editable regions already expose coordinate-bearing accessible names and the template image/region list already provide the text equivalent.
+- **Tests** — component coverage pins the shading, clipping, concise label, and non-duplicative accessibility treatment; exam-template coverage verifies a `Name` identity overlay; PDF-template coverage verifies the question title inside the shaded question overlay.
+- **Verification** — focused `cd frontend && pnpm exec vitest run src/components/templateRegionEditor.test.tsx src/pages/ExamTemplatePage.test.tsx src/pages/PdfTemplatePage.test.tsx` passed (**3 files / 55 tests**); `pnpm typecheck` clean; `pnpm lint` clean; `git diff --check` clean; full `pnpm test` passed (**140 files / 1500 tests**); `pnpm build` succeeded with only the pre-existing large-chunk warning; API-mocked `pnpm exec playwright test e2e/axe-scans.spec.ts -g "exam template editor" --workers=1` passed (**1/1**, with only the route's previously documented axe suppressions reported).
+- **Not applicable / not run** — backend checks and API drift checks: frontend-only overlay presentation/test changes with no backend, serializer, URL, application-state, or contract artifact change. Live browser workflows were not run because interaction semantics, geometry, and routes are unchanged; accessibility evidence is the focused component assertions plus the mocked template-editor axe scan.
+
 ## Frontend Vitest timing flakes (branch `devin/ci-vitest-flakes`, 2026-12-25)
 
 - **Task** — user-reported `main` CI failure in the frontend Vitest job. The first run failed in `ExamTemplatePage route validation` with an empty `document.title`; rerunning the failed job exposed the known scattered-flake pattern in `GradingPage`'s plain-wheel pan test.

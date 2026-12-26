@@ -518,6 +518,14 @@ describe("ExamTemplatePage numeric region editing", () => {
     expect(screen.getByLabelText(/Page \(1–2\)/)).toHaveValue(1);
   });
 
+  it("labels the shaded on-page identity region with its concise type", async () => {
+    stubApi();
+    await renderTemplatePage();
+    const box = screen.getByRole("group", { name: /^NAME region on page 1,/ });
+    expect(box).toHaveClass("bg-sky-300/20");
+    expect(within(box).getByText("Name")).toBeInTheDocument();
+  });
+
   it("commits numeric edits into the in-progress region state", async () => {
     stubApi();
     await renderTemplatePage();
