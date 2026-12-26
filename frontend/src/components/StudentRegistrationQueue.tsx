@@ -26,6 +26,85 @@ function describeError(err: unknown): string {
   return "The action failed. Please try again.";
 }
 
+function normalizeComparison(value: string | null | undefined): string {
+  return (value ?? "").trim().toLowerCase();
+}
+
+type MatchKind = "exact" | "partial" | "different" | "missing";
+
+function comparisonKind(
+  claimed: string | null | undefined,
+  rosterValue: string | null | undefined,
+): MatchKind {
+  const claim = normalizeComparison(claimed);
+  const roster = normalizeComparison(rosterValue);
+  if (!claim || !roster) return "missing";
+  if (claim === roster) return "exact";
+  // Partial matching is only a search/comparison cue. It never selects or
+  // approves a roster row by itself; the staff choice remains explicit.
+  if (
+    claim.length >= 3 &&
+    roster.length >= 3 &&
+    (claim.includes(roster) || roster.includes(claim))
+  ) {
+    return "partial";
+  }
+  return "different";
+}
+
+function comparisonOutcome(
+  claimed: string | null | undefined,
+  rosterValue: string | null | undefined,
+): string {
+  const kind = comparisonKind(claimed, rosterValue);
+  if (kind === "exact") return "exact match";
+  if (kind === "partial") return "partial match";
+  if (kind === "different") return "different values";
+  return "missing value — cannot compare";
+}
+
+function evidenceSummary(joinRequest: CourseJoinRequest, enrollment: RosterEnrollment): string {
+  const pieces: string[] = [];
+  const email = comparisonKind(joinRequest.email, enrollment.login_id);
+  if (email === "exact" || email === "partial") pieces.push(`email ${email}`);
+  const studentId = comparisonKind(joinRequest.student_id, enrollment.sis_user_id);
+  if (studentId === "exact" || studentId === "partial") pieces.push(`student ID ${studentId}`);
+  const name = comparisonKind(joinRequest.name, enrollment.student_name);
+  if (name === "exact" || name === "partial") pieces.push(`name ${name}`);
+  return pieces.length > 0 ? `evidence: ${pieces.join(", ")}` : "no exact/partial claim evidence";
+}
+
+function present(value: string | null | undefined): string {
+  return value?.trim() || "not recorded";
+}
+
+function rosterCandidateText(enrollment: RosterEnrollment): string {
+  return [
+    enrollment.student_name,
+    `login ID ${present(enrollment.login_id)}`,
+    `SIS ID ${present(enrollment.sis_user_id)}`,
+    `provider ID ${present(enrollment.provider_user_id)}`,
+    `section ${present(enrollment.section)}`,
+    enrollment.manually_added ? "manual" : "provider",
+    enrollment.state,
+  ].join(" · ");
+}
+
+function rosterSearchText(enrollment: RosterEnrollment): string {
+  return [
+    enrollment.student_name,
+    enrollment.login_id,
+    enrollment.sis_user_id,
+    enrollment.provider_user_id,
+    enrollment.section,
+    enrollment.manually_added ? "manual" : "provider",
+    enrollment.state,
+  ]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+}
+
 const DECIDED_LABEL: Record<string, string> = {
   approved: "Approved",
   rejected: "Rejected",
@@ -49,6 +128,137 @@ interface StudentRegistrationQueueProps {
    * page can refresh roster/member data that the action may have changed
    * (e.g. an approved learner appearing in the roster). */
   onChanged?: () => void;
+}
+
+interface RosterEnrollmentPickerProps {
+  joinRequest: CourseJoinRequest;
+  linkable: RosterEnrollment[];
+  selected: string;
+  query: string;
+  busy: boolean;
+  hasLms: boolean;
+  onQueryChange: (value: string) => void;
+  onSelectionChange: (value: string) => void;
+}
+
+function RosterEnrollmentPicker({
+  joinRequest,
+  linkable,
+  selected,
+  query,
+  busy,
+  hasLms,
+  onQueryChange,
+  onSelectionChange,
+}: RosterEnrollmentPickerProps) {
+  const normalizedQuery = query.trim().toLowerCase();
+  const selectedEnrollment = linkable.find((e) => e.id === selected);
+  const matching = normalizedQuery
+    ? linkable.filter((e) => rosterSearchText(e).includes(normalizedQuery))
+    : linkable;
+  const selectionOutsideResults =
+    selectedEnrollment && !matching.some((e) => e.id === selectedEnrollment.id);
+  const visibleCandidates = selectionOutsideResults
+    ? [selectedEnrollment, ...matching]
+    : matching;
+  const searchId = `join-candidate-search-${joinRequest.id}`;
+  const selectId = `join-enrollment-select-${joinRequest.id}`;
+
+  return (
+    <div className="max-w-xl space-y-2">
+      <div>
+        <label htmlFor={searchId} className="block text-xs font-medium text-slate-700">
+          Search roster candidates
+        </label>
+        <input
+          id={searchId}
+          type="search"
+          aria-label={`Search roster candidates for ${joinRequest.name}`}
+          value={query}
+          disabled={busy}
+          onChange={(e) => onQueryChange(e.target.value)}
+          className="mt-1 w-full rounded border border-slate-300 px-2 py-1 text-sm"
+        />
+        <p className="mt-1 text-xs text-slate-600" role="status" aria-live="polite">
+          {normalizedQuery
+            ? `${matching.length} of ${linkable.length} active candidates match the search${
+                selectionOutsideResults ? "; the current selection remains available" : ""
+              }.`
+            : `${linkable.length} active candidates. Search compares name, login ID, SIS ID, provider ID, section, origin, and state.`}
+        </p>
+      </div>
+      <div>
+        <label htmlFor={selectId} className="block text-xs font-medium text-slate-700">
+          Roster enrollment
+        </label>
+        <select
+          id={selectId}
+          aria-label={`Roster enrollment for ${joinRequest.name}`}
+          value={selected}
+          disabled={busy}
+          onChange={(e) => onSelectionChange(e.target.value)}
+          className="mt-1 w-full rounded border border-slate-300 px-2 py-1 text-sm"
+        >
+          <option value="">
+            {hasLms ? "Select an enrollment…" : "Create a new native enrollment…"}
+          </option>
+          {visibleCandidates.map((e) => (
+            <option key={e.id} value={e.id}>
+              {rosterCandidateText(e)} · {evidenceSummary(joinRequest, e)}
+            </option>
+          ))}
+        </select>
+      </div>
+      {selectedEnrollment ? (
+        <div
+          className="rounded border border-slate-200 bg-slate-50 p-2 text-xs text-slate-700"
+          role="group"
+          aria-label={`Selected roster comparison for ${joinRequest.name}`}
+          aria-live="polite"
+        >
+          <p className="font-medium text-slate-900">
+            Compare the claim with the selected roster row before approving.
+          </p>
+          <p className="mt-1">
+            Match evidence is informational only; it does not infer or confirm identity.
+          </p>
+          <dl className="mt-2 space-y-1">
+            <div>
+              <dt className="inline font-medium">Email/login ID: </dt>
+              <dd className="inline">
+                claim {present(joinRequest.email)}; roster {present(selectedEnrollment.login_id)} —{" "}
+                {comparisonOutcome(joinRequest.email, selectedEnrollment.login_id)}
+              </dd>
+            </div>
+            <div>
+              <dt className="inline font-medium">Student/SIS ID: </dt>
+              <dd className="inline">
+                claim {present(joinRequest.student_id)}; roster {present(selectedEnrollment.sis_user_id)} —{" "}
+                {comparisonOutcome(joinRequest.student_id, selectedEnrollment.sis_user_id)}
+              </dd>
+            </div>
+            <div>
+              <dt className="inline font-medium">Name similarity: </dt>
+              <dd className="inline">
+                claim {present(joinRequest.name)}; roster {present(selectedEnrollment.student_name)} —{" "}
+                {comparisonOutcome(joinRequest.name, selectedEnrollment.student_name)}
+              </dd>
+            </div>
+            <div>
+              <dt className="inline font-medium">Selected roster row: </dt>
+              <dd className="inline">{rosterCandidateText(selectedEnrollment)}</dd>
+            </div>
+          </dl>
+        </div>
+      ) : (
+        <p className="text-xs text-slate-600">
+          {hasLms
+            ? "Choose a roster row only after comparing the claimed email and student ID with its identifiers."
+            : "Choose an existing row only after verifying identity; otherwise approval creates a new native row."}
+        </p>
+      )}
+    </div>
+  );
 }
 
 /**
@@ -75,6 +285,7 @@ export function StudentRegistrationQueue({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
   const [selections, setSelections] = useState<Record<string, string>>({});
+  const [candidateQueries, setCandidateQueries] = useState<Record<string, string>>({});
   const [confirming, setConfirming] = useState<{
     joinRequestId: string;
     action: PendingAction;
@@ -235,38 +446,26 @@ export function StudentRegistrationQueue({
                         </td>
                         <td className="px-3 py-2">
                           {linkable.length > 0 ? (
-                            <div className="space-y-1">
-                              <select
-                                aria-label={`Roster enrollment for ${r.name}`}
-                                value={selected}
-                                disabled={busy}
-                                onChange={(e) =>
-                                  setSelections((prev) => ({
-                                    ...prev,
-                                    [r.id]: e.target.value,
-                                  }))
-                                }
-                                className="rounded border border-slate-300 px-2 py-1 text-sm"
-                              >
-                                <option value="">
-                                  {hasLms
-                                    ? "Select an enrollment…"
-                                    : "Create a new native enrollment…"}
-                                </option>
-                                {linkable.map((e) => (
-                                  <option key={e.id} value={e.id}>
-                                    {e.student_name}
-                                    {e.manually_added ? " (manual)" : ""}
-                                  </option>
-                                ))}
-                              </select>
-                              {!hasLms ? (
-                                <p className="max-w-xs text-xs text-slate-600">
-                                  Choose an existing row only after verifying identity;
-                                  otherwise approval creates a new native row.
-                                </p>
-                              ) : null}
-                            </div>
+                            <RosterEnrollmentPicker
+                              joinRequest={r}
+                              linkable={linkable}
+                              selected={selected}
+                              query={candidateQueries[r.id] ?? ""}
+                              busy={busy}
+                              hasLms={hasLms}
+                              onQueryChange={(value) =>
+                                setCandidateQueries((prev) => ({
+                                  ...prev,
+                                  [r.id]: value,
+                                }))
+                              }
+                              onSelectionChange={(value) =>
+                                setSelections((prev) => ({
+                                  ...prev,
+                                  [r.id]: value,
+                                }))
+                              }
+                            />
                           ) : !hasLms ? (
                             <span className="text-slate-600">
                               No LMS roster — approval adds the learner directly.

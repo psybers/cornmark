@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -17,10 +17,23 @@ const ENROLLMENTS: RosterEnrollment[] = [
     id: "11",
     student_name: "Ada Lovelace",
     provider_user_id: "42",
-    sis_user_id: "00123",
-    login_id: "ada",
+    sis_user_id: "S00001",
+    login_id: "student@example.com",
     manually_added: false,
     section: "",
+    state: "active",
+    needs_review: false,
+    review_changes: [],
+    last_synced_at: "2026-01-01T00:00:00Z",
+  },
+  {
+    id: "13",
+    student_name: "Ada Lovelace",
+    provider_user_id: "44",
+    sis_user_id: "00999",
+    login_id: "ada-second@example.com",
+    manually_added: true,
+    section: "Section A",
     state: "active",
     needs_review: false,
     review_changes: [],
@@ -171,6 +184,89 @@ describe("StudentRegistrationQueue", () => {
     expect(
       screen.getByRole("button", { name: "Approve" }),
     ).toBeDisabled();
+  });
+
+  it("shows searchable roster identifiers and persistent claim comparison evidence", async () => {
+    const user = userEvent.setup();
+    stubFetch();
+    renderQueue();
+
+    expect(
+      await screen.findByRole("option", {
+        name: /Ada Lovelace · login ID student@example\.com · SIS ID S00001 · provider ID 42 · section not recorded · provider · active · evidence: email exact, student ID exact/,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("option", {
+        name: /Ada Lovelace · login ID ada-second@example\.com · SIS ID 00999 · provider ID 44 · section Section A · manual · active/,
+      }),
+    ).toBeInTheDocument();
+
+    const search = screen.getByRole("searchbox", {
+      name: "Search roster candidates for Claimed Student",
+    });
+    await user.type(search, "s00001");
+    expect(
+      screen.getByText("1 of 2 active candidates match the search."),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("option", { name: /ada-second@example\.com/ }),
+    ).not.toBeInTheDocument();
+
+    await user.selectOptions(
+      screen.getByRole("combobox", { name: "Roster enrollment for Claimed Student" }),
+      "11",
+    );
+    expect(
+      screen.getByText(/claim student@example\.com; roster student@example\.com — exact match/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/claim S00001; roster S00001 — exact match/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Match evidence is informational only; it does not infer or confirm identity/),
+    ).toBeInTheDocument();
+    const comparison = screen.getByRole("group", {
+      name: "Selected roster comparison for Claimed Student",
+    });
+    expect(
+      within(comparison).getByText(/provider ID 42 · section not recorded · provider · active/),
+    ).toBeInTheDocument();
+
+    await user.clear(search);
+    await user.selectOptions(
+      screen.getByRole("combobox", { name: "Roster enrollment for Claimed Student" }),
+      "13",
+    );
+    expect(
+      screen.getByText(/claim student@example\.com; roster ada-second@example\.com — different values/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/claim S00001; roster 00999 — different values/),
+    ).toBeInTheDocument();
+  });
+
+  it("marks comparison fields missing when either side has no value", async () => {
+    const user = userEvent.setup();
+    stubFetch();
+    renderQueue(true, undefined, [
+      {
+        ...ENROLLMENTS[0],
+        sis_user_id: "",
+        login_id: "",
+      },
+    ]);
+
+    await user.selectOptions(
+      await screen.findByRole("combobox", { name: "Roster enrollment for Claimed Student" }),
+      "11",
+    );
+    expect(
+      screen.getByText(/claim student@example\.com; roster not recorded — missing value — cannot compare/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/claim S00001; roster not recorded — missing value — cannot compare/),
+    ).toBeInTheDocument();
   });
 
   it("keeps approve disabled until an enrollment is explicitly selected", async () => {
