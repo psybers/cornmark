@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { mockGradingWorkspaceApis } from "./mocks/gradingWorkspace";
+import { mockMatrixApis } from "./mocks/gradingMatrix";
 import { mockBaseStaffApis } from "./mocks/templateEditor";
 
 /**
@@ -110,6 +111,30 @@ test.describe("PDF viewer keyboard operation", () => {
       expect(xh).toBeCloseTo(0, 0);
       expect(yh).toBeCloseTo(0, 0);
     }).toPass();
+  });
+});
+
+
+test.describe("server-backed matrix pagination keyboard navigation", () => {
+  test("keeps focus on an enabled paging control across query navigation", async ({ page }) => {
+    await mockMatrixApis(page, { dense: true });
+    await page.goto("/courses/c1/assignments/7/grading-matrix");
+
+    const next = page.getByRole("button", { name: "Next →" });
+    const previous = page.getByRole("button", { name: "← Previous" });
+    await next.focus();
+    await page.keyboard.press("Enter");
+
+    await expect(page.getByText("Learner 51").first()).toBeVisible();
+    await expect(page.getByText("Page 2 of 2 (60 submissions)")).toBeVisible();
+    await expect(next).toBeDisabled();
+    await expect(previous).toBeFocused();
+
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("Learner 01").first()).toBeVisible();
+    await expect(page.getByText("Page 1 of 2 (60 submissions)")).toBeVisible();
+    await expect(previous).toBeDisabled();
+    await expect(next).toBeFocused();
   });
 });
 

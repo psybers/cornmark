@@ -199,6 +199,7 @@ function stubFetch(
     release = null as unknown,
     regradeRequests = [] as unknown[],
     regradeDetail = null as unknown,
+    submissions = SUBMISSIONS as unknown,
   } = {},
 ) {
   const requests: { url: string; method: string; body: unknown }[] = [];
@@ -239,7 +240,7 @@ function stubFetch(
       return Promise.resolve(new Response(null, { status: 204 }));
     }
     if (url === "/api/v1/courses/1/pdf-assignments/7/submissions/") {
-      return Promise.resolve(jsonResponse(SUBMISSIONS));
+      return Promise.resolve(jsonResponse(submissions));
     }
     if (url === "/api/v1/courses/1/assignments/5/grading/release/") {
       if (method === "POST") {
@@ -349,10 +350,69 @@ describe("PdfAssignmentSubmissionsPage", () => {
     expect(screen.getByText("Group 11")).toBeInTheDocument();
     expect(screen.getAllByText("Individual").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Group").length).toBeGreaterThan(0);
-    expect(screen.getByText("graded")).toBeInTheDocument();
+    expect(screen.getAllByText("graded").length).toBeGreaterThan(0);
     expect(screen.getByRole("heading", { name: "Groups" })).toBeInTheDocument();
     expect(await screen.findByText("Group #11")).toBeInTheDocument();
     expect(screen.getByText("Pat Lee")).toBeInTheDocument();
+  });
+
+  it("searches and filters submission subjects", async () => {
+    stubFetch();
+    render(
+      <MemoryRouter initialEntries={["/courses/1/assignments/5/submissions"]}>
+        <Routes>
+          <Route
+            path="/courses/:courseId/assignments/:assignmentId/submissions"
+            element={<PdfAssignmentSubmissionsPage />}
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findByText("Alex Doe");
+    await userEvent.type(screen.getByLabelText("Search student or group"), "group 11");
+    expect(screen.queryByText("Alex Doe")).not.toBeInTheDocument();
+    expect(screen.getByText("Group 11")).toBeInTheDocument();
+    expect(screen.getByText("Showing 1 of 2 subjects.")).toBeInTheDocument();
+
+    await userEvent.clear(screen.getByLabelText("Search student or group"));
+    await userEvent.selectOptions(screen.getByLabelText("Subject"), "individual");
+    expect(screen.getByText("Alex Doe")).toBeInTheDocument();
+    expect(screen.queryByText("Group 11")).not.toBeInTheDocument();
+
+    await userEvent.selectOptions(screen.getByLabelText("Subject"), "all");
+    await userEvent.selectOptions(screen.getByLabelText("State"), "submitted");
+    expect(screen.queryByText("Alex Doe")).not.toBeInTheDocument();
+    expect(screen.getByText("Group 11")).toBeInTheDocument();
+  });
+
+  it("paginates submission subjects", async () => {
+    const many = Array.from({ length: 51 }, (_, index) => ({
+      id: 100 + index,
+      display_name: index === 50 ? "Zed Last" : `Student ${String(index + 1).padStart(2, "0")}`,
+      state: "submitted",
+      subject: { kind: "individual", enrollment_id: 200 + index },
+      attempt_count: 1,
+      last_attempt_at: null,
+    }));
+    stubFetch(undefined, { submissions: many });
+    render(
+      <MemoryRouter initialEntries={["/courses/1/assignments/5/submissions"]}>
+        <Routes>
+          <Route
+            path="/courses/:courseId/assignments/:assignmentId/submissions"
+            element={<PdfAssignmentSubmissionsPage />}
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findByText("Student 01");
+    expect(screen.queryByText("Zed Last")).not.toBeInTheDocument();
+    expect(screen.getByText(/Page 1 of 2/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /Next/ }));
+    expect(await screen.findByText("Zed Last")).toBeInTheDocument();
+    expect(screen.getByText(/Page 2 of 2/)).toBeInTheDocument();
   });
 
   it("edits groups through the pdf-assignment endpoints", async () => {

@@ -21,7 +21,7 @@ The **Outline** page authors groups and leaf questions in all eight types: short
 
 ## Attempts and submissions
 
-Learners get one autosaving attempt per quiz; timed attempts auto-submit at their deadline. **Submissions** lists every attempt with per-question responses, including file uploads, and shows timing information read-only.
+Learners get one autosaving attempt per quiz; timed attempts auto-submit at their deadline. **Submissions** lists every attempt with per-question responses, including file uploads, and shows timing information read-only. Staff can search visible learner names, filter submission state, and page large courses 50 attempts at a time.
 
 Staff authorized by the course extension-management policy can create a **quiz extension** on the course **Extensions** tab with extra timed-attempt minutes and/or a later due date. Extra minutes extend that learner's timed deadline (possibly past the due date); increasing the total after submission re-opens the attempt, and the clock starts when they reopen it with the extension minutes only. Reducing or removing the grant never re-opens an attempt; removing the whole grant during an active re-opened window closes it again as submitted. TAs can always view extensions; they can manage them only when the course allows all staff (not the default). See [Quiz attempts and submissions](quiz-submissions.md).
 

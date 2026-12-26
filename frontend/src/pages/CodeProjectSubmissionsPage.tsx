@@ -22,6 +22,7 @@ import { formatPoints } from "../lib/points";
 import { formatDateTimeInTimeZone, formatLocalDateTime } from "../lib/timezone";
 import { Button } from "../components/Button";
 import { ScrollRegion } from "../components/ScrollRegion";
+import { MATRIX_PAGE_SIZE, MatrixPagination, totalMatrixPages } from "../components/MatrixPagination";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -99,6 +100,7 @@ export function CodeProjectSubmissionsPage() {
   const [processingFilter, setProcessingFilter] = useState("all");
   const [gradingFilter, setGradingFilter] = useState("all");
   const [selectedOnly, setSelectedOnly] = useState(false);
+  const [attemptPage, setAttemptPage] = useState(1);
 
   const load = useCallback(async () => {
     if (!courseId || !Number.isInteger(pid)) return;
@@ -140,6 +142,17 @@ export function CodeProjectSubmissionsPage() {
       return `${attempt.student_name} ${groupNames}`.toLowerCase().includes(normalizedQuery);
     });
   }, [attempts, gradingFilter, processingFilter, query, selectedOnly]);
+
+  const currentAttemptPage = Math.min(attemptPage, totalMatrixPages(filteredAttempts.length));
+  const pageAttempts = filteredAttempts.slice(
+    (currentAttemptPage - 1) * MATRIX_PAGE_SIZE,
+    currentAttemptPage * MATRIX_PAGE_SIZE,
+  );
+
+  function updateAttemptFilters(action: () => void) {
+    action();
+    setAttemptPage(1);
+  }
 
   const hasActiveAttempts = (attempts ?? []).some((a) => a.state === "pending");
   useEffect(() => {
@@ -254,7 +267,7 @@ export function CodeProjectSubmissionsPage() {
                 type="search"
                 className="mt-1 block w-full rounded border border-slate-300 px-2 py-1 sm:w-auto"
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                onChange={(e) => updateAttemptFilters(() => setQuery(e.target.value))}
               />
             </label>
             <label className="w-full text-sm sm:w-auto">
@@ -262,7 +275,7 @@ export function CodeProjectSubmissionsPage() {
               <select
                 className="mt-1 block w-full rounded border border-slate-300 px-2 py-1 sm:w-auto sm:max-w-xs"
                 value={processingFilter}
-                onChange={(e) => setProcessingFilter(e.target.value)}
+                onChange={(e) => updateAttemptFilters(() => setProcessingFilter(e.target.value))}
               >
                 {PROCESSING_FILTERS.map((filter) => (
                   <option key={filter.value} value={filter.value}>
@@ -275,7 +288,7 @@ export function CodeProjectSubmissionsPage() {
               <input
                 type="checkbox"
                 checked={selectedOnly}
-                onChange={(e) => setSelectedOnly(e.target.checked)}
+                onChange={(e) => updateAttemptFilters(() => setSelectedOnly(e.target.checked))}
               />
               Selected for grading only
             </label>
@@ -284,7 +297,7 @@ export function CodeProjectSubmissionsPage() {
               <select
                 className="mt-1 block w-full rounded border border-slate-300 px-2 py-1 sm:w-auto sm:max-w-xs"
                 value={gradingFilter}
-                onChange={(e) => setGradingFilter(e.target.value)}
+                onChange={(e) => updateAttemptFilters(() => setGradingFilter(e.target.value))}
               >
                 {GRADING_FILTERS.map((filter) => (
                   <option key={filter.value} value={filter.value}>
@@ -310,7 +323,8 @@ export function CodeProjectSubmissionsPage() {
             />
           </div>
         ) : (
-          <ScrollRegion label="Submissions table" className="mt-3 overflow-x-auto">
+          <>
+            <ScrollRegion label="Submissions table" className="mt-3 overflow-x-auto">
             <table className="w-full text-left text-sm tabular-nums">
               <thead className="border-b border-slate-200 bg-slate-50">
                 <tr>
@@ -327,7 +341,7 @@ export function CodeProjectSubmissionsPage() {
                 </tr>
               </thead>
               <tbody>
-                {filteredAttempts.map((a) => (
+                {pageAttempts.map((a) => (
                   <tr key={a.id} className="border-b border-slate-100">
                     <th scope="row" className="px-3 py-2 text-left font-normal">
                       <InlineRouterLink
@@ -395,7 +409,16 @@ export function CodeProjectSubmissionsPage() {
                 ))}
               </tbody>
             </table>
-          </ScrollRegion>
+            </ScrollRegion>
+            <div className="mt-3">
+              <MatrixPagination
+                page={currentAttemptPage}
+                count={filteredAttempts.length}
+                itemLabel="attempts"
+                onPageChange={setAttemptPage}
+              />
+            </div>
+          </>
         )}
       </section>
 

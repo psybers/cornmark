@@ -23,7 +23,7 @@ Template upload and region marking are instructor-only. Outline and rubric editi
 
 ## Submissions
 
-Students upload a single PDF per attempt and can resubmit until the deadline or grade release. The newest attempt becomes active automatically, and every attempt remains in history. The **Submissions** page lists every individual learner or shared group with its state, attempt count, and last attempt.
+Students upload a single PDF per attempt and can resubmit until the deadline or grade release. The newest attempt becomes active automatically, and every attempt remains in history. The **Submissions** page lists every individual learner or shared group with its state, attempt count, and last attempt. Staff can search by visible student/group name, filter by subject type or submission state, and page through large tables 50 subjects at a time.
 
 When group submissions are enabled, you can manage groups from this page — create groups, replace member rosters, delete groups with no submission work, and add students who are not in a group yet. Unsubmitted subjects appear as missing after the due date, and excluded work is distinct from graded zero.
 
