@@ -1267,22 +1267,25 @@ def acquire_grading_claim(
     return claim
 
 
-def _active_other_claimed_cells(
+def _active_claimed_cells(
     *, version_ids: list[int], question_ids: list[int], actor: User
-) -> set[tuple[int, int]]:
-    """Active claimed (version, question) cells claimed by someone else."""
+) -> tuple[set[tuple[int, int]], set[tuple[int, int]]]:
+    """Active claimed cells, partitioned into the actor's and others' claims."""
     if not version_ids or not question_ids:
-        return set()
-    return {
-        (int(version_id), int(question_id))
-        for version_id, question_id in GradingClaim.objects.filter(
-            version_id__in=version_ids,
-            question_id__in=question_ids,
-            expires_at__gt=timezone.now(),
-        )
-        .exclude(user_id=actor.pk)
-        .values_list("version_id", "question_id")
-    }
+        return set(), set()
+    own: set[tuple[int, int]] = set()
+    other: set[tuple[int, int]] = set()
+    for version_id, question_id, user_id in GradingClaim.objects.filter(
+        version_id__in=version_ids,
+        question_id__in=question_ids,
+        expires_at__gt=timezone.now(),
+    ).values_list("version_id", "question_id", "user_id"):
+        cell = (int(version_id), int(question_id))
+        if user_id == actor.pk:
+            own.add(cell)
+        else:
+            other.add(cell)
+    return own, other
 
 
 def next_ungraded(
@@ -1334,7 +1337,7 @@ def next_ungraded(
             .values_list("version_id", "question_id")
         ):
             graded_qids.setdefault(version_id, set()).add(qid)
-    claimed_cells = _active_other_claimed_cells(
+    own_claimed_cells, claimed_cells = _active_claimed_cells(
         version_ids=version_ids, question_ids=[q for q in wanted if q is not None], actor=actor
     )
 
@@ -1354,34 +1357,68 @@ def next_ungraded(
         start = positions[after_version_id] + 1
         ordered_pairs = pairs[start:] + pairs[:start]
 
+    def target_dict(
+        submission: Submission, version: SubmissionVersion, qid: int, index: int
+    ) -> dict[str, Any]:
+        return {
+            "exhausted": False,
+            "version_id": version.pk,
+            "submission_id": submission.pk,
+            "student_name": submission.display_name,
+            "attempt": version.attempt,
+            "question_id": qid,
+            "question_title": leaf_titles[qid],
+            "position": index + 1,
+            "total": len(pairs),
+        }
+
     target: dict[str, Any] | None = None
     claimed_ungraded_count = 0
+    priority_claimed_count = 0
+
+    # Active own claims are resumable work: prefer them over starting a new
+    # unclaimed cell. In cyclic workspace navigation, do not let the current
+    # cell's own claim pre-empt movement to other unfinished work.
+    current_cell = (
+        (after_version_id, question_id)
+        if after_version_id is not None and question_id is not None
+        else None
+    )
     for submission, version in ordered_pairs:
         index = positions[version.pk]
         done = graded_qids.get(version.pk, set())
         applicable = _applicable(version)
         for qid in wanted:
             assert qid is not None
+            cell = (version.pk, qid)
             if qid not in applicable or qid in done:
                 continue
-            if (version.pk, qid) in claimed_cells:
-                claimed_ungraded_count += 1
-                continue
-            if target is None:
-                target = {
-                    "exhausted": False,
-                    "version_id": version.pk,
-                    "submission_id": submission.pk,
-                    "student_name": submission.display_name,
-                    "attempt": version.attempt,
-                    "question_id": qid,
-                    "question_title": leaf_titles[qid],
-                    "position": index + 1,
-                    "total": len(pairs),
-                }
+            if cell in own_claimed_cells and cell != current_cell:
+                target = target_dict(submission, version, qid, index)
                 break
+            if cell in claimed_cells:
+                priority_claimed_count += 1
         if target is not None:
             break
+
+    if target is not None:
+        claimed_ungraded_count = priority_claimed_count
+    else:
+        for submission, version in ordered_pairs:
+            index = positions[version.pk]
+            done = graded_qids.get(version.pk, set())
+            applicable = _applicable(version)
+            for qid in wanted:
+                assert qid is not None
+                if qid not in applicable or qid in done:
+                    continue
+                if (version.pk, qid) in claimed_cells:
+                    claimed_ungraded_count += 1
+                    continue
+                target = target_dict(submission, version, qid, index)
+                break
+            if target is not None:
+                break
     if target is not None:
         target["claimed_ungraded_count"] = claimed_ungraded_count
         return target

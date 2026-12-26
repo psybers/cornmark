@@ -789,8 +789,8 @@ def test_next_ungraded_skips_other_active_claims_but_not_own_or_expired(
     assert body["version_id"] == v2.pk
     assert body["claimed_ungraded_count"] == 1
 
-    # The claimant may still navigate to their own claimed cell; claims only
-    # steer other graders away.
+    # The claimant may still navigate to their own claimed cell; their claims
+    # never block their own work.
     client.force_login(ta)
     resp = client.get(f"{_next(course, assignment)}?question_id={leaf_a.pk}")
     body = resp.json()
@@ -805,6 +805,39 @@ def test_next_ungraded_skips_other_active_claims_but_not_own_or_expired(
     body = resp.json()
     assert body["version_id"] == v1.pk
     assert body["claimed_ungraded_count"] == 0
+
+
+def test_next_ungraded_prefers_own_active_claim_over_new_unclaimed_work(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    leaf_a: Question,
+    instructor: User,
+    members: None,
+    published: None,
+) -> None:
+    _s1, v1 = _submission(assignment, course, instructor, name="Anna")
+    _s2, v2 = _submission(assignment, course, instructor, name="Bob")
+    GradingClaim.objects.create(
+        user=instructor,
+        version=v2,
+        question=leaf_a,
+        expires_at=timezone.now() + services.GRADING_CLAIM_TTL,
+    )
+
+    client.force_login(instructor)
+    resp = client.get(_next(course, assignment))
+    body = resp.json()
+    assert body["exhausted"] is False
+    assert body["version_id"] == v2.pk
+    assert body["question_id"] == leaf_a.pk
+
+    # Workspace navigation still means "after the current cell": the current
+    # unfinished claim must not pre-empt ordinary forward movement.
+    resp = client.get(
+        f"{_next(course, assignment)}?question_id={leaf_a.pk}&after_version_id={v2.pk}"
+    )
+    assert resp.json()["version_id"] == v1.pk
 
 
 def test_next_ungraded_reports_when_only_claimed_ungraded_work_remains(
