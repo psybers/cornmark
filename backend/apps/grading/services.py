@@ -1300,7 +1300,10 @@ def next_ungraded(
     ``question_id`` scopes the search to one scored leaf; without it the
     actor's first unfinished actively claimed cell in queue order is
     preferred, even when another grader also claims it, so interrupted work
-    can be finished. Without such a cell, the ordinary scan returns the
+    can be finished. That resume priority applies to head-of-queue matrix
+    entry points; workspace scans using ``after_version_id`` keep cyclic
+    forward order so older claimed cells cannot pre-empt never-started work.
+    Without a prioritized cell, the ordinary scan returns the
     first submission with any ungraded leaf not actively claimed by another
     grader. Other users' claims skip cells but never lock them: direct
     navigation and result saves remain allowed. ``exhausted`` means no
@@ -1380,30 +1383,28 @@ def next_ungraded(
     claimed_ungraded_count = 0
     priority_claimed_count = 0
 
-    # Active own claims are resumable work: prefer them over starting a new
-    # unclaimed cell. In cyclic workspace navigation, do not let the current
-    # cell's own claim pre-empt movement to other unfinished work.
-    current_cell = (
-        (after_version_id, question_id)
-        if after_version_id is not None and question_id is not None
-        else None
-    )
-    for submission, version in ordered_pairs:
-        index = positions[version.pk]
-        done = graded_qids.get(version.pk, set())
-        applicable = _applicable(version)
-        for qid in wanted:
-            assert qid is not None
-            cell = (version.pk, qid)
-            if qid not in applicable or qid in done:
-                continue
-            if cell in own_claimed_cells and cell != current_cell:
-                target = target_dict(submission, version, qid, index)
+    # Active own claims are resumable work at matrix/head-of-queue entry
+    # points: prefer them over starting a new unclaimed cell. Workspace
+    # requests carry after_version_id and keep cyclic forward order instead;
+    # otherwise stale claims behind the current position could ping-pong
+    # ahead of never-started work.
+    if after_version_id is None:
+        for submission, version in ordered_pairs:
+            index = positions[version.pk]
+            done = graded_qids.get(version.pk, set())
+            applicable = _applicable(version)
+            for qid in wanted:
+                assert qid is not None
+                cell = (version.pk, qid)
+                if qid not in applicable or qid in done:
+                    continue
+                if cell in own_claimed_cells:
+                    target = target_dict(submission, version, qid, index)
+                    break
+                if cell in claimed_cells:
+                    priority_claimed_count += 1
+            if target is not None:
                 break
-            if cell in claimed_cells:
-                priority_claimed_count += 1
-        if target is not None:
-            break
 
     if target is not None:
         claimed_ungraded_count = priority_claimed_count
@@ -1416,7 +1417,8 @@ def next_ungraded(
                 assert qid is not None
                 if qid not in applicable or qid in done:
                     continue
-                if (version.pk, qid) in claimed_cells:
+                cell = (version.pk, qid)
+                if cell in claimed_cells and cell not in own_claimed_cells:
                     claimed_ungraded_count += 1
                     continue
                 target = target_dict(submission, version, qid, index)

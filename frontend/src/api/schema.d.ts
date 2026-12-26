@@ -1457,9 +1457,11 @@ export interface paths {
          *
          *     ``question_id`` scopes to one scored leaf; omitted, returns the
          *     first queue submission's first ungraded leaf without an active
-         *     claim by another grader, with unfinished cells actively claimed by the
-         *     caller prioritized — including jointly claimed cells — so interrupted
-         *     work can be finished. ``exhausted``
+         *     claim by another grader. At head-of-queue matrix entry points,
+         *     unfinished cells actively claimed by the caller are prioritized —
+         *     including jointly claimed cells — so interrupted work can be finished;
+         *     workspace searches using ``after_version_id`` keep cyclic forward order.
+         *     ``exhausted``
          *     means no unclaimed target remains; ``claimed_ungraded_count`` reports
          *     how much ungraded work was skipped because of other graders' active
          *     soft claims. Claims are advisory only and never lock direct grading or

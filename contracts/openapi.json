@@ -10700,7 +10700,7 @@
         "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/next-ungraded/": {
             "get": {
                 "operationId": "courses_assignments_grading_next_ungraded_retrieve",
-                "description": "GET the advisory next-ungraded target (members read).\n\n``question_id`` scopes to one scored leaf; omitted, returns the\nfirst queue submission's first ungraded leaf without an active\nclaim by another grader, with unfinished cells actively claimed by the\ncaller prioritized — including jointly claimed cells — so interrupted\nwork can be finished. ``exhausted``\nmeans no unclaimed target remains; ``claimed_ungraded_count`` reports\nhow much ungraded work was skipped because of other graders' active\nsoft claims. Claims are advisory only and never lock direct grading or\nresult saves.",
+                "description": "GET the advisory next-ungraded target (members read).\n\n``question_id`` scopes to one scored leaf; omitted, returns the\nfirst queue submission's first ungraded leaf without an active\nclaim by another grader. At head-of-queue matrix entry points,\nunfinished cells actively claimed by the caller are prioritized —\nincluding jointly claimed cells — so interrupted work can be finished;\nworkspace searches using ``after_version_id`` keep cyclic forward order.\n``exhausted``\nmeans no unclaimed target remains; ``claimed_ungraded_count`` reports\nhow much ungraded work was skipped because of other graders' active\nsoft claims. Claims are advisory only and never lock direct grading or\nresult saves.",
                 "parameters": [
                     {
                         "in": "query",

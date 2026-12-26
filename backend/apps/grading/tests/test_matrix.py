@@ -842,6 +842,68 @@ def test_next_ungraded_prefers_own_active_claim_over_new_unclaimed_work(
     assert resp.json()["version_id"] == v1.pk
 
 
+def test_workspace_next_keeps_forward_order_despite_older_own_claims(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    leaf_a: Question,
+    instructor: User,
+    members: None,
+    published: None,
+) -> None:
+    _s1, v1 = _submission(assignment, course, instructor, name="Anna")
+    _s2, v2 = _submission(assignment, course, instructor, name="Bob")
+    _s3, v3 = _submission(assignment, course, instructor, name="Cara")
+    for version in (v1, v2):
+        GradingClaim.objects.create(
+            user=instructor,
+            version=version,
+            question=leaf_a,
+            expires_at=timezone.now() + services.GRADING_CLAIM_TTL,
+        )
+
+    client.force_login(instructor)
+    resp = client.get(
+        f"{_next(course, assignment)}?question_id={leaf_a.pk}&after_version_id={v2.pk}"
+    )
+    assert resp.json()["version_id"] == v3.pk
+
+    # Once forward work is exhausted, ordinary cyclic wrap can resume the
+    # oldest unfinished cell the requester claimed.
+    resp = client.get(
+        f"{_next(course, assignment)}?question_id={leaf_a.pk}&after_version_id={v3.pk}"
+    )
+    assert resp.json()["version_id"] == v1.pk
+
+
+def test_workspace_next_wraps_to_jointly_claimed_current_cell_when_alone(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    leaf_a: Question,
+    instructor: User,
+    ta: User,
+    members: None,
+    published: None,
+) -> None:
+    _s1, v1 = _submission(assignment, course, instructor, name="Anna")
+    for user in (instructor, ta):
+        GradingClaim.objects.create(
+            user=user,
+            version=v1,
+            question=leaf_a,
+            expires_at=timezone.now() + services.GRADING_CLAIM_TTL,
+        )
+
+    client.force_login(instructor)
+    resp = client.get(
+        f"{_next(course, assignment)}?question_id={leaf_a.pk}&after_version_id={v1.pk}"
+    )
+    body = resp.json()
+    assert body["exhausted"] is False
+    assert body["version_id"] == v1.pk
+
+
 def test_next_ungraded_reports_when_only_claimed_ungraded_work_remains(
     client: Client,
     course: Course,
