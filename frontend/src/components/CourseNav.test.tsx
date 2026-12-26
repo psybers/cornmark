@@ -147,6 +147,18 @@ describe("CourseNav", () => {
     expect(screen.getAllByRole("navigation")).toHaveLength(1);
   });
 
+  it("uses compact spacing on the course settings page for its sub-navigation", async () => {
+    stubApi();
+    const { container } = renderNav("/courses/1/settings");
+    expect(await screen.findByText("Bio 101")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Settings" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(container.firstElementChild).toHaveClass("mb-2");
+    expect(screen.getAllByRole("navigation")).toHaveLength(1);
+  });
+
   it("keeps course tabs and adds assignment sections on a pdf sub-page", async () => {
     stubApi();
     renderNav("/courses/1/assignments/5/submissions");

@@ -134,10 +134,10 @@ describe("CourseSettingsPage", () => {
     const courseTab = within(settingsTabs).getByRole("tab", { name: "Course" });
     expect(courseTab).toHaveAttribute("aria-selected", "true");
     expect(courseTab).toHaveAttribute("tabindex", "0");
-    expect(within(settingsTabs).getByRole("tab", { name: "Permissions" })).toHaveAttribute(
-      "tabindex",
-      "-1",
-    );
+    expect(courseTab).toHaveClass("rounded", "bg-sky-50", "font-medium", "text-sky-700");
+    const permissionsTab = within(settingsTabs).getByRole("tab", { name: "Permissions" });
+    expect(permissionsTab).toHaveAttribute("tabindex", "-1");
+    expect(permissionsTab).toHaveClass("rounded", "text-slate-600");
     const coursePanel = screen.getByRole("tabpanel", { name: "Course" });
     expect(coursePanel).toHaveAttribute("id", courseTab.getAttribute("aria-controls"));
     expect(coursePanel).toHaveAttribute("tabindex", "0");

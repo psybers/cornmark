@@ -596,7 +596,7 @@ export function CourseSettingsPage() {
       <div
         role="tablist"
         aria-label="Course settings sections"
-        className="flex flex-wrap gap-x-4 gap-y-1 border-b border-slate-200"
+        className="flex flex-wrap gap-1 border-b border-slate-200 pb-2"
       >
         {SETTINGS_SECTIONS.map((section, index) => {
           const selected = section.id === activeSection;
@@ -614,10 +614,10 @@ export function CourseSettingsPage() {
               tabIndex={selected ? 0 : -1}
               onClick={() => setActiveSection(section.id)}
               onKeyDown={(event) => handleSettingsTabKeyDown(event, index)}
-              className={`-mb-px border-b-2 px-1 pb-2 text-sm font-medium ${
+              className={`rounded px-2.5 py-1 text-sm ${
                 selected
-                  ? "border-sky-600 text-sky-700"
-                  : "border-transparent text-slate-600 hover:border-slate-300 hover:text-slate-900"
+                  ? "bg-sky-50 font-medium text-sky-700"
+                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
               }`}
             >
               {section.label}

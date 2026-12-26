@@ -2,6 +2,14 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## Course settings sub-navigation styling (branch `devin/settings-subnav-style`, 2026-12-25)
+
+- **Task** — user-requested small visual follow-up: make the course-settings section sub-navigation look like the assessment sub-navigations used on exams, assignments, quizzes, and code projects.
+- **Change** — the settings tabs now use the same compact pill treatment as those entity sub-navigations: rounded items, small horizontal gaps, sky-highlighted active item, muted hover state for inactive items, and a bottom rule. `CourseNav` uses compact bottom spacing on the course settings route so the page-owned settings tabs sit at the same visual position as the entity-owned sub-navigation rows. The interactive behavior remains a true tablist with `aria-selected`, roving Tab stop, and arrow/Home/End keyboard support rather than links.
+- **Tests** — course-settings coverage now asserts the active/inactive pill styling classes while retaining the tab semantics and keyboard checks; course-navigation coverage verifies the compact spacing on the course settings route.
+- **Verification** — focused `cd frontend && pnpm exec vitest run src/pages/CourseSettingsPage.test.tsx src/components/CourseNav.test.tsx` passed (**2 files / 32 tests**); `pnpm typecheck` clean; `pnpm lint` clean; `git diff --check` clean; `pnpm build` succeeded with only the pre-existing large-chunk warning. Full `pnpm test` initially hit two unrelated known-flaky jsdom tests in `ExamTemplatePage`/`GradingPage`; those files passed when rerun (**92/92**), and a full `pnpm test` rerun passed (**140 files / 1488 tests**).
+- **Not applicable / not run** — backend checks and API drift checks: frontend-only presentation/test changes with no backend, serializer, URL, or contract artifact change. Live browser workflows were not run because this scoped styling change is covered by component assertions and does not alter backend integration.
+
 ## Course settings heading cleanup (branch `devin/course-settings-heading`, 2026-12-25)
 
 - **Task** — user-requested follow-up to the course-settings tab layout: remove the redundant visible **Course settings** page header between the primary course navigation and the section sub-navigation.

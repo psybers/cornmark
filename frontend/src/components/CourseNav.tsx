@@ -573,7 +573,7 @@ export function CourseNav() {
       : null;
 
   return (
-    <div className="mb-6">
+    <div className={activeTab === "settings" ? "mb-2" : "mb-6"}>
       <div className="flex items-center gap-2">
         {/* Course/assessment context lives here; the routed page owns the only h1. */}
         <p className="text-sm font-medium text-slate-600">
