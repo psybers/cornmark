@@ -1,6 +1,13 @@
 import type { ReactNode } from "react";
 
-export type StatusTone = "neutral" | "info" | "success" | "warning" | "danger";
+export type StatusTone =
+  | "neutral"
+  | "info"
+  | "success"
+  | "warning"
+  | "danger"
+  | "violet"
+  | "teal";
 
 const TONE_CLASS: Record<StatusTone, string> = {
   neutral: "border-slate-300 bg-slate-100 text-slate-600",
@@ -8,6 +15,8 @@ const TONE_CLASS: Record<StatusTone, string> = {
   success: "border-emerald-300 bg-emerald-50 text-emerald-800",
   warning: "border-amber-300 bg-amber-50 text-amber-800",
   danger: "border-red-300 bg-red-50 text-red-800",
+  violet: "border-violet-300 bg-violet-50 text-violet-800",
+  teal: "border-teal-300 bg-teal-50 text-teal-800",
 };
 
 const BADGE_CLASS: Record<string, string> = {

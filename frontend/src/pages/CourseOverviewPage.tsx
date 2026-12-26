@@ -30,7 +30,7 @@ import {
 import { CopyIconButton } from "../components/CopyIconButton";
 import { CoursePackageExportDialog, CoursePackageImportDialog } from "../components/CoursePackageDialogs";
 import { PageHeader, PageState } from "../components/PageHeader";
-import { StatusBadge } from "../components/StatusBadge";
+import { StatusBadge, type StatusTone } from "../components/StatusBadge";
 import { StatusText } from "../components/StatusText";
 import { SyncPromptsPanel } from "../components/SyncPromptsPanel";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
@@ -68,6 +68,40 @@ function assignmentMapping(a: Assignment, project: CodeProjectListItem | undefin
     return "exam" as const;
   }
   return "unmapped" as const;
+}
+
+type AssignmentMapping = ReturnType<typeof assignmentMapping>;
+
+const MAPPING_BADGE: Record<AssignmentMapping, { label: string; tone: StatusTone }> = {
+  "code-project": {
+    label: "Code project",
+    tone: "success",
+  },
+  "pdf-assignment": {
+    label: "Assignment",
+    tone: "violet",
+  },
+  exam: {
+    label: "Exam",
+    tone: "info",
+  },
+  quiz: {
+    label: "Quiz",
+    tone: "teal",
+  },
+  unmapped: {
+    label: "Unmapped",
+    tone: "neutral",
+  },
+};
+
+function AssignmentMappingBadge({ mapping }: { mapping: AssignmentMapping }) {
+  const badge = MAPPING_BADGE[mapping];
+  return (
+    <StatusBadge state={mapping} tone={badge.tone} className="ml-1">
+      {badge.label}
+    </StatusBadge>
+  );
 }
 
 // The overview action is the last enabled phase link on the exams page:
@@ -572,9 +606,6 @@ export function CourseOverviewPage() {
                     Points
                   </th>
                   <th scope="col" className="px-3 py-2 text-left font-semibold">
-                    CornMark mapping
-                  </th>
-                  <th scope="col" className="px-3 py-2 text-left font-semibold">
                     Action
                   </th>
                 </tr>
@@ -590,30 +621,20 @@ export function CourseOverviewPage() {
                   const chip = assignmentStateChip(a, project, pdf, quiz);
                   return (
                     <tr key={a.id} className="border-b border-slate-100 last:border-0">
-                      <td className="px-3 py-2">
+                      <td className="whitespace-nowrap px-3 py-2">
                         {a.name}{" "}
                         <StatusBadge state={chip.state} className="ml-2">
                           {chip.label}
                         </StatusBadge>{" "}
+                        <AssignmentMappingBadge mapping={mapping} />{" "}
                         {a.lms_linked === false ? (
                           <span className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-800">
                             Unlinked
                           </span>
                         ) : null}
                       </td>
-                      <td className="px-3 py-2">{formatPoints(a.points_possible)}</td>
-                      <td className="px-3 py-2">
-                        {mapping === "code-project" ? (
-                          <span className="text-emerald-700">Code project</span>
-                        ) : mapping === "pdf-assignment" ? (
-                          <span className="text-violet-700">Assignment</span>
-                        ) : mapping === "exam" ? (
-                          <span className="text-sky-700">Exam</span>
-                        ) : mapping === "quiz" ? (
-                          <span className="text-teal-700">Quiz</span>
-                        ) : (
-                          <span className="text-slate-600">Unmapped</span>
-                        )}
+                      <td className="whitespace-nowrap px-3 py-2">
+                        {formatPoints(a.points_possible)}
                       </td>
                       <td className="px-3 py-2">
                         {mapping === "code-project" ? (
