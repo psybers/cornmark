@@ -383,19 +383,6 @@ function QuizSettingsForm({
       ) : null}
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
-          <MaxPointsField
-            id="quiz-settings-points-possible"
-            value={maxPoints}
-            onChange={(value) => {
-              setMaxPoints(value);
-              clearFieldError("points_possible");
-            }}
-            lmsLinked={quiz.lms_linked}
-            editable
-            errors={fieldErrors.points_possible}
-          />
-        </div>
-        <div>
           <label htmlFor="quiz-settings-open" className={labelClass}>
             Opens at (optional)
           </label>
@@ -422,6 +409,19 @@ function QuizSettingsForm({
             className={inputClass}
           />
           <FieldErrors id="quiz-settings-due" messages={fieldErrors.due_at} />
+        </div>
+        <div>
+          <MaxPointsField
+            id="quiz-settings-points-possible"
+            value={maxPoints}
+            onChange={(value) => {
+              setMaxPoints(value);
+              clearFieldError("points_possible");
+            }}
+            lmsLinked={quiz.lms_linked}
+            editable
+            errors={fieldErrors.points_possible}
+          />
         </div>
         <div>
           <label htmlFor="quiz-settings-time-limit" className={labelClass}>

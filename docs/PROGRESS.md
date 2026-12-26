@@ -2,6 +2,15 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## Quiz and assignment max-points field order (branch `devin/max-points-field-order`, 2026-12-26)
+
+- **Task** — user-requested small presentation follow-up: in quiz and direct-upload assignment settings, place the maximum-points control after **Opens at** and **Due at**.
+- **Change** — the quiz settings and PDF-assignment settings forms now render **Opens at**, **Due at**, then **Max points**/**LMS max points**. Validation, editability, linked-assignment behavior, payload construction, and all other field ordering are unchanged.
+- **Tests** — quiz and PDF-assignment page tests now pin the document order of the three controls while retaining the existing edit/payload coverage.
+- **Verification** — focused `cd frontend && pnpm exec vitest run src/pages/QuizPage.test.tsx src/pages/PdfAssignmentPage.test.tsx` passed (**2 files / 24 tests**); `cd frontend && pnpm typecheck && pnpm lint && CI=1 pnpm test && pnpm build` passed with typecheck/lint clean, **140 files / 1532 tests** passing, and the production build successful with only the pre-existing large-chunk warning; `git diff --check` passed.
+- **Not applicable / not run** — backend checks, API drift checks, and live browser workflows: frontend-only field ordering with no backend, serializer, URL, interaction-state, or contract change.
+- **Next task** — no product follow-up identified; land the small presentation commit.
+
 ## Unlinked assignment max-point editing (branch `devin/max-points-unlinked`, 2026-12-26)
 
 - **Task** — user-requested disconnected-course correction: stop describing assignment point maximums as LMS-owned when no LMS link owns them, and allow local max-point editing for code projects, quizzes, scanned exams, and direct-upload PDF assignments while unlinked.
