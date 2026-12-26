@@ -440,7 +440,10 @@ describe("ReviewPage", () => {
       screen.getByText(/Export scope now: write count is 2 approved learner grade totals at revision 3/),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/Excluded from this export: 1 active incomplete submission, 1 missing submission, and 1 excluded submission/),
+      screen.getByText(/Writes are limited to the approved fully graded rows shown in the score snapshot/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Counted omissions include 1 active incomplete submission, 1 missing submission, and 1 excluded submission; this is not an exhaustive omission breakdown/),
     ).toBeInTheDocument();
     expect(
       screen.getByText("Score snapshot (2)", { selector: "summary" }),
@@ -643,7 +646,10 @@ describe("ReviewPage", () => {
       screen.getByText(/Export 2 approved learner grade totals — the current write count/),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/CornMark does not write zeros for them/),
+      screen.getByText(/Writes are limited to those approved fully graded rows/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/other omissions can include learners without submissions, work without an active version, excused work, and otherwise ineligible work/),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Yes, export grades" }));
 
@@ -976,10 +982,13 @@ describe("ReviewPage", () => {
       within(confirmation).getByText(/Approved learners can open the published assignment's released grade page even without eligible submitted work/),
     ).toBeInTheDocument();
     expect(
-      within(confirmation).getByText(/active acknowledged individual or group attempt/),
+      within(confirmation).getByText(/active individual or group attempt/),
     ).toBeInTheDocument();
     expect(
-      within(confirmation).getByText(/Learners whose work is missing or excluded, and learners with no submission or a replacement awaiting staff acknowledgement/),
+      within(confirmation).getByText(/Learners whose work is missing or excluded, and learners with no active submitted work/),
     ).toBeInTheDocument();
+    expect(
+      within(confirmation).queryByText(/staff acknowledgement|replacement/),
+    ).not.toBeInTheDocument();
   });
 });

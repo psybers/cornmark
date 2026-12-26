@@ -433,7 +433,7 @@ export function ReviewPage() {
   const exportMissingLabel = countLabel(exportScopeCounts.missing, "missing submission");
   const exportExcludedLabel = countLabel(exportScopeCounts.excluded, "excluded submission");
   const releaseVisibilityBehavior = isPdfAssignment
-    ? "Approved learners can open the published assignment's released grade page even without eligible submitted work. Where an active acknowledged individual or group attempt exists, currently graded per-question scores, rubric selections, and comments are visible to the learner or group members. Learners whose work is missing or excluded, and learners with no submission or a replacement awaiting staff acknowledgement, see no attempt, score, or feedback."
+    ? "Approved learners can open the published assignment's released grade page even without eligible submitted work. Where an active individual or group attempt exists, currently graded per-question scores, rubric selections, and comments are visible to the learner or group members. Learners whose work is missing or excluded, and learners with no active submitted work, see no attempt, score, or feedback."
     : "Only learners with active matched exam work can open the released exam view. Where an active acknowledged version exists, currently graded per-question scores, rubric selections, and comments are visible. A replacement awaiting staff acknowledgement can leave the view ungraded until acknowledged; learners with missing or excluded work and learners without active matched work do not receive a grade view.";
 
   return (
@@ -911,9 +911,11 @@ export function ReviewPage() {
                   {preview.grading_revision}.
                 </p>
                 <p>
-                  Excluded from this export: {exportIncompleteLabel},{" "}
-                  {exportMissingLabel}, and {exportExcludedLabel}. No zeros are written
-                  for work excluded from export.
+                  Writes are limited to the approved fully graded rows shown in the score snapshot. Counted omissions include{" "}
+                  {exportIncompleteLabel}, {exportMissingLabel}, and {exportExcludedLabel};
+                  this is not an exhaustive omission breakdown. Other omissions can include
+                  learners without submissions, work without an active version, excused work,
+                  and otherwise ineligible work. Nothing omitted is zero-filled.
                 </p>
               </div>
               {preview.students.length > 0 && (
@@ -951,8 +953,10 @@ export function ReviewPage() {
               ) : (
                 "the LMS"
               )}
-              . Requires a current approval. Incomplete, missing, and excluded
-              work is never exported or zero-filled.
+              . Requires a current approval. Writes are limited to approved fully graded rows.
+              Incomplete, missing, excluded, excused, or otherwise ineligible work is
+              omitted; learners without submissions or active versions are also omitted.
+              Nothing omitted is zero-filled.
             </p>
             {canExportGrades && (
               <div className="mt-2">
@@ -969,9 +973,11 @@ export function ReviewPage() {
                         {preview?.grading_revision ?? approval.grading_revision}.
                       </p>
                       <p>
-                        Excluded from this export: {exportIncompleteLabel},{" "}
-                        {exportMissingLabel}, and {exportExcludedLabel}. CornMark does not
-                        write zeros for them.
+                        Writes are limited to those approved fully graded rows. Counted omissions
+                        include {exportIncompleteLabel}, {exportMissingLabel}, and{" "}
+                        {exportExcludedLabel}; other omissions can include learners without
+                        submissions, work without an active version, excused work, and
+                        otherwise ineligible work. Nothing omitted is zero-filled.
                       </p>
                     </div>
                   }
