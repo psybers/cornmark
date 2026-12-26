@@ -9,9 +9,9 @@ import { mockQuizGradingApis } from "./mocks/quizGrading";
  * The quiz grading workspace paginates attempts with MatrixPagination;
  * the controls are native buttons, so the meaningful browser evidence
  * is: keyboard activation pages forward and backward, the page status
- * text updates accessibly, the control the user activated stays
- * usable/focused (no focus loss on re-render), and the boundary states
- * disable correctly.
+ * text updates accessibly, focus moves predictably to an enabled paging
+ * control at boundaries, the boundary states disable correctly, and typing
+ * in the URL-backed search input does not steal focus on each keystroke.
  */
 
 test.describe("quiz grading pagination keyboard navigation", () => {
@@ -34,23 +34,27 @@ test.describe("quiz grading pagination keyboard navigation", () => {
     // Page 2 shows the overflow rows only.
     await expect(page.getByText("Learner 55").first()).toBeVisible();
 
-    // Focus is never lost to the document body: paging updates the URL
-    // search params, which is an SPA navigation, and the shell's
-    // documented route-change behavior moves focus to the main
-    // landmark so keyboard/screen-reader users start at the new page
-    // content with the top-of-content scroll position.
-    const focusedId = await page.evaluate(() =>
-      document.activeElement?.id,
-    );
-    expect(focusedId).toBe("main-content");
-
-    // The boundary state: on the last page Next is disabled, and
-    // Previous pages back by keyboard.
-    await expect(page.getByRole("button", { name: "Next →" })).toBeDisabled();
+    // Search-parameter navigation is not a new page: the shared pagination
+    // control keeps focus on a predictable enabled button. At the last-page
+    // boundary Next is disabled, so focus moves to Previous.
     const prev = page.getByRole("button", { name: "← Previous" });
-    await prev.focus();
+    await expect(prev).toBeFocused();
+    await expect(page.getByRole("button", { name: "Next →" })).toBeDisabled();
+
+    // Previous pages back by keyboard; at the first-page boundary it is
+    // disabled and focus moves to Next.
     await page.keyboard.press("Enter");
     await expect(page.getByText("Page 1 of 2 (55 submissions)")).toBeVisible();
     await expect(page.getByRole("button", { name: "← Previous" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Next →" })).toBeFocused();
+
+    // URL-backed table search remains keyboard-operable across every
+    // keystroke rather than surrendering focus to the shell on each
+    // search-parameter navigation.
+    const search = page.getByLabel("Search student");
+    await search.focus();
+    await page.keyboard.type("Learner 5");
+    await expect(search).toBeFocused();
+    await expect(search).toHaveValue("Learner 5");
   });
 });

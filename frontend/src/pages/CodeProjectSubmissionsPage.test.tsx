@@ -202,6 +202,25 @@ describe("CodeProjectSubmissionsPage", () => {
     expect(screen.getByText(/^Showing 1 of 4 attempts\./)).toBeInTheDocument();
   });
 
+  it("paginates retained attempt history", async () => {
+    const attempts = Array.from({ length: 51 }, (_, index) =>
+      staffAttempt({
+        id: 100 + index,
+        attempt_number: index + 1,
+        student_name: index === 50 ? "Zed Last" : `Student ${String(index + 1).padStart(2, "0")}`,
+      }),
+    );
+    stubFetch("instructor", attempts);
+    renderPage();
+
+    await screen.findByText("Student 01");
+    expect(screen.queryByText("Zed Last")).not.toBeInTheDocument();
+    expect(screen.getByText(/Page 1 of 2/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /Next/ }));
+    expect(await screen.findByText("Zed Last")).toBeInTheDocument();
+    expect(screen.getByText(/Page 2 of 2/)).toBeInTheDocument();
+  });
+
   it("keeps submit-on-behalf available to staff and hidden from students", async () => {
     stubFetch("ta");
     const { unmount } = renderPage();

@@ -48,6 +48,7 @@ import { formatDateTimeInTimeZone, formatLocalDateTime } from "../lib/timezone";
 import { formatPoints } from "../lib/points";
 import { Button } from "../components/Button";
 import { ScrollableList, ScrollRegion } from "../components/ScrollRegion";
+import { MATRIX_PAGE_SIZE, MatrixPagination, totalMatrixPages } from "../components/MatrixPagination";
 
 function errorMessage(e: unknown, fallback: string): string {
   if (e instanceof ApiError) return e.message;
@@ -72,6 +73,14 @@ const ITEM_STATUS_LABEL: Record<string, string> = {
   uncertain: "Uncertain",
   not_sent: "Not sent",
 };
+
+function decimalStringToCents(value: string): number {
+  const negative = value.startsWith("-");
+  const unsigned = negative ? value.slice(1) : value;
+  const [whole, fraction = ""] = unsigned.split(".");
+  const cents = Number(whole) * 100 + Number((fraction + "00").slice(0, 2));
+  return negative ? -cents : cents;
+}
 
 function outcomeSummary(counts: Record<string, unknown>): string {
   const parts: string[] = [];
@@ -117,6 +126,15 @@ export function ReviewPage() {
   const [releaseError, setReleaseError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [studentQuery, setStudentQuery] = useState("");
+  const [studentStateFilter, setStudentStateFilter] = useState("all");
+  const [studentSort, setStudentSort] = useState("name_asc");
+  const [studentPage, setStudentPage] = useState(1);
+
+  function updateStudentTableFilters(action: () => void) {
+    action();
+    setStudentPage(1);
+  }
 
   const refreshApproval = useCallback(() => {
     if (!courseId || !aid) return;
@@ -336,6 +354,30 @@ export function ReviewPage() {
   if (!data) return <EmptyState title="No review data" />;
 
   const { counts, totals, per_question, histogram, students } = data;
+  const normalizedStudentQuery = studentQuery.trim().toLowerCase();
+  const filteredStudents = students
+    .filter((student) => {
+      if (studentStateFilter !== "all" && student.state !== studentStateFilter) return false;
+      return !normalizedStudentQuery || student.student_name.toLowerCase().includes(normalizedStudentQuery);
+    })
+    .sort((a, b) => {
+      if (studentSort === "name_desc") return b.student_name.localeCompare(a.student_name);
+      if (studentSort === "total_desc" || studentSort === "total_asc") {
+        const aTotal = a.total === null ? null : decimalStringToCents(a.total);
+        const bTotal = b.total === null ? null : decimalStringToCents(b.total);
+        if (aTotal === null && bTotal === null) return a.student_name.localeCompare(b.student_name);
+        if (aTotal === null) return 1;
+        if (bTotal === null) return -1;
+        const diff = studentSort === "total_desc" ? bTotal - aTotal : aTotal - bTotal;
+        return diff || a.student_name.localeCompare(b.student_name);
+      }
+      return a.student_name.localeCompare(b.student_name);
+    });
+  const currentStudentPage = Math.min(studentPage, totalMatrixPages(filteredStudents.length));
+  const pageStudents = filteredStudents.slice(
+    (currentStudentPage - 1) * MATRIX_PAGE_SIZE,
+    currentStudentPage * MATRIX_PAGE_SIZE,
+  );
   const maxBucket = histogram.reduce((m, b) => Math.max(m, b.count), 0);
   const canStartExport = Boolean(
     canExportGrades &&
@@ -902,6 +944,52 @@ export function ReviewPage() {
         <h2 className="mb-2 text-sm font-semibold text-slate-800">
           Student totals
         </h2>
+        <div className="mb-3 flex flex-wrap items-end gap-3 rounded-lg border border-slate-200 bg-white p-4">
+          <label className="text-sm">
+            <span className="font-medium text-slate-700">Search student</span>
+            <input
+              type="search"
+              className="mt-1 block w-56 max-w-full rounded border border-slate-300 px-2 py-1"
+              value={studentQuery}
+              onChange={(e) => updateStudentTableFilters(() => setStudentQuery(e.target.value))}
+            />
+          </label>
+          <label className="text-sm">
+            <span className="font-medium text-slate-700">Grading state</span>
+            <select
+              className="mt-1 block rounded border border-slate-300 px-2 py-1"
+              value={studentStateFilter}
+              onChange={(e) => updateStudentTableFilters(() => setStudentStateFilter(e.target.value))}
+            >
+              <option value="all">Complete and incomplete</option>
+              <option value="complete">Complete</option>
+              <option value="incomplete">Incomplete</option>
+            </select>
+          </label>
+          <label className="text-sm">
+            <span className="font-medium text-slate-700">Sort</span>
+            <select
+              className="mt-1 block rounded border border-slate-300 px-2 py-1"
+              value={studentSort}
+              onChange={(e) => updateStudentTableFilters(() => setStudentSort(e.target.value))}
+            >
+              <option value="name_asc">Student A–Z</option>
+              <option value="name_desc">Student Z–A</option>
+              <option value="total_desc">Total high to low</option>
+              <option value="total_asc">Total low to high</option>
+            </select>
+          </label>
+          <p role="status" className="pb-1 text-sm text-slate-600">
+            Showing {filteredStudents.length} of {students.length} students.
+          </p>
+        </div>
+        {filteredStudents.length === 0 ? (
+          <EmptyState
+            title="No students match"
+            description="Adjust the search or grading-state filter to see student totals."
+          />
+        ) : (
+          <>
         <ScrollRegion label="Student totals table" className="overflow-x-auto rounded-lg border border-slate-200">
           <table className="w-full text-left text-sm tabular-nums">
             <thead className="border-b border-slate-200 bg-slate-50">
@@ -912,7 +1000,7 @@ export function ReviewPage() {
               </tr>
             </thead>
             <tbody>
-              {students.map((s) => (
+              {pageStudents.map((s) => (
                 <tr key={s.submission_id} className="border-t border-slate-100">
                   <th scope="row" className="px-3 py-2 text-left font-normal">
                     <InlineRouterLink to={`/courses/${courseId}/assignments/${aid}/grading/${s.version_id}${
@@ -942,6 +1030,16 @@ export function ReviewPage() {
             </tbody>
           </table>
         </ScrollRegion>
+            <div className="mt-3">
+              <MatrixPagination
+                page={currentStudentPage}
+                count={filteredStudents.length}
+                itemLabel="students"
+                onPageChange={setStudentPage}
+              />
+            </div>
+          </>
+        )}
       </section>
     </div>
   );

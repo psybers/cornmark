@@ -187,7 +187,7 @@ describe("QuizAttemptsPanel", () => {
 
     expect(await screen.findByText("AB12 CD34")).toBeInTheDocument();
     expect(screen.getAllByText("AB12 CD34")).toHaveLength(1);
-    expect(screen.getByText(/Submitted/)).toBeInTheDocument();
+    expect(screen.getAllByText(/Submitted/).length).toBeGreaterThan(0);
     // Staff see grades regardless of release; learners do not.
     expect(screen.getByText(/cannot see scores until grades are released/)).toBeInTheDocument();
     expect(screen.queryByText(/points earned|score:/i)).not.toBeInTheDocument();
@@ -210,6 +210,34 @@ describe("QuizAttemptsPanel", () => {
       "href",
       "/api/v1/courses/1/quizzes/5/attempts/7/responses/13/file/",
     );
+  });
+
+  it("searches, filters, and paginates learner attempts", async () => {
+    const attempts = Array.from({ length: 51 }, (_, index) => ({
+      ...ATTEMPT,
+      id: 100 + index,
+      enrollment_id: 200 + index,
+      student_name: index === 50 ? "Zed Last" : `Student ${String(index + 1).padStart(2, "0")}`,
+      state: index === 50 ? "in_progress" : "submitted",
+      responses: [],
+      grades: {},
+    }));
+    stubFetch(attempts);
+    renderPanel();
+
+    await screen.findByText("Student 01");
+    expect(screen.queryByText("Zed Last")).not.toBeInTheDocument();
+    expect(screen.getByText(/Page 1 of 2/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /Next/ }));
+    expect(await screen.findByText("Zed Last")).toBeInTheDocument();
+
+    await userEvent.selectOptions(screen.getByLabelText("Submission state"), "submitted");
+    expect(screen.queryByText("Zed Last")).not.toBeInTheDocument();
+    expect(screen.getByText(/Page 1 of 1/)).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("Search student"), "student 02");
+    expect(screen.getByText("Student 02")).toBeInTheDocument();
+    expect(screen.queryByText("Student 01")).not.toBeInTheDocument();
+    expect(screen.getByText("Showing 1 of 51 attempts.")).toBeInTheDocument();
   });
 
   it("shows the empty state when there are no attempts", async () => {

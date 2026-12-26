@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link, useNavigationType, useParams, useSearchParams } from "react-router";
 import { InlineRouterLink } from "../components/InlineLink";
 
 import {
@@ -63,12 +63,23 @@ export function QuizGradingPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const state = searchParams.get("state") ?? "all";
   const resultStatus = searchParams.get("result_status") ?? "all";
+  const urlQuery = searchParams.get("q") ?? "";
+  const sort = searchParams.get("sort") ?? "name_asc";
   const page = Math.max(1, Number(searchParams.get("page") ?? "1") || 1);
 
+  const [query, setQuery] = useState(urlQuery);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const navigationType = useNavigationType();
   const [quiz, setQuiz] = useState<Quiz | null>(null);
   const [attempts, setAttempts] = useState<QuizStaffAttemptView[] | null>(null);
   const [questions, setQuestions] = useState<QuestionsDocument | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (navigationType === "POP" || document.activeElement !== searchInputRef.current) {
+      setQuery(urlQuery);
+    }
+  }, [navigationType, urlQuery]);
 
   const load = useCallback(async () => {
     if (!courseId || Number.isNaN(qid)) return;
@@ -108,12 +119,21 @@ export function QuizGradingPage() {
       if (resultStatus === "complete") return row.grade_totals?.complete === true;
       return true;
     });
-    return [...gradingFiltered].sort((a, b) =>
-      (a.student_name || `#${a.enrollment_id}`).localeCompare(
-        b.student_name || `#${b.enrollment_id}`,
-      ),
-    );
-  }, [attempts, state, resultStatus]);
+    const normalizedQuery = query.trim().toLowerCase();
+    const searched = normalizedQuery
+      ? gradingFiltered.filter((row) =>
+          (row.student_name || `Learner #${row.enrollment_id}`)
+            .toLowerCase()
+            .includes(normalizedQuery),
+        )
+      : gradingFiltered;
+    return [...searched].sort((a, b) => {
+      const aName = a.student_name || `Learner #${a.enrollment_id}`;
+      const bName = b.student_name || `Learner #${b.enrollment_id}`;
+      const diff = aName.localeCompare(bName);
+      return (sort === "name_desc" ? -diff : diff) || a.enrollment_id - b.enrollment_id;
+    });
+  }, [attempts, state, resultStatus, query, sort]);
 
   const currentPage = Math.min(page, totalMatrixPages(rows.length));
   const pageRows = rows.slice(
@@ -144,12 +164,19 @@ export function QuizGradingPage() {
   }
 
   const updateParams = (patch: Record<string, string>) => {
-    const next = new URLSearchParams(searchParams);
-    for (const [key, value] of Object.entries(patch)) {
-      if (value === "all" || value === "1") next.delete(key);
-      else next.set(key, value);
-    }
-    setSearchParams(next);
+    setSearchParams((previous) => {
+      const next = new URLSearchParams(previous);
+      for (const [key, value] of Object.entries(patch)) {
+        const isDefault =
+          !value ||
+          ((key === "state" || key === "result_status") && value === "all") ||
+          (key === "page" && value === "1") ||
+          (key === "sort" && value === "name_asc");
+        if (isDefault) next.delete(key);
+        else next.set(key, value);
+      }
+      return next;
+    }, { replace: true });
   };
 
   const fullyGraded = rows.filter(
@@ -176,6 +203,19 @@ export function QuizGradingPage() {
       ) : null}
 
       <div className="flex flex-wrap items-end gap-3">
+        <label className="text-sm">
+          <span className="font-medium text-slate-700">Search student</span>
+          <input
+            type="search"
+            className="mt-1 block w-56 max-w-full rounded border border-slate-300 px-2 py-1"
+            ref={searchInputRef}
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              updateParams({ q: e.target.value, page: "1" });
+            }}
+          />
+        </label>
         <label className="text-sm">
           <span className="font-medium text-slate-700">Submission state</span>
           <select
@@ -204,6 +244,20 @@ export function QuizGradingPage() {
             ))}
           </select>
         </label>
+        <label className="text-sm">
+          <span className="font-medium text-slate-700">Sort students</span>
+          <select
+            className="mt-1 block rounded border border-slate-300 px-2 py-1"
+            value={sort}
+            onChange={(e) => updateParams({ sort: e.target.value, page: "1" })}
+          >
+            <option value="name_asc">Student A–Z</option>
+            <option value="name_desc">Student Z–A</option>
+          </select>
+        </label>
+        <p role="status" className="pb-1 text-sm text-slate-600">
+          Showing {rows.length} of {(attempts ?? []).length} attempts.
+        </p>
       </div>
 
       {rows.length === 0 || leafQuestions.length === 0 ? (
@@ -212,6 +266,8 @@ export function QuizGradingPage() {
           description={
             leafQuestions.length === 0
               ? "Add questions on the Outline page before grading."
+              : (attempts ?? []).length > 0
+              ? "No attempts match the current search or filters."
               : "Learner attempts will appear here once students start the quiz."
           }
         />

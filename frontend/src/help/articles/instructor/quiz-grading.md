@@ -7,7 +7,7 @@ order: 13
 
 ## Grading
 
-**Grading** is a per-question matrix showing grading progress across attempts. Like the other grading matrices, it has separate submission-state and grading-state filters and pages large rosters 50 submissions at a time.
+**Grading** is a per-question matrix showing grading progress across attempts. Like the other grading matrices, it has visible-student search, predictable A–Z/Z–A sorting, separate submission-state and grading-state filters, and pages large rosters 50 submissions at a time.
 
 Per attempt and question, staff set a manual score, comment, or exclusion through a revision-checked editor. Auto-gradable types (short answer, numeric, choice, ordering, matching, T/F) are scored automatically on save; essay and file-upload questions — and any manual override — stay staff-graded. Under **anonymous grading**, staff surfaces show random identifiers instead of learner names.
 
