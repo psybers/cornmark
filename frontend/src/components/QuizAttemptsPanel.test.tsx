@@ -1,5 +1,6 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { QuizAttemptsPanel } from "./QuizAttemptsPanel";
@@ -134,6 +135,7 @@ const ATTEMPT = {
 function stubFetch(
   attempts: unknown[] = [ATTEMPT],
   release: unknown = { released: false, released_at: null, released_by: null },
+  nonAttempts: unknown[] = [],
 ) {
   const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
     if (url === "/api/v1/auth/csrf/") {
@@ -161,7 +163,7 @@ function stubFetch(
       );
     }
     if (url === "/api/v1/courses/1/quizzes/5/attempts/") {
-      return Promise.resolve(jsonResponse({ attempts }));
+      return Promise.resolve(jsonResponse({ attempts, non_attempts: nonAttempts }));
     }
     if (url === "/api/v1/courses/1/quizzes/5/questions/") {
       return Promise.resolve(jsonResponse(QUESTIONS_DOC));
@@ -177,7 +179,11 @@ afterEach(() => {
 });
 
 function renderPanel() {
-  return render(<QuizAttemptsPanel courseId="1" quizId={5} timeZone={null} />);
+  return render(
+    <MemoryRouter initialEntries={["/courses/1/quizzes/5/submissions"]}>
+      <QuizAttemptsPanel courseId="1" quizId={5} timeZone={null} />
+    </MemoryRouter>,
+  );
 }
 
 describe("QuizAttemptsPanel", () => {
@@ -240,10 +246,33 @@ describe("QuizAttemptsPanel", () => {
     expect(screen.getByText("Showing 1 of 51 attempts.")).toBeInTheDocument();
   });
 
+  it("shows active learners without attempts through the shareable no-attempt filter", async () => {
+    stubFetch(
+      [ATTEMPT],
+      { released: false, released_at: null, released_by: null },
+      [
+        { enrollment_id: 88, student_name: "No Start", anon_id: "" },
+        { enrollment_id: 89, student_name: "Another Start", anon_id: "" },
+      ],
+    );
+    render(
+      <MemoryRouter initialEntries={["/courses/1/quizzes/5/submissions?state=no_attempt"]}>
+        <QuizAttemptsPanel courseId="1" quizId={5} timeZone={null} />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText("No Start")).toBeInTheDocument();
+    expect(screen.getByText("Another Start")).toBeInTheDocument();
+    expect(screen.queryByText("AB12 CD34")).not.toBeInTheDocument();
+    expect(screen.getAllByText("No attempt started", { selector: "span" })).toHaveLength(2);
+    expect(screen.getByLabelText("Submission state")).toHaveValue("no_attempt");
+    expect(screen.getByText("Showing 2 of 2 learners without attempts.")).toBeInTheDocument();
+  });
+
   it("shows the empty state when there are no attempts", async () => {
     stubFetch([]);
     renderPanel();
-    expect(await screen.findByText("No attempts yet")).toBeInTheDocument();
+    expect(await screen.findByText("No roster learners")).toBeInTheDocument();
   });
 
   it("reviews nested questions in authored document order", async () => {

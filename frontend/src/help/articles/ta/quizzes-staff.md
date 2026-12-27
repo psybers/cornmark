@@ -35,7 +35,7 @@ Per attempt and question, staff set manual scores, comments, and exclusions thro
 
 ## Review, release, and export
 
-**Review & export** is where you inspect review outcomes, release grades, and handle regrade requests — see [Quiz grading, review, and export](quiz-grading.md#review-release-and-export):
+**Review & export** is where you inspect review outcomes, release grades, and handle regrade requests — see [Quiz grading, review, and export](quiz-grading.md#review-release-and-export). Its readiness panel summarizes active roster scope, submitted and fully graded attempts, manual-grading work, in-progress attempts, learners without attempts, and open regrade requests before permanent release or export; counts link to the filtered grading, submissions, or regrade surface.
 
 - **Release grades to learners** — available to TAs when the course grade-release policy allows all staff (the default); it permanently shows learners their per-question scores, comments, and released answer keys. Release also closes quiz starts, answer edits, and submissions.
 - **Regrade requests** — instructors can resolve any dispute; as a TA you can resolve only items where you saved the latest grade.

@@ -23,6 +23,7 @@ from rest_framework.views import APIView
 from apps.accounts.models import User
 from apps.courses import services as course_services
 from apps.courses.models import Course
+from apps.lms.models import Enrollment
 from apps.quizzes import attempts, grading
 from apps.quizzes import extensions as quiz_extensions
 from apps.quizzes.api import _quiz
@@ -144,8 +145,15 @@ class QuizStaffAttemptSerializer(serializers.Serializer[dict[str, Any]]):
     answer_feedback = serializers.DictField(read_only=True)
 
 
+class QuizNonAttemptSerializer(serializers.Serializer[dict[str, Any]]):
+    enrollment_id = serializers.IntegerField(read_only=True)
+    student_name = serializers.CharField(read_only=True)
+    anon_id = serializers.CharField(read_only=True)
+
+
 class QuizStaffAttemptListSerializer(serializers.Serializer[dict[str, Any]]):
     attempts = QuizStaffAttemptSerializer(many=True, read_only=True)
+    non_attempts = QuizNonAttemptSerializer(many=True, read_only=True)
 
 
 # --- scope helpers ---------------------------------------------------------
@@ -531,6 +539,16 @@ class StaffAttemptListView(APIView):
         extension_map = quiz_extensions.extensions_by_enrollment_ids(
             quiz, [attempt.enrollment_id for attempt in attempt_rows]
         )
+        attempted_enrollment_ids = {attempt.enrollment_id for attempt in attempt_rows}
+        non_attempts = list(
+            Enrollment.objects.filter(
+                course=quiz.course,
+                state=Enrollment.State.ACTIVE,
+            )
+            .exclude(pk__in=attempted_enrollment_ids)
+            .select_related("student", "course")
+        )
+        non_attempts.sort(key=lambda e: (e.display_name.casefold(), e.pk))
         return Response(
             {
                 "attempts": [
@@ -540,7 +558,15 @@ class StaffAttemptListView(APIView):
                         extension_map=extension_map,
                     )
                     for a in attempt_rows
-                ]
+                ],
+                "non_attempts": [
+                    {
+                        "enrollment_id": enrollment.pk,
+                        "student_name": enrollment.display_name,
+                        "anon_id": enrollment.anon_id or "",
+                    }
+                    for enrollment in non_attempts
+                ],
             }
         )
 

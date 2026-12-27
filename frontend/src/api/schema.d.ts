@@ -4116,6 +4116,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/courses/{course_id}/quizzes/{quiz_id}/review-readiness/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description GET compact quiz release/export readiness counts (course members). */
+        get: operations["courses_quizzes_review_readiness_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/courses/{course_id}/quizzes/{quiz_id}/unpublish/": {
         parameters: {
             query?: never;
@@ -9321,6 +9338,11 @@ export interface components {
             readonly submitted_count: number;
             readonly enrolled_count: number;
         };
+        QuizNonAttempt: {
+            readonly enrollment_id: number;
+            readonly student_name: string;
+            readonly anon_id: string;
+        };
         /** @description Shared question-node input fields (service layer re-validates). */
         QuizQuestionCreate: {
             title: string;
@@ -9504,6 +9526,17 @@ export interface components {
             };
             expected_revision?: number;
         };
+        QuizReviewReadiness: {
+            readonly active_enrollments: number;
+            readonly submitted_attempts: number;
+            readonly in_progress_attempts: number;
+            readonly no_attempts: number;
+            readonly fully_graded_submitted_attempts: number;
+            readonly incomplete_submitted_attempts: number;
+            readonly ungraded_items: number;
+            readonly open_regrade_requests: number;
+            readonly provider_ineligible_exportable_totals: number;
+        };
         QuizStaffAttempt: {
             readonly id: number;
             readonly state: string;
@@ -9530,6 +9563,7 @@ export interface components {
         };
         QuizStaffAttemptList: {
             readonly attempts: components["schemas"]["QuizStaffAttempt"][];
+            readonly non_attempts: components["schemas"]["QuizNonAttempt"][];
         };
         QuizSyncPrompt: {
             readonly id: number;
@@ -33968,6 +34002,73 @@ export interface operations {
                 };
                 content: {
                     "text/csv": string;
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    courses_quizzes_review_readiness_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: string;
+                quiz_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuizReviewReadiness"];
                 };
             };
             /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */

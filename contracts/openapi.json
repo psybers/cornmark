@@ -33594,6 +33594,100 @@
                 }
             }
         },
+        "/api/v1/courses/{course_id}/quizzes/{quiz_id}/review-readiness/": {
+            "get": {
+                "operationId": "courses_quizzes_review_readiness_retrieve",
+                "description": "GET compact quiz release/export readiness counts (course members).",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "course_id",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "quiz_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "courses"
+                ],
+                "security": [
+                    {
+                        "sessionCookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/QuizReviewReadiness"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/courses/{course_id}/quizzes/{quiz_id}/unpublish/": {
             "post": {
                 "operationId": "courses_quizzes_unpublish_create",
@@ -56438,6 +56532,28 @@
                     "submitted_count"
                 ]
             },
+            "QuizNonAttempt": {
+                "type": "object",
+                "properties": {
+                    "enrollment_id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "student_name": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "anon_id": {
+                        "type": "string",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "anon_id",
+                    "enrollment_id",
+                    "student_name"
+                ]
+            },
             "QuizQuestionCreate": {
                 "type": "object",
                 "description": "Shared question-node input fields (service layer re-validates).",
@@ -57008,6 +57124,58 @@
                     "payload"
                 ]
             },
+            "QuizReviewReadiness": {
+                "type": "object",
+                "properties": {
+                    "active_enrollments": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "submitted_attempts": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "in_progress_attempts": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "no_attempts": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "fully_graded_submitted_attempts": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "incomplete_submitted_attempts": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "ungraded_items": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "open_regrade_requests": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "provider_ineligible_exportable_totals": {
+                        "type": "integer",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "active_enrollments",
+                    "fully_graded_submitted_attempts",
+                    "in_progress_attempts",
+                    "incomplete_submitted_attempts",
+                    "no_attempts",
+                    "open_regrade_requests",
+                    "provider_ineligible_exportable_totals",
+                    "submitted_attempts",
+                    "ungraded_items"
+                ]
+            },
             "QuizStaffAttempt": {
                 "type": "object",
                 "properties": {
@@ -57098,10 +57266,18 @@
                             "$ref": "#/components/schemas/QuizStaffAttempt"
                         },
                         "readOnly": true
+                    },
+                    "non_attempts": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/QuizNonAttempt"
+                        },
+                        "readOnly": true
                     }
                 },
                 "required": [
-                    "attempts"
+                    "attempts",
+                    "non_attempts"
                 ]
             },
             "QuizSyncPrompt": {

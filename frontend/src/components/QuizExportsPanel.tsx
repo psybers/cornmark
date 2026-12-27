@@ -12,6 +12,7 @@ import {
   type QuizExportBatch,
   type QuizExportBatchDetail,
   type QuizExportItem,
+  type QuizReviewReadiness,
 } from "../api/client";
 import { ConfirmAction } from "./ConfirmAction";
 import { ExportItemStatusBadge } from "./StatusBadge";
@@ -258,10 +259,12 @@ function LinkedQuizExportsPanel({
   courseId,
   quiz,
   canExport,
+  readiness = null,
 }: {
   courseId: string;
   quiz: Quiz;
   canExport: boolean;
+  readiness?: QuizReviewReadiness | null;
 }) {
   const [batches, setBatches] = useState<QuizExportBatch[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -344,11 +347,37 @@ function LinkedQuizExportsPanel({
             confirmLabel="Yes, export grades"
             busyLabel="Starting export…"
             description={
-              <p>
-                Export released quiz grades to the linked LMS assignment?
-                Quizzes do not use a separate approval snapshot; this export
-                writes the current released results revision.
-              </p>
+              <div className="space-y-2">
+                <p>
+                  Export released quiz grades to the linked LMS assignment?
+                  Quizzes do not use a separate approval snapshot; this export
+                  writes the current released results revision.
+                </p>
+                {readiness ? (
+                  <ul className="list-disc space-y-1 pl-5">
+                    <li>
+                      Complete submitted totals in export scope:{" "}
+                      {readiness.fully_graded_submitted_attempts}.
+                    </li>
+                    <li>
+                      Incomplete submitted attempts: {readiness.incomplete_submitted_attempts};
+                      any incomplete submitted attempt blocks export until manual grading is finished.
+                    </li>
+                    <li>
+                      In-progress attempts omitted rather than zero-filled:{" "}
+                      {readiness.in_progress_attempts}.
+                    </li>
+                    <li>
+                      Active roster learners with no attempt omitted rather than zero-filled:{" "}
+                      {readiness.no_attempts}.
+                    </li>
+                    <li>
+                      Otherwise complete totals whose roster identity is not linked to this
+                      course's provider: {readiness.provider_ineligible_exportable_totals}.
+                    </li>
+                  </ul>
+                ) : null}
+              </div>
             }
             disabled={!canStartExport}
             disabledReason={exportDisabledReason}
@@ -414,11 +443,13 @@ export function QuizExportsPanel({
   quiz,
   canExport,
   courseLmsLinked = true,
+  readiness = null,
 }: {
   courseId: string;
   quiz: Quiz;
   canExport: boolean;
   courseLmsLinked?: boolean;
+  readiness?: QuizReviewReadiness | null;
 }) {
   if (!courseLmsLinked) {
     return <QuizResponsesCsvSection courseId={courseId} quizId={quiz.id} />;
@@ -428,6 +459,7 @@ export function QuizExportsPanel({
       courseId={courseId}
       quiz={quiz}
       canExport={canExport}
+      readiness={readiness}
     />
   );
 }

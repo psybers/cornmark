@@ -4917,13 +4917,31 @@ export function createLearnerQuizRegradeRequest(
   );
 }
 
-/** Staff: all attempts for a quiz (no score fields pre-release). */
+export type QuizNonAttempt = components["schemas"]["QuizNonAttempt"];
+export type QuizReviewReadiness = components["schemas"]["QuizReviewReadiness"];
+
+export interface QuizStaffAttemptListResponse {
+  attempts: QuizStaffAttemptView[];
+  non_attempts: QuizNonAttempt[];
+}
+
+/** Staff: all attempts plus active roster learners without attempts. */
 export function listQuizAttempts(
   courseId: string,
   quizId: number,
-): Promise<{ attempts: QuizStaffAttemptView[] }> {
-  return apiFetch<{ attempts: QuizStaffAttemptView[] }>(
+): Promise<QuizStaffAttemptListResponse> {
+  return apiFetch<QuizStaffAttemptListResponse>(
     `${quizzesBase(courseId)}/${quizId}/attempts/`,
+  );
+}
+
+/** Staff: compact release/export readiness counts for a quiz. */
+export function getQuizReviewReadiness(
+  courseId: string,
+  quizId: number,
+): Promise<QuizReviewReadiness> {
+  return apiFetch<QuizReviewReadiness>(
+    `${quizzesBase(courseId)}/${quizId}/review-readiness/`,
   );
 }
 
