@@ -78,7 +78,7 @@ test.describe("narrow viewport (375px) core flows", () => {
     expect(assignment, "seeded Midterm - Written assignment").toBeTruthy();
     const assignmentId = assignment!.id;
 
-    const base = `/courses/${courseId}/assignments/${assignmentId}`;
+    const base = `/courses/${courseId}/exams/${assignmentId}`;
 
     // The grading/PDF view needs a real submission version id.
     const apiBase = `/api/v1/courses/${courseId}/assignments/${assignmentId}`;
