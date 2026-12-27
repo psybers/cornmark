@@ -414,6 +414,34 @@ def test_export_writes_approved_totals_only(
 
 
 @pytest.mark.django_db
+def test_export_detail_version_link_targets_current_active_attempt(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    leaf: Question,
+    instructor: User,
+    members: None,
+    published: None,
+) -> None:
+    sub, original = _submission(assignment, course, instructor, name="Amy")
+    _grade(original, leaf, instructor, "8.00")
+
+    client.force_login(instructor)
+    _approve(course, assignment, client, instructor)
+    resp = client.post(_export_url(course, assignment))
+    assert resp.status_code == 202, resp.content
+    batch = ExportBatch.objects.get(pk=resp.json()["id"])
+
+    replacement = SubmissionVersion.objects.create(
+        submission=sub, attempt=2, provider_submission_id=f"ap-{sub.pk}-2"
+    )
+
+    detail = client.get(_detail_url(course, assignment, batch.pk)).json()
+    assert detail["items"][0]["version_id"] == replacement.pk
+    assert detail["items"][0]["version_id"] != original.pk
+
+
+@pytest.mark.django_db
 def test_ta_delegated_export_job_is_processed_by_worker(
     client: Client,
     course: Course,
