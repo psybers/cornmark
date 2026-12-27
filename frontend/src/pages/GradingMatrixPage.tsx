@@ -52,6 +52,9 @@ const SORT_OPTIONS = [
   { value: "name_desc", label: "Student Z–A" },
 ];
 
+const CONTROL_INPUT_CLASS =
+  "mt-1.5 block h-9 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900";
+
 const CELL_LABELS: Record<string, string> = {
   graded: "Graded",
   draft: "Draft",
@@ -94,16 +97,16 @@ function StudentSearchForm({
 
   return (
     <form
-      className="flex flex-wrap items-end gap-2"
+      className="sm:col-span-2 md:col-span-1 lg:col-span-2 xl:col-span-3"
       onSubmit={(e) => {
         e.preventDefault();
         onSearch(draft.trim());
       }}
     >
-      <div className="text-sm">
-        <label htmlFor="matrix-student-search" className="font-medium text-slate-700">
-          Student search
-        </label>
+      <label htmlFor="matrix-student-search" className="text-sm font-medium text-slate-700">
+        Student search
+      </label>
+      <div className="mt-1.5 flex flex-col gap-2 sm:flex-row">
         <input
           id="matrix-student-search"
           type="search"
@@ -111,20 +114,29 @@ function StudentSearchForm({
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           aria-describedby="matrix-student-search-help"
-          className="mt-1 block w-56 max-w-full rounded border border-slate-300 px-2 py-1"
+          placeholder="Name, group, or anonymous ID"
+          className="h-9 min-w-0 flex-1 rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-600"
         />
-        <span id="matrix-student-search-help" className="mt-1 block text-xs text-slate-600">
-          Searches all matrix pages using visible names, group labels, or anonymous IDs.
-        </span>
+        <div className="flex gap-2">
+          <Button type="submit" variant="secondary" size="md" className="h-9 flex-1 sm:flex-none">
+            Search
+          </Button>
+          {initialSearch ? (
+            <Button
+              type="button"
+              variant="subtle"
+              size="md"
+              className="h-9 flex-1 sm:flex-none"
+              onClick={onClear}
+            >
+              Clear search
+            </Button>
+          ) : null}
+        </div>
       </div>
-      <Button type="submit" variant="secondary" size="md">
-        Search
-      </Button>
-      {initialSearch ? (
-        <Button type="button" variant="subtle" size="md" onClick={onClear}>
-          Clear search
-        </Button>
-      ) : null}
+      <p id="matrix-student-search-help" className="mt-1.5 text-xs leading-5 text-slate-600">
+        Searches all matrix pages using visible names, group labels, or anonymous IDs.
+      </p>
     </form>
   );
 }
@@ -297,98 +309,137 @@ export function GradingMatrixPage() {
         </p>
       </div>
 
-      <div className="flex flex-wrap items-end gap-3">
-        <label className="text-sm">
-          <span className="font-medium text-slate-700">Submission state</span>
-          <select
-            className="mt-1 block rounded border border-slate-300 px-2 py-1"
-            value={state}
-            onChange={(e) => updateParams({ state: e.target.value, page: "1" })}
-          >
-            {STATE_FILTERS.map((f) => (
-              <option key={f.value} value={f.value}>
-                {f.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="text-sm">
-          <span className="font-medium text-slate-700">Grading state</span>
-          <select
-            className="mt-1 block rounded border border-slate-300 px-2 py-1"
-            value={resultStatus}
-            onChange={(e) => updateParams({ result_status: e.target.value, page: "1" })}
-          >
-            {RESULT_FILTERS.map((f) => (
-              <option key={f.value} value={f.value}>
-                {f.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="text-sm">
-          <span className="font-medium text-slate-700">Student sort</span>
-          <select
-            className="mt-1 block rounded border border-slate-300 px-2 py-1"
-            value={sort}
-            onChange={(e) =>
-              updateParams({
-                sort: e.target.value === "name_desc" ? e.target.value : null,
-                page: "1",
-              })
-            }
-          >
-            {SORT_OPTIONS.map((f) => (
-              <option key={f.value} value={f.value}>
-                {f.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <StudentSearchForm
-          initialSearch={search}
-          onSearch={(value) => updateParams({ search: value || null, page: "1" })}
-          onClear={() => updateParams({ search: null, page: "1" })}
-        />
-        {matrix.results.length > 0 ? (
-          <div className="flex flex-wrap items-end gap-2">
-            <label className="text-sm" htmlFor="matrix-question-jump">
-              <span className="font-medium text-slate-700">Question</span>
-              <select
-                id="matrix-question-jump"
-                className="mt-1 block max-w-64 rounded border border-slate-300 px-2 py-1"
-                value={questionJump}
-                onChange={(e) => setQuestionJump(e.target.value)}
+      <div className="grid items-start gap-4 lg:grid-cols-[18rem_minmax(0,1fr)]">
+        <section
+          aria-labelledby="matrix-navigation-heading"
+          className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
+        >
+          <div className="sm:grid sm:grid-cols-2 sm:gap-4 lg:block">
+            <div>
+              <h2 id="matrix-navigation-heading" className="text-sm font-semibold text-slate-900">
+                Grading navigation
+              </h2>
+              <p
+                id="matrix-next-ungraded-scope"
+                className="mt-1 text-xs leading-5 text-slate-600"
               >
-                <option value="" disabled>
-                  Choose a question
-                </option>
-                {matrix.questions.map((q) => (
-                  <option key={q.id} value={String(q.id)}>
-                    {q.title}
+                Next ungraded searches the whole assignment, not only the current
+                search or filters.
+              </p>
+              <Button
+                variant="primary"
+                size="md"
+                type="button"
+                aria-describedby="matrix-next-ungraded-scope"
+                className="mt-3 h-9 w-full"
+                onClick={() => void goNextUngraded()}
+              >
+                Next ungraded →
+              </Button>
+            </div>
+            {matrix.results.length > 0 && matrix.questions.length > 0 ? (
+              <div className="mt-4 border-t border-slate-200 pt-4 sm:mt-0 sm:border-l sm:border-t-0 sm:pl-4 sm:pt-0 lg:mt-4 lg:border-l-0 lg:border-t lg:pl-0 lg:pt-4">
+                <label
+                  htmlFor="matrix-question-jump"
+                  className="text-sm font-medium text-slate-700"
+                >
+                  Question
+                </label>
+                <select
+                  id="matrix-question-jump"
+                  className={CONTROL_INPUT_CLASS}
+                  value={questionJump}
+                  onChange={(e) => setQuestionJump(e.target.value)}
+                >
+                  <option value="" disabled>
+                    Choose a question
+                  </option>
+                  {matrix.questions.map((q) => (
+                    <option key={q.id} value={String(q.id)}>
+                      {q.title}
+                    </option>
+                  ))}
+                </select>
+                <Button
+                  variant="secondary"
+                  size="md"
+                  type="button"
+                  className="mt-2 h-9 w-full"
+                  disabled={!questionJump}
+                  onClick={() => jumpToQuestion(questionJump)}
+                >
+                  Jump to question
+                </Button>
+              </div>
+            ) : null}
+          </div>
+        </section>
+
+        <section
+          aria-labelledby="matrix-filter-heading"
+          className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
+        >
+          <h2 id="matrix-filter-heading" className="text-sm font-semibold text-slate-900">
+            Filter submissions
+          </h2>
+          <p className="mt-1 text-xs leading-5 text-slate-600">
+            These controls change only which rows are shown in the matrix.
+          </p>
+          <div className="mt-4 grid gap-x-3 gap-y-4 sm:grid-cols-2 xl:grid-cols-3">
+            <label className="block text-sm font-medium text-slate-700">
+              Submission state
+              <select
+                className={CONTROL_INPUT_CLASS}
+                value={state}
+                onChange={(e) => updateParams({ state: e.target.value, page: "1" })}
+              >
+                {STATE_FILTERS.map((f) => (
+                  <option key={f.value} value={f.value}>
+                    {f.label}
                   </option>
                 ))}
               </select>
             </label>
-            <Button
-              variant="secondary"
-              size="md"
-              type="button"
-              disabled={!questionJump}
-              onClick={() => jumpToQuestion(questionJump)}
-            >
-              Jump to question
-            </Button>
+            <label className="block text-sm font-medium text-slate-700">
+              Grading state
+              <select
+                className={CONTROL_INPUT_CLASS}
+                value={resultStatus}
+                onChange={(e) => updateParams({ result_status: e.target.value, page: "1" })}
+              >
+                {RESULT_FILTERS.map((f) => (
+                  <option key={f.value} value={f.value}>
+                    {f.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block text-sm font-medium text-slate-700">
+              Student sort
+              <select
+                className={CONTROL_INPUT_CLASS}
+                value={sort}
+                onChange={(e) =>
+                  updateParams({
+                    sort: e.target.value === "name_desc" ? e.target.value : null,
+                    page: "1",
+                  })
+                }
+              >
+                {SORT_OPTIONS.map((f) => (
+                  <option key={f.value} value={f.value}>
+                    {f.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <StudentSearchForm
+              initialSearch={search}
+              onSearch={(value) => updateParams({ search: value || null, page: "1" })}
+              onClear={() => updateParams({ search: null, page: "1" })}
+            />
           </div>
-        ) : null}
-        <Button
-          variant="primary"
-          size="md"
-          type="button"
-          onClick={() => void goNextUngraded()}
-        >
-          Next ungraded →
-        </Button>
+        </section>
       </div>
 
       {actionError ? (
