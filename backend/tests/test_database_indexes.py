@@ -3,7 +3,8 @@
 import pytest
 from django.db import connection as db_connection
 
-from apps.lms.models import Enrollment
+from apps.courses.models import Course
+from apps.lms.models import Enrollment, Student
 
 
 @pytest.mark.django_db
@@ -52,6 +53,29 @@ def test_submission_search_and_filter_indexes_are_installed() -> None:
 
 @pytest.mark.django_db
 def test_visible_name_icontains_plans_can_use_trigram_indexes() -> None:
+    """EXPLAIN must show the trigram indexes once realistic statistics exist.
+
+    On empty or never-analyzed tables the planner's choice between the
+    trigram GIN indexes and scanning all rows through a btree index is a
+    coin-flip cost tie that autovacuum timing can flip either way, so the
+    test seeds rows — none matching the search patterns — and runs ANALYZE
+    for stable statistics. Sequential scans are then disabled per the
+    original intent, and plain index scans as well: a btree scan-the-
+    whole-index-and-filter plan can always substitute for a sequential
+    scan at small cost, so cost comparison alone can never prove the
+    trigram index is usable. With only bitmap scans left, the trigram
+    GIN index is the sole index that can evaluate the icontains pattern
+    as an index condition, and the planner demonstrably selects it.
+    """
+    course = Course.objects.create(name="Index planner fixture")
+    students = Student.objects.bulk_create(
+        Student(provider_user_id=f"planner-{i:04d}", name=f"Planner Person {i:04d}")
+        for i in range(5000)
+    )
+    Enrollment.objects.bulk_create(
+        Enrollment(course=course, student=student, anon_id=f"ANON {i:04d}")
+        for i, student in enumerate(students)
+    )
     querysets = [
         (
             "student_name_trgm",
@@ -63,9 +87,13 @@ def test_visible_name_icontains_plans_can_use_trigram_indexes() -> None:
         ),
     ]
     with db_connection.cursor() as cursor:
+        cursor.execute("ANALYZE lms_student")
+        cursor.execute("ANALYZE lms_enrollment")
         cursor.execute("SET enable_seqscan = OFF")
+        cursor.execute("SET enable_indexscan = OFF")
         try:
             for index_name, queryset in querysets:
                 assert index_name in queryset.explain()
         finally:
+            cursor.execute("RESET enable_indexscan")
             cursor.execute("RESET enable_seqscan")
