@@ -251,6 +251,7 @@ export function BatchPageLayoutEditor({
         expectedPageOrderVersion: detail.page_order_version,
       });
       setStatus("Batch layout saved. Packet splitting is being refreshed.");
+      setOpen(false);
       disclosureRef.current?.focus();
       onChanged();
     } catch (err) {
@@ -285,6 +286,9 @@ export function BatchPageLayoutEditor({
           the included count forms complete packets, then save.
         </StatusText>
       ) : null}
+      <StatusText tone="polite" className="mt-1 text-sm text-slate-700 empty:m-0">
+        {status}
+      </StatusText>
       {open ? (
         <div className="mt-3 space-y-3">
           <div className="rounded border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700">
@@ -306,9 +310,6 @@ export function BatchPageLayoutEditor({
             {dirty ? <p className="mt-1 font-medium text-sky-800">Unsaved batch layout changes.</p> : null}
           </div>
           {error ? <InlineError>{error}</InlineError> : null}
-          <StatusText tone="polite" className="text-sm text-slate-700 empty:m-0">
-            {status}
-          </StatusText>
 
           {canEdit ? (
             <div className="space-y-3 rounded border border-slate-200 bg-white p-3">

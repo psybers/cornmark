@@ -473,17 +473,24 @@ describe("ScanBatchesPage batch PDF correction", () => {
       expected_page_order_version: 1,
     });
 
-    // Saving must not remount the editor: focus moves to the persistent
-    // disclosure control and the saved confirmation remains in the live
-    // region after the refreshed detail (with a newer layout version)
-    // replaces the staged baseline.
+    // Saving collapses the editor but must not remount it: focus moves to
+    // the persistent disclosure control and the saved confirmation remains
+    // in the live region after the refreshed detail (with a newer layout
+    // version) replaces the staged baseline.
     const disclosure = screen.getByRole("button", { name: /Batch PDF correction/ });
     await waitFor(() => expect(disclosure).toHaveFocus());
+    expect(disclosure).toHaveAttribute("aria-expanded", "false");
+    expect(
+      screen.queryByRole("button", { name: "Save layout and re-split batch" }),
+    ).not.toBeInTheDocument();
     expect(screen.getByText("Batch layout saved. Packet splitting is being refreshed.")).toBeInTheDocument();
+    expect(disclosure).toHaveFocus();
+
+    // Reopening shows the refreshed baseline layout from the saved detail.
+    await user.click(disclosure);
     await waitFor(() =>
       expect(screen.getByText(/2 included pages of 2 per packet/)).toBeInTheDocument(),
     );
-    expect(disclosure).toHaveFocus();
     expect(screen.getByText("Batch layout saved. Packet splitting is being refreshed.")).toBeInTheDocument();
   });
 
