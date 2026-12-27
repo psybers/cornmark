@@ -320,6 +320,10 @@ describe("CodeProjectsPage", () => {
       "href",
       "/courses/1/code-projects/2/tests",
     );
+    expect(screen.getByRole("link", { name: "Submissions (completed)" })).toHaveAttribute(
+      "href",
+      "/courses/1/code-projects/2/submissions",
+    );
     expect(screen.getByRole("link", { name: "Grading (completed)" })).toHaveAttribute(
       "href",
       "/courses/1/code-projects/2/grading",

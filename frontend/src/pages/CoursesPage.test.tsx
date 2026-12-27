@@ -1216,7 +1216,7 @@ describe("CourseOverviewPage", () => {
       within(publishedProjectRow).getByRole("link", { name: "Tests (completed)" }),
     ).toHaveAttribute("href", "/courses/c1/code-projects/8/tests");
     expect(
-      within(publishedProjectRow).getByRole("link", { name: "Submissions (current step)" }),
+      within(publishedProjectRow).getByRole("link", { name: "Submissions (completed)" }),
     ).toHaveAttribute("href", "/courses/c1/code-projects/8/submissions");
     expect(
       within(publishedProjectRow).getByRole("link", { name: "Grading (completed)" }),
@@ -1243,7 +1243,7 @@ describe("CourseOverviewPage", () => {
       "href",
       "/courses/c1/assignments/15/outline",
     );
-    expect(within(pdfRow).getByRole("link", { name: "Submissions" })).toHaveAttribute(
+    expect(within(pdfRow).getByRole("link", { name: "Submissions (completed)" })).toHaveAttribute(
       "href",
       "/courses/c1/assignments/15/submissions",
     );

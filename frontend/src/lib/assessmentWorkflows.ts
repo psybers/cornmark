@@ -1,5 +1,6 @@
 import type { Assignment } from "../api/client";
 import type { PhaseStep } from "../components/PhaseStepper";
+import { submissionCollectionDone } from "./workflowStates";
 
 export function examWorkflowSteps(
   courseId: string,
@@ -70,6 +71,7 @@ export function pdfAssignmentWorkflowSteps(
     {
       label: "Submissions",
       to: `/courses/${courseId}/assignments/${assignmentId}/submissions`,
+      done: submissionCollectionDone(state.hasSubmissions, state.hasOutline),
     },
     {
       label: "Grading",
@@ -107,7 +109,7 @@ export function quizWorkflowSteps(
       label: "Submissions",
       to: `/courses/${courseId}/quizzes/${quizId}/submissions`,
       enabled: state.published || state.hasSubmissions,
-      done: false,
+      done: submissionCollectionDone(state.hasSubmissions, state.published),
       hint: "Publish the quiz",
     },
     {
@@ -146,7 +148,7 @@ export function codeProjectWorkflowSteps(
       label: "Submissions",
       to: `/courses/${courseId}/code-projects/${projectId}/submissions`,
       enabled: state.published || state.hasSubmissions,
-      done: false,
+      done: submissionCollectionDone(state.hasSubmissions, state.published),
       hint: "Publish the project",
     },
     {

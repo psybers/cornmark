@@ -67,12 +67,14 @@ function stubApi({
   pdf = PDF,
   course = COURSE,
   quizState = "draft",
+  projectState = "draft",
 }: {
   assignments?: unknown[];
   pdfs?: unknown[];
   pdf?: unknown;
   course?: typeof COURSE;
   quizState?: string;
+  projectState?: string;
 } = {}) {
   const fetchMock = vi.fn((input: RequestInfo | URL) => {
     const url = typeof input === "string" ? input : input.toString();
@@ -89,7 +91,7 @@ function stubApi({
       return Promise.resolve(jsonResponse({ id: 7, assignment_id: 5, assignment_name: "Test quiz", state: quizState }));
     }
     if (url === "/api/v1/courses/1/code-projects/4/") {
-      return Promise.resolve(jsonResponse({ id: 4, assignment_id: 5, assignment_name: "Program 1", state: "draft" }));
+      return Promise.resolve(jsonResponse({ id: 4, assignment_id: 5, assignment_name: "Program 1", state: projectState }));
     }
     if (url === "/api/v1/courses/1/assignments/") {
       return Promise.resolve(
@@ -317,11 +319,32 @@ describe("CourseNav", () => {
       within(sectionNav).getByRole("link", { name: "Outline (completed)" }),
     ).toBeInTheDocument();
     expect(
+      within(sectionNav).getByRole("link", { name: "Submissions (completed)" }),
+    ).toBeInTheDocument();
+    expect(
       within(sectionNav).getByRole("link", { name: "Grading (completed)" }),
     ).toBeInTheDocument();
     expect(
       within(sectionNav).getByRole("link", { name: "Review & export (current step)" }),
     ).toBeInTheDocument();
+  });
+
+  it("marks pdf submissions current after setup until learner work exists", async () => {
+    stubApi({
+      assignments: [
+        assignment({ has_pdf_assignment: true, has_outline: true }),
+      ],
+    });
+    renderNav("/courses/1/assignments/5/outline");
+    const sectionNav = await screen.findByRole("navigation", {
+      name: "Assignment sections",
+    });
+    expect(
+      within(sectionNav).getByRole("link", { name: "Submissions (current step)" }),
+    ).toBeInTheDocument();
+    expect(
+      within(sectionNav).queryByRole("link", { name: /^Grading/ }),
+    ).not.toBeInTheDocument();
   });
 
   it("locks quiz downstream steps until published and submitted", async () => {
@@ -357,7 +380,7 @@ describe("CourseNav", () => {
       within(sectionNav).getByRole("link", { name: "Outline (completed)" }),
     ).toBeInTheDocument();
     expect(
-      within(sectionNav).getByRole("link", { name: /^Submissions/ }),
+      within(sectionNav).getByRole("link", { name: "Submissions (completed)" }),
     ).toBeInTheDocument();
     expect(
       within(sectionNav).getByRole("link", { name: "Grading (completed)" }),
@@ -381,6 +404,31 @@ describe("CourseNav", () => {
       ).not.toBeInTheDocument();
     }
     expect(screen.getByText("Publish the project")).toBeInTheDocument();
+  });
+
+  it("marks project submissions completed once learner work exists", async () => {
+    stubApi({
+      assignments: [
+        assignment({ has_code_project: true, has_submissions: true, has_grades: true }),
+      ],
+      projectState: "published",
+    });
+    renderNav("/courses/1/code-projects/4/tests");
+    const sectionNav = await screen.findByRole("navigation", {
+      name: "Code project sections",
+    });
+    expect(
+      within(sectionNav).getByRole("link", { name: "Tests (completed)" }),
+    ).toBeInTheDocument();
+    expect(
+      within(sectionNav).getByRole("link", { name: "Submissions (completed)" }),
+    ).toBeInTheDocument();
+    expect(
+      within(sectionNav).getByRole("link", { name: "Grading (completed)" }),
+    ).toBeInTheDocument();
+    expect(
+      within(sectionNav).getByRole("link", { name: "Review & export (current step)" }),
+    ).toBeInTheDocument();
   });
 
   it("marks project Grading active on matrix and focused manual-entry pages", async () => {

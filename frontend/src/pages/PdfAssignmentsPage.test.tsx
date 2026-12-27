@@ -269,6 +269,7 @@ describe("PdfAssignmentsPage", () => {
     stubFetch(undefined, [PDF_LIST_ITEM], COURSE, COURSES, outlinedAssignments);
     renderPage();
     expect(await screen.findByText("Lab report")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Submissions (current step)" })).toBeInTheDocument();
     expect(screen.getByText("Grading")).toHaveAttribute("aria-disabled", "true");
     // With setup complete, the blocker is the missing learner work.
     expect(screen.getByText("Receive a submission")).toBeInTheDocument();

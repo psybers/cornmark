@@ -15,6 +15,7 @@ import {
   type Assignment,
 } from "../api/client";
 import { onCourseRenamed } from "../lib/courseUpdates";
+import { submissionCollectionDone } from "../lib/workflowStates";
 import { HelpLink } from "./HelpLink";
 import { CurrentGlyph, DoneGlyph, LockGlyph } from "./StepStateIcons";
 
@@ -171,26 +172,28 @@ type SectionTab = {
 };
 
 /**
- * Assign workflow states to an ordered chain of progression-gated steps.
- * The first available-but-incomplete step is the current one; later steps
- * in a monotonic pipeline are locked until their prerequisite is done, so
- * at most one step is ever current. Non-monotonic data (e.g. grades exist
- * while scans are missing) still renders each step independently.
+ * Assign workflow states to ordered progression-gated steps. Tracked
+ * available-but-incomplete steps are current, completed tracked steps are
+ * done, unavailable steps are locked, and steps without an applicable
+ * completion signal render plain. Independent setup steps can legitimately
+ * be current in parallel; non-monotonic data still renders each step
+ * independently.
  */
 function chainStates(
-  steps: { label: string; done: boolean; available: boolean }[],
+  steps: { label: string; done?: boolean; available: boolean }[],
 ): Map<string, "done" | "current" | "locked"> {
   const states = new Map<string, "done" | "current" | "locked">();
   for (const step of steps) {
     if (!step.available) {
       states.set(step.label, "locked");
-    } else if (step.done) {
+    } else if (step.done === true) {
       states.set(step.label, "done");
-    } else {
-      // Every available-but-incomplete step is current: independent setup
-      // steps (exam outline/template) can be worked in parallel, and in a
-      // strictly chained pipeline everything past the first incomplete step
-      // is locked anyway, so this collapses to a single current step there.
+    } else if (step.done === false) {
+      // Every tracked available-but-incomplete step is current: independent
+      // setup steps (exam outline/template) can be worked in parallel, and
+      // in a strictly chained pipeline everything past the first incomplete
+      // step is locked anyway, so this collapses to a single current step
+      // there. Steps with no applicable completion signal render plain.
       states.set(step.label, "current");
     }
   }
@@ -257,12 +260,21 @@ function sectionTabs(
           active: pathMatches(pathname, reviewTo),
         });
       }
-      // Grading needs the outline; review needs grades. Submissions and the
-      // fixed-length Template are parallel always-available workspaces with
-      // no completion signal, so they carry no state icon.
+      // Grading needs the outline; review needs grades. Submission collection
+      // becomes the current phase once outline setup is complete and is done
+      // once learner work exists; before then it is a parallel plain workspace.
+      // The fixed-length Template has no completion signal, so it stays plain.
       if (section.flags) {
         const states = chainStates([
           { label: "Outline", done: section.flags.has_outline, available: true },
+          {
+            label: "Submissions",
+            done: submissionCollectionDone(
+              section.flags.has_submissions,
+              section.flags.has_outline,
+            ),
+            available: true,
+          },
           {
             label: "Grading",
             done: section.flags.has_grades,
@@ -316,7 +328,11 @@ function sectionTabs(
         const published = section.entityState === "published";
         const states = chainStates([
           { label: "Outline", done: published, available: true },
-          { label: "Submissions", done: false, available: published || f.has_submissions },
+          {
+            label: "Submissions",
+            done: submissionCollectionDone(f.has_submissions, published),
+            available: published || f.has_submissions,
+          },
           { label: "Grading", done: f.has_grades, available: f.has_submissions },
           { label: "Review & export", done: false, available: f.has_grades },
         ]);
@@ -372,7 +388,11 @@ function sectionTabs(
         const published = section.entityState === "published";
         const states = chainStates([
           { label: "Tests", done: published, available: true },
-          { label: "Submissions", done: false, available: published || f.has_submissions },
+          {
+            label: "Submissions",
+            done: submissionCollectionDone(f.has_submissions, published),
+            available: published || f.has_submissions,
+          },
           { label: "Grading", done: f.has_grades, available: f.has_submissions },
           { label: "Review & export", done: false, available: f.has_grades },
         ]);

@@ -266,6 +266,10 @@ describe("QuizzesPage", () => {
       "href",
       "/courses/1/quizzes/7/outline",
     );
+    expect(screen.getByRole("link", { name: "Submissions (completed)" })).toHaveAttribute(
+      "href",
+      "/courses/1/quizzes/7/submissions",
+    );
     expect(screen.getByRole("link", { name: "Grading (completed)" })).toHaveAttribute(
       "href",
       "/courses/1/quizzes/7/grading",
