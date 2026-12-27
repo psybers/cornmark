@@ -9,7 +9,7 @@ order: 13
 
 This pipeline also grades **assignments** — same matrix, workspace, review results, learner grade release/regrade requests, and LMS export, minus packet matching. See [Assignments as a TA](pdf-assignments-staff.md).
 
-Open a submission from the grading matrix to grade leaf-by-leaf. The matrix can filter by submission state (submitted, missing, excluded, import-failed, pending replacement, and so on) and grading result, and its cells distinguish graded, draft, ungraded, and not-applicable answers. The student column stays visible while wide matrices scroll horizontally. **Student search** looks across all matrix pages using only the visible student, group, or anonymous label; **Student sort** reverses the predictable alphabetical order; and **Jump to question** scrolls directly to a question column without scanning sideways.
+Open a submission from the grading matrix to grade leaf-by-leaf. The matrix can filter by submission state (submitted, missing, excluded, import-failed, pending replacement, and so on) and grading result, and its cells distinguish graded, draft, ungraded, and not-applicable answers. The student column stays visible while wide matrices scroll horizontally. **Student search** looks across all matrix pages using only the visible student, group, or anonymous label; clicking the **Student** column header toggles the predictable alphabetical order between A–Z and Z–A, with an arrow showing the current direction; and **Jump to question** scrolls directly to a question column without scanning sideways.
 
 In the workspace:
 

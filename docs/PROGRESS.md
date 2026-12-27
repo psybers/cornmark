@@ -2,6 +2,15 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## Grading matrix Student column sorting (branch `devin/matrix-column-sort`, 2026-12-27)
+
+- **Task** — user-requested follow-up to the matrix control cleanup: remove the separate **Student sort** dropdown and make the matrix's **Student** column header directly clickable.
+- **Frontend** — the Student column header is now a native keyboard-operable button. Rows default to A–Z and the first activation requests Z–A; activating again returns to the default A–Z ordering by removing the explicit sort parameter. The header shows a persistent arrow direction indicator, exposes `aria-sort="ascending"`/`"descending"` on the column header, and gives the button an accessible name describing the current direction and next action. The filter panel now contains only row-filtering controls and student search; the search layout was simplified to the remaining two-column grid.
+- **Tests/docs** — matrix tests now pin absence of the old dropdown, the ascending default, visible indicators, `aria-sort`, first-click `sort=name_desc`, second-click return to the default parameterless request, and continued sticky-header behavior. Instructor/TA grading help now describes sorting through the Student column header.
+- **Verification** — focused `cd frontend && pnpm test --run src/pages/GradingMatrixPage.test.tsx`: **28 passed**. `cd frontend && pnpm typecheck && pnpm lint`: clean. Full `cd frontend && pnpm test`: **143 files / 1587 tests passed**. `cd frontend && pnpm build`: succeeded with only the pre-existing large-chunk warning. API-mocked `cd frontend && pnpm exec playwright test e2e/axe-scans.spec.ts -g "grading matrix" --workers=1`: **2 passed** (the ordinary and dense matrix scans). Browser smoke at 1280px and 320px used the dev server and seeded demo login; the header rendered compactly with visible direction arrows, its measured mobile target was about 84×28 CSS px, and 320px reported `scrollWidth=320` (no horizontal page overflow).
+- **Not run / limitations** — backend checks and API drift checks are not applicable because there is no backend, serializer, URL, schema, or contract artifact change. The long-running local Docker web image predates the previously merged matrix-sort API feature and therefore could not prove live descending row order; jsdom coverage verifies that the header sends the same API parameters as the removed dropdown, while existing backend matrix tests cover the sorting behavior itself. Help screenshots were not regenerated.
+- **Next task** — push the axe-contrast correction, wait for green CI, and merge.
+
 ## Trigram planner regression stabilization (branch `devin/grading-matrix-controls`, 2026-12-27)
 
 - **Task** — CI follow-up during the grading-matrix UI PR: `Backend pytest (jobs)` failed twice on `tests/test_database_indexes.py::test_visible_name_icontains_plans_can_use_trigram_indexes`, while every UI-relevant job passed. The failing plan used the student primary-key join path rather than proving that the new trigram expression indexes are usable.

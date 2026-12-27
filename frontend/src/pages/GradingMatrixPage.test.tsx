@@ -369,6 +369,7 @@ describe("GradingMatrixPage", () => {
     expect(within(navigation).getByLabelText("Question")).toBeInTheDocument();
     expect(within(filters).getByLabelText("Student search")).toBeInTheDocument();
     expect(within(filters).getByLabelText("Submission state")).toBeInTheDocument();
+    expect(within(filters).queryByLabelText("Student sort")).not.toBeInTheDocument();
     expect(
       within(filters).queryByRole("button", { name: "Next ungraded →" }),
     ).not.toBeInTheDocument();
@@ -597,7 +598,7 @@ describe("GradingMatrixPage", () => {
     renderApp();
     await screen.findByText("Amy First");
 
-    expect(screen.getByRole("columnheader", { name: "Student" })).toHaveClass(
+    expect(screen.getByRole("columnheader", { name: /Student/ })).toHaveClass(
       "sticky",
       "left-0",
       "bg-slate-50",
@@ -643,18 +644,58 @@ describe("GradingMatrixPage", () => {
     );
   });
 
-  it("applies student sorting through the API", async () => {
+  it("sorts students from the Student column header through the API", async () => {
     const { calls } = stubApi();
     renderApp();
     await screen.findByText("Amy First");
 
-    await userEvent.selectOptions(screen.getByLabelText("Student sort"), "name_desc");
+    expect(screen.queryByLabelText("Student sort")).not.toBeInTheDocument();
+    const ascendingHeader = screen.getByRole("columnheader", { name: /Student/ });
+    expect(ascendingHeader).toHaveAttribute("aria-sort", "ascending");
+    const ascendingButton = screen.getByRole("button", {
+      name: "Student, sorted A–Z. Activate to sort Z–A",
+    });
+    expect(ascendingButton.querySelector("svg path")).toHaveAttribute("d", "M5 0l5 6H0Z");
+
+    await userEvent.click(ascendingButton);
     await waitFor(() =>
       expect(
         calls.some(
           (c) => c.url.includes("/grading/matrix/") && c.url.includes("sort=name_desc"),
         ),
       ).toBe(true),
+    );
+    const descendingButton = await screen.findByRole("button", {
+      name: "Student, sorted Z–A. Activate to sort A–Z",
+    });
+    expect(descendingButton).toHaveTextContent("Student");
+    expect(descendingButton.querySelector("svg path")).toHaveAttribute("d", "M0 0h10L5 6Z");
+    expect(screen.getByRole("columnheader", { name: /Student/ })).toHaveAttribute(
+      "aria-sort",
+      "descending",
+    );
+
+    const matrixCallsBeforeSecondClick = calls.filter((c) =>
+      c.url.includes("/grading/matrix/"),
+    ).length;
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: "Student, sorted Z–A. Activate to sort A–Z",
+      }),
+    );
+    await waitFor(() => {
+      const matrixCalls = calls.filter((c) => c.url.includes("/grading/matrix/"));
+      expect(matrixCalls.length).toBeGreaterThan(matrixCallsBeforeSecondClick);
+      expect(matrixCalls.at(-1)?.url).not.toContain("sort=");
+    });
+    expect(
+      await screen.findByRole("button", {
+        name: "Student, sorted A–Z. Activate to sort Z–A",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: /Student/ })).toHaveAttribute(
+      "aria-sort",
+      "ascending",
     );
   });
 
