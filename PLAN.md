@@ -530,7 +530,7 @@ Tasks:
 Tasks:
 - Build paginated submission/question status matrix with filters, missing/import-error states, exclusions, and next-ungraded navigation.
 - Add progress refresh and same-question conflict comparison/reload/reapply UX.
-- Show first/last grader and authorized audit history. Keep “next ungraded” advisory; soft claims may steer distribution but never lock grading writes (ADR 0144). Matrix question columns show the staff emails holding unexpired soft claims as “currently grading” so graders can coordinate manual work (ADR 0145).
+- Show first/last grader and authorized audit history. Keep “next ungraded” advisory; soft claims may steer distribution but never lock grading writes (ADR 0144). Matrix question columns show the names of staff holding unexpired soft claims as “currently grading” so graders can coordinate manual work (ADR 0145).
 
 **Gate:** A two-session browser test proves separate questions save independently and competing edits cannot silently overwrite each other. Local edits survive a conflict. Progress updates after refresh, and next-ungraded reports exhaustion clearly. Missing and excluded submissions remain distinct.
 

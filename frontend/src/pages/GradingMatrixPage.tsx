@@ -422,7 +422,7 @@ export function GradingMatrixPage() {
                   Status
                 </th>
                 {matrix.questions.map((q) => {
-                  const claimantEmails = matrix.active_claimant_emails[String(q.id)] ?? [];
+                  const claimantNames = matrix.active_claimant_names[String(q.id)] ?? [];
                   const pq = progressByQuestion.get(q.id);
                   const pct =
                     pq && eligibleCount > 0
@@ -439,14 +439,14 @@ export function GradingMatrixPage() {
                       <span className="block max-w-44 break-words text-sm font-semibold">
                         {q.title}
                       </span>
-                      {claimantEmails.length > 0 ? (
+                      {claimantNames.length > 0 ? (
                         <span className="mt-1 block max-w-44 space-y-0.5">
-                          {claimantEmails.map((email) => (
+                          {claimantNames.map((name, index) => (
                             <span
-                              key={email}
-                              className="block break-all rounded border border-amber-300 bg-amber-100 px-1.5 py-0.5 text-xs font-medium leading-4 text-amber-950"
+                              key={`${name}-${index}`}
+                              className="block break-words rounded border border-amber-300 bg-amber-100 px-1.5 py-0.5 text-xs font-medium leading-4 text-amber-950"
                             >
-                              {email} currently grading
+                              {name} currently grading
                             </span>
                           ))}
                         </span>

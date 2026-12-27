@@ -23,24 +23,26 @@ holds a claim somewhere within a question's grading queue.
 
 - **Keep claimant ownership hidden in the matrix.** This preserves the minimal
   contract but does not provide the requested coordination evidence.
-- **Expose claimant emails on matrix question columns.** Course staff already
-  use a course-scoped staff-only matrix and already see grader emails in grading
-  progress/result metadata. Claimant emails identify staff coordination state,
-  not learner identity.
+- **Expose claimant display names on matrix question columns.** Course staff
+  already use a course-scoped staff-only matrix and already see grader identity
+  in roster, grading progress, and result metadata. Claimant names identify
+  staff coordination state, not learner identity.
 - **Expose only a generic occupied indicator.** This avoids naming staff but
   cannot answer the practical coordination question of whom to contact before
   deliberately opening the same cell.
 
 ## Decision
 
-The staff grading-matrix response includes top-level `active_claimant_emails`.
-The field maps scored-leaf question ids to the normalized email addresses of
-course staff with unexpired `GradingClaim` rows on currently gradable versions
-for that question. Claims are deduplicated per grader/question, aggregated
-across the assignment rather than narrowed by matrix pagination or row filters,
-and serialized without identifying the specific submission cell.
+The staff grading-matrix response includes top-level `active_claimant_names`.
+The field maps scored-leaf question ids to the display names of course staff
+with unexpired `GradingClaim` rows on currently gradable versions for that
+question. Display names are the user's first and last name, falling back to
+their email only when no name is set. Claims are deduplicated per
+grader/question, aggregated across the assignment rather than narrowed by
+matrix pagination or row filters, and serialized without identifying the
+specific submission cell.
 
-Matrix question-column headers render visible “<email> currently grading” text
+Matrix question-column headers render visible “<name> currently grading” text
 for each active claimant. Multiple claimants may appear because claims remain
 soft and direct navigation is unrestricted.
 
@@ -55,17 +57,18 @@ it is not represented as exact real-time presence.
 Visible ownership makes the existing coordination mechanism understandable and
 actionable: staff can see who recently opened work in a question before
 choosing manual work, while next-ungraded continues to make the authoritative
-fresh claim check at navigation time. Email is the established staff
-identifier in this API and avoids introducing a parallel display-name model.
+fresh claim check at navigation time. First/last names are the established
+staff-facing display identity in course roster and account settings, while the
+email fallback keeps the marker non-empty for staff who have not set a name.
 
 Restricting the data to the existing course-scoped staff matrix preserves the
-authorization boundary. Because claimant emails are staff metadata rather than
+authorization boundary. Because claimant names are staff metadata rather than
 student identity data, exposing them does not weaken anonymous grading of
 learner submissions.
 
 ## Consequences and tradeoffs
 
-- Matrix responses disclose staff claimant emails only to users already
+- Matrix responses disclose staff claimant display names only to users already
   authorized for that course's staff grading matrix.
 - Claim visibility is lease-based and can reflect a recently closed workspace
   for up to the claim expiry; UI copy must therefore describe a soft claim,

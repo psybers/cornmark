@@ -36,7 +36,7 @@ const MATRIX = {
   page: 1,
   page_size: 50,
   supports_answer_groups: true,
-  active_claimant_emails: {},
+  active_claimant_names: {},
   questions: [
     { id: 11, title: "Part A", points: "10.00" },
     { id: 12, title: "Part B", points: "10.00" },
@@ -333,17 +333,17 @@ describe("GradingMatrixPage", () => {
     stubApi({
       matrix: {
         ...MATRIX,
-        active_claimant_emails: { "12": ["ta@example.com", "other@example.com"] },
+        active_claimant_names: { "12": ["Tessa Assistant", "Oliver Grader"] },
       },
     });
     renderApp();
     const amyRow = (await screen.findByText("Amy First")).closest("tr")!;
     const questionHeader = document.getElementById("matrix-question-12")!;
     expect(
-      within(questionHeader).getByText("ta@example.com currently grading"),
+      within(questionHeader).getByText("Tessa Assistant currently grading"),
     ).toBeInTheDocument();
     expect(
-      within(questionHeader).getByText("other@example.com currently grading"),
+      within(questionHeader).getByText("Oliver Grader currently grading"),
     ).toBeInTheDocument();
     expect(within(amyRow).queryByText(/currently grading/)).not.toBeInTheDocument();
     expect(

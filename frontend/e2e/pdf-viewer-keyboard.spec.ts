@@ -172,7 +172,7 @@ test.describe("scroll-container keyboard access", () => {
           page: 1,
           page_size: 50,
           supports_answer_groups: false,
-          active_claimant_emails: {},
+          active_claimant_names: {},
           questions,
           summary: {
             leaf_question_count: 12,

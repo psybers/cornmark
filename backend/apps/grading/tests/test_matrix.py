@@ -191,6 +191,12 @@ def test_matrix_aggregates_unexpired_soft_claimants_by_question(
     members: None,
     published: None,
 ) -> None:
+    instructor.first_name = "Ada"
+    instructor.last_name = "Instructor"
+    instructor.save(update_fields=["first_name", "last_name"])
+    ta.first_name = "Tessa"
+    ta.last_name = "Assistant"
+    ta.save(update_fields=["first_name", "last_name"])
     client.force_login(instructor)
     _amy, v_amy = _submission(assignment, course, instructor, name="Amy First")
     _zed, v_zed = _submission(assignment, course, instructor, name="Zed Last")
@@ -213,10 +219,10 @@ def test_matrix_aggregates_unexpired_soft_claimants_by_question(
     body = resp.json()
     # Pagination does not narrow question-level coordination metadata, and a
     # second claim by the same grader on another row does not duplicate them.
-    assert body["active_claimant_emails"] == {
-        str(leaf_a.pk): [instructor.email, ta.email],
+    assert body["active_claimant_names"] == {
+        str(leaf_a.pk): ["Ada Instructor", "Tessa Assistant"],
     }
-    assert all("active_claimant_emails" not in row for row in body["results"])
+    assert all("active_claimant_names" not in row for row in body["results"])
 
 
 def test_matrix_search_matches_visible_labels_across_pages(

@@ -1090,8 +1090,8 @@ def grading_matrix(
     Rows are submissions in roster order (student name, then id); each
     row's ``cells`` maps scored-leaf question ids to ``graded`` /
     ``draft`` / ``ungraded`` for the active acknowledged attempt. Top-level
-    ``active_claimant_emails`` maps those ids to the staff emails holding
-    unexpired soft claims on currently gradable versions.
+    ``active_claimant_names`` maps those ids to the display names of staff
+    holding unexpired soft claims on currently gradable versions.
     ``state`` filters submission-level conditions (missing, excluded,
     import-failed, pending replacement); ``result_status`` keeps rows
     whose eligible cells include the given state — advisory navigation
@@ -1215,23 +1215,28 @@ def grading_matrix(
     # metadata, independent of matrix pagination/filtering. Restrict it to
     # currently gradable versions, matching the population next-ungraded uses.
     gradable_version_ids = [g.pk for g, _r, _v in info.values() if g is not None]
-    claimants: dict[int, set[str]] = {}
+    claimants: dict[int, dict[int, str]] = {}
     if gradable_version_ids and leaf_ids:
         active_claims = GradingClaim.objects.filter(
             version_id__in=gradable_version_ids,
             question_id__in=leaf_ids,
             expires_at__gt=timezone.now(),
-        ).values_list("question_id", "user__email")
-        for question_id, email in active_claims:
-            claimants.setdefault(question_id, set()).add(email)
+        ).values_list(
+            "question_id", "user_id", "user__first_name", "user__last_name", "user__email"
+        )
+        for question_id, user_id, first_name, last_name, email in active_claims:
+            full_name = " ".join(part for part in (first_name.strip(), last_name.strip()) if part)
+            claimants.setdefault(question_id, {})[user_id] = full_name or email
 
     return {
         "count": total,
         "page": page,
         "page_size": page_size,
         "supports_answer_groups": pdf_services.supports_answer_groups(assignment),
-        "active_claimant_emails": {
-            str(qid): sorted(emails) for qid, emails in claimants.items() if emails
+        "active_claimant_names": {
+            str(qid): sorted(users.values(), key=str.casefold)
+            for qid, users in claimants.items()
+            if users
         },
         "questions": [
             {

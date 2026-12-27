@@ -19,7 +19,7 @@ const SMALL_MATRIX = {
   page: 1,
   page_size: 50,
   supports_answer_groups: true,
-  active_claimant_emails: { "12": ["ta@example.com"] },
+  active_claimant_names: { "12": ["Tessa Assistant"] },
   questions: [
     { id: 11, title: "Part A", points: "10.00" },
     { id: 12, title: "Part B", points: "10.00" },
@@ -167,7 +167,7 @@ function denseFixture() {
     page: 1,
     page_size: 50,
     supports_answer_groups: true,
-    active_claimant_emails: {},
+    active_claimant_names: {},
     questions,
     summary: {
       leaf_question_count: 8,
