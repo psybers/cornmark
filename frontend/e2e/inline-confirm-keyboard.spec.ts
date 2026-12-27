@@ -64,6 +64,21 @@ async function mockQuizReviewApis(page: import("@playwright/test").Page) {
       },
     }),
   );
+  await page.route(/\/api\/v1\/courses\/c1\/quizzes\/7\/review-readiness\/$/, (route) =>
+    route.fulfill({
+      json: {
+        active_enrollments: 1,
+        submitted_attempts: 1,
+        in_progress_attempts: 0,
+        no_attempts: 0,
+        fully_graded_submitted_attempts: 1,
+        incomplete_submitted_attempts: 0,
+        ungraded_items: 0,
+        open_regrade_requests: 0,
+        provider_ineligible_exportable_totals: 0,
+      },
+    }),
+  );
 }
 
 test.describe("inline confirmation keyboard contract", () => {
