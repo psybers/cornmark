@@ -191,7 +191,10 @@ describe("QuizReviewPage", () => {
     renderPage();
 
     expect(await screen.findByText("Release and export readiness")).toBeInTheDocument();
-    expect(screen.getByText("8 active roster learners in scope")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "8 active roster learners" })).toHaveAttribute(
+      "href",
+      "/courses/1/quizzes/7/submissions",
+    );
     expect(screen.getByRole("link", { name: /Submitted attempts/ })).toHaveAttribute(
       "href",
       "/courses/1/quizzes/7/grading?state=submitted",
@@ -217,6 +220,10 @@ describe("QuizReviewPage", () => {
       "#quiz-regrade-heading",
     );
     expect(screen.getByText(/1 otherwise complete total/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Review active roster rows" })).toHaveAttribute(
+      "href",
+      "/courses/1/roster?role=student&state=active",
+    );
   });
 
   it("includes release consequences in the permanent release confirmation", async () => {

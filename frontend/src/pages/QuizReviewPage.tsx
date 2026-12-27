@@ -15,6 +15,7 @@ import { QuizExportsPanel } from "../components/QuizExportsPanel";
 import { QuizReleaseControl } from "../components/QuizReleaseControl";
 import { QuizRegradeRequestsPanel } from "../components/QuizRegradeRequestsPanel";
 import { HelpLink } from "../components/HelpLink";
+import { InlineRouterLink } from "../components/InlineLink";
 import { ErrorState, InlineError, LoadingState } from "../components/states";
 import { STAFF_HELP } from "../lib/helpTargets";
 import { usePageTitle } from "../lib/usePageTitle";
@@ -163,7 +164,10 @@ export function QuizReviewPage() {
             </p>
           </div>
           <p className="text-sm text-slate-600">
-            {formatCount(readiness.active_enrollments, "active roster learner")} in scope
+            <InlineRouterLink to={`/courses/${courseId}/quizzes/${quiz.id}/submissions`}>
+              {formatCount(readiness.active_enrollments, "active roster learner")}
+            </InlineRouterLink>{" "}
+            in scope
           </p>
         </div>
         <ul className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -211,8 +215,11 @@ export function QuizReviewPage() {
               "otherwise complete total is",
               "otherwise complete totals are",
             )}{" "}
-            tied to a roster row that is not exportable through this course's provider identity.
-            Resolve the roster identity before relying on the LMS write.
+            tied to a roster row that is not exportable through this course's provider identity.{" "}
+            <InlineRouterLink to={`/courses/${courseId}/roster?role=student&state=active`}>
+              Review active roster rows
+            </InlineRouterLink>{" "}
+            before relying on the LMS write.
           </p>
         ) : null}
       </section>
