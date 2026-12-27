@@ -489,6 +489,12 @@ class QuizAttempt(models.Model):
 
     class Meta:
         ordering = ("-created_at", "-id")
+        indexes = (
+            models.Index(
+                fields=("quiz", "state", "enrollment"),
+                name="quiz_attempt_state_enroll",
+            ),
+        )
         constraints = (
             models.UniqueConstraint(fields=("quiz", "enrollment"), name="uniq_quiz_attempt"),
         )

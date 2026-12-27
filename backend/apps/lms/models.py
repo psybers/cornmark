@@ -14,7 +14,9 @@ import string
 from typing import Any
 
 from django.conf import settings
+from django.contrib.postgres.indexes import GinIndex, OpClass
 from django.db import models
+from django.db.models.functions import Upper
 from django.utils.translation import gettext_lazy as _
 
 
@@ -109,6 +111,12 @@ class Student(models.Model):
 
     class Meta:
         ordering = ("name", "id")
+        indexes = (
+            GinIndex(
+                OpClass(Upper("name"), name="gin_trgm_ops"),
+                name="student_name_trgm",
+            ),
+        )
         constraints = (
             models.UniqueConstraint(
                 fields=("connection", "provider_user_id"), name="unique_student_provider_id"
@@ -162,6 +170,13 @@ class Enrollment(models.Model):
 
     class Meta:
         ordering = ("student__name", "id")
+        indexes = (
+            models.Index(fields=("course", "state"), name="enrollment_course_state"),
+            GinIndex(
+                OpClass(Upper("anon_id"), name="gin_trgm_ops"),
+                name="enrollment_anon_trgm",
+            ),
+        )
         constraints = (
             models.UniqueConstraint(fields=("course", "student"), name="unique_course_enrollment"),
             models.UniqueConstraint(
