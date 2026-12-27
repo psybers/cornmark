@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import {
   ApiError,
@@ -142,6 +142,8 @@ export function BatchPageLayoutEditor({
   onChanged,
 }: BatchPageLayoutEditorProps) {
   const baseline = useMemo(() => layoutFromDetail(detail), [detail]);
+  const disclosureRef = useRef<HTMLButtonElement>(null);
+  const layoutVersionRef = useRef(detail.page_order_version);
   const [open, setOpen] = useState(detail.page_correction_hold);
   const [included, setIncluded] = useState<number[]>(baseline.included);
   const [ignored, setIgnored] = useState<number[]>(baseline.ignored);
@@ -153,6 +155,16 @@ export function BatchPageLayoutEditor({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState("");
+
+  useEffect(() => {
+    if (layoutVersionRef.current === detail.page_order_version) return;
+    layoutVersionRef.current = detail.page_order_version;
+    setIncluded(baseline.included);
+    setIgnored(baseline.ignored);
+    setSelectedIncluded(new Set());
+    setSelectedIgnored(new Set());
+    setError(null);
+  }, [baseline, detail.page_order_version]);
 
   const packetSize =
     detail.packet_size ?? detail.packets.find((packet) => packet.page_map.length > 0)?.page_map.length ?? null;
@@ -239,6 +251,7 @@ export function BatchPageLayoutEditor({
         expectedPageOrderVersion: detail.page_order_version,
       });
       setStatus("Batch layout saved. Packet splitting is being refreshed.");
+      disclosureRef.current?.focus();
       onChanged();
     } catch (err) {
       setError(errorMessage(err));
@@ -250,6 +263,7 @@ export function BatchPageLayoutEditor({
   return (
     <div className="mt-3 rounded border border-sky-200 bg-sky-50/40 p-3">
       <button
+        ref={disclosureRef}
         type="button"
         onClick={() => setOpen((value) => !value)}
         aria-expanded={open}

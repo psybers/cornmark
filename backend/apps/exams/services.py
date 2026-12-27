@@ -2720,6 +2720,24 @@ def ocr_match_packet(item: JobItem, job: Job) -> None:
 register_job_kind(KIND_OCR_MATCH, ocr_match_packet, item_keys=_ocr_item_keys, queue="heavy")
 
 
+def expected_batch_packet_count(batch: ScanBatch) -> int | None:
+    """Complete packet count expected from the batch's effective layout.
+
+    ``None`` means the pinned/effective layout cannot form complete
+    packets (or no packet size is available), so failed-batch recovery
+    accounting must treat the batch as unresolved rather than comparing
+    against a misleading raw-page floor.
+    """
+    packet_size = batch.packet_size or 0
+    if packet_size <= 0:
+        revision = batch.split_revision or batch_current_revision(batch)
+        packet_size = revision.page_count if revision else 0
+    effective_count = len(batch.effective_page_order())
+    if packet_size <= 0 or effective_count <= 0 or effective_count % packet_size != 0:
+        return None
+    return effective_count // packet_size
+
+
 def unresolved_batch_blockers(*, assignment: Assignment) -> list[dict[str, Any]]:
     """Batches whose scans have not yet resolved into packets.
 
@@ -2753,16 +2771,7 @@ def unresolved_batch_blockers(*, assignment: Assignment) -> list[dict[str, Any]]
         template__assignment=assignment, status=BatchStatus.FAILED
     ).order_by("pk")
     for batch in failed_batches:
-        packet_size = batch.packet_size or 0
-        if packet_size <= 0:
-            revision = batch.split_revision or batch_current_revision(batch)
-            packet_size = revision.page_count if revision else 0
-        effective_count = len(batch.effective_page_order())
-        expected = (
-            effective_count // packet_size
-            if packet_size > 0 and effective_count > 0 and effective_count % packet_size == 0
-            else None
-        )
+        expected = expected_batch_packet_count(batch)
         actual = batch.packets.count()
         if expected is not None and actual >= expected:
             continue

@@ -586,6 +586,10 @@ function BatchDetail({
   // Version may change only while the batch has produced no packets.
   const versionLocked = detail.packets.length > 0;
   const detectionText = versionDetectionText(detail);
+  const pickedVersion = versions.find((version) => version.id === (versionPick ?? detail.version));
+  const pickedPacketSize = pickedVersion?.current_revision?.page_count ?? null;
+  const pickedVersionNeedsCorrection =
+    pickedPacketSize !== null && pickedPacketSize > 0 && detail.page_count % pickedPacketSize !== 0;
 
   const changeVersion = async () => {
     if (versionPick === null) return;
@@ -736,13 +740,14 @@ function BatchDetail({
           </Button>
           <span className="text-xs text-slate-600">
             {detail.version_hold
-              ? "Splitting starts after confirmation."
+              ? pickedVersionNeedsCorrection
+                ? "Page correction will be required after confirmation."
+                : "Splitting starts after confirmation."
               : "Locked once packets exist."}
           </span>
         </div>
       ) : null}
       <BatchPageLayoutEditor
-        key={detail.page_order_version}
         courseId={courseId}
         aid={aid}
         detail={detail}

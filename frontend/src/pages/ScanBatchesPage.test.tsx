@@ -115,6 +115,7 @@ const DETAIL = {
 
 function stubApi({ courseRole = "instructor" }: { courseRole?: string } = {}) {
   const layoutBodies: Record<string, unknown>[] = [];
+  let detailResponse: Record<string, unknown> = DETAIL;
   vi.stubGlobal(
     "fetch",
     vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
@@ -137,11 +138,20 @@ function stubApi({ courseRole = "instructor" }: { courseRole?: string } = {}) {
         return Promise.resolve(jsonResponse({ id: "7" }));
       }
       if (url === "/api/v1/courses/c1/assignments/7/exam-batches/1/page-order/") {
-        layoutBodies.push(JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>);
-        return Promise.resolve(jsonResponse(DETAIL));
+        const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+        layoutBodies.push(body);
+        const ignoredPages = (body.ignored_pages as number[] | undefined) ?? [];
+        detailResponse = {
+          ...detailResponse,
+          page_order: (body.page_order as number[] | undefined) ?? detailResponse.page_order,
+          ignored_pages: ignoredPages,
+          ignored_page_count: ignoredPages.length,
+          page_order_version: (detailResponse.page_order_version as number) + 1,
+        };
+        return Promise.resolve(jsonResponse(detailResponse));
       }
       if (url === "/api/v1/courses/c1/assignments/7/exam-batches/1/") {
-        return Promise.resolve(jsonResponse(DETAIL));
+        return Promise.resolve(jsonResponse(detailResponse));
       }
       if (url === "/api/v1/courses/c1/assignments/7/exam-batches/") {
         return Promise.resolve(
@@ -462,6 +472,19 @@ describe("ScanBatchesPage batch PDF correction", () => {
       ignored_pages: [0, 1],
       expected_page_order_version: 1,
     });
+
+    // Saving must not remount the editor: focus moves to the persistent
+    // disclosure control and the saved confirmation remains in the live
+    // region after the refreshed detail (with a newer layout version)
+    // replaces the staged baseline.
+    const disclosure = screen.getByRole("button", { name: /Batch PDF correction/ });
+    await waitFor(() => expect(disclosure).toHaveFocus());
+    expect(screen.getByText("Batch layout saved. Packet splitting is being refreshed.")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByText(/2 included pages of 2 per packet/)).toBeInTheDocument(),
+    );
+    expect(disclosure).toHaveFocus();
+    expect(screen.getByText("Batch layout saved. Packet splitting is being refreshed.")).toBeInTheDocument();
   });
 
   it("keeps save disabled with an explained error while included pages cannot form complete packets", async () => {
