@@ -168,22 +168,26 @@ const EXPORT_DETAIL = {
     {
       id: 31,
       submission_id: 5,
-      student_name: "Amy First",
+      student_name: "Amy Export",
       provider_user_id: "u-amy",
       intended_total: "14.00",
       status: "accepted",
       attempts: 1,
       error: null,
+      needs_reexport: false,
+      version_id: 101,
     },
     {
       id: 32,
       submission_id: 6,
-      student_name: "Bob Second",
+      student_name: "Bob Export",
       provider_user_id: "u-bob",
       intended_total: "12.00",
       status: "failed",
       attempts: 1,
       error: "LMSProviderError: Canvas error 400",
+      needs_reexport: false,
+      version_id: 102,
     },
   ],
 };
@@ -747,6 +751,26 @@ describe("ReviewPage", () => {
     expect(
       screen.getByRole("button", { name: "Hide outcomes" }),
     ).toBeInTheDocument();
+    expect(
+      screen.getAllByRole("link", { name: "Amy Export" }).some((link) =>
+        link.getAttribute("href") ===
+        "/courses/c1/assignments/7/grading/101",
+      ),
+    ).toBe(true);
+
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "Show only items needing action" }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole("link", { name: "Amy Export" })).not.toBeInTheDocument(),
+    );
+    expect(
+      screen.getAllByRole("link", { name: "Bob Export" }).some((link) =>
+        link.getAttribute("href") ===
+        "/courses/c1/assignments/7/grading/102",
+      ),
+    ).toBe(true);
+    expect(screen.getByText(/Showing 1 of 2 items; 1 need action/)).toBeInTheDocument();
   });
 
   it("surfaces export-history load failures and retries", async () => {

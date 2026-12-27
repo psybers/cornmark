@@ -41,6 +41,7 @@ import { PdfRegradeRequestsPanel } from "../components/PdfRegradeRequestsPanel";
 import { HelpLink } from "../components/HelpLink";
 import { ExportBatchStatusBadge, StatusBadge } from "../components/StatusBadge";
 import { StatusText } from "../components/StatusText";
+import { exportItemNeedsAction, filterExportItems } from "../lib/exportTriage";
 import { EmptyState, ErrorState, InlineError, InlineLoading, LoadingState } from "../components/states";
 import { STAFF_HELP } from "../lib/helpTargets";
 import { usePageTitle } from "../lib/usePageTitle";
@@ -157,6 +158,7 @@ export function ReviewPage() {
     Record<number, string>
   >({});
   const [expandedExport, setExpandedExport] = useState<number | null>(null);
+  const [onlyActionExportItems, setOnlyActionExportItems] = useState(false);
   const [exportBusy, setExportBusy] = useState(false);
   const [exportActionBusy, setExportActionBusy] = useState<number | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
@@ -1091,6 +1093,12 @@ export function ReviewPage() {
                 {exports.map((b) => {
                   const detail = exportDetails[b.id];
                   const expanded = expandedExport === b.id;
+                  const visibleExportItems = detail
+                    ? filterExportItems(detail.items, onlyActionExportItems)
+                    : [];
+                  const exportActionCount = detail
+                    ? detail.items.filter(exportItemNeedsAction).length
+                    : 0;
                   return (
                     <li
                       key={b.id}
@@ -1178,6 +1186,25 @@ export function ReviewPage() {
                               No students were eligible for this export.
                             </p>
                           ) : (
+                            <>
+                              <div className="mb-2 flex flex-wrap items-center gap-3">
+                                    <label className="flex items-center gap-2 text-xs font-medium text-slate-700">
+                                      <input
+                                        type="checkbox"
+                                        checked={onlyActionExportItems}
+                                        onChange={(e) => setOnlyActionExportItems(e.target.checked)}
+                                      />
+                                      Show only items needing action
+                                    </label>
+                                    <p role="status" className="text-xs text-slate-600">
+                                      Showing {visibleExportItems.length} of {detail.items.length} items; {exportActionCount} need action.
+                                    </p>
+                                  </div>
+                                  {visibleExportItems.length === 0 ? (
+                                    <p className="rounded border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600">
+                                      No failed, uncertain, or changed items in this export.
+                                    </p>
+                                  ) : (
                             <table className="w-full text-left text-sm tabular-nums">
                               <thead className="border-b border-slate-200 bg-slate-50">
                                 <tr>
@@ -1190,13 +1217,19 @@ export function ReviewPage() {
                                 </tr>
                               </thead>
                               <tbody>
-                                {detail.items.map((item) => (
+                                {visibleExportItems.map((item) => (
                                   <tr
                                     key={item.id}
                                     className="border-t border-slate-200"
                                   >
                                     <th scope="row" className="px-3 py-2 text-left font-normal">
-                                      {item.student_name}
+                                      <InlineRouterLink
+                                        to={item.version_id
+                                          ? `/courses/${courseId}/assignments/${aid}/grading/${item.version_id}`
+                                          : `/courses/${courseId}/assignments/${aid}/grading-matrix?search=${encodeURIComponent(item.student_name)}`}
+                                      >
+                                        {item.student_name}
+                                      </InlineRouterLink>
                                     </th>
                                     <td className="px-3 py-2 text-right">
                                       {formatPoints(item.intended_total)}
@@ -1217,6 +1250,8 @@ export function ReviewPage() {
                                 ))}
                               </tbody>
                             </table>
+                                  )}
+                            </>
                           )}
                         </div>
                       )}

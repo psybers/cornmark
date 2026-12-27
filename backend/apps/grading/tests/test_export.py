@@ -409,6 +409,7 @@ def test_export_writes_approved_totals_only(
     detail = client.get(_detail_url(course, assignment, batch.pk)).json()
     assert detail["status"] == "succeeded"
     assert detail["items"][0]["status"] == "accepted"
+    assert detail["items"][0]["version_id"] == v_amy.pk
     assert detail["outcome_counts"]["accepted"] == 1
 
 

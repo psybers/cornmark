@@ -1399,6 +1399,7 @@ class GradeReleaseView(APIView):
 class ExportItemSerializer(serializers.Serializer[Any]):
     id = serializers.IntegerField(read_only=True)
     submission_id = serializers.IntegerField(read_only=True, allow_null=True)
+    version_id = serializers.IntegerField(read_only=True, allow_null=True)
     student_name = serializers.CharField(read_only=True)
     provider_user_id = serializers.CharField(read_only=True)
     intended_total = serializers.CharField(read_only=True)

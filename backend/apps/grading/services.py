@@ -2722,10 +2722,15 @@ def export_batch_detail(*, assignment: Assignment, batch_id: int) -> dict[str, A
     )
     if batch is None:
         return None
+    snapshot_versions = {
+        row.get("submission_id"): row.get("version_id")
+        for row in ((batch.approval.snapshot or {}).get("students", []) if batch.approval else [])
+    }
     items = [
         {
             "id": i.pk,
             "submission_id": i.submission_id,
+            "version_id": snapshot_versions.get(i.submission_id),
             "student_name": _export_item_display_name(i),
             "provider_user_id": i.provider_user_id,
             "intended_total": str(i.intended_total),
