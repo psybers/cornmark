@@ -329,6 +329,56 @@ describe("GradingMatrixPage", () => {
     }
   });
 
+  it("separates assignment-wide navigation from matrix filtering controls", async () => {
+    stubApi();
+    renderApp();
+    await screen.findByText("Amy First");
+
+    const navigation = screen.getByRole("region", { name: "Grading navigation" });
+    const filters = screen.getByRole("region", { name: "Filter submissions" });
+
+    expect(navigation.parentElement).toHaveClass(
+      "grid",
+      "lg:grid-cols-[18rem_minmax(0,1fr)]",
+    );
+    expect(navigation).toHaveClass("rounded-xl", "border", "bg-white", "shadow-sm");
+    expect(filters).toHaveClass("rounded-xl", "border", "bg-white", "shadow-sm");
+    const nextUngraded = within(navigation).getByRole("button", {
+      name: "Next ungraded →",
+    });
+    expect(nextUngraded).toBeInTheDocument();
+    expect(nextUngraded).toHaveAttribute(
+      "aria-describedby",
+      "matrix-next-ungraded-scope",
+    );
+    expect(
+      within(navigation).getByText(
+        /searches the whole assignment, not only the current search or filters/,
+      ),
+    ).toBeInTheDocument();
+    expect(within(navigation).getByLabelText("Question")).toBeInTheDocument();
+    expect(within(filters).getByLabelText("Student search")).toBeInTheDocument();
+    expect(within(filters).getByLabelText("Submission state")).toBeInTheDocument();
+    expect(
+      within(filters).queryByRole("button", { name: "Next ungraded →" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("hides question navigation when the matrix has no question columns", async () => {
+    stubApi({ matrix: { ...MATRIX, questions: [] } });
+    renderApp();
+    await screen.findByText("Amy First");
+
+    const navigation = screen.getByRole("region", { name: "Grading navigation" });
+    expect(
+      within(navigation).getByRole("button", { name: "Next ungraded →" }),
+    ).toBeInTheDocument();
+    expect(within(navigation).queryByLabelText("Question")).not.toBeInTheDocument();
+    expect(
+      within(navigation).queryByRole("button", { name: "Jump to question" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("shows active soft-claim graders on question columns rather than cells", async () => {
     stubApi({
       matrix: {
