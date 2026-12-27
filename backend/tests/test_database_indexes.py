@@ -34,11 +34,19 @@ def test_submission_search_and_filter_indexes_are_installed() -> None:
         "enrollment_course_state",
         "quiz_attempt_state_enroll",
     }
-    assert "USING gin" in indexes["student_name_trgm"]
-    assert "gin_trgm_ops" in indexes["student_name_trgm"]
-    assert "USING gin" in indexes["enrollment_anon_trgm"]
-    assert "gin_trgm_ops" in indexes["enrollment_anon_trgm"]
+    student_name_index = indexes["student_name_trgm"].lower()
+    enrollment_anon_index = indexes["enrollment_anon_trgm"].lower()
+    assert "using gin" in student_name_index
+    assert "gin_trgm_ops" in student_name_index
+    assert "upper" in student_name_index
+    assert "name" in student_name_index
+    assert "using gin" in enrollment_anon_index
+    assert "gin_trgm_ops" in enrollment_anon_index
+    assert "upper" in enrollment_anon_index
+    assert "anon_id" in enrollment_anon_index
+    assert "using btree" in indexes["enrollment_course_state"].lower()
     assert "course_id, state" in indexes["enrollment_course_state"]
+    assert "using btree" in indexes["quiz_attempt_state_enroll"].lower()
     assert "quiz_id, state, enrollment_id" in indexes["quiz_attempt_state_enroll"]
 
 
