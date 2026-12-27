@@ -39,21 +39,22 @@ export function DoneGlyph() {
   );
 }
 
-/** Empty circle outline: the step is the current actionable one. */
+/** Filled circle with a right arrow: the step is the current actionable one. */
 export function CurrentGlyph() {
   return (
     <svg
       aria-hidden="true"
       viewBox="0 0 16 16"
-      className="mr-1 inline-block h-3.5 w-3.5 align-[-0.15em] text-slate-600"
+      className="mr-1 inline-block h-3.5 w-3.5 align-[-0.15em] text-blue-600"
     >
-      <circle
-        cx="8"
-        cy="8"
-        r="6.4"
+      <circle cx="8" cy="8" r="8" fill="currentColor" />
+      <path
+        d="M4.75 8h5.5M8.2 4.9L11.25 8l-3.05 3.1"
         fill="none"
-        stroke="currentColor"
+        stroke="#fff"
         strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
       />
     </svg>
   );

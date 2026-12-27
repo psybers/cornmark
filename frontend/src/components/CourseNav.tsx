@@ -162,8 +162,8 @@ type SectionTab = {
   active: boolean;
   /**
    * Workflow state for progression-gated steps: "done" shows a filled
-   * check, "current" an empty circle, and "locked" renders the tab as a
-   * disabled non-link with a lock glyph. Undefined steps render plain.
+   * check, "current" a blue right-arrow circle, and "locked" renders the
+   * tab as a disabled non-link with a lock glyph. Undefined steps render plain.
    */
   state?: "done" | "current" | "locked";
   /** How to unlock a locked step, used for its screen-reader reason. */
