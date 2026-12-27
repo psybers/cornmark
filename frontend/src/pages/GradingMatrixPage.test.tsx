@@ -665,17 +665,27 @@ describe("GradingMatrixPage", () => {
       "descending",
     );
 
+    const matrixCallsBeforeSecondClick = calls.filter((c) =>
+      c.url.includes("/grading/matrix/"),
+    ).length;
     await userEvent.click(
       screen.getByRole("button", {
         name: "Student, sorted Z–A. Activate to sort A–Z",
       }),
     );
-    await waitFor(() =>
-      expect(
-        calls.some(
-          (c) => c.url.includes("/grading/matrix/") && !c.url.includes("sort="),
-        ),
-      ).toBe(true),
+    await waitFor(() => {
+      const matrixCalls = calls.filter((c) => c.url.includes("/grading/matrix/"));
+      expect(matrixCalls.length).toBeGreaterThan(matrixCallsBeforeSecondClick);
+      expect(matrixCalls.at(-1)?.url).not.toContain("sort=");
+    });
+    expect(
+      await screen.findByRole("button", {
+        name: "Student, sorted A–Z. Activate to sort Z–A",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: /Student/ })).toHaveAttribute(
+      "aria-sort",
+      "ascending",
     );
   });
 
