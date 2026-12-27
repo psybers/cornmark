@@ -13,6 +13,32 @@ import App, { appRoutes } from "./App";
 import { AppShell } from "./components/AppShell";
 import { EmptyState, ErrorState, LoadingState } from "./components/states";
 
+
+function stubSignedInFetch(extra?: (url: string) => Response | null) {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url === "/api/v1/auth/me/") {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({ id: 1, email: "staff@example.edu", first_name: "Ada", last_name: "Instructor" }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          ),
+        );
+      }
+      const matched = extra?.(url);
+      if (matched) return Promise.resolve(matched);
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({ code: "not_found", detail: "not found", request_id: "t" }),
+          { status: 404, headers: { "Content-Type": "application/json" } },
+        ),
+      );
+    }),
+  );
+}
+
 function renderAt(path: string) {
   return render(
     <MemoryRouter initialEntries={[path]}>
@@ -133,28 +159,33 @@ describe("AppShell", () => {
     );
   });
 
-  it("redirects legacy exam workflow paths into the exams namespace", async () => {
-    const router = createMemoryRouter(createRoutesFromElements(appRoutes), {
-      initialEntries: ["/courses/1/assignments/7/verify-matches"],
-    });
-    render(<RouterProvider router={router} />);
-
-    await waitFor(() =>
-      expect(router.state.location.pathname).toBe("/courses/1/exams/7/verify-matches"),
-    );
+  it("does not route legacy exam workflow paths under assignments", async () => {
+    stubSignedInFetch();
+    renderAt("/courses/1/assignments/7/verify-matches");
+    expect(
+      await screen.findByRole("heading", { name: "Page not found" }),
+    ).toBeInTheDocument();
   });
 
-  it("does not redirect an unknown assignment outline into the exam workflow", async () => {
+  it("shows an error when no PDF assignment exists for an assignment outline", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn((input: RequestInfo | URL) => {
         const url = typeof input === "string" ? input : input.toString();
-        if (url === "/api/v1/courses/1/assignments/") {
+        if (url === "/api/v1/auth/me/") {
           return Promise.resolve(
             new Response(
-              JSON.stringify({ count: 0, next: null, previous: null, results: [] }),
+              JSON.stringify({ id: 1, email: "staff@example.edu", first_name: "Ada", last_name: "Instructor" }),
               { status: 200, headers: { "Content-Type": "application/json" } },
             ),
+          );
+        }
+        if (url === "/api/v1/courses/1/pdf-assignments/") {
+          return Promise.resolve(
+            new Response(JSON.stringify([]), {
+              status: 200,
+              headers: { "Content-Type": "application/json" },
+            }),
           );
         }
         return Promise.resolve(
@@ -170,40 +201,8 @@ describe("AppShell", () => {
     });
     render(<RouterProvider router={router} />);
 
-    expect(await screen.findByRole("alert")).toBeInTheDocument();
-    expect(document.title).toBe("CornMark — Assignment outline error");
-    expect(router.state.location.pathname).toBe("/courses/1/assignments/999/outline");
-  });
-
-  it("rejects a non-decimal shared assignment outline id", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn((input: RequestInfo | URL) => {
-        const url = typeof input === "string" ? input : input.toString();
-        if (url === "/api/v1/courses/1/assignments/7/") {
-          return Promise.resolve(
-            new Response(JSON.stringify({ id: "7" }), {
-              status: 200,
-              headers: { "Content-Type": "application/json" },
-            }),
-          );
-        }
-        return Promise.resolve(
-          new Response(
-            JSON.stringify({ code: "not_found", detail: "not found", request_id: "t" }),
-            { status: 404, headers: { "Content-Type": "application/json" } },
-          ),
-        );
-      }),
-    );
-    const router = createMemoryRouter(createRoutesFromElements(appRoutes), {
-      initialEntries: ["/courses/1/assignments/7.0/outline"],
-    });
-    render(<RouterProvider router={router} />);
-
     expect(await screen.findByText("Assignment not found.")).toBeInTheDocument();
-    expect(document.title).toBe("CornMark — Assignment outline error");
-    expect(router.state.location.pathname).toBe("/courses/1/assignments/7.0/outline");
+    expect(router.state.location.pathname).toBe("/courses/1/assignments/999/outline");
   });
 
   it("keeps the exam workflow root on the not-found page", async () => {
@@ -237,119 +236,20 @@ describe("AppShell", () => {
     ).toBeInTheDocument();
   });
 
-  it("redirects a real unmapped assignment outline to the canonical exam path", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn((input: RequestInfo | URL) => {
-        const url = typeof input === "string" ? input : input.toString();
-        if (url === "/api/v1/courses/1/assignments/7/") {
-          return Promise.resolve(
-            new Response(
-              JSON.stringify({
-                id: "7",
-                has_pdf_assignment: false,
-                has_quiz: false,
-                has_code_project: false,
-              }),
-              { status: 200, headers: { "Content-Type": "application/json" } },
-            ),
-          );
-        }
-        return Promise.resolve(
-          new Response(
-            JSON.stringify({ code: "not_found", detail: "not found", request_id: "t" }),
-            { status: 404, headers: { "Content-Type": "application/json" } },
-          ),
-        );
-      }),
-    );
-    const router = createMemoryRouter(createRoutesFromElements(appRoutes), {
-      initialEntries: ["/courses/1/assignments/7/outline"],
-    });
-    render(<RouterProvider router={router} />);
-
-    await waitFor(() =>
-      expect(router.state.location.pathname).toBe("/courses/1/exams/7/outline"),
-    );
-  });
-
-  it("does not redirect a quiz-mapped assignment outline into the exam workflow", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn((input: RequestInfo | URL) => {
-        const url = typeof input === "string" ? input : input.toString();
-        if (url === "/api/v1/courses/1/assignments/7/") {
-          return Promise.resolve(
-            new Response(
-              JSON.stringify({
-                id: "7",
-                has_pdf_assignment: false,
-                has_quiz: true,
-                has_code_project: false,
-              }),
-              { status: 200, headers: { "Content-Type": "application/json" } },
-            ),
-          );
-        }
-        return Promise.resolve(
-          new Response(
-            JSON.stringify({ code: "not_found", detail: "not found", request_id: "t" }),
-            { status: 404, headers: { "Content-Type": "application/json" } },
-          ),
-        );
-      }),
-    );
-    const router = createMemoryRouter(createRoutesFromElements(appRoutes), {
-      initialEntries: ["/courses/1/assignments/7/outline"],
-    });
-    render(<RouterProvider router={router} />);
-
+  it("does not route legacy learner pdf-assignment paths", async () => {
+    stubSignedInFetch();
+    renderAt("/learner/courses/1/pdf-assignments/7");
     expect(
-      await screen.findByText("This assignment does not use the exam or PDF assignment workflow."),
+      await screen.findByRole("heading", { name: "Page not found" }),
     ).toBeInTheDocument();
-    expect(router.state.location.pathname).toBe("/courses/1/assignments/7/outline");
   });
 
-  it("redirects legacy learner assignment paths into the assignments namespace", async () => {
-    const router = createMemoryRouter(createRoutesFromElements(appRoutes), {
-      initialEntries: ["/learner/courses/1/pdf-assignments/7"],
-    });
-    render(<RouterProvider router={router} />);
-
-    await waitFor(() =>
-      expect(router.state.location.pathname).toBe("/learner/courses/1/assignments/7"),
-    );
-  });
-
-  it("redirects legacy staff assignment paths to the underlying assignment id", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn((input: RequestInfo | URL) => {
-        const url = typeof input === "string" ? input : input.toString();
-        if (url === "/api/v1/courses/1/pdf-assignments/7/") {
-          return Promise.resolve(
-            new Response(JSON.stringify({ id: 7, assignment_id: 5 }), {
-              status: 200,
-              headers: { "Content-Type": "application/json" },
-            }),
-          );
-        }
-        return Promise.resolve(
-          new Response(
-            JSON.stringify({ code: "not_found", detail: "not found", request_id: "t" }),
-            { status: 404, headers: { "Content-Type": "application/json" } },
-          ),
-        );
-      }),
-    );
-    const router = createMemoryRouter(createRoutesFromElements(appRoutes), {
-      initialEntries: ["/courses/1/pdf-assignments/7/submissions"],
-    });
-    render(<RouterProvider router={router} />);
-
-    await waitFor(() =>
-      expect(router.state.location.pathname).toBe("/courses/1/assignments/5/submissions"),
-    );
+  it("does not route legacy staff pdf-assignment paths", async () => {
+    stubSignedInFetch();
+    renderAt("/courses/1/pdf-assignments/7/submissions");
+    expect(
+      await screen.findByRole("heading", { name: "Page not found" }),
+    ).toBeInTheDocument();
   });
 
   it("renders the not-found page for unknown deep links", () => {

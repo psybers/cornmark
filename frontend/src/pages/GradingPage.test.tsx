@@ -274,6 +274,16 @@ function stubApi(
     if (url === "/api/v1/auth/csrf/") {
       return Promise.resolve(jsonResponse({ csrf_token: "test-token" }));
     }
+    if (url === `${base}/`) {
+      return Promise.resolve(
+        jsonResponse({
+          id: "7",
+          has_pdf_assignment: false,
+          has_quiz: false,
+          has_code_project: false,
+        }),
+      );
+    }
     if (url === `${base}/grading/regrade-requests/11/`) {
       calls.push({ method, url, body });
       return Promise.resolve(jsonResponse(opts.regradeDetail ?? REGRADE_DETAIL));
@@ -529,7 +539,7 @@ function stubApi(
   return { calls };
 }
 
-function renderApp(path = "/courses/c1/assignments/7/grading/11") {
+function renderApp(path = "/courses/c1/exams/7/grading/11") {
   const router = createMemoryRouter(createRoutesFromElements(appRoutes), {
     initialEntries: [path],
   });
@@ -585,7 +595,7 @@ describe("GradingPage", () => {
     stubApi({
       outline: { ...OUTLINE, supports_answer_groups: false },
     });
-    renderApp("/courses/c1/assignments/7/grading/11?question=2");
+    renderApp("/courses/c1/exams/7/grading/11?question=2");
     expect(await screen.findByText(/Stu Dent/)).toBeInTheDocument();
     expect(
       screen.queryByRole("link", { name: "Answer groups" }),
@@ -593,7 +603,7 @@ describe("GradingPage", () => {
   });
 
   it("shows the answer-groups link for uploaded-scan assignments", async () => {
-    renderApp("/courses/c1/assignments/7/grading/11?question=2");
+    renderApp("/courses/c1/exams/7/grading/11?question=2");
     expect(await screen.findByText(/Stu Dent/)).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "Answer groups" }),
@@ -605,7 +615,7 @@ describe("GradingPage", () => {
 
   it("shows the linked regrade request for the selected question", async () => {
     renderApp(
-      "/courses/c1/assignments/7/grading/11?question=2&regrade_request=11",
+      "/courses/c1/exams/7/grading/11?question=2&regrade_request=11",
     );
 
     expect(await screen.findByText("Regrade request #11")).toBeInTheDocument();
@@ -625,7 +635,7 @@ describe("GradingPage", () => {
       },
     });
     renderApp(
-      "/courses/c1/assignments/7/grading/11?question=2&regrade_request=11",
+      "/courses/c1/exams/7/grading/11?question=2&regrade_request=11",
     );
 
     expect(
@@ -645,7 +655,7 @@ describe("GradingPage", () => {
       },
     });
     renderApp(
-      "/courses/c1/assignments/7/grading/11?question=2&regrade_request=11",
+      "/courses/c1/exams/7/grading/11?question=2&regrade_request=11",
     );
 
     expect(await screen.findByText("Regrade request #11")).toBeInTheDocument();
@@ -653,7 +663,7 @@ describe("GradingPage", () => {
       screen.getByRole("link", { name: "Open the current attempt" }),
     ).toHaveAttribute(
       "href",
-      "/courses/c1/assignments/7/grading/12?question=2&regrade_request=11",
+      "/courses/c1/exams/7/grading/12?question=2&regrade_request=11",
     );
   });
 
@@ -665,7 +675,7 @@ describe("GradingPage", () => {
       },
     });
     renderApp(
-      "/courses/c1/assignments/7/grading/11?question=2&regrade_request=11",
+      "/courses/c1/exams/7/grading/11?question=2&regrade_request=11",
     );
     await screen.findByText(/Stu Dent/);
     await waitFor(() =>
@@ -680,7 +690,7 @@ describe("GradingPage", () => {
     const user = userEvent.setup();
     const { calls } = stubApi();
     renderApp(
-      "/courses/c1/assignments/7/grading/11?question=2&regrade_request=11",
+      "/courses/c1/exams/7/grading/11?question=2&regrade_request=11",
     );
 
     expect(await screen.findByText("Regrade request #11")).toBeInTheDocument();
@@ -718,7 +728,7 @@ describe("GradingPage", () => {
     const user = userEvent.setup();
     const { calls } = stubApi();
     renderApp(
-      "/courses/c1/assignments/7/grading/11?question=2&regrade_request=11",
+      "/courses/c1/exams/7/grading/11?question=2&regrade_request=11",
     );
 
     expect(await screen.findByText("Regrade request #11")).toBeInTheDocument();
@@ -767,7 +777,7 @@ describe("GradingPage", () => {
     const user = userEvent.setup();
     stubApi({ resolveFails: true });
     renderApp(
-      "/courses/c1/assignments/7/grading/11?question=2&regrade_request=11",
+      "/courses/c1/exams/7/grading/11?question=2&regrade_request=11",
     );
 
     expect(await screen.findByText("Regrade request #11")).toBeInTheDocument();
@@ -955,7 +965,7 @@ describe("GradingPage", () => {
         anchor_y: "0.7500",
       },
     });
-    renderApp("/courses/c1/assignments/7/grading/11?question=3");
+    renderApp("/courses/c1/exams/7/grading/11?question=3");
     await screen.findByText(/Stu Dent/);
     await waitFor(() =>
       expect(screen.getByLabelText("Submission file")).toHaveValue("102"),
@@ -1425,12 +1435,12 @@ describe("GradingPage", () => {
     await waitFor(() => expect(screen.getByText("2 / 2")).toBeInTheDocument(), {
       timeout: 5000,
     });
-    expect(router.state.location.pathname).toBe("/courses/c1/assignments/7/grading/12");
+    expect(router.state.location.pathname).toBe("/courses/c1/exams/7/grading/12");
 
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
     });
-    expect(router.state.location.pathname).toBe("/courses/c1/assignments/7/grading/12");
+    expect(router.state.location.pathname).toBe("/courses/c1/exams/7/grading/12");
   });
 
   it("explains when remaining ungraded work is claimed by other graders", async () => {
@@ -1478,7 +1488,7 @@ describe("GradingPage", () => {
     fireEvent.keyDown(window, { key: "z" });
     await waitFor(() =>
       expect(router.state.location.pathname).toBe(
-        "/courses/c1/assignments/7/grading-matrix",
+        "/courses/c1/exams/7/grading-matrix",
       ),
     );
   });
@@ -1778,7 +1788,7 @@ describe("GradingPage", () => {
 
   it("shows the student's selected pages for the current question", async () => {
     stubApi({ pageSelections: PAGE_SELECTIONS });
-    renderApp("/courses/c1/assignments/7/grading/11?question=2");
+    renderApp("/courses/c1/exams/7/grading/11?question=2");
     await screen.findByText(/Stu Dent/);
     expect(await screen.findByText("Selected pages: p2, p3")).toBeInTheDocument();
     // Question 2 has no narrowing → whole document.
@@ -1800,7 +1810,7 @@ describe("GradingPage", () => {
 
   it("jumps to the first selected page when no saved view exists", async () => {
     stubApi({ pageSelections: PAGE_SELECTIONS });
-    renderApp("/courses/c1/assignments/7/grading/11?question=2");
+    renderApp("/courses/c1/exams/7/grading/11?question=2");
     await screen.findByText(/Stu Dent/);
     const pageInput = (await screen.findByLabelText("Page number")) as HTMLInputElement;
     await waitFor(() => expect(pageInput).toHaveValue(2));
@@ -1818,7 +1828,7 @@ describe("GradingPage", () => {
         anchor_y: "0.5000",
       },
     });
-    renderApp("/courses/c1/assignments/7/grading/11?question=2");
+    renderApp("/courses/c1/exams/7/grading/11?question=2");
     await screen.findByText(/Stu Dent/);
     const pageInput = (await screen.findByLabelText("Page number")) as HTMLInputElement;
     await waitFor(() => expect(pageInput).toHaveValue(3));
@@ -1828,7 +1838,7 @@ describe("GradingPage", () => {
   it("lets staff override a selection from the workspace dialog", async () => {
     const { calls } = stubApi({ pageSelections: PAGE_SELECTIONS });
     const user = userEvent.setup();
-    renderApp("/courses/c1/assignments/7/grading/11?question=2");
+    renderApp("/courses/c1/exams/7/grading/11?question=2");
     await screen.findByText(/Stu Dent/);
     await user.click(
       await screen.findByRole("button", { name: "Page selections" }),

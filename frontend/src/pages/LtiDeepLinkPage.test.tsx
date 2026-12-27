@@ -143,7 +143,7 @@ describe("LtiDeepLinkPage", () => {
     expect(posted).toMatchObject({ state: STATE, assignment_id: 42 });
   });
 
-  it("creates a new assignment from the assignment picker", async () => {
+  it("creates new coursework from the coursework picker", async () => {
     let posted: unknown = null;
     stubApi({
       courses: {
@@ -168,9 +168,9 @@ describe("LtiDeepLinkPage", () => {
     renderPage();
 
     await user.click(
-      await screen.findByRole("button", { name: /Create a new CornMark assignment/ }),
+      await screen.findByRole("button", { name: /Create new coursework/ }),
     );
-    await user.type(screen.getByLabelText("New assignment name"), "Problem Set 1");
+    await user.type(screen.getByLabelText("New coursework name"), "Problem Set 1");
     await user.click(screen.getByRole("button", { name: "Create & link" }));
 
     expect(submit).toHaveBeenCalled();
@@ -213,7 +213,7 @@ describe("LtiDeepLinkPage document title (ADA-03)", () => {
     });
     renderPage();
     await screen.findByRole("button", { name: /Draft Quiz/ });
-    expect(document.title).toBe("CornMark — Link a CornMark assignment");
+    expect(document.title).toBe("CornMark — Link coursework");
   });
 
   it("keeps the generic title when state is missing", () => {

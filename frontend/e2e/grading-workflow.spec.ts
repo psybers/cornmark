@@ -198,7 +198,7 @@ function queueEntry(page: Page, namePart: string): Promise<QueueVersion> {
 }
 
 function gradingUrl(versionId: number, questionId: number) {
-  return `/courses/${courseId}/assignments/${assignmentId}/grading/${versionId}?question=${questionId}`;
+  return `/courses/${courseId}/exams/${assignmentId}/grading/${versionId}?question=${questionId}`;
 }
 
 test.describe("grading workflow", () => {

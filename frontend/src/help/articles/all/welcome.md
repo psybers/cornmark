@@ -5,7 +5,7 @@ category: Getting started
 order: 1
 ---
 
-CornMark is a grading workspace for courses that combine **written exams**, **direct-upload assignments**, **quizzes**, and **code projects**.
+CornMark is a grading workspace for courses that combine **written exams**, **assignments**, **quizzes**, and **code projects**.
 
 ## What it does
 
@@ -14,7 +14,7 @@ CornMark is a grading workspace for courses that combine **written exams**, **di
 - **Quizzes:** publish timed assessments with auto-graded and manually graded question types, review attempts, release scores, and export totals to the LMS.
 - **Code projects:** publish programming assignments with automated tests, let students submit code, run submissions through a sandboxed test harness, and release per-test feedback.
 
-Each course assignment uses one of those workflows. On the assignment setup page, the existing workflow is marked **Current workflow** and links to the safe review path; incompatible choices are labelled unavailable with the reason instead of opening a creation form that cannot be used.
+Each coursework uses one of those workflows. On the assignment setup page, the existing workflow is marked **Current workflow** and links to the safe review path; incompatible choices are labelled unavailable with the reason instead of opening a creation form that cannot be used.
 
 ## Who uses it
 

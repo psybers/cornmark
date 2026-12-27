@@ -109,7 +109,7 @@ test.describe("exam regrade request workflow", () => {
     expect(assignment, "seeded exam assignment").toBeTruthy();
 
     await page.goto(
-      `/courses/${course!.id}/assignments/${assignment!.id}/review`,
+      `/courses/${course!.id}/exams/${assignment!.id}/review`,
     );
     const requestsSection = page.locator("section", {
       has: page.getByRole("heading", { name: "Regrade requests" }),

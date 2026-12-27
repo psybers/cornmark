@@ -702,12 +702,12 @@ describe("CourseExamsPage", () => {
 
     expect(await screen.findByText("No exams yet")).toBeInTheDocument();
     expect(
-      screen.getByText("Use New exam to map an LMS assignment to CornMark exam grading."),
+      screen.getByText("Use New exam to map coursework to CornMark exam grading."),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "New exam" })).toBeInTheDocument();
   });
 
-  it("opens the New exam form with only unmapped LMS assignments", async () => {
+  it("opens the New exam form with only unmapped coursework", async () => {
     const user = userEvent.setup();
     stubApi({
       "/api/v1/courses/c1/assignments/": {
@@ -786,7 +786,7 @@ describe("CourseExamsPage", () => {
     renderApp("/courses/c1/exams");
 
     await user.click(await screen.findByRole("button", { name: "New exam" }));
-    const select = screen.getByLabelText("LMS assignment") as HTMLSelectElement;
+    const select = screen.getByLabelText("Coursework") as HTMLSelectElement;
     expect(Array.from(select.options).map((option) => option.value)).toEqual([
       "",
       "13",
@@ -832,7 +832,7 @@ describe("CourseExamsPage", () => {
     renderApp("/courses/c1/exams");
 
     await user.click(await screen.findByRole("button", { name: "New exam" }));
-    await user.selectOptions(screen.getByLabelText("LMS assignment"), "13");
+    await user.selectOptions(screen.getByLabelText("Coursework"), "13");
     await user.click(screen.getByRole("button", { name: "Continue to template" }));
 
     await waitFor(() =>
@@ -860,7 +860,7 @@ describe("CourseExamsPage", () => {
 });
 
 describe("CourseOverviewPage", () => {
-  it("shows roster/join stats, mapping badges, and assignment workflows", async () => {
+  it("shows roster/join stats, mapping badges, and coursework workflows", async () => {
     stubApi({
       "/api/v1/courses/c1/": {
         ...COURSE,
@@ -1115,7 +1115,7 @@ describe("CourseOverviewPage", () => {
     ).toEqual([
       "Course details",
       "LMS sync",
-      "LMS assignments",
+      "Coursework",
       "Course statistics",
       "Student join invite",
     ]);
@@ -1257,7 +1257,7 @@ describe("CourseOverviewPage", () => {
 
     expect(screen.getByRole("link", { name: "Set up" })).toHaveAttribute(
       "href",
-      "/courses/c1/assignments/14/setup",
+      "/courses/c1/coursework/14/setup",
     );
 
     expect(
@@ -1420,7 +1420,7 @@ describe("CourseOverviewPage", () => {
     renderApp("/courses/c1");
 
     const assignmentButton = await screen.findByRole("button", {
-      name: "Sync assignments",
+      name: "Sync coursework",
     });
     await user.click(assignmentButton);
     await waitFor(() =>
@@ -1508,7 +1508,7 @@ describe("CourseOverviewPage", () => {
       screen.getByText("Sync reported issues: partial provider failure"),
     ).toBeInTheDocument();
     expect(
-      screen.getByText("Cached assignment metadata may be stale."),
+      screen.getByText("Cached coursework metadata may be stale."),
     ).toBeInTheDocument();
     expect(screen.getAllByText(/Last synced:/)).toHaveLength(2);
   });
@@ -1524,7 +1524,7 @@ describe("CourseOverviewPage", () => {
       screen.queryByRole("heading", { name: "LMS sync" }),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Sync assignments" }),
+      screen.queryByRole("button", { name: "Sync coursework" }),
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Sync roster" }),
@@ -1568,7 +1568,7 @@ describe("CourseOverviewPage", () => {
       firstUnmapped.compareDocumentPosition(firstUnlinked) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     const notes = screen.getAllByText(
-      "Assignments marked Unlinked were created in CornMark; link them through LTI before grade export or submission import.",
+      "Coursework marked Unlinked was created in CornMark; link it through LTI before grade export or submission import.",
     );
     expect(notes).toHaveLength(1);
     expect(

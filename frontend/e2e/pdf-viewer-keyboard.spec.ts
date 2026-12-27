@@ -19,7 +19,7 @@ import { mockBaseStaffApis } from "./mocks/templateEditor";
  *     scroll region enters the tab order and scrolls by keyboard.
  */
 
-const GRADING_URL = "/courses/c1/assignments/7/grading/11?question=2";
+const GRADING_URL = "/courses/c1/exams/7/grading/11?question=2";
 
 async function panOf(page: Page): Promise<[number, number]> {
   return page.evaluate(() => {
@@ -118,7 +118,7 @@ test.describe("PDF viewer keyboard operation", () => {
 test.describe("server-backed matrix pagination keyboard navigation", () => {
   test("keeps focus on an enabled paging control across query navigation", async ({ page }) => {
     await mockMatrixApis(page, { dense: true });
-    await page.goto("/courses/c1/assignments/7/grading-matrix");
+    await page.goto("/courses/c1/exams/7/grading-matrix");
 
     const next = page.getByRole("button", { name: "Next →" });
     const previous = page.getByRole("button", { name: "← Previous" });
@@ -220,7 +220,7 @@ test.describe("scroll-container keyboard access", () => {
       }),
     );
 
-    await page.goto("/courses/c1/assignments/7/grading-matrix");
+    await page.goto("/courses/c1/exams/7/grading-matrix");
     const region = page.getByRole("region", { name: "Grading matrix table" });
     await expect(region).toBeVisible();
     // Overflowing content puts the region in the tab order.

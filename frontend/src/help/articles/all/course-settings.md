@@ -26,7 +26,7 @@ The **Grading** tab controls course-wide grading behavior:
 
 ## Rubric defaults
 
-The **Rubric defaults** tab chooses the scoring configuration assigned to newly created leaf questions in this course's exam and direct-upload assignment outlines. Existing questions keep their current configuration, and individual questions can be changed independently in their outlines.
+The **Rubric defaults** tab chooses the scoring configuration assigned to newly created leaf questions in this course's exam and assignment outlines. Existing questions keep their current configuration, and individual questions can be changed independently in their outlines.
 
 - **Additive** rubrics start at zero and add nonnegative rubric-item points.
 - **Deductive** rubrics start at the question maximum and apply negative rubric-item penalties.

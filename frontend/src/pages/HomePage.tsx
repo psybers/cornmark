@@ -51,7 +51,7 @@ const FEATURES: { title: string; body: string; icon: ReactNode }[] = [
     ),
   },
   {
-    title: "Direct-upload assignments",
+    title: "Assignments",
     body: "Students submit PDFs individually or as a group and resubmit until the deadline. Grade them with the same outline, rubric, and review pipeline as scanned exams.",
     icon: (
       <FeatureIcon>

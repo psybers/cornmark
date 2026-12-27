@@ -135,7 +135,7 @@ describe("ExamRegradeRequestsPanel", () => {
       screen.getAllByRole("link", { name: "Open grading view" })[0],
     ).toHaveAttribute(
       "href",
-      "/courses/c1/assignments/7/grading/7?question=31&regrade_request=11",
+      "/courses/c1/exams/7/grading/7?question=31&regrade_request=11",
     );
 
     await userEvent.click(screen.getByRole("button", { name: /Amy First/ }));

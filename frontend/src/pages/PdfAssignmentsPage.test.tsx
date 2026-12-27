@@ -276,7 +276,7 @@ describe("PdfAssignmentsPage", () => {
     expect(screen.queryByText("Set up the outline")).not.toBeInTheDocument();
   });
 
-  it("creates an assignment linked to an existing LMS assignment", async () => {
+  it("creates an assignment linked to an existing Coursework", async () => {
     const requests = stubFetch((body) => jsonResponse({ id: 9, ...(body as object) }, 201), []);
     renderPage();
     await screen.findByText("No assignments yet");
@@ -285,7 +285,7 @@ describe("PdfAssignmentsPage", () => {
       "aria-modal",
       "true",
     );
-    fireEvent.change(screen.getByLabelText(/LMS assignment/), {
+    fireEvent.change(screen.getByLabelText(/Coursework/), {
       target: { value: "6" },
     });
     fireEvent.click(screen.getByRole("checkbox", { name: "Group submissions" }));
@@ -311,7 +311,7 @@ describe("PdfAssignmentsPage", () => {
     renderPage();
     await screen.findByText("No assignments yet");
     fireEvent.click(screen.getByRole("button", { name: "New assignment" }));
-    fireEvent.change(screen.getByLabelText(/LMS assignment/), {
+    fireEvent.change(screen.getByLabelText(/Coursework/), {
       target: { value: "6" },
     });
     fireEvent.click(screen.getByRole("radio", { name: /Fixed length/ }));
@@ -328,7 +328,7 @@ describe("PdfAssignmentsPage", () => {
     });
   });
 
-  it("creates an assignment with a new CornMark assignment on a disconnected course", async () => {
+  it("creates an assignment with a new coursework on a disconnected course", async () => {
     const requests = stubFetch(undefined, [], {
       ...COURSE,
       has_lms: false,
@@ -337,9 +337,9 @@ describe("PdfAssignmentsPage", () => {
     renderPage();
     await screen.findByText("No assignments yet");
     fireEvent.click(screen.getByRole("button", { name: "New assignment" }));
-    // Disconnected courses default to a new CornMark assignment.
-    expect(await screen.findByLabelText("Assignment name")).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("Assignment name"), {
+    // Disconnected courses default to a new coursework.
+    expect(await screen.findByLabelText("Coursework name")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Coursework name"), {
       target: { value: "Take-home set" },
     });
     fireEvent.change(screen.getByLabelText("Points possible"), {
@@ -364,14 +364,14 @@ describe("PdfAssignmentsPage", () => {
     expect(await screen.findByText("assignment detail")).toBeInTheDocument();
   });
 
-  it("prefills open/due dates from the selected LMS assignment", async () => {
+  it("prefills open/due dates from the selected Coursework", async () => {
     stubFetch(undefined, []);
     renderPage();
     await screen.findByText("No assignments yet");
     fireEvent.click(screen.getByRole("button", { name: "New assignment" }));
     const openInput = screen.getByLabelText(/Opens at/) as HTMLInputElement;
     const dueInput = screen.getByLabelText(/Due at/) as HTMLInputElement;
-    fireEvent.change(screen.getByLabelText(/LMS assignment/), {
+    fireEvent.change(screen.getByLabelText(/Coursework/), {
       target: { value: "6" },
     });
     // Course tz America/Denver: 10:00Z -> 03:00 MST, 23:59Z -> 16:59 MST.
@@ -384,7 +384,7 @@ describe("PdfAssignmentsPage", () => {
     renderPage("/courses/1/assignments?new=1&assignment=6");
     await screen.findByText("No assignments yet");
     const select = (await screen.findByLabelText(
-      /LMS assignment/,
+      /Coursework/,
     )) as HTMLSelectElement;
     expect(select.value).toBe("6");
     // LMS dates are prefilled in the course timezone like a manual pick.
@@ -401,7 +401,7 @@ describe("PdfAssignmentsPage", () => {
     renderPage("/courses/1/assignments?new=1&assignment=7");
     await screen.findByText("No assignments yet");
     const select = (await screen.findByLabelText(
-      /LMS assignment/,
+      /Coursework/,
     )) as HTMLSelectElement;
     expect(select.value).toBe("");
   });
@@ -411,10 +411,10 @@ describe("PdfAssignmentsPage", () => {
     renderPage();
     await screen.findByText("Lab report");
     fireEvent.click(screen.getByRole("button", { name: "New assignment" }));
-    const select = screen.getByLabelText(/LMS assignment/) as HTMLSelectElement;
+    const select = screen.getByLabelText(/Coursework/) as HTMLSelectElement;
     const byId = (v: string) => Array.from(select.options).find((o) => o.value === v);
     expect(byId("5")?.disabled).toBe(true);
-    expect(byId("5")?.textContent).toContain("already a direct-upload assignment");
+    expect(byId("5")?.textContent).toContain("already an assignment");
     expect(byId("7")?.disabled).toBe(true);
     expect(byId("7")?.textContent).toContain("already an exam");
     expect(byId("8")?.disabled).toBe(true);
@@ -429,7 +429,7 @@ describe("PdfAssignmentsPage", () => {
     renderPage();
     await screen.findByText("No assignments yet");
     fireEvent.click(screen.getByRole("button", { name: "New assignment" }));
-    fireEvent.change(screen.getByLabelText(/LMS assignment/), {
+    fireEvent.change(screen.getByLabelText(/Coursework/), {
       target: { value: "6" },
     });
     fireEvent.click(screen.getByRole("checkbox", { name: "Group submissions" }));
@@ -459,7 +459,7 @@ describe("PdfAssignmentsPage", () => {
       expect(Array.from(sourceSelect.options).some((o) => o.value === "7")).toBe(true),
     );
     fireEvent.change(sourceSelect, { target: { value: "7" } });
-    const targetSelect = screen.getByLabelText("LMS assignment") as HTMLSelectElement;
+    const targetSelect = screen.getByLabelText("Coursework") as HTMLSelectElement;
     fireEvent.change(targetSelect, { target: { value: "6" } });
     fireEvent.click(screen.getByRole("button", { name: "Duplicate assignment" }));
     await waitFor(() =>
@@ -508,7 +508,7 @@ describe("PdfAssignmentsPage", () => {
       expect(Array.from(sourceSelect.options).some((o) => o.value === "70")).toBe(true),
     );
     fireEvent.change(sourceSelect, { target: { value: "70" } });
-    const targetSelect = screen.getByLabelText("LMS assignment") as HTMLSelectElement;
+    const targetSelect = screen.getByLabelText("Coursework") as HTMLSelectElement;
     fireEvent.change(targetSelect, { target: { value: "6" } });
     fireEvent.click(screen.getByRole("button", { name: "Duplicate assignment" }));
     await waitFor(() =>
@@ -524,7 +524,7 @@ describe("PdfAssignmentsPage", () => {
   });
 
 
-  it("duplicates an assignment into a new CornMark assignment on a disconnected course", async () => {
+  it("duplicates an assignment into a new coursework on a disconnected course", async () => {
     const disconnectedCourse = { ...COURSE, has_lms: false, lms_provider: null };
     const requests = stubFetch(undefined, [PDF_LIST_ITEM], disconnectedCourse, {
       results: [disconnectedCourse],
@@ -540,12 +540,11 @@ describe("PdfAssignmentsPage", () => {
     );
     fireEvent.change(sourceSelect, { target: { value: "7" } });
 
-    const targetSelect = screen.getByLabelText("Assignment") as HTMLSelectElement;
-    expect(screen.queryByLabelText("LMS assignment")).not.toBeInTheDocument();
+    const targetSelect = screen.getByLabelText("Coursework") as HTMLSelectElement;
     await waitFor(() =>
       expect(Array.from(targetSelect.options).some((o) => o.value === "6")).toBe(true),
     );
-    fireEvent.change(screen.getByLabelText("Assignment name"), {
+    fireEvent.change(screen.getByLabelText("Coursework name"), {
       target: { value: "Copied lab report" },
     });
     fireEvent.change(screen.getByLabelText("Points possible"), {

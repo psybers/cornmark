@@ -313,6 +313,16 @@ function stubApi(
     if (url === "/api/v1/courses/c1/") {
       return Promise.resolve(jsonResponse(course));
     }
+    if (url === "/api/v1/courses/c1/assignments/7/") {
+      return Promise.resolve(
+        jsonResponse({
+          id: "7",
+          has_pdf_assignment: false,
+          has_quiz: false,
+          has_code_project: false,
+        }),
+      );
+    }
     return Promise.resolve(
       jsonResponse({ detail: "not found", code: "not_found", request_id: "t" }, 404),
     );
@@ -323,7 +333,7 @@ function stubApi(
 
 function renderApp() {
   const router = createMemoryRouter(createRoutesFromElements(appRoutes), {
-    initialEntries: ["/courses/c1/assignments/7/review"],
+    initialEntries: ["/courses/c1/exams/7/review"],
   });
   return render(<RouterProvider router={router} />);
 }
@@ -410,13 +420,13 @@ describe("ReviewPage", () => {
       within(totals).getByRole("link", { name: "Amy First" }),
     ).toHaveAttribute(
       "href",
-      "/courses/c1/assignments/7/grading/101",
+      "/courses/c1/exams/7/grading/101",
     );
     expect(
       within(totals).getByRole("link", { name: "Cid Third" }),
     ).toHaveAttribute(
       "href",
-      "/courses/c1/assignments/7/grading/103?question=12",
+      "/courses/c1/exams/7/grading/103?question=12",
     );
 
     // CSV export link points at the authenticated endpoint.
@@ -653,14 +663,25 @@ describe("ReviewPage", () => {
   it("shows an error state when the review fetch fails", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(() =>
-        Promise.resolve(
+      vi.fn((input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url === "/api/v1/courses/c1/assignments/7/") {
+          return Promise.resolve(
+            jsonResponse({
+              id: "7",
+              has_pdf_assignment: false,
+              has_quiz: false,
+              has_code_project: false,
+            }),
+          );
+        }
+        return Promise.resolve(
           jsonResponse(
             { detail: "boom", code: "server_error", request_id: "t" },
             500,
           ),
-        ),
-      ),
+        );
+      }),
     );
     renderApp();
     expect(
@@ -755,7 +776,7 @@ describe("ReviewPage", () => {
     expect(
       screen.getAllByRole("link", { name: "Amy Export" }).some((link) =>
         link.getAttribute("href") ===
-        "/courses/c1/assignments/7/grading/101",
+        "/courses/c1/exams/7/grading/101",
       ),
     ).toBe(true);
 
@@ -768,7 +789,7 @@ describe("ReviewPage", () => {
     expect(
       screen.getAllByRole("link", { name: "Bob Export" }).some((link) =>
         link.getAttribute("href") ===
-        "/courses/c1/assignments/7/grading/102",
+        "/courses/c1/exams/7/grading/102",
       ),
     ).toBe(true);
     expect(screen.getByText(/Showing 1 of 2 items; 1 need action/)).toBeInTheDocument();

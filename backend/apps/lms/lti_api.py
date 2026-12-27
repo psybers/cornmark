@@ -706,7 +706,7 @@ def _launch_landing_path(
     if membership is not None and membership.role == CourseMember.Role.INSTRUCTOR:
         if assignment is None:
             return f"/courses/{course.pk}"
-        return f"/courses/{course.pk}/assignments/{assignment.pk}/setup"
+        return f"/courses/{course.pk}/coursework/{assignment.pk}/setup"
     if membership is not None and membership.role == CourseMember.Role.TA:
         return f"/courses/{course.pk}"
     if (

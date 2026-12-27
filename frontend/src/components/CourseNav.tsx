@@ -5,14 +5,9 @@ import {
   getAssignment,
   getCodeProject,
   getCourse,
-  getPdfAssignment,
   getPdfAssignmentByAssignmentId,
   getQuiz,
   listAllAssignments,
-  listCodeProjects,
-  listPdfAssignments,
-  listQuizzes,
-  type Assignment,
 } from "../api/client";
 import { onCourseRenamed } from "../lib/courseUpdates";
 import { submissionCollectionDone } from "../lib/workflowStates";
@@ -73,30 +68,6 @@ function courseContext(pathname: string): CourseContext | null {
   };
 }
 
-// Exam-only workflow pages now live under /exams/:assignmentId/. The
-// legacy /assignments/:assignmentId/ spelling redirects for these sub-pages.
-// grading-matrix/review/grading/:versionId intentionally remain assignment
-// paths because exams and PDF assignments share that grading pipeline.
-const EXAM_ONLY_SUBS = new Set([
-  "settings",
-  "exam-template",
-  "scan-batches",
-  "verify-matches",
-  "answer-groups",
-]);
-const PDF_OWNED_SUBS = new Set(["outline", "template", "submissions"]);
-const SHARED_SUBS = new Set(["grading-matrix", "review", "grading"]);
-
-function isExamMapped(a: Assignment): boolean {
-  return (
-    a.has_template ||
-    a.has_batches ||
-    a.has_confirmed_matches ||
-    a.has_outline ||
-    a.has_grades
-  );
-}
-
 type SectionKind = "pdf" | "quiz" | "project" | "exam";
 
 /** Assignment workflow-progression flags backing step done/locked state. */
@@ -131,7 +102,7 @@ type ResolvedSection = {
   kind: SectionKind;
   /** Entity id used in the section's own path prefix. */
   entityId: string;
-  /** LMS assignment id for shared /assignments/:aid/ links (pdf sections). */
+  /** Underlying coursework id used by shared grading API data. */
   assignmentId?: string;
   /** Display name of the entity (e.g. "Exam 1", "Test quiz"). */
   entityName?: string;
@@ -143,12 +114,7 @@ type ResolvedSection = {
   flags?: WorkflowFlags;
 };
 
-const SECTION_COURSE_TAB: Record<SectionKind, CourseTab> = {
-  pdf: "assignments",
-  quiz: "quizzes",
-  project: "code-projects",
-  exam: "exams",
-};
+
 
 const SECTION_HELP_SLUG: Record<SectionKind, string> = {
   pdf: "pdf-assignments-staff",
@@ -413,29 +379,26 @@ function sectionTabs(
     }
     case "exam": {
       const base = `/courses/${courseId}/exams/${section.entityId}`;
-      const sharedBase = `/courses/${courseId}/assignments/${section.entityId}`;
-      const defs: [string, string, boolean][] = [
-        ["Settings", "settings", false],
-        ["Outline", "outline", false],
-        ["Exam template", "exam-template", false],
-        ["Scan batches", "scan-batches", false],
-        ["Verify matches", "verify-matches", false],
-        ["Grading", "grading-matrix", true],
-        ["Review & export", "review", true],
+      const defs: [string, string][] = [
+        ["Settings", "settings"],
+        ["Outline", "outline"],
+        ["Exam template", "exam-template"],
+        ["Scan batches", "scan-batches"],
+        ["Verify matches", "verify-matches"],
+        ["Grading", "grading-matrix"],
+        ["Review & export", "review"],
       ];
       const visibleDefs = includeExamTemplate
         ? defs
         : defs.filter(([label]) => label !== "Exam template");
-      const tabs: SectionTab[] = visibleDefs.map(([label, sub, isShared]) => {
-        const to = `${isShared ? sharedBase : base}/${sub}`;
+      const tabs: SectionTab[] = visibleDefs.map(([label, sub]) => {
+        const to = `${base}/${sub}`;
         const active =
           pathMatches(pathname, to) ||
           // The grading workspace and answer groups belong to grading.
           (sub === "grading-matrix" &&
-            (pathMatches(pathname, `${sharedBase}/grading`) ||
-              pathMatches(pathname, `${base}/answer-groups`))) ||
-          // Keep the assignment setup chooser grouped under Settings for mapped exams.
-          (sub === "settings" && pathMatches(pathname, `${sharedBase}/setup`));
+            (pathMatches(pathname, `${base}/grading`) ||
+              pathMatches(pathname, `${base}/answer-groups`)));
         return { label, to, active };
       });
       // The scan pipeline gates progression exactly like the exams overview
@@ -469,33 +432,18 @@ function sectionTabs(
   }
 }
 
-function courseTabFor(
-  context: CourseContext | null,
-  section: ResolvedSection | null,
-): CourseTab {
+function courseTabFor(context: CourseContext | null): CourseTab {
   if (!context) return "overview";
-  const [head, second] = context.segments;
+  const [head] = context.segments;
   if (!head) return "overview";
   if (head === "roster") return "roster";
   if (head === "exams") return "exams";
-  if (head === "pdf-assignments") return "assignments";
   if (head === "quizzes") return "quizzes";
   if (head === "code-projects") return "code-projects";
   if (head === "extensions") return "extensions";
   if (head === "settings") return "settings";
-  if (head === "assignments") {
-    if (!second) return "assignments";
-    const sub = context.segments[2];
-    // Canonical PDF-assignment detail/workflow pages use the Assignments tab.
-    if (!sub || PDF_OWNED_SUBS.has(sub)) return "assignments";
-    // Legacy exam-only spelling redirects, but keep the stable tab active.
-    if (EXAM_ONLY_SUBS.has(sub)) return "exams";
-    if (section) return SECTION_COURSE_TAB[section.kind];
-    // The setup chooser belongs to course overview until the assignment's
-    // mapping resolves (unmapped assignments have no entity section).
-    if (sub === "setup") return "overview";
-    if (SHARED_SUBS.has(sub)) return "exams";
-  }
+  if (head === "coursework") return "overview";
+  if (head === "assignments") return "assignments";
   return "overview";
 }
 
@@ -523,45 +471,37 @@ function helpSlugFor(
 }
 
 function sectionKeyFor(context: CourseContext): string {
-  const [head, entity, sub] = context.segments;
+  const [head, entity] = context.segments;
   if (!head) return "";
   let resolutionClass = "entity";
   if (head === "exams" && entity) {
     resolutionClass = "exam";
-  } else if ((head === "assignments" || head === "pdf-assignments") && entity) {
-    if (!sub || PDF_OWNED_SUBS.has(sub)) resolutionClass = "pdf";
-    else if (sub === "setup") resolutionClass = "setup";
-    else if (SHARED_SUBS.has(sub ?? "")) resolutionClass = "shared";
-    else if (EXAM_ONLY_SUBS.has(sub ?? "")) resolutionClass = "legacy-exam";
-    else resolutionClass = "other";
+  } else if (head === "assignments" && entity) {
+    resolutionClass = "pdf";
+  } else if (head === "coursework" && entity) {
+    resolutionClass = "coursework-setup";
   }
   return `${context.courseId}:${head}/${entity ?? ""}:${resolutionClass}`;
 }
 
 /**
  * Resolve which entity section (if any) the current path belongs to.
- * Returns null for course-level pages and the unmapped-assignment setup
+ * Returns null for course-level pages and the unmapped-coursework setup
  * chooser. Async lookups are needed where the path alone does not identify
- * the entity (PDF assignments store their LMS assignment id server-side).
+ * the entity (assignments store their underlying coursework id server-side).
  */
 async function resolveSection(
   courseId: string,
   segments: string[],
 ): Promise<ResolvedSection | null> {
-  const [head, entity, sub] = segments;
+  const [head, entity] = segments;
 
-  const isPdfOwnedPath =
-    head === "pdf-assignments" ||
-    (head === "assignments" && (!sub || PDF_OWNED_SUBS.has(sub ?? "")));
+  const isPdfOwnedPath = head === "assignments";
   if (isPdfOwnedPath && entity) {
     const routeId = Number(entity);
     if (Number.isNaN(routeId)) return null;
-    // Legacy /pdf-assignments/:id paths carry the profile id; canonical
-    // /assignments/:id paths carry the underlying assignment id.
-    const pdf =
-      head === "pdf-assignments"
-        ? await getPdfAssignment(courseId, routeId)
-        : await getPdfAssignmentByAssignmentId(courseId, routeId);
+    // Canonical /assignments/:id paths carry the underlying coursework id.
+    const pdf = await getPdfAssignmentByAssignmentId(courseId, routeId);
     // Workflow flags gate the grading/review tabs; resolution must still
     // succeed (without state icons) when the assignment list fails.
     const assignments = await listAllAssignments(courseId).catch(() => []);
@@ -637,88 +577,6 @@ async function resolveSection(
     };
   }
 
-  if (head === "assignments" && entity) {
-    const examOnly = EXAM_ONLY_SUBS.has(sub ?? "");
-    const shared = SHARED_SUBS.has(sub ?? "") || sub === "setup";
-    if (!examOnly && !shared) return null;
-
-    const assignments = await listAllAssignments(courseId);
-    const assignment = assignments.find(
-      (a) => a.id === entity || String(a.id) === entity,
-    );
-
-    if (!assignment) return null;
-    if (examOnly) {
-      return {
-        kind: "exam",
-        entityId: entity,
-        entityName: assignment.name,
-        flags: workflowFlags(assignment),
-      };
-    }
-
-    const mapped =
-      assignment.has_pdf_assignment ||
-      assignment.has_quiz ||
-      assignment.has_code_project ||
-      isExamMapped(assignment);
-    if (!mapped) return null;
-
-    if (assignment.has_pdf_assignment) {
-      const pdfs = await listPdfAssignments(courseId);
-      const pdf = pdfs.find((p) => String(p.assignment_id) === String(assignment.id));
-      if (pdf) {
-        const detail = await getPdfAssignment(courseId, pdf.id).catch(() => null);
-        return {
-          kind: "pdf",
-          entityId: String(assignment.id),
-          assignmentId: String(assignment.id),
-          entityName: pdf.assignment_name,
-          submissionFormat: detail?.submission_format,
-          flags: workflowFlags(assignment),
-        };
-      }
-    }
-    if (assignment.has_quiz) {
-      const quizzes = await listQuizzes(courseId);
-      const quiz = quizzes.find((q) => String(q.assignment_id) === String(assignment.id));
-      if (quiz) {
-        return {
-          kind: "quiz",
-          entityId: String(quiz.id),
-          assignmentId: String(assignment.id),
-          entityName: quiz.assignment_name,
-          entityState: quiz.state,
-          flags: workflowFlags(assignment),
-        };
-      }
-    }
-    if (assignment.has_code_project) {
-      const projects = await listCodeProjects(courseId);
-      const project = projects.find(
-        (p) => String(p.assignment_id) === String(assignment.id),
-      );
-      if (project) {
-        return {
-          kind: "project",
-          entityId: String(project.id),
-          assignmentId: String(assignment.id),
-          entityName: project.assignment_name,
-          entityState: project.state,
-          flags: workflowFlags(assignment),
-        };
-      }
-    }
-    if (isExamMapped(assignment) || SHARED_SUBS.has(sub ?? "")) {
-      return {
-        kind: "exam",
-        entityId: entity,
-        entityName: assignment.name,
-        flags: workflowFlags(assignment),
-      };
-    }
-    return null;
-  }
 
   return null;
 }
@@ -844,7 +702,7 @@ export function CourseNav() {
   const name = courseInfo?.key === context.courseId ? courseInfo.name : "";
   const section =
     resolved && resolved.key === sectionKey ? resolved.section : null;
-  const activeTab = courseTabFor(context, section);
+  const activeTab = courseTabFor(context);
   const helpSlug = helpSlugFor(section, activeTab);
   // Entity workflow pages carry one deep, task-specific HelpLink beside
   // their h1. Keep this overview link on course/list pages only so the

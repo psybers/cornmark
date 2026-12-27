@@ -74,6 +74,10 @@ import { EmptyState, ErrorState, InlineError, LoadingState } from "../components
 import { StatusText } from "../components/StatusText";
 import { STAFF_HELP } from "../lib/helpTargets";
 import { usePageTitle } from "../lib/usePageTitle";
+import {
+  sharedGradingPath,
+  useSharedGradingRouteKind,
+} from "../lib/sharedGradingPaths";
 import { formatLocalDateTime } from "../lib/timezone";
 import { Button } from "../components/Button";
 
@@ -143,6 +147,7 @@ export function GradingPage() {
   const aid = Number(assignmentId);
   const vid = Number(versionId);
   const [searchParams, setSearchParams] = useSearchParams();
+  const routeKind = useSharedGradingRouteKind();
 
   const [workspace, setWorkspace] = useState<GradingWorkspace | null>(null);
   const [leafQuestions, setLeafQuestions] = useState<
@@ -633,11 +638,11 @@ export function GradingPage() {
         };
       }
       navigate(
-        `/courses/${courseId}/assignments/${aid}/grading/${versionId}` +
+        sharedGradingPath(courseId ?? "", aid, routeKind, `grading/${versionId}`) +
           (questionId !== null ? `?question=${questionId}` : ""),
       );
     },
-    [navigate, courseId, aid, questionId],
+    [navigate, courseId, aid, routeKind, questionId],
   );
 
   const stepQuestion = useCallback(
@@ -710,7 +715,7 @@ export function GradingPage() {
           });
           return;
         }
-        navigate(`/courses/${courseId}/assignments/${aid}/grading-matrix`);
+        navigate(sharedGradingPath(courseId, aid, routeKind, "grading-matrix"));
       })
       .catch((e) => {
         if (seq !== nextUngradedRequestSeq.current) return;
@@ -721,7 +726,7 @@ export function GradingPage() {
           nextUngradedInFlightCellRef.current = null;
         }
       });
-  }, [courseId, aid, questionId, vid, goToVersion, navigate]);
+  }, [courseId, aid, routeKind, questionId, vid, goToVersion, navigate]);
 
   // Page size independent of zoom (rendered px ÷ current zoom), used
   // by both Full page and first-visit page navigation.
@@ -1134,7 +1139,7 @@ export function GradingPage() {
         {questionId !== null && supportsAnswerGroups ? (
           <span className="ml-auto flex min-w-0 flex-wrap gap-4">
             <InlineRouterLink
-              to={`/courses/${courseId}/exams/${aid}/answer-groups?question=${questionId}`}
+              to={`${sharedGradingPath(courseId ?? "", aid, routeKind, "answer-groups")}?question=${questionId}`}
               className="text-sm"
             >
               Answer groups
@@ -1216,7 +1221,7 @@ export function GradingPage() {
             visibleRegradeRequest.target.version_id !== null &&
             visibleRegradeRequest.target.version_id !== vid ? (
               <InlineRouterLink
-                to={`/courses/${courseId}/assignments/${aid}/grading/${visibleRegradeRequest.target.version_id}?question=${visibleRegradeRequest.question.id}&regrade_request=${visibleRegradeRequest.id}`}
+                to={`${sharedGradingPath(courseId ?? "", aid, routeKind, `grading/${visibleRegradeRequest.target.version_id}`)}?question=${visibleRegradeRequest.question.id}&regrade_request=${visibleRegradeRequest.id}`}
                 className="mt-1 inline-block font-medium"
               >
                 Open the current attempt

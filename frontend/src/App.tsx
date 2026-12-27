@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { Navigate, Outlet, Route, Routes, useLocation, useParams } from "react-router";
+import { Navigate, Outlet, Route, Routes, useParams } from "react-router";
 
-import { ApiError, getAssignment, getPdfAssignment } from "./api/client";
+import { ApiError, getAssignment, getPdfAssignmentByAssignmentId } from "./api/client";
 
 import { CodeProjectAttemptPage } from "./pages/CodeProjectAttemptPage";
 import { CodeProjectGradingPage } from "./pages/CodeProjectGradingPage";
@@ -77,68 +77,6 @@ function LegacyQuizRubricRedirect() {
   );
 }
 
-function legacyRedirect(pathname: string, from: string, to: string) {
-  return pathname.replace(from, to);
-}
-
-function LegacyLearnerPdfAssignmentsRedirect() {
-  const location = useLocation();
-  return (
-    <Navigate
-      to={`${legacyRedirect(location.pathname, "/pdf-assignments", "/assignments")}${location.search}${location.hash}`}
-      replace
-    />
-  );
-}
-
-function LegacyStaffPdfAssignmentRedirect() {
-  const { courseId } = useParams<{ courseId: string }>();
-  const location = useLocation();
-  const simpleTarget = `${legacyRedirect(location.pathname, "/pdf-assignments", "/assignments")}${location.search}${location.hash}`;
-  const marker = courseId ? `/courses/${courseId}/pdf-assignments` : "";
-  const suffix = marker && location.pathname.startsWith(marker)
-    ? location.pathname.slice(marker.length)
-    : "";
-  const pdfId = suffix.split("/").filter(Boolean)[0];
-  const canResolve = Boolean(pdfId && !Number.isNaN(Number(pdfId)));
-  const [target, setTarget] = useState<string | null>(
-    canResolve ? null : simpleTarget,
-  );
-
-  useEffect(() => {
-    if (!courseId || !pdfId || !canResolve) return;
-    let cancelled = false;
-    void getPdfAssignment(courseId, Number(pdfId))
-      .then((pdf) => {
-        if (cancelled) return;
-        const resolvedPath = location.pathname.replace(
-          `/pdf-assignments/${pdfId}`,
-          `/assignments/${pdf.assignment_id}`,
-        );
-        setTarget(`${resolvedPath}${location.search}${location.hash}`);
-      })
-      .catch(() => {
-        if (!cancelled) setTarget(simpleTarget);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [canResolve, courseId, location.hash, location.pathname, location.search, pdfId, simpleTarget]);
-
-  if (!target) return null;
-  return <Navigate to={target} replace />;
-}
-
-function LegacyExamAssignmentRedirect() {
-  const location = useLocation();
-  return (
-    <Navigate
-      to={`${legacyRedirect(location.pathname, "/assignments/", "/exams/")}${location.search}${location.hash}`}
-      replace
-    />
-  );
-}
-
 function routeErrorDetail(e: unknown, fallback: string): string {
   return e instanceof ApiError ? e.message : e instanceof Error ? e.message : fallback;
 }
@@ -190,7 +128,7 @@ function ExamAssignmentRoute() {
         ) {
           setResult({
             key,
-            error: "This assignment is configured for another workflow.",
+            error: "This coursework is configured for another workflow.",
           });
         } else {
           setResult({ key, error: null });
@@ -227,45 +165,30 @@ function ExamAssignmentRoute() {
   return <Outlet />;
 }
 
-function AssignmentOutlineRoute() {
+function PdfAssignmentWorkflowRoute({ children }: { children: React.ReactNode }) {
   const { courseId, assignmentId } = useParams<{
     courseId: string;
     assignmentId: string;
   }>();
-  const location = useLocation();
   const aid = decimalRouteId(assignmentId);
   const invalidParams = !courseId || !Number.isSafeInteger(aid) || aid < 1;
   const key = `${courseId ?? ""}:${assignmentId ?? ""}`;
-  const [resolution, setResolution] = useState<
-    | { key: string; kind: "pdf" | "exam" }
-    | { key: string; kind: "error"; error: string }
-    | null
+  const [result, setResult] = useState<
+    { key: string; error: string | null } | null
   >(null);
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
     if (invalidParams) return;
-    void getAssignment(courseId, aid)
-      .then((assignment) => {
-        if (cancelled) return;
-        if (assignment.has_pdf_assignment) {
-          setResolution({ key, kind: "pdf" });
-        } else if (assignment.has_quiz || assignment.has_code_project) {
-          setResolution({
-            key,
-            kind: "error",
-            error: "This assignment does not use the exam or PDF assignment workflow.",
-          });
-        } else {
-          setResolution({ key, kind: "exam" });
-        }
+    void getPdfAssignmentByAssignmentId(courseId, aid)
+      .then(() => {
+        if (!cancelled) setResult({ key, error: null });
       })
       .catch((e) => {
         if (!cancelled) {
-          setResolution({
+          setResult({
             key,
-            kind: "error",
             error: routeErrorDetail(e, "Failed to load assignment."),
           });
         }
@@ -276,30 +199,24 @@ function AssignmentOutlineRoute() {
   }, [courseId, aid, key, invalidParams, reloadKey]);
 
   if (invalidParams) {
-    return <RouteErrorState title="Assignment outline error" detail="Assignment not found." />;
+    return <RouteErrorState title="Assignment workflow error" detail="Assignment not found." />;
   }
-  if (!resolution || resolution.key !== key) {
+  if (!result || result.key !== key) {
     return <LoadingState label="Loading assignment…" />;
   }
-  if (resolution.kind === "error") {
+  if (result.error) {
     return (
       <RouteErrorState
-        title="Assignment outline error"
-        detail={resolution.error}
+        title="Assignment workflow error"
+        detail={result.error}
         onRetry={() => {
-          setResolution(null);
+          setResult(null);
           setReloadKey((n) => n + 1);
         }}
       />
     );
   }
-  if (resolution.kind === "pdf") return <PdfAssignmentOutlinePage />;
-  return (
-    <Navigate
-      to={`/courses/${courseId}/exams/${assignmentId}/outline${location.search}${location.hash}`}
-      replace
-    />
-  );
+  return <>{children}</>;
 }
 
 export const appRoutes = (
@@ -308,8 +225,6 @@ export const appRoutes = (
     <Route path="courses/:courseId" element={<CourseOverviewPage />} />
     <Route path="courses/:courseId/exams" element={<CourseDetailPage />} />
     <Route path="courses/:courseId/assignments" element={<PdfAssignmentsPage />} />
-    <Route path="courses/:courseId/pdf-assignments" element={<LegacyStaffPdfAssignmentRedirect />} />
-    <Route path="courses/:courseId/pdf-assignments/*" element={<LegacyStaffPdfAssignmentRedirect />} />
     <Route path="courses/:courseId/quizzes" element={<QuizzesPage />} />
     <Route path="courses/:courseId/quizzes/:quizId" element={<QuizPage />} />
     <Route
@@ -350,7 +265,7 @@ export const appRoutes = (
     />
     <Route
       path="courses/:courseId/assignments/:assignmentId/outline"
-      element={<AssignmentOutlineRoute />}
+      element={<PdfAssignmentOutlinePage />}
     />
     <Route
       path="courses/:courseId/assignments/:assignmentId/submissions"
@@ -417,10 +332,6 @@ export const appRoutes = (
       element={<LearnerPdfAssignmentPage />}
     />
     <Route
-      path="learner/courses/:courseId/pdf-assignments/*"
-      element={<LegacyLearnerPdfAssignmentsRedirect />}
-    />
-    <Route
       path="learner/courses/:courseId/exams/:assignmentId"
       element={<LearnerExamPage />}
     />
@@ -430,7 +341,7 @@ export const appRoutes = (
     />
     <Route path="learner/settings" element={<LearnerSettingsPage />} />
     <Route
-      path="courses/:courseId/assignments/:assignmentId/setup"
+      path="courses/:courseId/coursework/:assignmentId/setup"
       element={<AssignmentSetupPage />}
     />
     <Route
@@ -447,38 +358,25 @@ export const appRoutes = (
       <Route path="scan-batches" element={<ScanBatchesPage />} />
       <Route path="verify-matches" element={<VerifyMatchesPage />} />
       <Route path="answer-groups" element={<AnswerGroupsPage />} />
+      <Route path="grading-matrix" element={<GradingMatrixPage />} />
+      <Route path="review" element={<ReviewPage />} />
+      <Route path="grading/:versionId" element={<GradingPage />} />
     </Route>
     <Route
-      path="courses/:courseId/assignments/:assignmentId/settings"
-      element={<LegacyExamAssignmentRedirect />}
-    />
-    <Route
-      path="courses/:courseId/assignments/:assignmentId/exam-template"
-      element={<LegacyExamAssignmentRedirect />}
-    />
-    <Route
-      path="courses/:courseId/assignments/:assignmentId/scan-batches"
-      element={<LegacyExamAssignmentRedirect />}
-    />
-    <Route
-      path="courses/:courseId/assignments/:assignmentId/verify-matches"
-      element={<LegacyExamAssignmentRedirect />}
-    />
-    <Route
       path="courses/:courseId/assignments/:assignmentId/answer-groups"
-      element={<LegacyExamAssignmentRedirect />}
+      element={<PdfAssignmentWorkflowRoute><AnswerGroupsPage /></PdfAssignmentWorkflowRoute>}
     />
     <Route
       path="courses/:courseId/assignments/:assignmentId/grading-matrix"
-      element={<GradingMatrixPage />}
+      element={<PdfAssignmentWorkflowRoute><GradingMatrixPage /></PdfAssignmentWorkflowRoute>}
     />
     <Route
       path="courses/:courseId/assignments/:assignmentId/review"
-      element={<ReviewPage />}
+      element={<PdfAssignmentWorkflowRoute><ReviewPage /></PdfAssignmentWorkflowRoute>}
     />
     <Route
       path="courses/:courseId/assignments/:assignmentId/grading/:versionId"
-      element={<GradingPage />}
+      element={<PdfAssignmentWorkflowRoute><GradingPage /></PdfAssignmentWorkflowRoute>}
     />
     <Route path="settings" element={<SettingsPage />} />
     <Route path="help" element={<HelpPage />} />

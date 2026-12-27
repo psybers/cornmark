@@ -7,7 +7,7 @@ order: 20
 
 ## Creating and settings
 
-Staff — instructors and TAs — can create and edit code projects: language, schedule, attempt settings, required packages, group submissions, and whether students may add their own dependencies. The **Duplicate / import** button clones a project's settings and tests into a new draft on a chosen assignment in any course where you are staff, but the source list is limited to courses where you are an instructor. You can therefore copy into a course you TA from another course you instruct; if you have no instructor role anywhere, no copy source is available, but package import remains available. Submissions and history are never copied. When the target is an LTI-linked or disconnected course you instruct, the target picker also offers **+ New CornMark assignment…**; otherwise choose an existing unmapped assignment.
+Staff — instructors and TAs — can create and edit code projects: language, schedule, attempt settings, required packages, group submissions, and whether students may add their own dependencies. The **Duplicate / import** button clones a project's settings and tests into a new draft on a chosen assignment in any course where you are staff, but the source list is limited to courses where you are an instructor. You can therefore copy into a course you TA from another course you instruct; if you have no instructor role anywhere, no copy source is available, but package import remains available. Submissions and history are never copied. When the target is an LTI-linked or disconnected course you instruct, the target picker also offers **+ New coursework…**; otherwise choose existing unmapped coursework.
 
 Publishing creates an immutable snapshot and automatically regrades retained attempts; manual scores carry forward for unchanged criteria. Publish and unpublish controls live on the **Settings** tab.
 
@@ -15,7 +15,7 @@ Publishing creates an immutable snapshot and automatically regrades retained att
 
 The **Tests** tab authors automated tests and manual criteria. Tests support unit-test source, CLI cases, and function cases depending on the language; each has points, visibility, timeout, and student-output controls. Hidden tests and their details are never exposed to students — before or after release; the server enforces this on every endpoint.
 
-Manual rubric criteria are configured separately. The combined test + criteria total must match the assignment maximum before publishing. See [Project tests and criteria](code-project-tests.md).
+Manual rubric criteria are configured separately. The combined test + criteria total must match the coursework maximum before publishing. See [Project tests and criteria](code-project-tests.md).
 
 ## Submissions
 

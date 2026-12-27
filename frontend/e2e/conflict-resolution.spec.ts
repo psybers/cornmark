@@ -237,7 +237,7 @@ async function queueEntry(page: Page, namePart: string): Promise<QueueVersion> {
 }
 
 function gradingUrl(versionId: number, questionId: number) {
-  return `/courses/${courseId}/assignments/${assignmentId}/grading/${versionId}?question=${questionId}`;
+  return `/courses/${courseId}/exams/${assignmentId}/grading/${versionId}?question=${questionId}`;
 }
 
 /** Open a second logged-in browser session (separate context/cookies). */
@@ -575,7 +575,7 @@ test.describe("grading conflict resolution", () => {
 
       // UI evidence: both badges render on the matrix page.
       await instPage.goto(
-        `/courses/${courseId}/assignments/${assignmentId}/grading-matrix`,
+        `/courses/${courseId}/exams/${assignmentId}/grading-matrix`,
       );
       await expect(instPage.getByText("Excluded").first()).toBeVisible({
         timeout: 30_000,

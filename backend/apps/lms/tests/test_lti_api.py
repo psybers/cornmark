@@ -701,7 +701,7 @@ class TestLaunch:
         response = _post_launch(client, token, state)
         assert response.status_code == 302
         assert response["Location"] == (
-            f"/courses/{link.course_id}/assignments/{assignment.pk}/setup"
+            f"/courses/{link.course_id}/coursework/{assignment.pk}/setup"
         )
 
     def test_lineitem_claim_resolves_via_external_id(
@@ -738,7 +738,7 @@ class TestLaunch:
         )
         response = _post_launch(client, token, state)
         assert response.status_code == 302
-        assert response["Location"].endswith(f"/assignments/{assignment.pk}/setup")
+        assert response["Location"].endswith(f"/coursework/{assignment.pk}/setup")
 
     def test_lineitem_claim_learner_gets_content_page(
         self,
@@ -923,7 +923,7 @@ class TestLaunch:
         )
         response = _post_launch(client, token, state)
         assert response.status_code == 302
-        assert response["Location"].endswith(f"/assignments/{assignment.pk}/setup")
+        assert response["Location"].endswith(f"/coursework/{assignment.pk}/setup")
 
     def test_lineitem_claim_http_upgrades_to_stored_https(
         self,
@@ -962,7 +962,7 @@ class TestLaunch:
         )
         response = _post_launch(client, token, state)
         assert response.status_code == 302
-        assert response["Location"].endswith(f"/assignments/{assignment.pk}/setup")
+        assert response["Location"].endswith(f"/coursework/{assignment.pk}/setup")
 
     def test_lineitem_claim_malformed_falls_back(
         self,
@@ -1272,7 +1272,7 @@ class TestDeepLinking:
         assert assignment.external_assignment_id.startswith("lti-li-")
         line_item = LtiLineItem.objects.get()
         assert line_item.assignment_id == assignment.pk
-        assert response["Location"].endswith(f"/assignments/{assignment.pk}/setup")
+        assert response["Location"].endswith(f"/coursework/{assignment.pk}/setup")
 
     def test_launch_bind_rejects_non_instructor_claim(
         self,

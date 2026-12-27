@@ -259,7 +259,7 @@ test.describe("review and export", () => {
     await gradeAllVersions(page);
 
     await page.goto(
-      `/courses/${courseId}/assignments/${assignmentId}/review`,
+      `/courses/${courseId}/exams/${assignmentId}/review`,
     );
 
     // Review statistics render for the fully graded eligible work.

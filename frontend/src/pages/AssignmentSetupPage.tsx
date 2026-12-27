@@ -75,7 +75,7 @@ const WORKFLOW_CARD_NOUNS: Record<WorkflowKind, string> = {
 
 const WORKFLOW_NOUNS: Record<WorkflowKind, string> = {
   exam: "an exam",
-  pdf: "a direct-upload assignment",
+  pdf: "an assignment",
   quiz: "a quiz",
   project: "a code project",
 };
@@ -85,7 +85,7 @@ function incompatibleWorkflowReason(
   current: WorkflowKind | null,
 ): string | undefined {
   if (!current || current === option) return undefined;
-  return `Unavailable — this assignment is already set up as ${WORKFLOW_NOUNS[current]}; one assignment uses only one CornMark workflow.`;
+  return `Unavailable — this coursework is already set up as ${WORKFLOW_NOUNS[current]}; one coursework item uses only one CornMark workflow.`;
 }
 
 function SetupOption({
@@ -158,7 +158,7 @@ export function AssignmentSetupPage({
 }: {
   variant?: "setup" | "settings";
 }) {
-  usePageTitle(variant === "settings" ? "Assignment settings" : "Set up assignment");
+  usePageTitle(variant === "settings" ? "Coursework settings" : "Set up coursework");
   const { courseId, assignmentId } = useParams<{
     courseId: string;
     assignmentId: string;
@@ -186,7 +186,7 @@ export function AssignmentSetupPage({
     clearFieldError: clearWindowFieldError,
     clearErrors: clearWindowErrors,
     applyApiError: applyWindowApiError,
-  } = useFormErrors("Could not save assignment settings.");
+  } = useFormErrors("Could not save coursework settings.");
   const [windowSaved, setWindowSaved] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -250,7 +250,7 @@ export function AssignmentSetupPage({
       setWindowSaved(false);
       setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load assignment.");
+      setError(e instanceof Error ? e.message : "Failed to load coursework.");
     } finally {
       setLoaded(true);
     }
@@ -309,7 +309,7 @@ export function AssignmentSetupPage({
       applyWindowApiError(
         e,
         ASSIGNMENT_WINDOW_FIELD_TARGETS,
-        "Could not save assignment settings.",
+        "Could not save coursework settings.",
       );
     } finally {
       setWindowSaving(false);
@@ -334,13 +334,13 @@ export function AssignmentSetupPage({
     return <ErrorState detail={error} onRetry={() => void load()} />;
   }
   if (!loaded || !course) {
-    return <LoadingState label="Loading assignment…" />;
+    return <LoadingState label="Loading coursework…" />;
   }
   if (!assignment) {
     return (
       <EmptyState
-        title="Assignment not found"
-        description="This LMS assignment is not synced to the course, or it has already been removed."
+        title="Coursework not found"
+        description="This coursework is not synced to the course, or it has already been removed."
       />
     );
   }
@@ -378,10 +378,10 @@ export function AssignmentSetupPage({
         </div>
         <p className="mt-1 text-sm text-slate-600">
           {variant === "settings"
-            ? "Configure assignment-level settings that apply across the exam workflow."
+            ? "Configure coursework-level settings that apply across the exam workflow."
             : assignment.lms_linked === false
-              ? "This CornMark assignment is not linked to the LMS yet — grade export and submission import stay disabled until it is linked via LTI."
-              : "Choose how students submit work for this LMS assignment. CornMark links to the existing LMS assignment; it never creates one."}
+              ? "This coursework is not linked to the LMS yet — grade export and submission import stay disabled until it is linked through LTI."
+              : "Choose how students submit work for this coursework. CornMark links to the existing coursework; it never creates coursework in the LMS."}
         </p>
         {variant === "setup" && alreadyMapped && workflow ? (
           <p role="status" className="mt-2 text-sm text-amber-700">
@@ -394,7 +394,7 @@ export function AssignmentSetupPage({
 
       {(isStaff || variant === "settings") && windowDoc ? (
         <section className="rounded-lg border border-slate-200 bg-white p-4">
-          <h2 className="text-lg font-semibold">Assignment settings</h2>
+          <h2 className="text-lg font-semibold">Coursework settings</h2>
           <p className="mt-1 text-sm text-slate-600">
             Effective now:{" "}
             {windowDoc.effective_kind === "unlimited"
@@ -477,6 +477,7 @@ export function AssignmentSetupPage({
           courseId={courseId!}
           assignmentId={Number(assignment.id)}
           isInstructor={isInstructor}
+          noun={variant === "settings" ? "exam" : "coursework"}
         />
       ) : null}
 
@@ -555,7 +556,7 @@ export function AssignmentSetupPage({
             <div className="mt-2 flex flex-wrap items-center gap-3">
               <span className="text-sm text-red-800">
                 Delete this exam? Its blank template and exam versions are removed.
-                The assignment outline and rubric draft remain.
+                The exam outline and rubric draft remain.
               </span>
               <Button
                 variant="danger"

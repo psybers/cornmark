@@ -83,7 +83,7 @@ function RequestDetail({
           Grading view
         </p>
         <InlineRouterLink
-          to={`/courses/${courseId}/assignments/${assignmentId}/grading/${
+          to={`/courses/${courseId}/exams/${assignmentId}/grading/${
             detail.target.version_id ?? detail.version.id
           }?question=${detail.question.id}&regrade_request=${detail.id}`}
           className="mt-1 inline-block text-sm font-medium"
@@ -230,7 +230,7 @@ export function ExamRegradeRequestsPanel({
                 </span>
               </button>
               <Link
-                to={`/courses/${courseId}/assignments/${assignmentId}/grading/${r.version.id}?question=${r.question.id}&regrade_request=${r.id}`}
+                to={`/courses/${courseId}/exams/${assignmentId}/grading/${r.version.id}?question=${r.question.id}&regrade_request=${r.id}`}
                 className="shrink-0 rounded border border-sky-700 px-2 py-1 text-xs font-medium text-sky-700 hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-sky-600"
               >
                 Open grading view

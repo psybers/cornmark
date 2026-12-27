@@ -247,7 +247,7 @@ test.describe("LMS import golden path", () => {
     await page.goto(`/courses/${courseId}/roster`);
     await expect(page.getByText("Blake Student").first()).toBeVisible();
     await page.goto(
-      `/courses/${courseId}/assignments/${assignmentId}/grading-matrix`,
+      `/courses/${courseId}/exams/${assignmentId}/grading-matrix`,
     );
     await expect(page.getByText("Blake Student").first()).toBeVisible();
   });
@@ -429,7 +429,7 @@ test.describe("LMS import golden path", () => {
 
     // --- Instructor review + controlled export through the UI. ---
     await page.goto(
-      `/courses/${courseId}/assignments/${assignmentId}/review`,
+      `/courses/${courseId}/exams/${assignmentId}/review`,
     );
     await expect(
       page.getByRole("heading", { name: "Review & export" }),

@@ -16,7 +16,7 @@ CornMark courses have two staff roles: **instructor** and **TA**. Some boundarie
 | On | Allowed **by default**; an instructor can restrict it to instructors only in course settings. |
 | Off | Not allowed **by default**; an instructor can delegate it to all staff in course settings. |
 
-Only instructors can change these settings — including when a setting is already open to all staff, so TAs can never widen or narrow a permission boundary themselves. The current values are visible to all course staff. The settings live in the **Permissions** tab of the course's **Settings** page; grading-setup editing also has a per-assignment override in each assignment's settings that inherits the course default until changed.
+Only instructors can change these settings — including when a setting is already open to all staff, so TAs can never widen or narrow a permission boundary themselves. The current values are visible to all course staff. The settings live in the **Permissions** tab of the course's **Settings** page; grading-setup editing also has a per-coursework override in the coursework settings that inherits the course default until changed.
 
 Instructors can always do everything listed below, so the matrix focuses on what TAs can do.
 
@@ -52,7 +52,7 @@ Adding staff stays instructor-only even when learner roster updates are open to 
 | Capability | Instructor | TA |
 | --- | --- | --- |
 | Create an exam by uploading the initial blank template | Yes | Yes |
-| Edit the assignment-level regrade-request window | Yes | Yes |
+| Edit the coursework-level regrade-request window | Yes | Yes |
 | Delete an unused exam configuration | Yes | Yes |
 | Upload or delete scan batches; reorder pages; run OCR | Yes | Yes |
 | Confirm, unconfirm, override, and bulk-confirm packet matches | Yes | Yes |
@@ -85,12 +85,12 @@ Review approval stays instructor-only even where export is open to all staff: th
 | Edit or copy rubrics | Yes | Off |
 | Publish or unpublish grading setup | Yes | Off |
 | Manage PDF-assignment fixed templates | Yes | No |
-| Create and configure PDF assignments, projects, quizzes | Yes | Yes |
+| Create and configure Assignments, projects, quizzes | Yes | Yes |
 | Author project tests/criteria and quiz questions | Yes | Yes |
 | Publish projects and quizzes | Yes | Yes |
-| Edit an unlinked assignment's max points | Yes | Projects/quizzes: Yes; exams/PDF assignments: Off |
+| Edit unlinked coursework max points | Yes | Projects/quizzes: Yes; exams/Assignments: Off |
 
-The grading-setup setting covers the shared outline/rubric pipeline used by scanned exams and direct-upload PDF assignments. It can be overridden per assignment — a course can keep setup instructor-only in general while delegating one assignment's setup to TAs, or vice versa. Quiz questions and code-project tests are separate: those domains are always shared with TAs and are not affected by the setting. Unlinked max-point editing follows the same boundary: shared for quizzes and code projects, but controlled by this grading-setup setting for scanned exams and direct-upload PDF assignments. Edits are pre-work setup corrections; quiz/project learner attempts or exam/PDF grading lock the maximum.
+The grading-setup setting covers the shared outline/rubric pipeline used by scanned exams and assignments. It can be overridden per coursework item — a course can keep setup instructor-only in general while delegating one coursework item's setup to TAs, or vice versa. Quiz questions and code-project tests are separate: those domains are always shared with TAs and are not affected by the setting. Unlinked max-point editing follows the same boundary: shared for quizzes and code projects, but controlled by this grading-setup setting for scanned exams and assignments. Edits are pre-work setup corrections; quiz/project learner attempts or exam/assignment grading lock the maximum.
 
 ## Extensions and regrade requests
 
@@ -112,7 +112,7 @@ The two rows are the two sides of one copy operation, and the roles are read per
 | Duplicate into a course (target side) | Yes | Yes |
 | Copy out of a course (source side) | Yes | No |
 
-Duplication covers exams, PDF assignments, quizzes, and code projects, and it only ever copies inactive draft configuration — never submissions, grades, scan state, or history. Combining the two sides: a TA can copy an assessment from a course they instruct elsewhere into a course where they TA, but cannot copy material out of a course where they are only a TA. A user who is a TA in every course and an instructor in none therefore has no lawful source and cannot duplicate at all, although the same dialog still offers import from a previously exported package file.
+Duplication covers exams, Assignments, quizzes, and code projects, and it only ever copies inactive draft configuration — never submissions, grades, scan state, or history. Combining the two sides: a TA can copy an assessment from a course they instruct elsewhere into a course where they TA, but cannot copy material out of a course where they are only a TA. A user who is a TA in every course and an instructor in none therefore has no lawful source and cannot duplicate at all, although the same dialog still offers import from a previously exported package file.
 
 Portable package export/import has a related but distinct split:
 
@@ -121,7 +121,7 @@ Portable package export/import has a related but distinct split:
 | Export assessment packages from a course | Yes | No |
 | Inspect/import packages into a target course | Yes | Yes |
 | Apply exported course teaching defaults during import | Yes | No |
-| Create a new CornMark-native target assignment during import | Yes | No |
+| Create new CornMark-native target coursework during import | Yes | No |
 
 Package export and import live on the course overview, which can export or import a selected subset of a mixed multi-assessment package — select just one assessment to export or import it alone. Imported assessments are unpublished drafts and never include student, roster, submission, attempt, grade, review, extension, credential, or history data.
 

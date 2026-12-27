@@ -18,7 +18,7 @@ import { mockGradingWorkspaceApis } from "./mocks/gradingWorkspace";
  *    shows the turned-off sync copy and marks the character keys.
  */
 
-const GRADING_URL = "/courses/c1/assignments/7/grading/11?question=2";
+const GRADING_URL = "/courses/c1/exams/7/grading/11?question=2";
 
 async function waitForWorkspace(page: import("@playwright/test").Page) {
   await expect(

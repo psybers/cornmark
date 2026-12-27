@@ -533,6 +533,7 @@ export function OutlinePage({
   usePageTitle("Outline");
   const { courseId, assignmentId } = useParams<{ courseId: string; assignmentId: string }>();
   const aid = assignmentIdProp ?? Number(assignmentId);
+  const objectNoun = chrome ? "assignment" : "exam";
 
   const [outline, setOutline] = useState<Outline | null>(null);
   const [isInstructor, setIsInstructor] = useState(false);
@@ -853,8 +854,8 @@ export function OutlinePage({
           title="No outline yet"
           description={
             canAuthorSetup
-              ? "Add questions to build the assignment outline."
-              : "An instructor has not built an outline for this assignment."
+              ? `Add questions to build the ${objectNoun} outline.`
+              : `An instructor has not built an outline for this ${objectNoun}.`
           }
         />
       ) : (

@@ -45,6 +45,10 @@ import { exportItemNeedsAction, filterExportItems } from "../lib/exportTriage";
 import { EmptyState, ErrorState, InlineError, InlineLoading, LoadingState } from "../components/states";
 import { STAFF_HELP } from "../lib/helpTargets";
 import { usePageTitle } from "../lib/usePageTitle";
+import {
+  sharedGradingPath,
+  useSharedGradingRouteKind,
+} from "../lib/sharedGradingPaths";
 import { formatDateTimeInTimeZone, formatLocalDateTime } from "../lib/timezone";
 import { formatPoints } from "../lib/points";
 import { Button } from "../components/Button";
@@ -140,6 +144,7 @@ export function ReviewPage() {
     assignmentId: string;
   }>();
   const aid = Number(assignmentId);
+  const routeKind = useSharedGradingRouteKind();
   const [data, setData] = useState<ReviewTotals | null>(null);
   const [approval, setApproval] = useState<ReviewApprovalState | null>(null);
   const [preview, setPreview] = useState<ExportPreview | null>(null);
@@ -433,7 +438,7 @@ export function ReviewPage() {
       !hasActiveExport,
   );
   const exportDisabledReason = !preview?.destination
-    ? "Link this assignment to an LMS gradebook item before exporting."
+    ? "Link this coursework to an LMS gradebook item before exporting."
     : approval && approval.blockers.length > 0
       ? "Resolve the review blockers before exporting."
       : !approval?.approval_current
@@ -692,7 +697,7 @@ export function ReviewPage() {
                 {pageStudents.map((s) => (
                   <tr key={s.submission_id} className="border-t border-slate-100">
                     <th scope="row" className="px-3 py-2 text-left font-normal">
-                      <InlineRouterLink to={`/courses/${courseId}/assignments/${aid}/grading/${s.version_id}${
+                      <InlineRouterLink to={`${sharedGradingPath(courseId ?? "", aid, routeKind, `grading/${s.version_id}`)}${
                           s.first_ungraded_question_id !== null
                             ? `?question=${s.first_ungraded_question_id}`
                             : ""
@@ -962,7 +967,7 @@ export function ReviewPage() {
                       {preview.destination.external_assignment_id})
                     </>
                   ) : (
-                    "assignment not linked to an LMS gradebook item"
+                    "coursework not linked to an LMS gradebook item"
                   )}
                 </p>
                 <p>
@@ -1028,7 +1033,7 @@ export function ReviewPage() {
                     <div className="space-y-2">
                       <p>
                         Export {exportApprovedTotalLabel} — the current {exportCountTerm} — to{" "}
-                        {preview?.destination ? <strong>{preview.destination.name}</strong> : "the linked LMS assignment"}?
+                        {preview?.destination ? <strong>{preview.destination.name}</strong> : "the linked coursework"}?
                         This uses the totals approved for review revision{" "}
                         {preview?.grading_revision ?? approval.grading_revision}.
                       </p>
@@ -1069,7 +1074,7 @@ export function ReviewPage() {
                         <p>
                           Re-export only the grades that changed after a
                           previous accepted export? This writes the corrected
-                          totals to the linked LMS assignment.
+                          totals to the linked coursework.
                         </p>
                       }
                       disabled={hasActiveExport}
@@ -1230,8 +1235,8 @@ export function ReviewPage() {
                                     <th scope="row" className="px-3 py-2 text-left font-normal">
                                       <InlineRouterLink
                                         to={item.version_id
-                                          ? `/courses/${courseId}/assignments/${aid}/grading/${item.version_id}`
-                                          : `/courses/${courseId}/assignments/${aid}/grading-matrix?search=${encodeURIComponent(item.student_name)}`}
+                                          ? sharedGradingPath(courseId ?? "", aid, routeKind, `grading/${item.version_id}`)
+                                          : `${sharedGradingPath(courseId ?? "", aid, routeKind, "grading-matrix")}?search=${encodeURIComponent(item.student_name)}`}
                                       >
                                         {item.student_name}
                                       </InlineRouterLink>

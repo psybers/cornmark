@@ -59,9 +59,9 @@ function errorDetail(e: unknown, fallback: string): string {
 
 const DUPLICATE_EXAM_FIELD_TARGETS = {
   source_assignment_id: { id: "dup-exam-source", label: "Exam to copy" },
-  assignment_id: { id: "dup-exam-target", label: "Assignment" },
-  name: { id: "dup-exam-new-assignment-name", label: "Assignment name" },
-  points_possible: { id: "dup-exam-new-assignment-points", label: "Points possible" },
+  assignment_id: { id: "dup-exam-target", label: "Coursework" },
+  name: { id: "dup-exam-new-coursework-name", label: "Coursework name" },
+  points_possible: { id: "dup-exam-new-coursework-points", label: "Points possible" },
 } satisfies FieldErrorTargets;
 
 interface DuplicateExamDialogProps {
@@ -210,7 +210,7 @@ export function DuplicateExamDialog({
         </h2>
         <p className="mt-1 text-sm text-slate-600">
           Copies the exam's outline, rubrics, and template (including its
-          versions and marked regions) onto a target assignment as an
+          versions and marked regions) onto target coursework as an
           unpublished draft. Scan batches, matches, grades, and history are
           never copied.
         </p>
@@ -324,7 +324,7 @@ export function DuplicateExamDialog({
             clearFieldError("assignment_id");
           }}
           errorMessages={fieldErrors.assignment_id}
-          localFieldsIdPrefix="dup-exam-new-assignment"
+          localFieldsIdPrefix="dup-exam-new-coursework"
           newName={newName}
           newPoints={newPoints}
           onNewNameChange={(value) => {
@@ -345,7 +345,7 @@ export function DuplicateExamDialog({
             return project
               ? "already a project"
               : pdf
-                ? "already a direct-upload assignment"
+                ? "already an assignment"
                 : quiz
                   ? "already a quiz"
                   : mapped
@@ -353,7 +353,7 @@ export function DuplicateExamDialog({
                     : null;
           }}
           linkSubject="The copied exam"
-          additionalHelp="Only unmapped assignments can be selected."
+          additionalHelp="Only unmapped coursework can be selected."
         />
       </div>
       <div className="flex gap-2">

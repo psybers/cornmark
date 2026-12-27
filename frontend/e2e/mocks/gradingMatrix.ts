@@ -4,7 +4,7 @@ import { mockBaseStaffApis } from "./templateEditor";
 
 /**
  * Shared API-mocked harness for the staff grading matrix
- * (/courses/c1/assignments/7/grading-matrix). The default fixture is the
+ * (/courses/c1/exams/7/grading-matrix). The default fixture is the
  * small two-row matrix; ``opts.dense`` renders a wide, paginated matrix —
  * eight leaf questions across sixty learners (fifty rows on page one of
  * a page_size-50 document, count 60) in mixed

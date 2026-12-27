@@ -360,7 +360,7 @@ export function VerifyMatchesPage() {
           </div>
           {verification && verification.confirmed > 0 ? (
             <Link
-              to={`/courses/${courseId}/assignments/${aid}/grading-matrix`}
+              to={`/courses/${courseId}/exams/${aid}/grading-matrix`}
               className="rounded bg-sky-700 px-3 py-1.5 text-sm text-white hover:bg-sky-800"
             >
               Grading →

@@ -180,8 +180,8 @@ test.describe("rubric workflow", () => {
     await row(page, "Part B").getByRole("button", { name: "Rubric" }).click();
     const panelB = rubricPanel(page, "Part B");
     await panelB.getByRole("button", { name: "Copy rubric…" }).click();
-    await panelB.getByLabel("Source course").selectOption(String(courseId));
-    await panelB.getByLabel("Source assignment").selectOption(String(assignmentId));
+    await panelB.getByLabel("Source course", { exact: true }).selectOption(String(courseId));
+    await panelB.getByLabel("Source coursework", { exact: true }).selectOption(String(assignmentId));
     await panelB.getByLabel("Source question").selectOption({ label: "Part A" });
     await panelB.getByRole("button", { name: "Copy rubric", exact: true }).click();
     await expect(panelB.getByText("Alpha item")).toBeVisible();

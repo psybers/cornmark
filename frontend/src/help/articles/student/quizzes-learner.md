@@ -5,7 +5,7 @@ category: Quizzes
 order: 10
 ---
 
-Quizzes are timed assessments your instructor publishes inside CornMark — everything from short answers and multiple choice to essays and file uploads. Each quiz links to an LMS assignment and has an open date and due date set by your instructor (or inherited from the LMS).
+Quizzes are timed assessments your instructor publishes inside CornMark — everything from short answers and multiple choice to essays and file uploads. Each quiz links to coursework and has an open date and due date set by your instructor (or inherited from the LMS).
 
 ## Taking a quiz
 

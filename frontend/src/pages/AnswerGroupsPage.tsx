@@ -58,6 +58,11 @@ import { EmptyState, ErrorState, InlineError, LoadingState } from "../components
 import { applyRangeToggle } from "../lib/rangeSelection";
 import { STAFF_HELP } from "../lib/helpTargets";
 import { usePageTitle } from "../lib/usePageTitle";
+import {
+  sharedGradingPath,
+  useSharedGradingRouteKind,
+  type SharedGradingRouteKind,
+} from "../lib/sharedGradingPaths";
 import { formatLocalDateTime } from "../lib/timezone";
 import { Button } from "../components/Button";
 import { InlineRouterLink } from "../components/InlineLink";
@@ -82,8 +87,14 @@ const STATUS_BADGES: Record<AnswerStatus, { text: string; tone: StatusTone }> = 
 /** Comparable answers a reviewer may place into groups (contract §3). */
 const GROUPABLE = new Set<AnswerStatus>(["grouped", "ungrouped"]);
 
-function gradingHref(courseId: string, aid: number, versionId: number, questionId: number) {
-  return `/courses/${courseId}/assignments/${aid}/grading/${versionId}?question=${questionId}`;
+function gradingHref(
+  courseId: string,
+  aid: number,
+  routeKind: SharedGradingRouteKind,
+  versionId: number,
+  questionId: number,
+) {
+  return `${sharedGradingPath(courseId, aid, routeKind, `grading/${versionId}`)}?question=${questionId}`;
 }
 
 export function AnswerGroupsPage() {
@@ -95,6 +106,7 @@ export function AnswerGroupsPage() {
   const aid = Number(assignmentId);
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+  const routeKind = useSharedGradingRouteKind();
 
   const [leafQuestions, setLeafQuestions] = useState<
     { id: number; title: string; points: string | null }[] | null
@@ -685,7 +697,7 @@ export function AnswerGroupsPage() {
         return;
       }
       navigate(
-        `/courses/${courseId}/assignments/${aid}/grading/${target.version_id}` +
+        `${sharedGradingPath(courseId, aid, routeKind, `grading/${target.version_id}`)}` +
           `?question=${target.question_id}`,
       );
     } catch (e) {
@@ -1959,6 +1971,7 @@ function MemberRow({
   onToggleSplit?: (shiftKey: boolean) => void;
   onMove: (versionId: number, targetGroupId: number | null) => void;
 }) {
+  const routeKind = useSharedGradingRouteKind();
   return (
     <li className="flex flex-wrap items-start gap-3 py-2">
       {onToggleSplit ? (
@@ -1988,7 +2001,7 @@ function MemberRow({
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-medium">{member.student_name ?? "Unknown student"}</span>
           <InlineRouterLink
-            to={gradingHref(courseId, aid, member.submission_version_id, questionId)}
+            to={gradingHref(courseId, aid, routeKind, member.submission_version_id, questionId)}
             className="text-xs"
           >
             Open in grading workspace →
@@ -2042,6 +2055,7 @@ function AnswerRow({
   onToggleSelect?: (shiftKey: boolean) => void;
   onMove?: (versionId: number, targetGroupId: number | null) => void;
 }) {
+  const routeKind = useSharedGradingRouteKind();
   const badge = STATUS_BADGES[answer.status];
   return (
     <li className="flex flex-wrap items-start gap-3 py-2">
@@ -2080,7 +2094,7 @@ function AnswerRow({
             <span className="text-xs text-slate-600">{answer.detail.replaceAll("_", " ")}</span>
           ) : null}
           <InlineRouterLink
-            to={gradingHref(courseId, aid, answer.submission_version_id, questionId)}
+            to={gradingHref(courseId, aid, routeKind, answer.submission_version_id, questionId)}
             className="text-xs"
           >
             Open in grading workspace →

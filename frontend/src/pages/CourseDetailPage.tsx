@@ -54,10 +54,9 @@ function currentExamPath(
   assignment: Assignment,
   isStaff: boolean,
 ): string {
-  const sharedBase = `/courses/${courseId}/assignments/${assignment.id}`;
   const examBase = `/courses/${courseId}/exams/${assignment.id}`;
-  if (assignment.has_grades) return `${sharedBase}/review`;
-  if (assignment.has_confirmed_matches) return `${sharedBase}/grading-matrix`;
+  if (assignment.has_grades) return `${examBase}/review`;
+  if (assignment.has_confirmed_matches) return `${examBase}/grading-matrix`;
   if (isStaff && assignment.has_batches) return `${examBase}/verify-matches`;
   if (isStaff && assignment.has_template) return `${examBase}/scan-batches`;
   if (isStaff) return `${examBase}/exam-template`;
@@ -88,7 +87,6 @@ function examAttentionLinks(
   assignment: Assignment,
   attention: ExamAttention,
 ): ExamAttentionLink[] {
-  const sharedBase = `/courses/${courseId}/assignments/${assignment.id}`;
   const examBase = `/courses/${courseId}/exams/${assignment.id}`;
   const links: ExamAttentionLink[] = [];
   if (attention.unresolved_batch_count > 0) {
@@ -105,13 +103,13 @@ function examAttentionLinks(
   }
   if (attention.eligible_count > 0) {
     links.push({
-      to: `${sharedBase}/grading-matrix`,
+      to: `${examBase}/grading-matrix`,
       label: `${attention.complete_count} of ${attention.eligible_count} eligible ${plural(attention.eligible_count, "submission")} fully graded`,
     });
   }
   if (examApprovalNeedsAttention(assignment, attention)) {
     links.push({
-      to: `${sharedBase}/review`,
+      to: `${examBase}/review`,
       label:
         attention.approval_state === "stale"
           ? "Review approval is stale"
@@ -120,19 +118,19 @@ function examAttentionLinks(
   }
   if (attention.export_uncertain_count > 0) {
     links.push({
-      to: `${sharedBase}/review`,
+      to: `${examBase}/review`,
       label: `${attention.export_uncertain_count} export ${plural(attention.export_uncertain_count, "write")} ${attention.export_uncertain_count === 1 ? "needs" : "need"} reconciliation`,
     });
   }
   if (attention.export_failed_count > 0) {
     links.push({
-      to: `${sharedBase}/review`,
+      to: `${examBase}/review`,
       label: `${attention.export_failed_count} export ${plural(attention.export_failed_count, "write")} failed`,
     });
   }
   if (attention.needs_reexport_count > 0) {
     links.push({
-      to: `${sharedBase}/review`,
+      to: `${examBase}/review`,
       label: `${attention.needs_reexport_count} exported ${plural(attention.needs_reexport_count, "grade")} changed`,
     });
   }
@@ -147,7 +145,6 @@ function nextExamStep(
 ): ExamAttentionLink | null {
   if (!attention) return null;
   const canApproveReview = access.role === "instructor";
-  const sharedBase = `/courses/${courseId}/assignments/${assignment.id}`;
   const examBase = `/courses/${courseId}/exams/${assignment.id}`;
   if (attention.unresolved_batch_count > 0) {
     return { to: `${examBase}/scan-batches`, label: "Next: resolve scan batch blockers" };
@@ -156,11 +153,11 @@ function nextExamStep(
     return { to: `${examBase}/verify-matches`, label: "Next: review unverified packet matches" };
   }
   if (attention.incomplete_count > 0) {
-    return { to: `${sharedBase}/grading-matrix`, label: "Next: continue grading" };
+    return { to: `${examBase}/grading-matrix`, label: "Next: continue grading" };
   }
   if (examApprovalNeedsAttention(assignment, attention)) {
     return {
-      to: `${sharedBase}/review`,
+      to: `${examBase}/review`,
       label: canApproveReview
         ? attention.approval_state === "stale"
           ? "Next: re-approve the current review"
@@ -172,7 +169,7 @@ function nextExamStep(
   }
   if (attention.export_uncertain_count > 0) {
     return {
-      to: `${sharedBase}/review`,
+      to: `${examBase}/review`,
       label: access.canExportGrades
         ? "Next: reconcile uncertain exports"
         : "Next: uncertain exports await export-permitted staff",
@@ -180,7 +177,7 @@ function nextExamStep(
   }
   if (attention.export_failed_count > 0) {
     return {
-      to: `${sharedBase}/review`,
+      to: `${examBase}/review`,
       label: access.canExportGrades
         ? "Next: retry failed exports"
         : "Next: failed exports await export-permitted staff",
@@ -188,7 +185,7 @@ function nextExamStep(
   }
   if (attention.needs_reexport_count > 0) {
     return {
-      to: `${sharedBase}/review`,
+      to: `${examBase}/review`,
       label:
         canApproveReview && access.canExportGrades
           ? "Next: review changed grades for re-export"
@@ -266,7 +263,7 @@ export function CourseDetailPage() {
   if (!assignments) {
     return (
       <PageState title="Exams">
-        <LoadingState label="Loading assignments…" />
+        <LoadingState label="Loading coursework…" />
       </PageState>
     );
   }
@@ -342,13 +339,13 @@ export function CourseDetailPage() {
 
       {examAssignments.length === 0 ? (
         <EmptyState
-          title={assignments.length === 0 ? "No assignments yet" : "No exams yet"}
+          title={assignments.length === 0 ? "No coursework yet" : "No exams yet"}
           description={
             assignments.length === 0
-              ? "Assignments appear here after a sync imports them from the LMS."
+              ? "Coursework appears here after a sync imports it from the LMS."
               : isInstructor
-                ? "Use New exam to map an LMS assignment to CornMark exam grading."
-                : "An instructor or TA can map an LMS assignment to CornMark exam grading."
+                ? "Use New exam to map coursework to CornMark exam grading."
+                : "An instructor or TA can map coursework to CornMark exam grading."
           }
         />
       ) : (
@@ -437,8 +434,8 @@ export function CourseDetailPage() {
 
 
 const NEW_EXAM_ASSIGNMENT_FIELD_TARGETS = {
-  name: { id: "exam-new-assignment-name", label: "Assignment name" },
-  points_possible: { id: "exam-new-assignment-points", label: "Points possible" },
+  name: { id: "exam-new-coursework-name", label: "Coursework name" },
+  points_possible: { id: "exam-new-coursework-points", label: "Points possible" },
 } satisfies FieldErrorTargets;
 
 function NewExamForm({
@@ -469,7 +466,7 @@ function NewExamForm({
     clearFieldError,
     clearErrors,
     applyApiError,
-  } = useFormErrors("Failed to create the assignment.");
+  } = useFormErrors("Failed to create the coursework.");
   const eligibleAssignments = assignments.filter(
     (a) =>
       !isExamMapped(a) &&
@@ -499,7 +496,7 @@ function NewExamForm({
       );
       onContinue(created.id);
     } catch (e) {
-      applyApiError(e, NEW_EXAM_ASSIGNMENT_FIELD_TARGETS, "Failed to create the assignment.");
+      applyApiError(e, NEW_EXAM_ASSIGNMENT_FIELD_TARGETS, "Failed to create the coursework.");
       setSubmitting(false);
     }
   }
@@ -519,16 +516,16 @@ function NewExamForm({
           <p className="mt-1 text-sm text-slate-600">
             {hasLms
               ? canCreateLocal
-                ? "Choose an existing LMS assignment or create a new CornMark assignment, then upload its blank exam template."
-                : "Choose the existing LMS assignment to map, then upload its blank exam template."
-              : "Create a CornMark assignment for this exam, then upload its blank exam template."}
+                ? "Choose existing coursework or create new coursework, then upload its blank exam template."
+                : "Choose the coursework to map, then upload its blank exam template."
+              : "Create coursework for this exam, then upload its blank exam template."}
           </p>
         </div>
         <FieldErrorSummary errors={fieldErrors} targets={NEW_EXAM_ASSIGNMENT_FIELD_TARGETS} />
         <FormError message={formError} className="text-sm text-red-700" />
         <div>
           <label htmlFor="new-exam-assignment" className="block text-sm font-medium">
-            {hasLms ? "LMS assignment" : "Assignment"}
+            Coursework
           </label>
           <select
             id="new-exam-assignment"
@@ -538,10 +535,10 @@ function NewExamForm({
             onChange={(event) => setAssignmentId(event.target.value)}
             className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
           >
-            <option value="">Select an assignment…</option>
+            <option value="">Select coursework…</option>
             {canCreateLocal ? (
               <option value={NEW_LOCAL_ASSIGNMENT}>
-                + New CornMark assignment…
+                + New coursework…
               </option>
             ) : null}
             {eligibleAssignments.map((a) => (
@@ -553,19 +550,19 @@ function NewExamForm({
           <p id="new-exam-assignment-hint" className="mt-1 text-xs text-slate-600">
             {hasLms
               ? canCreateLocal
-                ? "Only assignments not already used by another workflow are listed."
-                : "Only LMS assignments not already used by another workflow are listed. Exams link to an existing LMS assignment; CornMark never creates assignments."
-              : "Create a CornMark assignment for this exam; it can be linked to the LMS later."}
+                ? "Only coursework not already used by another workflow is listed."
+                : "Only coursework not already used by another workflow is listed. Exams link to existing coursework; CornMark never creates coursework in the LMS."
+              : "Create coursework for this exam; it can be linked to the LMS later."}
           </p>
           {eligibleAssignments.length === 0 && !canCreateLocal ? (
             <p className="mt-1 text-xs text-amber-700">
-              No unmapped LMS assignments are available.
+              No unmapped coursework is available.
             </p>
           ) : null}
           {isNewLocalAssignment(assignmentId) ? (
             <div className="mt-3">
               <LocalAssignmentFields
-                idPrefix="exam-new-assignment"
+                idPrefix="exam-new-coursework"
                 name={newName}
                 points={newPoints}
                 onNameChange={(value) => {

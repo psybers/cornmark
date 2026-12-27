@@ -103,8 +103,8 @@ test.describe("320px reflow across major surfaces", () => {
           `/courses/${cid}/exams/${exam.id}/verify-matches`,
           `/courses/${cid}/exams/${exam.id}/answer-groups`,
           `/courses/${cid}/exams/${exam.id}/settings`,
-          `/courses/${cid}/assignments/${exam.id}/grading-matrix`,
-          `/courses/${cid}/assignments/${exam.id}/review`,
+          `/courses/${cid}/exams/${exam.id}/grading-matrix`,
+          `/courses/${cid}/exams/${exam.id}/review`,
         ]) {
           await expectReflowed(page, route, `${route} ${label}`);
         }
@@ -236,8 +236,8 @@ test.describe("320px reflow across major surfaces", () => {
       `/courses/${first.id}/settings`,
       ...(exam
         ? [
-            `/courses/${first.id}/assignments/${exam.id}/grading-matrix`,
-            `/courses/${first.id}/assignments/${exam.id}/review`,
+            `/courses/${first.id}/exams/${exam.id}/grading-matrix`,
+            `/courses/${first.id}/exams/${exam.id}/review`,
           ]
         : []),
     ];

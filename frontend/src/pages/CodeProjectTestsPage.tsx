@@ -365,7 +365,7 @@ export function CodeProjectTestsPage() {
           <dd className="text-right font-medium">{formatPoints(totals.criteria_total)}</dd>
           <dt className="text-slate-600">Combined</dt>
           <dd className="text-right font-medium">{formatPoints(totals.combined_total)}</dd>
-          <dt className="text-slate-600">{project.lms_linked ? "LMS assignment max" : "Max points"}</dt>
+          <dt className="text-slate-600">{project.lms_linked ? "coursework max" : "Max points"}</dt>
           <dd className="text-right font-medium">{formatPoints(totals.points_possible)}</dd>
         </dl>
         {totals.points_match ? (

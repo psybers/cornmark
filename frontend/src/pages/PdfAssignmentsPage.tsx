@@ -184,7 +184,7 @@ export function PdfAssignmentsPage() {
           title="No assignments yet"
           description={
             isStaff
-              ? "Create an assignment to grade PDF uploads for an LMS assignment."
+              ? "Create an assignment to grade PDF uploads for coursework."
               : "No assignments have been configured for this course."
           }
         />
@@ -276,9 +276,9 @@ interface CreatePdfAssignmentFormProps {
 
 
 const CREATE_PDF_FIELD_TARGETS = {
-  assignment_id: { id: "pdf-assignment", label: "Assignment" },
-  name: { id: "pdf-new-assignment-name", label: "Assignment name" },
-  points_possible: { id: "pdf-new-assignment-points", label: "Points possible" },
+  assignment_id: { id: "pdf-assignment", label: "Coursework" },
+  name: { id: "pdf-new-coursework-name", label: "Coursework name" },
+  points_possible: { id: "pdf-new-coursework-points", label: "Points possible" },
   open_at: { id: "pdf-open-at", label: "Opens at" },
   due_at: { id: "pdf-due-at", label: "Due at" },
   group_submissions: { id: "pdf-group-submissions", label: "Group submissions" },
@@ -404,7 +404,7 @@ function CreatePdfAssignmentForm({
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="sm:col-span-2">
             <label htmlFor="pdf-assignment" className="block text-sm font-medium">
-              {hasLms ? "LMS assignment" : "Assignment"}
+              Coursework
             </label>
             <select
               id="pdf-assignment"
@@ -414,7 +414,7 @@ function CreatePdfAssignmentForm({
                 setAssignmentId(e.target.value);
                 clearFieldError("assignment_id");
                 const selected = assignments.find((a) => a.id === e.target.value);
-                // Prefill the assignment window from the LMS assignment's
+                // Prefill the assignment window from the coursework's
                 // availability dates, shown in the course timezone like
                 // LMS; leave fields untouched when unset.
                 if (selected?.unlock_at) setOpenAt(formatInTimeZone(selected.unlock_at, timeZone));
@@ -423,18 +423,18 @@ function CreatePdfAssignmentForm({
               {...fieldErrorProps("pdf-assignment", fieldErrors.assignment_id)}
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
             >
-              <option value="">Select an assignment…</option>
+              <option value="">Select coursework…</option>
               {canCreateLocal ? (
                 <option value={NEW_LOCAL_ASSIGNMENT}>
-                  + New CornMark assignment…
+                  + New coursework…
                 </option>
               ) : null}
               {assignments.map((a) => {
                 const linked = linkedAssignmentIds.has(Number(a.id));
                 const reason = linked
-                  ? "already a direct-upload assignment"
+                  ? "already an assignment"
                   : a.has_pdf_assignment
-                    ? "already a direct-upload assignment"
+                    ? "already an assignment"
                     : a.has_code_project
                       ? "already a project"
                       : a.has_quiz
@@ -457,14 +457,14 @@ function CreatePdfAssignmentForm({
             <p className="mt-1 text-xs text-slate-600">
               {hasLms
                 ? canCreateLocal
-                  ? "Direct-upload assignments link to an existing LMS assignment or a new CornMark assignment. LMS dates are shown in the course timezone."
-                  : "Direct-upload assignments link to an existing LMS assignment; CornMark never creates LMS assignments. LMS dates are shown in the course timezone."
-                : "Direct-upload assignments link to a CornMark assignment. Dates are shown in the course timezone."}
+                  ? "Assignments link to existing or new coursework. LMS dates are shown in the course timezone."
+                  : "Assignments link to existing coursework; CornMark never creates coursework in the LMS. LMS dates are shown in the course timezone."
+                : "Assignments link to coursework. Dates are shown in the course timezone."}
             </p>
             {isNewLocalAssignment(assignmentId) ? (
               <div className="mt-3">
                 <LocalAssignmentFields
-                  idPrefix="pdf-new-assignment"
+                  idPrefix="pdf-new-coursework"
                   name={newName}
                   points={newPoints}
                   onNameChange={(value) => {
