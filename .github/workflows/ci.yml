@@ -16,6 +16,7 @@ jobs:
     outputs:
       backend: ${{ steps.filter.outputs.backend }}
       frontend: ${{ steps.filter.outputs.frontend }}
+      contracts: ${{ steps.filter.outputs.contracts }}
     steps:
       - uses: actions/checkout@v7
       - uses: dorny/paths-filter@v3
@@ -31,6 +32,8 @@ jobs:
               - 'frontend/**'
               - 'scripts/**'
               - '.github/workflows/ci.yml'
+            contracts:
+              - 'contracts/**'
 
   backend-static:
     name: Backend (ruff, mypy, Django check)
@@ -139,7 +142,7 @@ jobs:
   contract:
     name: API contract drift
     needs: changes
-    if: needs.changes.outputs.backend == 'true' || needs.changes.outputs.frontend == 'true'
+    if: needs.changes.outputs.backend == 'true' || needs.changes.outputs.frontend == 'true' || needs.changes.outputs.contracts == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
