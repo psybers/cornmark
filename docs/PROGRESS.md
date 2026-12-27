@@ -2,6 +2,14 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## Trigram planner regression stabilization (branch `devin/grading-matrix-controls`, 2026-12-27)
+
+- **Task** — CI follow-up during the grading-matrix UI PR: `Backend pytest (jobs)` failed twice on `tests/test_database_indexes.py::test_visible_name_icontains_plans_can_use_trigram_indexes`, while every UI-relevant job passed. The failing plan used the student primary-key join path rather than proving that the new trigram expression indexes are usable.
+- **Change** — the planner regression now disables ordinary index scans as well as sequential scans while explaining the two `icontains` query shapes, then resets both planner settings. This is test-only: production query and schema behavior are unchanged, while the regression can no longer be masked by an ordinary btree join/index path on empty test tables.
+- **Verification** — focused `cd backend && set -a; . ../.env; set +a; CELERY_BROKER_URL='amqp://guest:guest@localhost:5672//' CORNMARK_DEMO_MODE=0 DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run pytest -q tests/test_database_indexes.py::test_visible_name_icontains_plans_can_use_trigram_indexes`: **1 passed**. CI-shaped jobs leg `cd backend && set -a; . ../.env; set +a; CELERY_BROKER_URL='amqp://guest:guest@localhost:5672//' CORNMARK_DEMO_MODE=0 DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run pytest -q -n auto --dist loadfile apps/jobs/tests apps/accounts/tests apps/courses/tests tests`: **1262 passed, 34 skipped**. Backend static chain with `DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev`: ruff clean, **484 files already formatted**, mypy clean for **484 source files**, Django system check clean. `git diff --check`: clean.
+- **Not run / limitations** — the remaining backend legs were not rerun locally because this is a test-only planner-control change in the jobs leg; CI remains authoritative for the full matrix. The planner assertion still proves capability, not that PostgreSQL will choose the trigram index for every production table size/query shape.
+- **Next task** — push the test-only commit, refresh PR review, wait for green CI, and merge.
+
 ## Grading matrix control panel layout (branch `devin/grading-matrix-controls`, 2026-12-27)
 
 - **Task** — user-requested UI cleanup: keep the grading matrix filtering/search functionality while removing the ad-hoc wrapping layout that moved **Next ungraded →** and visually associated it with the student search.
