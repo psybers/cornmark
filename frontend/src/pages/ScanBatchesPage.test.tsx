@@ -81,9 +81,11 @@ const BATCH = {
   version: 1,
   version_label: "A",
   version_hold: false,
+  page_correction_hold: false,
   version_detection: {},
   original_filename: "scan-week3.pdf",
   page_count: 4,
+  ignored_page_count: 0,
   status: "completed",
   error: "",
   created_at: "2026-01-01T00:00:00Z",
@@ -91,6 +93,8 @@ const BATCH = {
 
 const DETAIL = {
   ...BATCH,
+  packet_size: 2,
+  ignored_pages: [],
   packets: [
     {
       id: 11,
@@ -110,10 +114,14 @@ const DETAIL = {
 };
 
 function stubApi({ courseRole = "instructor" }: { courseRole?: string } = {}) {
+  const layoutBodies: Record<string, unknown>[] = [];
   vi.stubGlobal(
     "fetch",
-    vi.fn((input: RequestInfo | URL) => {
+    vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
+      if (url === "/api/v1/auth/csrf/") {
+        return Promise.resolve(jsonResponse({ csrf_token: "token" }));
+      }
       if (url === "/api/v1/auth/me/") {
         return Promise.resolve(
           jsonResponse(
@@ -127,6 +135,10 @@ function stubApi({ courseRole = "instructor" }: { courseRole?: string } = {}) {
       }
       if (url === "/api/v1/courses/c1/assignments/7/") {
         return Promise.resolve(jsonResponse({ id: "7" }));
+      }
+      if (url === "/api/v1/courses/c1/assignments/7/exam-batches/1/page-order/") {
+        layoutBodies.push(JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>);
+        return Promise.resolve(jsonResponse(DETAIL));
       }
       if (url === "/api/v1/courses/c1/assignments/7/exam-batches/1/") {
         return Promise.resolve(jsonResponse(DETAIL));
@@ -144,6 +156,7 @@ function stubApi({ courseRole = "instructor" }: { courseRole?: string } = {}) {
       );
     }),
   );
+  return layoutBodies;
 }
 
 const BATCHES_URL = "/api/v1/courses/c1/assignments/7/exam-batches/";
@@ -155,6 +168,8 @@ const TEMPLATE_VERSIONS = [
 function detailFor(batch: Record<string, unknown>) {
   return {
     ...batch,
+    packet_size: 2,
+    ignored_pages: [],
     packets: [],
     page_order: [0, 1, 2, 3],
     page_order_history: [],
@@ -413,6 +428,65 @@ describe("ScanBatchesPage PDF viewer", () => {
   });
 });
 
+describe("ScanBatchesPage batch PDF correction", () => {
+  it("stages a multi-page move and ignored pages, then saves the complete layout once", async () => {
+    const layoutBodies = stubApi();
+    const user = userEvent.setup();
+    renderApp();
+
+    await user.click(await screen.findByText("scan-week3.pdf"));
+    await user.click(await screen.findByRole("button", { name: /Batch PDF correction/ }));
+
+    await user.type(screen.getByLabelText("Selection range start position"), "3");
+    await user.type(screen.getByLabelText("Selection range end position"), "4");
+    await user.click(screen.getByRole("button", { name: "Select range" }));
+    expect(screen.getByText("2 selected")).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText("Target position for selected pages"), "1");
+    await user.click(screen.getByRole("button", { name: "Move selected as a block" }));
+    expect(screen.getByText(/Staged 2 pages at position 1/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save layout and re-split batch" })).toBeEnabled();
+
+    // After the move, positions 3-4 are source pages 1-2; ignore them as a block.
+    await user.click(screen.getByRole("button", { name: "Clear included selection" }));
+    await user.click(screen.getByRole("button", { name: "Select range" }));
+    await user.click(screen.getByRole("button", { name: "Ignore selected pages" }));
+    expect(screen.getByText(/Staged 2 pages as ignored/)).toBeInTheDocument();
+    expect(screen.getByText("Unsaved batch layout changes.")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Save layout and re-split batch" }));
+
+    await waitFor(() => expect(layoutBodies).toHaveLength(1));
+    expect(layoutBodies[0]).toEqual({
+      page_order: [2, 3, 0, 1],
+      ignored_pages: [0, 1],
+      expected_page_order_version: 1,
+    });
+  });
+
+  it("keeps save disabled with an explained error while included pages cannot form complete packets", async () => {
+    stubApi();
+    const user = userEvent.setup();
+    renderApp();
+
+    await user.click(await screen.findByText("scan-week3.pdf"));
+    await user.click(await screen.findByRole("button", { name: /Batch PDF correction/ }));
+    await user.click(
+      screen.getByRole("checkbox", { name: "Select included position 1" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Ignore selected pages" }));
+
+    expect(
+      screen.getByText(/3 included pages is not a positive multiple of the packet size \(2\)/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save layout and re-split batch" })).toBeDisabled();
+
+    await user.click(screen.getByRole("button", { name: "Discard changes" }));
+    expect(screen.queryByText("Unsaved batch layout changes.")).not.toBeInTheDocument();
+    expect(screen.getByText(/4 included pages of 2 per packet/)).toBeInTheDocument();
+  });
+});
+
 describe("ScanBatchesPage upload guidance and preflight", () => {
   it("shows server limits, fixed packet expectations, and splitting guidance", async () => {
     stubUploadApi({
@@ -487,7 +561,7 @@ describe("ScanBatchesPage upload guidance and preflight", () => {
     expect(calls.some((c) => c.method === "POST")).toBe(false);
   });
 
-  it("rejects packet-size violations before upload", async () => {
+  it("warns about packet-size mismatches while allowing correction after upload", async () => {
     getDocumentMock.mockReturnValue({
       promise: Promise.resolve({ numPages: 5 }),
       destroy: vi.fn(() => Promise.resolve()),
@@ -507,10 +581,11 @@ describe("ScanBatchesPage upload guidance and preflight", () => {
 
     expect(
       await screen.findByText(
-        /This PDF has 5 pages, which cannot make complete packets for version A: 2 pages per packet/,
+        /This PDF has 5 pages, which does not initially form complete packets for version A: 2 pages per packet/,
       ),
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Upload batch" })).toBeDisabled();
+    expect(screen.getByText(/use batch PDF correction to ignore or reorder pages/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Upload batch" })).toBeEnabled();
     expect(calls.some((c) => c.method === "POST")).toBe(false);
   });
 

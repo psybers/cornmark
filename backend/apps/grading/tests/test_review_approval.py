@@ -486,6 +486,44 @@ def test_failed_batch_with_partial_packets_still_blocks(
     assert client.post(_approve_url(course, uploaded_assignment)).status_code == 201
 
 
+@pytest.mark.django_db
+def test_failed_batch_expected_packets_use_effective_included_pages(
+    client: Client,
+    course: Course,
+    uploaded_assignment: Assignment,
+    instructor: User,
+    members: None,
+) -> None:
+    """Ignored source pages are not expected packets when a failed split
+    is assessed: a corrected 4-effective-page/2-per-packet batch needs
+    two packets even though the immutable source PDF has six pages."""
+    template = ExamTemplate.objects.create(assignment=uploaded_assignment)
+    batch = ScanBatch.objects.create(
+        template=template,
+        object_key="b/partial-ignored.pdf",
+        sha256="f" * 64,
+        page_count=6,
+        ignored_pages=[0, 1],
+        packet_size=2,
+        status=BatchStatus.FAILED,
+        error="render failed",
+    )
+    for index, page_map in enumerate(([2, 3], [4, 5])):
+        ExamPacket.objects.create(
+            template=template,
+            assignment=uploaded_assignment,
+            batch=batch,
+            packet_index=index,
+            page_map=page_map,
+            object_key=f"p/partial-ignored-{index}.pdf",
+            sha256=f"f{index}" + "0" * 62,
+            status=PacketStatus.CANDIDATE,
+        )
+
+    client.force_login(instructor)
+    assert client.post(_approve_url(course, uploaded_assignment)).status_code == 201
+
+
 # --- export preview -------------------------------------------------------------
 
 

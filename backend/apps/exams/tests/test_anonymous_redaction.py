@@ -472,6 +472,22 @@ def test_batch_page_align_uses_page_order_under_anonymous(batch: Any, course: Co
     assert not needed
 
 
+@pytest.mark.django_db
+def test_batch_page_align_ignored_page_fails_closed_under_anonymous(
+    batch: Any, course: Course
+) -> None:
+    """An ignored source page has no template-page mapping; anonymous
+    rendering must treat it as unmapped and fail closed rather than risk
+    identity exposure."""
+    _set_anonymous(course, True)
+    batch.ignored_pages = [1]
+    batch.save(update_fields=["ignored_pages"])
+    _revision_pk, _align_page, needed = services._batch_page_align(batch, 1, "", anon=True)
+    assert not needed
+    _revision_pk, align_page, needed = services._batch_page_align(batch, 0, "", anon=True)
+    assert needed and align_page == 0
+
+
 # --- submission-file download (grading workspace default PDF) ------------------
 
 

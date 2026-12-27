@@ -163,6 +163,7 @@ This directory records important architectural decisions for CornMark. [PLAN.md]
 | [0143](0143-lms-observer-explicit-targets.md) | LMS observers require explicit student targets | Accepted |
 | [0144](0144-time-limited-soft-grading-claims.md) | Time-limited soft grading claims | Accepted; matrix claimant visibility amended by [0145](0145-matrix-soft-claim-claimant-visibility.md) |
 | [0145](0145-matrix-soft-claim-claimant-visibility.md) | Matrix soft-claim claimant visibility | Accepted |
+| [0146](0146-batch-scan-page-correction-and-ignored-pages.md) | Batch scan page correction and ignored pages | Accepted |
 
 ## Pending decisions
 

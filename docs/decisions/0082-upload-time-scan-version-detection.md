@@ -5,6 +5,7 @@
 - Affected phases: Post-release enhancement on the exam-ingestion track (Phases 3–9 subsystems: scan-batch upload, version suggestion, packet splitting).
 - Supersedes: None.
 - Superseded by: None.
+- Amended by: [ADR 0146](0146-batch-scan-page-correction-and-ignored-pages.md) — after version confirmation, page-count-incompatible scans may enter page-correction hold rather than being rejected; version holds themselves are unchanged.
 
 ## Context and problem
 
@@ -32,3 +33,7 @@ Marker OCR remains advisory, so a unique match can safely start the normal split
 - A unique marker match that is page-count incompatible is held with `status="incompatible"` rather than rejected, so the instructor can still choose a fitting version from the batch detail.
 - Re-upload dedup is now per-version for versioned batches and per-template for held batches, preventing duplicate held scans without changing the existing per-version dedup contract.
 - Affects: `apps/exams` models/services/api, migration `exams.0010`, generated API contract, `ScanBatchesPage` upload/detail UI, and the scan-batch help article.
+
+## Amendment note (ADR 0146)
+
+The original version-fit rule above is amended for the post-version-correction workflow: once staff explicitly choose a version, a page-count-incompatible batch no longer stays version-held or returns a validation error solely for divisibility. The choice is accepted, `packet_size`/`split_revision` are pinned, and the batch enters `page_correction_hold` without a split job. Staff must then save a valid batch layout whose included pages form complete packets. The upload-time `incompatible` marker outcome still uses `version_hold` because a detected version whose packet size cannot fit the scan is evidence that the marker may belong to the wrong version; the manual version choice is the point at which correction hold begins. If staff confirm that same incompatible detected version, a later identical upload following the same detection path deduplicates to the confirmed correction-held batch instead of creating a duplicate version-held row.

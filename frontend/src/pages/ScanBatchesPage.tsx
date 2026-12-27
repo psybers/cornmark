@@ -5,7 +5,6 @@ import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 
 import {
   ApiError,
-  batchPageImageUrl,
   deleteScanBatch,
   examPacketFileUrl,
   getCourse,
@@ -13,7 +12,6 @@ import {
   getScanBatch,
   listScanBatches,
   packetPageImageUrl,
-  reorderBatchPages,
   reorderPacketPages,
   setScanBatchVersion,
   uploadScanBatch,
@@ -23,12 +21,12 @@ import {
   type ScanBatchDetail,
   type TemplateVersion,
 } from "../api/client";
+import { BatchPageLayoutEditor } from "../components/BatchPageLayoutEditor";
 import { FilePicker } from "../components/FilePicker";
 import { HelpLink } from "../components/HelpLink";
 import { InkToggle } from "../components/InkToggle";
 import { PdfPageThumb } from "../components/PdfPageThumb";
 import { PdfViewerDialog } from "../components/PdfViewerDialog";
-import { RetryableImage } from "../components/RetryableImage";
 import { StatusText } from "../components/StatusText";
 import { formatPageRanges } from "../lib/pageRanges";
 import { STAFF_HELP } from "../lib/helpTargets";
@@ -312,9 +310,12 @@ function ScanBatchesPanel({
   const unresolved =
     batches.some(
       (b) =>
-        !b.version_hold && (b.status === "queued" || b.status === "processing"),
+        !b.version_hold &&
+        !b.page_correction_hold &&
+        (b.status === "queued" || b.status === "processing"),
     ) ||
     (!visibleDetail?.version_hold &&
+      !visibleDetail?.page_correction_hold &&
       (visibleDetail?.status === "queued" || visibleDetail?.status === "processing"));
   useEffect(() => {
     if (!unresolved) return;
@@ -346,14 +347,14 @@ function ScanBatchesPanel({
     fileValidationError = `This file is ${formatFileSizeLimit(file.size)}; the maximum is ${formatFileSizeLimit(limits.maxFileBytes)}. Reduce the scan resolution or split the scan into complete-packet-aligned files.`;
   } else if (file && limits && filePageCount !== null && filePageCount > limits.maxFilePages) {
     fileValidationError = `This PDF has ${pluralPages(filePageCount)}; the maximum is ${pluralPages(limits.maxFilePages)}. Split the scan into smaller files, ending every file at a complete-packet boundary.`;
-  } else if (
+  }
+  const fileLayoutNotice =
     file &&
     filePageCount !== null &&
     packetSizes.length > 0 &&
     !packetSizes.some((size) => filePageCount % size === 0)
-  ) {
-    fileValidationError = `This PDF has ${pluralPages(filePageCount)}, which cannot make complete packets for ${packetRequirementText}. Split or rescan the batch so every upload ends at a packet boundary.`;
-  }
+      ? `This PDF has ${pluralPages(filePageCount)}, which does not initially form complete packets for ${packetRequirementText}. You may upload it, then use batch PDF correction to ignore or reorder pages before splitting.`
+      : null;
 
   const chooseFile = (nextFile: File | null) => {
     const selection = fileSelectionRef.current + 1;
@@ -411,8 +412,8 @@ function ScanBatchesPanel({
             </p>
             {packetRequirementText ? (
               <p className="mt-1">
-                Fixed packet size: {packetRequirementText}. Every upload must contain
-                complete packets; incomplete packets are rejected.
+                Fixed packet size: {packetRequirementText}. Split packets are always complete.
+                Uploads whose pages do not initially form complete packets are held for batch PDF correction instead of being rejected.
               </p>
             ) : null}
             <p className="mt-1">
@@ -449,6 +450,9 @@ function ScanBatchesPanel({
             <p id="scan-upload-file-error" role="alert" className="text-sm text-red-700">
               {fileValidationError}
             </p>
+          ) : null}
+          {fileLayoutNotice ? (
+            <p className="text-sm text-amber-800">{fileLayoutNotice}</p>
           ) : null}
           {file && filePageCount !== null && !fileValidationError ? (
             <p className="text-sm text-slate-600">
@@ -488,9 +492,11 @@ function ScanBatchesPanel({
             — {b.page_count} pages, {b.packet_count} packets,{" "}
             {b.version_hold
               ? "version needed, "
-              : b.version_label
-                ? `version ${b.version_label}, `
-                : ""}
+              : b.page_correction_hold
+                ? "page correction needed, "
+                : b.version_label
+                  ? `version ${b.version_label}, `
+                  : ""}
             <StatusText
               as="span"
               tone={b.status === "failed" ? "assertive" : "polite"}
@@ -735,7 +741,8 @@ function BatchDetail({
           </span>
         </div>
       ) : null}
-      <BatchPageOrderStrip
+      <BatchPageLayoutEditor
+        key={detail.page_order_version}
         courseId={courseId}
         aid={aid}
         detail={detail}
@@ -850,109 +857,6 @@ function PacketCard({
           label={`Packet ${packet.packet_index + 1}`}
           onClose={() => setViewerPage(null)}
         />
-      ) : null}
-    </div>
-  );
-}
-
-
-function BatchPageOrderStrip({
-  courseId,
-  aid,
-  detail,
-  canEdit,
-  ink,
-  onChanged,
-}: {
-  courseId: string;
-  aid: number;
-  detail: ScanBatchDetail;
-  canEdit: boolean;
-  ink: InkVariant;
-  onChanged: () => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const order =
-    detail.page_order.length === detail.page_count
-      ? detail.page_order
-      : Array.from({ length: detail.page_count }, (_, i) => i);
-
-  const move = async (from: number, to: number) => {
-    const next = [...order];
-    const [item] = next.splice(from, 1);
-    next.splice(to, 0, item);
-    setBusy(true);
-    setError(null);
-    try {
-      await reorderBatchPages(courseId, aid, detail.id, next);
-      onChanged();
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Reorder failed.");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <div className="mt-3 rounded border border-slate-200 p-2">
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        aria-expanded={open}
-        className="flex w-full items-center justify-between gap-2 text-left"
-      >
-        <span className="text-sm font-medium">
-          Batch page order
-          <span className="ml-2 text-xs font-normal text-slate-600">
-            packets are fixed-size chunks of this order
-          </span>
-        </span>
-        <span aria-hidden="true" data-disclosure-glyph="" className="text-3xl leading-none text-slate-600">
-          {open ? "▾" : "▸"}
-        </span>
-      </button>
-      {error ? (
-        <InlineError className="mt-1">{error}</InlineError>
-      ) : null}
-      {open ? (
-      <div className="mt-2 flex flex-wrap gap-2">
-        {order.map((srcPage, i) => (
-          <figure key={i} className="w-20">
-            <RetryableImage
-              src={batchPageImageUrl(courseId, aid, detail.id, srcPage, ink)}
-              alt={`Batch page position ${i + 1} (source page ${srcPage + 1})`}
-              className="h-[104px] w-full rounded border border-slate-200 bg-slate-50 object-contain"
-            />
-            <figcaption className="mt-1 flex items-center justify-between text-xs text-slate-600">
-              <span>src {srcPage + 1}</span>
-              {canEdit ? (
-                <span className="flex gap-1">
-                  <button
-                    type="button"
-                    disabled={busy || i === 0}
-                    onClick={() => void move(i, i - 1)}
-                    aria-label="Move page earlier"
-                    className="rounded border px-1 disabled:opacity-40"
-                  >
-                    ←
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy || i === order.length - 1}
-                    onClick={() => void move(i, i + 1)}
-                    aria-label="Move page later"
-                    className="rounded border px-1 disabled:opacity-40"
-                  >
-                    →
-                  </button>
-                </span>
-              ) : null}
-            </figcaption>
-          </figure>
-        ))}
-      </div>
       ) : null}
     </div>
   );
