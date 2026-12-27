@@ -46695,6 +46695,11 @@
                         "readOnly": true,
                         "nullable": true
                     },
+                    "version_id": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true
+                    },
                     "student_name": {
                         "type": "string",
                         "readOnly": true
@@ -46734,7 +46739,8 @@
                     "provider_user_id",
                     "status",
                     "student_name",
-                    "submission_id"
+                    "submission_id",
+                    "version_id"
                 ]
             },
             "ExportPreview": {

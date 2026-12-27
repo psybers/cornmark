@@ -137,9 +137,9 @@ function stubFetch(attempts: unknown = ATTEMPTS) {
   return fetchMock;
 }
 
-function renderPage() {
+function renderPage(path = "/courses/1/quizzes/7/grading") {
   return render(
-    <MemoryRouter initialEntries={["/courses/1/quizzes/7/grading"]}>
+    <MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route
           path="/courses/:courseId/quizzes/:quizId/grading"
@@ -200,6 +200,16 @@ describe("QuizGradingPage", () => {
     await userEvent.selectOptions(screen.getByLabelText("Grading state"), "graded");
     expect(screen.getByText("Learner One")).toBeInTheDocument();
     expect(screen.queryByText("Learner Two")).not.toBeInTheDocument();
+  });
+
+  it("applies an exact enrollment filter from a grading-row link", async () => {
+    stubFetch();
+    renderPage("/courses/1/quizzes/7/grading?enrollment=43");
+    expect(await screen.findByText("Learner Two")).toBeInTheDocument();
+    expect(screen.queryByText("Learner One")).not.toBeInTheDocument();
+    expect(screen.getByText(/Exact student link applied/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Clear exact student filter" }));
+    expect(await screen.findByText("Learner One")).toBeInTheDocument();
   });
 
   it("searches and sorts attempts by visible student name", async () => {

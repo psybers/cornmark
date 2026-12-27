@@ -19,8 +19,9 @@ import { InlineError, LoadingState } from "./states";
 import { formatLocalDateTime } from "../lib/timezone";
 import { Button } from "./Button";
 import { formatPoints } from "../lib/points";
-import { InlineLink } from "./InlineLink";
+import { InlineLink, InlineRouterLink } from "./InlineLink";
 import { ScrollRegion } from "./ScrollRegion";
+import { exportItemNeedsAction, filterExportItems } from "../lib/exportTriage";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -51,6 +52,7 @@ function ExportBatchRow({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
+  const [onlyNeedsAction, setOnlyNeedsAction] = useState(false);
 
   async function toggle() {
     if (open) {
@@ -104,6 +106,8 @@ function ExportBatchRow({
   // FAILED ones (NOT_SENT is terminal, PENDING/SENT are in flight).
   const hasRetryable = detail?.items.some((i) => i.status === "failed");
   const hasUncertain = detail?.items.some((i) => i.status === "uncertain");
+  const actionCount = detail?.items.filter(exportItemNeedsAction).length ?? 0;
+  const visibleItems = detail ? filterExportItems(detail.items, onlyNeedsAction) : [];
 
   return (
     <li className="border-b border-slate-100 px-4 py-3 last:border-b-0">
@@ -166,6 +170,21 @@ function ExportBatchRow({
             </div>
           ) : null}
           {detail ? (
+            <>
+            <div className="flex flex-wrap items-center gap-3">
+              <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
+                <input type="checkbox" checked={onlyNeedsAction} onChange={(e) => setOnlyNeedsAction(e.target.checked)} />
+                Show only items needing action
+              </label>
+              <p role="status" className="text-sm text-slate-600">
+                Showing {visibleItems.length} of {detail.items.length} items; {actionCount} need action.
+              </p>
+            </div>
+            {visibleItems.length === 0 ? (
+              <p className="rounded border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600">
+                No failed, uncertain, or changed items in this export.
+              </p>
+            ) : (
             <ScrollRegion label={`Export batch ${batch.id} item details table`} className="overflow-x-auto rounded border border-slate-200">
               <table className="w-full text-left text-sm tabular-nums">
                 <thead className="border-b border-slate-200 bg-slate-50">
@@ -179,9 +198,15 @@ function ExportBatchRow({
                   </tr>
                 </thead>
                 <tbody>
-                  {detail.items.map((item: QuizExportItem) => (
+                  {visibleItems.map((item: QuizExportItem) => (
                     <tr key={item.id} className="border-t border-slate-100">
-                      <th scope="row" className="px-3 py-2 text-left font-normal">{item.student_name}</th>
+                      <th scope="row" className="px-3 py-2 text-left font-normal">
+                        {item.enrollment_id ? (
+                          <InlineRouterLink to={`/courses/${courseId}/quizzes/${quizId}/grading?enrollment=${item.enrollment_id}`}>
+                            {item.student_name}
+                          </InlineRouterLink>
+                        ) : item.student_name}
+                      </th>
                       <td className="px-3 py-2">{item.provider_user_id}</td>
                       <td className="px-3 py-2">{formatPoints(item.intended_total)}</td>
                       <td className="px-3 py-2">
@@ -209,6 +234,8 @@ function ExportBatchRow({
                 </tbody>
               </table>
             </ScrollRegion>
+            )}
+            </>
           ) : (
             <LoadingState label="Loading batch items…" />
           )}

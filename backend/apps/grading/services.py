@@ -2746,22 +2746,30 @@ def export_batch_detail(*, assignment: Assignment, batch_id: int) -> dict[str, A
     )
     if batch is None:
         return None
-    items = [
-        {
-            "id": i.pk,
-            "submission_id": i.submission_id,
-            "student_name": _export_item_display_name(i),
-            "provider_user_id": i.provider_user_id,
-            "intended_total": str(i.intended_total),
-            "status": i.status,
-            "attempts": i.attempts,
-            "error": i.error or None,
-            "needs_reexport": i.needs_reexport,
-        }
-        for i in batch.items.select_related(
+    item_rows = (
+        batch.items.select_related(
             "submission__enrollment__student", "submission__enrollment__course"
-        ).all()
-    ]
+        )
+        .prefetch_related("submission__versions")
+        .all()
+    )
+    items: list[dict[str, Any]] = []
+    for i in item_rows:
+        active = active_version(i.submission) if i.submission is not None else None
+        items.append(
+            {
+                "id": i.pk,
+                "submission_id": i.submission_id,
+                "version_id": active.pk if active is not None else None,
+                "student_name": _export_item_display_name(i),
+                "provider_user_id": i.provider_user_id,
+                "intended_total": str(i.intended_total),
+                "status": i.status,
+                "attempts": i.attempts,
+                "error": i.error or None,
+                "needs_reexport": i.needs_reexport,
+            }
+        )
     return {
         "id": batch.pk,
         "assignment_id": batch.assignment_id,

@@ -6585,6 +6585,7 @@ export interface components {
         ExportItem: {
             readonly id: number;
             readonly submission_id: number | null;
+            readonly version_id: number | null;
             readonly student_name: string;
             readonly provider_user_id: string;
             readonly intended_total: string;

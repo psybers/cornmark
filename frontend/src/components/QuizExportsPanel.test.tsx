@@ -1,4 +1,5 @@
 import { render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -102,7 +103,7 @@ describe("QuizExportsPanel", () => {
     stubFetch({
       "/api/v1/courses/1/quizzes/7/exports/": { body: [] },
     });
-    render(<QuizExportsPanel courseId="1" quiz={makeQuiz()} canExport />);
+    render(<MemoryRouter><QuizExportsPanel courseId="1" quiz={makeQuiz()} canExport /></MemoryRouter>);
     expect(await screen.findByText(/Writes released totals to Quiz 1/)).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "Download responses CSV" }),
@@ -120,7 +121,7 @@ describe("QuizExportsPanel", () => {
     const quiz = makeQuiz({
       export: { released: false, results_revision: 0, destination: null },
     });
-    render(<QuizExportsPanel courseId="1" quiz={quiz} canExport />);
+    render(<MemoryRouter><QuizExportsPanel courseId="1" quiz={quiz} canExport /></MemoryRouter>);
     expect(
       await screen.findByText(/linked gradebook item/),
     ).toBeInTheDocument();
@@ -136,7 +137,7 @@ describe("QuizExportsPanel", () => {
     const requests = stubFetch({
       "/api/v1/courses/1/quizzes/7/exports/": { body: [BATCH] },
     });
-    render(<QuizExportsPanel courseId="1" quiz={makeQuiz()} canExport />);
+    render(<MemoryRouter><QuizExportsPanel courseId="1" quiz={makeQuiz()} canExport /></MemoryRouter>);
     const button = await screen.findByRole("button", {
       name: "Export grades to LMS",
     });
@@ -160,11 +161,52 @@ describe("QuizExportsPanel", () => {
       "/api/v1/courses/1/quizzes/7/exports/": { body: [BATCH] },
       "/api/v1/courses/1/quizzes/7/exports/11/": { body: BATCH_DETAIL },
     });
-    render(<QuizExportsPanel courseId="1" quiz={makeQuiz()} canExport />);
+    render(<MemoryRouter><QuizExportsPanel courseId="1" quiz={makeQuiz()} canExport /></MemoryRouter>);
     await userEvent.click(await screen.findByText(/Batch #11/));
     expect(await screen.findByText("Learner One")).toBeInTheDocument();
     expect(screen.getByText("10.00 pts")).toBeInTheDocument();
     expect(screen.getByText("accepted")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Learner One" })).toHaveAttribute(
+      "href",
+      "/courses/1/quizzes/7/grading?enrollment=4",
+    );
+    await userEvent.click(screen.getByRole("checkbox", { name: "Show only items needing action" }));
+    expect(screen.getByText("No failed, uncertain, or changed items in this export.")).toBeInTheDocument();
+  });
+
+  it("filters export outcomes to failed, uncertain, or changed items", async () => {
+    const detail = {
+      ...BATCH_DETAIL,
+      items: [
+        BATCH_DETAIL.items[0],
+        {
+          ...BATCH_DETAIL.items[0],
+          id: 2,
+          student_name: "Learner Two",
+          provider_user_id: "s2",
+          status: "failed",
+        },
+        {
+          ...BATCH_DETAIL.items[0],
+          id: 3,
+          student_name: "Learner Three",
+          provider_user_id: "s3",
+          needs_reexport: true,
+        },
+      ],
+    };
+    stubFetch({
+      "/api/v1/courses/1/quizzes/7/exports/": { body: [BATCH] },
+      "/api/v1/courses/1/quizzes/7/exports/11/": { body: detail },
+    });
+    render(<MemoryRouter><QuizExportsPanel courseId="1" quiz={makeQuiz()} canExport /></MemoryRouter>);
+    await userEvent.click(await screen.findByText(/Batch #11/));
+    expect(await screen.findByText("Learner One")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("checkbox", { name: "Show only items needing action" }));
+    expect(screen.queryByText("Learner One")).not.toBeInTheDocument();
+    expect(screen.getByText("Learner Two")).toBeInTheDocument();
+    expect(screen.getByText("Learner Three")).toBeInTheDocument();
+    expect(screen.getByText(/Showing 2 of 3 items; 2 need action/)).toBeInTheDocument();
   });
 
   it("flags accepted items whose grade changed after export", async () => {
@@ -178,7 +220,7 @@ describe("QuizExportsPanel", () => {
       "/api/v1/courses/1/quizzes/7/exports/": { body: [batch] },
       "/api/v1/courses/1/quizzes/7/exports/11/": { body: detail },
     });
-    render(<QuizExportsPanel courseId="1" quiz={makeQuiz()} canExport />);
+    render(<MemoryRouter><QuizExportsPanel courseId="1" quiz={makeQuiz()} canExport /></MemoryRouter>);
     expect(await screen.findByText(/1 need re-export/)).toBeInTheDocument();
     await userEvent.click(screen.getByText(/Batch #11/));
     expect(await screen.findByText("stale")).toBeInTheDocument();
@@ -206,7 +248,7 @@ describe("QuizExportsPanel", () => {
       "/api/v1/courses/1/quizzes/7/exports/11/reconcile/": { body: detail },
       "/api/v1/courses/1/quizzes/7/exports/11/retry/": { body: BATCH },
     });
-    render(<QuizExportsPanel courseId="1" quiz={makeQuiz()} canExport />);
+    render(<MemoryRouter><QuizExportsPanel courseId="1" quiz={makeQuiz()} canExport /></MemoryRouter>);
     await userEvent.click(await screen.findByText(/Batch #11/));
     expect(
       await screen.findByRole("button", { name: "Reconcile uncertain" }),
@@ -237,7 +279,7 @@ describe("QuizExportsPanel", () => {
       "/api/v1/courses/1/quizzes/7/exports/": { body: [BATCH] },
       "/api/v1/courses/1/quizzes/7/exports/11/": { body: detail },
     });
-    render(<QuizExportsPanel courseId="1" quiz={makeQuiz()} canExport />);
+    render(<MemoryRouter><QuizExportsPanel courseId="1" quiz={makeQuiz()} canExport /></MemoryRouter>);
     await userEvent.click(await screen.findByText(/Batch #11/));
     expect(await screen.findByText("Learner One")).toBeInTheDocument();
     expect(
@@ -257,7 +299,7 @@ describe("QuizExportsPanel", () => {
       "/api/v1/courses/1/quizzes/7/exports/": { body: [BATCH] },
       "/api/v1/courses/1/quizzes/7/exports/11/": { body: detail },
     });
-    render(<QuizExportsPanel courseId="1" quiz={makeQuiz()} canExport={false} />);
+    render(<MemoryRouter><QuizExportsPanel courseId="1" quiz={makeQuiz()} canExport={false} /></MemoryRouter>);
     expect(
       screen.queryByRole("button", { name: "Export grades to LMS" }),
     ).not.toBeInTheDocument();

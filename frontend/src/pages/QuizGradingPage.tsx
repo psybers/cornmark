@@ -64,6 +64,7 @@ export function QuizGradingPage() {
   const state = searchParams.get("state") ?? "all";
   const resultStatus = searchParams.get("result_status") ?? "all";
   const urlQuery = searchParams.get("q") ?? "";
+  const enrollmentFilter = Number(searchParams.get("enrollment") ?? "") || null;
   const sort = searchParams.get("sort") ?? "name_asc";
   const page = Math.max(1, Number(searchParams.get("page") ?? "1") || 1);
 
@@ -119,21 +120,24 @@ export function QuizGradingPage() {
       if (resultStatus === "complete") return row.grade_totals?.complete === true;
       return true;
     });
+    const enrollmentFiltered = enrollmentFilter
+      ? gradingFiltered.filter((row) => row.enrollment_id === enrollmentFilter)
+      : gradingFiltered;
     const normalizedQuery = query.trim().toLowerCase();
     const searched = normalizedQuery
-      ? gradingFiltered.filter((row) =>
+      ? enrollmentFiltered.filter((row) =>
           (row.student_name || `Learner #${row.enrollment_id}`)
             .toLowerCase()
             .includes(normalizedQuery),
         )
-      : gradingFiltered;
+      : enrollmentFiltered;
     return [...searched].sort((a, b) => {
       const aName = a.student_name || `Learner #${a.enrollment_id}`;
       const bName = b.student_name || `Learner #${b.enrollment_id}`;
       const diff = aName.localeCompare(bName);
       return (sort === "name_desc" ? -diff : diff) || a.enrollment_id - b.enrollment_id;
     });
-  }, [attempts, state, resultStatus, query, sort]);
+  }, [attempts, state, resultStatus, query, sort, enrollmentFilter]);
 
   const currentPage = Math.min(page, totalMatrixPages(rows.length));
   const pageRows = rows.slice(
@@ -212,7 +216,7 @@ export function QuizGradingPage() {
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
-              updateParams({ q: e.target.value, page: "1" });
+              updateParams({ q: e.target.value, page: "1", enrollment: "" });
             }}
           />
         </label>
@@ -257,7 +261,17 @@ export function QuizGradingPage() {
         </label>
         <p role="status" className="pb-1 text-sm text-slate-600">
           Showing {rows.length} of {(attempts ?? []).length} attempts.
+          {enrollmentFilter ? " Exact student link applied." : ""}
         </p>
+        {enrollmentFilter ? (
+          <button
+            type="button"
+            className="pb-1 text-sm font-medium text-sky-700 underline underline-offset-2"
+            onClick={() => updateParams({ enrollment: "", page: "1" })}
+          >
+            Clear exact student filter
+          </button>
+        ) : null}
       </div>
 
       {rows.length === 0 || leafQuestions.length === 0 ? (
