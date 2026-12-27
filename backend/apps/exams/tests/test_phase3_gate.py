@@ -2,7 +2,7 @@
 
 One end-to-end pass through the documented instructor workflow with the
 required edge-case fixtures: two batches, an incomplete (non-divisible)
-batch rejection, a repeated upload, duplicate roster names, a
+batch correction hold, a repeated upload, duplicate roster names, a
 leading-zero institutional ID, a missing institutional ID, and
 incorrect/ambiguous/unresolved OCR suggestions resolved manually.
 Deterministic stub OCR is used here; real-engine smoke/evaluation is
@@ -177,7 +177,7 @@ def test_phase3_gate_end_to_end_scenario(
     client.force_login(instructor)
     base = _base(course, assignment)
 
-    # --- Ingestion: two batches, incomplete rejection, repeated upload ---
+    # --- Ingestion: two batches, incomplete-scan correction hold, repeated upload ---
     batch_a, created_a = services.create_scan_batch(
         template=template, actor=instructor, pdf_bytes=SCAN_A, filename="a.pdf"
     )
@@ -187,9 +187,24 @@ def test_phase3_gate_end_to_end_scenario(
         template=template, actor=instructor, pdf_bytes=SCAN_A, filename="a-copy.pdf"
     )
     assert not created_a2 and batch_a2.pk == batch_a.pk
-    # Incomplete packet: 5 pages is not a multiple of the 3-page template.
-    with pytest.raises(services.TemplateError):
-        services.create_scan_batch(template=template, actor=instructor, pdf_bytes=SCAN_ODD)
+    # Incomplete scan: 5 pages is not a multiple of the 3-page template.
+    # ADR 0146 stores it in correction hold rather than rejecting bytes
+    # staff can repair; an invalid layout that still leaves incomplete
+    # packets is rejected and no split item is created.
+    odd_batch, odd_created = services.create_scan_batch(
+        template=template, actor=instructor, pdf_bytes=SCAN_ODD
+    )
+    assert odd_created and odd_batch.page_correction_hold
+    with pytest.raises(services.TemplateError, match="positive multiple"):
+        services.reorder_batch_pages(
+            batch=odd_batch,
+            actor=instructor,
+            new_page_order=[0, 1, 2, 3, 4],
+            ignored_pages=[4],
+            expected_page_order_version=1,
+        )
+    assert not JobItem.objects.filter(key=str(odd_batch.pk)).exists()
+    services.delete_scan_batch(batch=odd_batch, actor=instructor)
     batch_b, _ = services.create_scan_batch(
         template=template, actor=instructor, pdf_bytes=SCAN_B, filename="b.pdf"
     )

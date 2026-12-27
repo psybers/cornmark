@@ -962,11 +962,8 @@ def set_batch_version(*, batch: ScanBatch, version: TemplateVersion, actor: Any)
     revision = version.current_revision
     if revision is None:
         raise TemplateError("Template version has no current revision.")
-    if batch.page_count % revision.page_count != 0:
-        raise TemplateError(
-            f"Batch has {batch.page_count} pages, which is not a multiple of the "
-            f"version's {revision.page_count} pages; incomplete packets are rejected."
-        )
+    effective_count = len(batch.effective_page_order())
+    page_correction_hold = effective_count == 0 or effective_count % revision.page_count != 0
     if ScanBatch.objects.filter(version=version, sha256=batch.sha256).exclude(pk=batch.pk).exists():
         raise TemplateError("An identical batch already exists for this version.")
     detection = dict(batch.version_detection or {})
@@ -982,6 +979,7 @@ def set_batch_version(*, batch: ScanBatch, version: TemplateVersion, actor: Any)
     batch.packet_size = revision.page_count
     batch.split_revision = revision
     batch.version_hold = False
+    batch.page_correction_hold = page_correction_hold
     batch.version_detection = detection
     batch.save(
         update_fields=[
@@ -989,6 +987,7 @@ def set_batch_version(*, batch: ScanBatch, version: TemplateVersion, actor: Any)
             "packet_size",
             "split_revision",
             "version_hold",
+            "page_correction_hold",
             "version_detection",
         ]
     )
@@ -1292,11 +1291,13 @@ def create_scan_batch(
     detection cannot pick one version (ADR 0082). Returns
     ``(batch, created)``; ``created=False`` means an identical upload
     already exists and is returned unchanged — re-uploads never
-    duplicate batches or packets. Non-divisible batches are rejected
-    once a version is known; ``hold_on_version_mismatch`` lets an
-    upload-time *detected* version fall back to the held flow instead
-    of rejecting when its packet size does not divide the scan. Held
-    batches validate divisibility when ``set_batch_version`` pins one.
+    duplicate batches or packets. Non-divisible batches are stored with
+    ``page_correction_hold`` once a version is known so staff can remove
+    or reorder source pages explicitly (ADR 0146);
+    ``hold_on_version_mismatch`` preserves the ADR 0082 version hold for
+    an upload-time *detected* version whose packet size does not divide
+    the scan. Version-held batches evaluate divisibility when
+    ``set_batch_version`` pins one.
     """
     # Serialize with exam deletion using the parent/child lock hierarchy
     # (assignment before template) also used by delete_exam_template. The
@@ -1323,6 +1324,7 @@ def create_scan_batch(
 
     packet_size: int | None = None
     split_revision: TemplateRevision | None = None
+    page_correction_hold = False
     if not hold_for_version:
         if resolved_version is None or resolved_version.template_id != template.pk:
             raise TemplateError("Scan batch requires a template version of this exam.")
@@ -1330,33 +1332,32 @@ def create_scan_batch(
         packet_size = current_revision.page_count if current_revision else 0
         if packet_size <= 0:
             raise TemplateError("Template version has no current revision.")
+        split_revision = current_revision
         if page_count % packet_size != 0:
-            detail = (
-                f"Batch has {page_count} pages, which is not a multiple of the "
-                f"version's {packet_size} pages; incomplete packets are rejected."
-            )
-            if not hold_on_version_mismatch:
-                raise TemplateError(detail)
-            detection = dict(version_detection or {})
-            detection.update(
-                {
-                    "status": "incompatible",
-                    "version_id": resolved_version.pk,
-                    "label": resolved_version.label,
-                    "detail": (
-                        f"Detected version {resolved_version.label}, but the batch has "
-                        f"{page_count} pages, which is not a multiple of the version's "
-                        f"{packet_size} pages."
-                    ),
-                }
-            )
-            version_detection = detection
-            hold_for_version = True
-            resolved_version = None
-            packet_size = None
-            split_revision = None
-        else:
-            split_revision = current_revision
+            if hold_on_version_mismatch:
+                detection = dict(version_detection or {})
+                detection.update(
+                    {
+                        "status": "incompatible",
+                        "version_id": resolved_version.pk,
+                        "label": resolved_version.label,
+                        "detail": (
+                            f"Detected version {resolved_version.label}, but the batch has "
+                            f"{page_count} pages, which is not a multiple of the version's "
+                            f"{packet_size} pages."
+                        ),
+                    }
+                )
+                version_detection = detection
+                hold_for_version = True
+                resolved_version = None
+                packet_size = None
+                split_revision = None
+            else:
+                # Extra scanner pages are correctable in the batch-layout
+                # editor. Hold the upload before splitting rather than
+                # rejecting bytes staff can repair (ADR 0146).
+                page_correction_hold = True
     try:
         page_dimensions = template_page_dimensions(pdf_bytes)
     except Exception as exc:
@@ -1369,6 +1370,20 @@ def create_scan_batch(
         existing = ScanBatch.objects.filter(
             template=template, sha256=digest, version_hold=True
         ).first()
+        if existing is None:
+            # An incompatible detected version is initially held without a
+            # version row, but staff may subsequently confirm that same
+            # version and move the scan into page-correction hold. A later
+            # upload of the identical bytes follows the detection path
+            # again; recognize the already-confirmed scan for that detected
+            # version rather than creating a duplicate held batch. This
+            # does not broaden the deliberate per-version dedup contract
+            # for scans explicitly assigned to different versions.
+            detected_id = (version_detection or {}).get("version_id")
+            if isinstance(detected_id, int) and not isinstance(detected_id, bool):
+                existing = ScanBatch.objects.filter(
+                    template=template, sha256=digest, version_id=detected_id
+                ).first()
     else:
         existing = ScanBatch.objects.filter(version=resolved_version, sha256=digest).first()
     if existing is not None:
@@ -1389,6 +1404,7 @@ def create_scan_batch(
         packet_size=packet_size,
         split_revision=split_revision,
         version_hold=hold_for_version,
+        page_correction_hold=page_correction_hold,
         version_detection=version_detection or {},
     )
     # A new batch reopens match verification and invalidates any review
@@ -1410,6 +1426,7 @@ def _batch_split_item_keys(course: Any, lms_connection: Any) -> list[str]:
             template__assignment__course=course,
             status=BatchStatus.QUEUED,
             version_hold=False,
+            page_correction_hold=False,
         ).values_list("pk", flat=True)
     ]
 
@@ -1456,6 +1473,8 @@ def enqueue_batch_split(batch: ScanBatch, *, actor: Any) -> Job:
     """
     if batch.version_hold:
         raise TemplateError("Batch is waiting for a version selection.")
+    if batch.page_correction_hold:
+        raise TemplateError("Batch is waiting for page-layout correction.")
     course = batch.template.assignment.course
     # Each attempt runs in one transaction so a freshly created job's
     # resolver items, the ensured batch item, and the post-commit
@@ -1503,7 +1522,12 @@ def split_scan_batch(item: JobItem, job: Job) -> None:
             .filter(pk=batch_id)
             .first()
         )
-        if batch is None or batch.status == BatchStatus.READY or batch.version_hold:
+        if (
+            batch is None
+            or batch.status == BatchStatus.READY
+            or batch.version_hold
+            or batch.page_correction_hold
+        ):
             return
         template = batch.template
         # packet_size is pinned at upload; the fallback covers rows
@@ -1515,6 +1539,15 @@ def split_scan_batch(item: JobItem, job: Job) -> None:
         if packet_size <= 0:
             batch.status = BatchStatus.FAILED
             batch.error = "Batch has no pinned packet size and the template has no revision."
+            batch.save(update_fields=["status", "error"])
+            return
+        effective_count = len(batch.effective_page_order())
+        if effective_count == 0 or effective_count % packet_size != 0:
+            batch.status = BatchStatus.FAILED
+            batch.error = (
+                f"Batch layout has {effective_count} included pages, which is not a "
+                f"positive multiple of the packet size ({packet_size})."
+            )
             batch.save(update_fields=["status", "error"])
             return
         batch.status = BatchStatus.PROCESSING
@@ -1607,6 +1640,65 @@ def _validate_page_order(batch: ScanBatch, page_order: Any) -> list[int]:
     return list(page_order)
 
 
+def _validate_ignored_pages(batch: ScanBatch, ignored_pages: Any) -> list[int]:
+    """Validate the explicit source-page exclusion list (ADR 0146)."""
+    if (
+        not isinstance(ignored_pages, list)
+        or any(not isinstance(p, int) or isinstance(p, bool) for p in ignored_pages)
+        or len(set(ignored_pages)) != len(ignored_pages)
+        or any(p < 0 or p >= batch.page_count for p in ignored_pages)
+    ):
+        raise TemplateError("ignored_pages must be unique batch page indices.")
+    return list(ignored_pages)
+
+
+def _validate_page_layout(
+    batch: ScanBatch, page_order: Any, ignored_pages: Any
+) -> tuple[list[int], list[int], list[int]]:
+    """Validate a full batch layout; return ``(full, ignored, included)``.
+
+    ``page_order`` always covers every source page exactly once. Ignored
+    pages remain in that full order for provenance/interleaving but are
+    omitted from the effective order that is chunked into packets.
+    """
+    full_order = _validate_page_order(batch, page_order)
+    ignored = _validate_ignored_pages(batch, ignored_pages)
+    ignored_set = set(ignored)
+    included = [p for p in full_order if p not in ignored_set]
+    packet_size = batch.packet_size or _packet_size(batch)
+    if packet_size <= 0:
+        raise TemplateError("Batch has no packet size to split against.")
+    if not included or len(included) % packet_size != 0:
+        raise TemplateError(
+            f"After ignoring {len(ignored)} page{'s' if len(ignored) != 1 else ''}, "
+            f"{len(included)} page{'s' if len(included) != 1 else ''} remain, which is not a "
+            f"positive multiple of the packet size ({packet_size}). Adjust the layout so "
+            "only complete fixed-size packets remain."
+        )
+    return full_order, ignored, included
+
+
+def _full_order_preserving_ignored(batch: ScanBatch, new_included_order: list[int]) -> list[int]:
+    """Merge a new included sequence into the batch's full page order.
+
+    Ignored pages keep their current interleaving positions. Every
+    non-ignored slot is filled from ``new_included_order`` in sequence;
+    callers must supply a permutation of the current effective order.
+    """
+    ignored = {int(p) for p in (batch.ignored_pages or [])}
+    current_full = [int(p) for p in (batch.page_order or list(range(batch.page_count)))]
+    if sorted(new_included_order) != sorted(batch.effective_page_order()):
+        raise TemplateError("The included page order must contain the same included pages.")
+    remaining = iter(new_included_order)
+    merged: list[int] = []
+    for page in current_full:
+        if page in ignored:
+            merged.append(page)
+        else:
+            merged.append(next(remaining))
+    return merged
+
+
 def _invalidate_rewritten_packet(*, packet: ExamPacket, actor: Any, now: str) -> None:
     """Drop evidence derived from a rewritten packet's old bytes.
 
@@ -1668,22 +1760,33 @@ def _invalidate_rewritten_packet(*, packet: ExamPacket, actor: Any, now: str) ->
         )
 
 
-def _apply_page_order(*, batch: ScanBatch, new_order: list[int], actor: Any) -> ScanBatch:
-    """Chunk ``new_order`` into fixed-size packets and regenerate PDFs.
+def _apply_page_order(
+    *,
+    batch: ScanBatch,
+    new_order: list[int],
+    actor: Any,
+    ignored_pages: list[int] | None = None,
+    expected_page_order_version: int | None = None,
+) -> ScanBatch:
+    """Chunk a validated batch layout into fixed packets and regenerate PDFs.
 
-    Only packets whose ``page_map`` actually changed are rewritten;
-    unchanged packets keep their content-addressed object keys. Every
-    changed packet gets an append-only history entry, and the batch
-    records the prior effective order in ``page_order_history``.
-    Rewritten packets have their stale OCR evidence dropped and their
-    active submission-file snapshots re-pointed at the new bytes; when
-    a confirmed packet's content changes, the assignment's
-    ``grading_revision`` bumps so review/export snapshots invalidate.
+    ``new_order`` is the full permutation of source pages; ``ignored_pages``
+    are preserved in that order but omitted before fixed-size chunking
+    (ADR 0146). Only packets whose ``page_map`` actually changed are
+    rewritten; unchanged packets keep their content-addressed object keys.
+    Surplus unconfirmed packets removed by a smaller effective page count
+    are deleted inside the same transaction, while confirmed/active work
+    blocks the save. Every changed packet gets an append-only history entry,
+    and the batch records the prior full layout in ``page_order_history``.
     """
-    packet_size = _packet_size(batch)
-    if packet_size <= 0:
-        raise TemplateError("Batch has no packet size to reorder against.")
-    orders = _chunk_orders(new_order, packet_size)
+    ignored_input = (
+        list(ignored_pages) if ignored_pages is not None else list(batch.ignored_pages or [])
+    )
+    new_order, ignored_input, included_order = _validate_page_layout(
+        batch, new_order, ignored_input
+    )
+    packet_size = batch.packet_size or _packet_size(batch)
+    orders = _chunk_orders(included_order, packet_size)
     pdf_bytes = default_store.open(batch.object_key).read()
     packet_datas = extract_packet_pdfs(pdf_bytes, orders)
     if len(packet_datas) != len(orders):
@@ -1694,13 +1797,16 @@ def _apply_page_order(*, batch: ScanBatch, new_order: list[int], actor: Any) -> 
     now = timezone.now().isoformat()
     packets_rewritten = False
     confirmed_rewritten = False
-    expected_version = batch.page_order_version
+    expected_version = (
+        expected_page_order_version
+        if expected_page_order_version is not None
+        else batch.page_order_version
+    )
     with transaction.atomic():
-        # Lock the batch row first and CAS on page_order_version: the
-        # caller computed ``new_order`` (or spliced it from the
-        # effective order) before this lock, so a concurrent reorder
-        # that already committed must conflict rather than be silently
-        # reverted with its history entry dropped.
+        # Lock the batch row first and CAS on page_order_version: staged
+        # batch-editor saves may be computed long after the detail load,
+        # so a concurrent committed layout must conflict rather than be
+        # silently overwritten with its history entry dropped.
         locked_batch = ScanBatch.objects.select_for_update().get(pk=batch.pk)
         if locked_batch.page_order_version != expected_version:
             raise ConflictError(
@@ -1714,6 +1820,23 @@ def _apply_page_order(*, batch: ScanBatch, new_order: list[int], actor: Any) -> 
         existing = {
             p.packet_index: p for p in ExamPacket.objects.select_for_update().filter(batch=batch)
         }
+        surplus = [p for index, p in existing.items() if index >= len(orders)]
+        if surplus:
+            surplus_ids = [p.pk for p in surplus]
+            active_work = SubmissionVersion.objects.filter(
+                exam_packet_id__in=surplus_ids, superseded=False
+            ).exists()
+            if any(p.status == PacketStatus.CONFIRMED for p in surplus) or active_work:
+                raise TemplateError(
+                    "This correction removes packets that are confirmed or have active "
+                    "submission work. Unconfirm those packets before saving the layout."
+                )
+            for surplus_packet in surplus:
+                # Candidate packets are derived state. Their OCR and grouping
+                # rows cascade with the packet; the batch layout history below
+                # remains the audit record for why the packet count changed.
+                surplus_packet.delete()
+            packets_rewritten = True
         rewritten_packets: list[ExamPacket] = []
         for packet_index, (order, data) in enumerate(zip(orders, packet_datas, strict=True)):
             digest = hashlib.sha256(data).hexdigest()
@@ -1772,16 +1895,25 @@ def _apply_page_order(*, batch: ScanBatch, new_order: list[int], actor: Any) -> 
         history = list(batch.page_order_history or [])
         history.append(
             {
-                "page_order": batch.effective_page_order(),
+                "page_order": [int(p) for p in (batch.page_order or list(range(batch.page_count)))],
+                "ignored_pages": list(batch.ignored_pages or []),
                 "page_order_version": batch.page_order_version,
                 "by": getattr(actor, "pk", None),
                 "at": now,
             }
         )
         batch.page_order = new_order
+        batch.ignored_pages = ignored_input
         batch.page_order_history = history
         batch.page_order_version += 1
-        batch.save(update_fields=["page_order", "page_order_history", "page_order_version"])
+        batch.save(
+            update_fields=[
+                "page_order",
+                "ignored_pages",
+                "page_order_history",
+                "page_order_version",
+            ]
+        )
         if confirmed_rewritten:
             # A confirmed packet's bytes changed — an attempt-content
             # change that must invalidate review approval/export
@@ -1813,9 +1945,9 @@ def _apply_page_order(*, batch: ScanBatch, new_order: list[int], actor: Any) -> 
         except Exception:
             logger.exception("OCR enqueue failed for reordered batch %s", batch.pk)
     # The batch's page_order_version is material in every enhanced
-    # batch-page render key, so any reorder — even one that left every
-    # packet PDF untouched — invalidates those entries. Plain keys are
-    # unaffected and the resolver skips already-cached pages.
+    # batch-page render key, so any layout correction — even one that left
+    # every packet PDF untouched — invalidates those entries. Plain keys
+    # are unaffected and the resolver skips already-cached pages.
     try:
         enqueue_page_warm(batch.template.assignment, actor=actor)
     except Exception:
@@ -1823,29 +1955,142 @@ def _apply_page_order(*, batch: ScanBatch, new_order: list[int], actor: Any) -> 
     return batch
 
 
-def reorder_batch_pages(*, batch: ScanBatch, actor: Any, new_page_order: Any) -> ScanBatch:
-    """Correct the batch's page order — including packet boundaries.
+def _save_layout_and_enqueue_split(
+    *,
+    batch: ScanBatch,
+    new_order: list[int],
+    ignored_pages: list[int],
+    actor: Any,
+    expected_page_order_version: int | None,
+) -> ScanBatch:
+    """Commit a valid pre-split layout and enqueue the normal split job.
 
-    ``new_page_order`` must be a permutation of ``range(page_count)``.
-    Packets are re-chunked at the fixed template page count, so moving a
-    page across a chunk boundary corrects mis-split scans while every
-    packet keeps exactly the template page count and ``page_map`` keeps
-    full source provenance. The original scan bytes are never modified.
+    The layout update, hold/status transition, job/item creation, and
+    post-commit dispatch intent share one outer transaction: a worker
+    cannot observe the batch before its corrected order is committed,
+    and a failed enqueue rolls the layout back rather than stranding a
+    corrected batch with no processing intent.
+    """
+    with transaction.atomic():
+        locked = ScanBatch.objects.select_for_update().get(pk=batch.pk)
+        expected = (
+            expected_page_order_version
+            if expected_page_order_version is not None
+            else batch.page_order_version
+        )
+        if locked.page_order_version != expected:
+            raise ConflictError(
+                "The batch's page order changed since it was loaded; reload and retry."
+            )
+        if locked.version_hold:
+            raise TemplateError("Choose the batch version before correcting its page layout.")
+        if locked.packets.exists():
+            raise TemplateError("Batch already has packets; reload and correct the split batch.")
+        if not locked.page_correction_hold and locked.status != BatchStatus.FAILED:
+            raise TemplateError(
+                "Only a correction-needed or failed pre-split batch can be queued this way."
+            )
+        full_order, ignored, _included = _validate_page_layout(locked, new_order, ignored_pages)
+        now = timezone.now().isoformat()
+        history = list(locked.page_order_history or [])
+        history.append(
+            {
+                "page_order": [
+                    int(p) for p in (locked.page_order or list(range(locked.page_count)))
+                ],
+                "ignored_pages": list(locked.ignored_pages or []),
+                "page_order_version": locked.page_order_version,
+                "by": getattr(actor, "pk", None),
+                "at": now,
+            }
+        )
+        locked.page_order = full_order
+        locked.ignored_pages = ignored
+        locked.page_order_history = history
+        locked.page_order_version += 1
+        locked.page_correction_hold = False
+        locked.status = BatchStatus.QUEUED
+        locked.error = ""
+        locked.save(
+            update_fields=[
+                "page_order",
+                "ignored_pages",
+                "page_order_history",
+                "page_order_version",
+                "page_correction_hold",
+                "status",
+                "error",
+            ]
+        )
+        job = enqueue_batch_split(locked, actor=actor)
+        locked.job = job
+        return locked
+
+
+def reorder_batch_pages(
+    *,
+    batch: ScanBatch,
+    actor: Any,
+    new_page_order: Any,
+    ignored_pages: Any = None,
+    expected_page_order_version: int | None = None,
+) -> ScanBatch:
+    """Correct a batch's page layout — including boundaries and ignored pages.
+
+    ``new_page_order`` must be a permutation of ``range(page_count)``;
+    ``ignored_pages`` names source pages omitted before fixed-size
+    re-chunking (ADR 0146). Ready batches are re-split synchronously
+    through the established reorder path. Correction-held or failed
+    pre-split batches instead commit the valid layout atomically with
+    enqueueing their normal asynchronous split. The original scan bytes
+    are never modified.
     """
     batch.refresh_from_db()
+    if batch.version_hold:
+        raise TemplateError("Choose the batch version before correcting its page layout.")
+    if (
+        expected_page_order_version is not None
+        and batch.page_order_version != expected_page_order_version
+    ):
+        raise ConflictError("The batch's page order changed since it was loaded; reload and retry.")
+    ignored_input = ignored_pages if ignored_pages is not None else list(batch.ignored_pages or [])
+    pre_split = batch.page_correction_hold or (
+        batch.status == BatchStatus.FAILED and not batch.packets.exists()
+    )
+    if pre_split:
+        # Validation happens inside the row-locked helper so the checked
+        # packet size and committed layout cannot diverge.
+        if not isinstance(new_page_order, list):
+            raise TemplateError("page_order must be a permutation of the batch's page indices.")
+        return _save_layout_and_enqueue_split(
+            batch=batch,
+            new_order=new_page_order,
+            ignored_pages=ignored_input,
+            actor=actor,
+            expected_page_order_version=expected_page_order_version,
+        )
     if batch.status != BatchStatus.READY:
         raise TemplateError("Only a processed (ready) batch can be reordered.")
-    order = _validate_page_order(batch, new_page_order)
-    return _apply_page_order(batch=batch, new_order=order, actor=actor)
+    order, ignored, _included = _validate_page_layout(batch, new_page_order, ignored_input)
+    current_full = [int(p) for p in (batch.page_order or list(range(batch.page_count)))]
+    if order == current_full and ignored == list(batch.ignored_pages or []):
+        return batch
+    return _apply_page_order(
+        batch=batch,
+        new_order=order,
+        ignored_pages=ignored,
+        actor=actor,
+        expected_page_order_version=expected_page_order_version,
+    )
 
 
 def reorder_packet_pages(*, packet: ExamPacket, actor: Any, new_page_map: Any) -> ExamPacket:
     """Permute one packet's page order (in-packet reorder only).
 
-    Implemented as a constrained batch-order edit: the packet's slice of
-    the batch ``page_order`` is replaced by the permutation, so packet
-    membership stays fixed. For boundary correction use
-    ``reorder_batch_pages``.
+    Implemented as a constrained batch-layout edit: the packet's slice of
+    the effective included order is replaced by the permutation, then
+    merged back around any ignored pages, so packet membership stays
+    fixed. For boundary correction use ``reorder_batch_pages``.
     """
     if (
         not isinstance(new_page_map, list)
@@ -1857,13 +2102,20 @@ def reorder_packet_pages(*, packet: ExamPacket, actor: Any, new_page_map: Any) -
         raise TemplateError("page_map must be a permutation of the current pages.")
     batch = packet.batch
     packet_size = _packet_size(batch)
-    order = batch.effective_page_order()
+    included_order = batch.effective_page_order()
     start = packet.packet_index * packet_size
     end = start + packet_size
-    if order[start:end] != packet.page_map:
+    if included_order[start:end] != packet.page_map:
         raise TemplateError("Packet page map is inconsistent with the batch order.")
-    new_order = order[:start] + list(new_page_map) + order[end:]
-    _apply_page_order(batch=batch, new_order=new_order, actor=actor)
+    new_included = included_order[:start] + list(new_page_map) + included_order[end:]
+    new_order = _full_order_preserving_ignored(batch, new_included)
+    _apply_page_order(
+        batch=batch,
+        new_order=new_order,
+        ignored_pages=list(batch.ignored_pages or []),
+        actor=actor,
+        expected_page_order_version=batch.page_order_version,
+    )
     packet.refresh_from_db()
     return packet
 
@@ -2468,6 +2720,24 @@ def ocr_match_packet(item: JobItem, job: Job) -> None:
 register_job_kind(KIND_OCR_MATCH, ocr_match_packet, item_keys=_ocr_item_keys, queue="heavy")
 
 
+def expected_batch_packet_count(batch: ScanBatch) -> int | None:
+    """Complete packet count expected from the batch's effective layout.
+
+    ``None`` means the pinned/effective layout cannot form complete
+    packets (or no packet size is available), so failed-batch recovery
+    accounting must treat the batch as unresolved rather than comparing
+    against a misleading raw-page floor.
+    """
+    packet_size = batch.packet_size or 0
+    if packet_size <= 0:
+        revision = batch.split_revision or batch_current_revision(batch)
+        packet_size = revision.page_count if revision else 0
+    effective_count = len(batch.effective_page_order())
+    if packet_size <= 0 or effective_count <= 0 or effective_count % packet_size != 0:
+        return None
+    return effective_count // packet_size
+
+
 def unresolved_batch_blockers(*, assignment: Assignment) -> list[dict[str, Any]]:
     """Batches whose scans have not yet resolved into packets.
 
@@ -2494,17 +2764,14 @@ def unresolved_batch_blockers(*, assignment: Assignment) -> list[dict[str, Any]]
     # A failed split leaves its scans unresolved — packets are written
     # individually, so a mid-split failure can leave a partial set.
     # Block until the batch's packet count reaches the expected
-    # page_count/packet_size total (successful retry) or the batch is
-    # otherwise resolved.
+    # effective-page/packet-size total (successful retry) or the batch
+    # is otherwise resolved. Explicitly ignored pages are not expected
+    # packets (ADR 0146); an invalid nonzero remainder always blocks.
     failed_batches = ScanBatch.objects.filter(
         template__assignment=assignment, status=BatchStatus.FAILED
     ).order_by("pk")
     for batch in failed_batches:
-        packet_size = batch.packet_size or 0
-        if packet_size <= 0:
-            revision = batch.split_revision or batch_current_revision(batch)
-            packet_size = revision.page_count if revision else 0
-        expected = batch.page_count // packet_size if packet_size > 0 else None
+        expected = expected_batch_packet_count(batch)
         actual = batch.packets.count()
         if expected is not None and actual >= expected:
             continue

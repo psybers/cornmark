@@ -1053,9 +1053,11 @@ export type ScanBatch = {
   version: number | null;
   version_label: string | null;
   version_hold: boolean;
+  page_correction_hold: boolean;
   version_detection: ScanBatchVersionDetection;
   original_filename: string;
   page_count: number;
+  ignored_page_count: number;
   status: string;
   error: string;
   created_at: string;
@@ -1075,7 +1077,9 @@ export type ExamPacket = {
 
 export type ScanBatchDetail = ScanBatch & {
   packets: ExamPacket[];
+  packet_size: number | null;
   page_order: number[];
+  ignored_pages: number[];
   page_order_history: unknown[];
   page_order_version: number;
 };
@@ -1153,15 +1157,27 @@ export function reorderPacketPages(
   );
 }
 
-export function reorderBatchPages(
+/** Save a staged whole-batch layout: full source order plus explicit ignored pages. */
+export function saveScanBatchPageLayout(
   courseId: string,
   assignmentId: number,
   batchId: number,
-  pageOrder: number[],
+  input: {
+    pageOrder: number[];
+    ignoredPages: number[];
+    expectedPageOrderVersion: number;
+  },
 ): Promise<ScanBatchDetail> {
   return apiFetch<ScanBatchDetail>(
     `${batchBase(courseId, assignmentId)}/${batchId}/page-order/`,
-    { method: "PUT", body: JSON.stringify({ page_order: pageOrder }) },
+    {
+      method: "PUT",
+      body: JSON.stringify({
+        page_order: input.pageOrder,
+        ignored_pages: input.ignoredPages,
+        expected_page_order_version: input.expectedPageOrderVersion,
+      }),
+    },
   );
 }
 
@@ -1172,10 +1188,19 @@ export function batchPageImageUrl(
   batchId: number,
   page: number,
   ink: InkVariant = "",
+  pageOrderVersion?: number,
 ): string {
   const base = `${batchBase(courseId, assignmentId)}/${batchId}/pages/${page}/render/`;
   const raw = ink ? `${base}?ink=${ink}` : base;
-  return withObserverParam(raw);
+  // Enhanced renders align through the batch layout, while the render
+  // endpoint is immutable-cacheable. Include the layout version when a
+  // caller displays correction state so a saved reorder/re-split cannot
+  // reuse a stale browser-cached alignment.
+  const versioned =
+    pageOrderVersion === undefined
+      ? raw
+      : `${raw}${raw.includes("?") ? "&" : "?"}v=${pageOrderVersion}`;
+  return withObserverParam(versioned);
 }
 
 /** Same-origin URL for a rendered packet page (session cookie auth).

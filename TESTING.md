@@ -60,8 +60,8 @@ Email notification tests (ADR 0095) assert on Django's locmem `mail.outbox` with
 
 ### Exams and matching
 
-- Split by template page count, preserve blank pages and source-page order, reject non-divisible batches, and never carry leftovers across batches.
-- Preview/correct packet boundaries with fixed size and retain source provenance across batches/reprocessing.
+- Split by the pinned template packet size, preserve blank pages and source-page provenance, hold page-count-incompatible uploads for explicit correction, reject layouts whose included pages cannot form complete packets, and never carry leftovers across batches.
+- Preview/correct packet boundaries with fixed size, stage multi-page reorder/ignore corrections with explicit save and stale-version conflict handling, and retain source provenance across batches/reprocessing.
 - Validate normalized identity regions and rotation/alignment previews. Confirm all-candidate visibility, including already verified and unmatched packets.
 - Wrong OCR, duplicate names/IDs, conflicting name/ID evidence, absent identifiers, manual fallback, manual override, and bulk-confirm revision conflicts.
 - Transactional student assignment and duplicate-student collision handling. Unverified packets stay out of grading.

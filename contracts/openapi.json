@@ -45183,6 +45183,16 @@
                         "items": {
                             "type": "integer"
                         }
+                    },
+                    "ignored_pages": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        }
+                    },
+                    "expected_page_order_version": {
+                        "type": "integer",
+                        "minimum": 1
                     }
                 },
                 "required": [
@@ -58843,6 +58853,10 @@
                         "type": "boolean",
                         "readOnly": true
                     },
+                    "page_correction_hold": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
                     "version_detection": {
                         "readOnly": true
                     },
@@ -58851,6 +58865,10 @@
                         "readOnly": true
                     },
                     "page_count": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "ignored_page_count": {
                         "type": "integer",
                         "readOnly": true
                     },
@@ -58880,9 +58898,11 @@
                     "created_at",
                     "error",
                     "id",
+                    "ignored_page_count",
                     "job_id",
                     "original_filename",
                     "packet_count",
+                    "page_correction_hold",
                     "page_count",
                     "status",
                     "version",
@@ -58921,6 +58941,10 @@
                         "type": "boolean",
                         "readOnly": true
                     },
+                    "page_correction_hold": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
                     "version_detection": {
                         "readOnly": true
                     },
@@ -58936,6 +58960,10 @@
                         "type": "integer",
                         "readOnly": true,
                         "nullable": true
+                    },
+                    "ignored_page_count": {
+                        "type": "integer",
+                        "readOnly": true
                     },
                     "status": {
                         "enum": [
@@ -58954,6 +58982,9 @@
                         "readOnly": true
                     },
                     "page_order": {
+                        "readOnly": true
+                    },
+                    "ignored_pages": {
                         "readOnly": true
                     },
                     "page_order_history": {
@@ -58980,11 +59011,14 @@
                     "created_at",
                     "error",
                     "id",
+                    "ignored_page_count",
+                    "ignored_pages",
                     "job_id",
                     "original_filename",
                     "packet_count",
                     "packet_size",
                     "packets",
+                    "page_correction_hold",
                     "page_count",
                     "page_order",
                     "page_order_history",

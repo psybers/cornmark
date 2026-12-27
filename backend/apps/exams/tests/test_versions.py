@@ -578,7 +578,7 @@ def test_held_scan_batch_dedupes_per_template(template: ExamTemplate, instructor
     assert second.version_detection == {"status": "ambiguous"}
 
 
-def test_held_scan_batch_validates_version_fit_on_choice(
+def test_held_scan_batch_enters_page_correction_on_incompatible_version_choice(
     template: ExamTemplate, instructor: User
 ) -> None:
     batch, _created = services.create_scan_batch(
@@ -588,8 +588,12 @@ def test_held_scan_batch_validates_version_fit_on_choice(
         hold_for_version=True,
         version_detection={"status": "ambiguous"},
     )
-    with pytest.raises(services.TemplateError, match="not a multiple"):
-        services.set_batch_version(batch=batch, version=_version(template), actor=instructor)
+    batch = services.set_batch_version(batch=batch, version=_version(template), actor=instructor)
+    assert batch.version_hold is False
+    assert batch.page_correction_hold is True
+    assert batch.packet_size == 3
+    with pytest.raises(services.TemplateError, match="page-layout correction"):
+        services.enqueue_batch_split(batch, actor=instructor)
 
 
 def test_detected_version_mismatch_holds_when_allowed(
@@ -627,13 +631,65 @@ def test_detected_version_mismatch_holds_when_allowed(
     assert batch.version_detection["version_id"] == version_b.pk
     assert "not a multiple" in batch.version_detection["detail"]
 
-    with pytest.raises(services.TemplateError, match="not a multiple"):
-        services.create_scan_batch(
-            template=template,
-            actor=instructor,
-            pdf_bytes=PDF_BYTES,
-            version=version_b,
-        )
+    explicit, created_explicit = services.create_scan_batch(
+        template=template,
+        actor=instructor,
+        pdf_bytes=PDF_BYTES,
+        version=version_b,
+    )
+    assert created_explicit
+    assert explicit.version_id == version_b.pk
+    assert explicit.version_hold is False
+    assert explicit.page_correction_hold is True
+
+
+def test_detected_mismatch_reupload_dedupes_confirmed_correction_hold(
+    template: ExamTemplate, instructor: User
+) -> None:
+    """Once an incompatible detected version is manually confirmed, its
+    correction-held batch is the dedup target for the same bytes — the
+    detection path must not recreate a duplicate version-held batch."""
+    version_a = _version(template)
+    _give_marker(version_a, instructor)
+    version_b, _ = services.create_version_from_pdf(
+        template=template,
+        actor=instructor,
+        pdf_bytes=SCAN_5PAGE,
+        source_version_id=version_a.pk,
+        copy_mode="index",
+        marker_texts=["Version B"],
+    )
+    detection = {
+        "status": "detected",
+        "version_id": version_b.pk,
+        "label": "B",
+        "read": "Version B",
+        "detail": "Detected version B.",
+    }
+    first, created_first = services.create_scan_batch(
+        template=template,
+        actor=instructor,
+        pdf_bytes=PDF_BYTES,
+        version=version_b,
+        version_detection=detection,
+        hold_on_version_mismatch=True,
+    )
+    assert created_first and first.version_hold
+    first = services.set_batch_version(batch=first, version=version_b, actor=instructor)
+    assert first.page_correction_hold
+
+    second, created_second = services.create_scan_batch(
+        template=template,
+        actor=instructor,
+        pdf_bytes=PDF_BYTES,
+        version=version_b,
+        version_detection=detection,
+        hold_on_version_mismatch=True,
+    )
+
+    assert not created_second
+    assert second.pk == first.pk
+    assert ScanBatch.objects.filter(template=template, sha256=first.sha256).count() == 1
 
 
 def test_update_version_meta_replaces_marker_texts(

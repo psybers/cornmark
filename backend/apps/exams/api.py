@@ -764,7 +764,10 @@ class ScanBatchVersionView(APIView):
         version = services.get_version(template, version_id)
         try:
             batch = services.set_batch_version(batch=batch, version=version, actor=request.user)
-            if batch.status in (BatchStatus.QUEUED, BatchStatus.FAILED):
+            if not batch.page_correction_hold and batch.status in (
+                BatchStatus.QUEUED,
+                BatchStatus.FAILED,
+            ):
                 services.enqueue_batch_split(batch, actor=request.user)
                 batch.refresh_from_db()
         except services.TemplateError as exc:
@@ -777,6 +780,7 @@ class ScanBatchVersionView(APIView):
 
 class ScanBatchSerializer(serializers.ModelSerializer[ScanBatch]):
     packet_count = serializers.SerializerMethodField()
+    ignored_page_count = serializers.SerializerMethodField()
     job_id = serializers.IntegerField(read_only=True, allow_null=True)
     version_label = serializers.CharField(
         source="version.label", read_only=True, default=None, allow_null=True
@@ -792,9 +796,11 @@ class ScanBatchSerializer(serializers.ModelSerializer[ScanBatch]):
             "version",
             "version_label",
             "version_hold",
+            "page_correction_hold",
             "version_detection",
             "original_filename",
             "page_count",
+            "ignored_page_count",
             "status",
             "error",
             "created_at",
@@ -803,6 +809,9 @@ class ScanBatchSerializer(serializers.ModelSerializer[ScanBatch]):
 
     def get_packet_count(self, instance: ScanBatch) -> int:
         return instance.packets.count()
+
+    def get_ignored_page_count(self, instance: ScanBatch) -> int:
+        return len(instance.ignored_pages or [])
 
 
 class ScanBatchListSerializer(serializers.Serializer[dict[str, Any]]):
@@ -847,13 +856,16 @@ class ScanBatchDetailSerializer(ScanBatchSerializer):
             "version",
             "version_label",
             "version_hold",
+            "page_correction_hold",
             "version_detection",
             "original_filename",
             "page_count",
             "packet_size",
+            "ignored_page_count",
             "status",
             "error",
             "page_order",
+            "ignored_pages",
             "page_order_history",
             "page_order_version",
             "created_at",
@@ -868,6 +880,8 @@ class PageOrderSerializer(serializers.Serializer[Any]):
 
 class BatchPageOrderSerializer(serializers.Serializer[Any]):
     page_order = serializers.ListField(child=serializers.IntegerField())
+    ignored_pages = serializers.ListField(child=serializers.IntegerField(), required=False)
+    expected_page_order_version = serializers.IntegerField(required=False, min_value=1)
 
 
 def _template_for_assignment_strict(assignment: Assignment) -> ExamTemplate:
@@ -968,7 +982,11 @@ class ScanBatchListCreateView(APIView):
         # plus dedup hits on QUEUED batches stranded by cancellation and
         # FAILED batches staff retry by re-uploading. Held
         # batches wait for ``set_batch_version`` (ADR 0082).
-        if not batch.version_hold and batch.status in (BatchStatus.QUEUED, BatchStatus.FAILED):
+        if (
+            not batch.version_hold
+            and not batch.page_correction_hold
+            and batch.status in (BatchStatus.QUEUED, BatchStatus.FAILED)
+        ):
             services.enqueue_batch_split(batch, actor=request.user)
             batch.refresh_from_db()
         if created:
@@ -1069,6 +1087,10 @@ class ScanBatchPageOrderView(APIView):
                 batch=batch,
                 actor=request.user,
                 new_page_order=serializer.validated_data["page_order"],
+                ignored_pages=serializer.validated_data.get("ignored_pages"),
+                expected_page_order_version=serializer.validated_data.get(
+                    "expected_page_order_version"
+                ),
             )
         except services.TemplateError as exc:
             raise exceptions.ValidationError({"page_order": exc.detail}) from exc

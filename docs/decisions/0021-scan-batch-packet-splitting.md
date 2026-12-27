@@ -15,6 +15,7 @@
 - Supersedes: None.
 - Superseded by: None.
 - Amended by: [ADR 0129](0129-ta-exam-scan-ingestion-and-matching.md) — course TAs share scan-ingestion and packet-matching operational access; template management and post-grading identity correction remain instructor-only.
+- Amended by: [ADR 0146](0146-batch-scan-page-correction-and-ignored-pages.md) — batch correction adds explicit ignored pages, staged validated layout saves, correction-held non-divisible uploads, and packet-count-changing re-splits within the same fixed-packet/provenance rules.
 
 ## Context and problem
 
@@ -133,3 +134,7 @@ splitting is scheduled.
   fixed size preserved, PDFs regenerated, audit history), in-packet
   reorder constraints, permutation validation, READY-state guard, API
   authorization (instructor-only) and end-to-end upload/detail/reorder.
+
+## Amendment note (ADR 0146)
+
+The original upload-time non-divisible-batch rejection is amended: incompatible scans are now preserved in `page_correction_hold` and staff may explicitly reorder/ignore source pages. The underlying invariant is unchanged — splitting still occurs only when the effective included-page count forms complete fixed-size packets, and incomplete packets/leftover carryover remain prohibited. `page_order` is now explicitly the full source-page permutation, with ignored pages removed only to derive the effective chunking order.

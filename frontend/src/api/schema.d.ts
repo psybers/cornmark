@@ -6074,6 +6074,8 @@ export interface components {
         };
         BatchPageOrder: {
             page_order: number[];
+            ignored_pages?: number[];
+            expected_page_order_version?: number;
         };
         BulkMatch: {
             items: components["schemas"]["BulkMatchItem"][];
@@ -9989,9 +9991,11 @@ export interface components {
             readonly version: number | null;
             readonly version_label: string | null;
             readonly version_hold: boolean;
+            readonly page_correction_hold: boolean;
             readonly version_detection: unknown;
             readonly original_filename: string;
             readonly page_count: number;
+            readonly ignored_page_count: number;
             /**
              * @description * `queued` - Queued
              *     * `processing` - Processing
@@ -10011,10 +10015,12 @@ export interface components {
             readonly version: number | null;
             readonly version_label: string | null;
             readonly version_hold: boolean;
+            readonly page_correction_hold: boolean;
             readonly version_detection: unknown;
             readonly original_filename: string;
             readonly page_count: number;
             readonly packet_size: number | null;
+            readonly ignored_page_count: number;
             /**
              * @description * `queued` - Queued
              *     * `processing` - Processing
@@ -10025,6 +10031,7 @@ export interface components {
             readonly status: "queued" | "processing" | "ready" | "failed";
             readonly error: string;
             readonly page_order: unknown;
+            readonly ignored_pages: unknown;
             readonly page_order_history: unknown;
             readonly page_order_version: number;
             /** Format: date-time */
