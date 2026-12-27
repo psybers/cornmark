@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router";
 
 import {
   ApiError,
@@ -6,6 +7,7 @@ import {
   listQuizAttempts,
   type QuestionsDocument,
   type QuizQuestionNode,
+  type QuizNonAttempt,
   type QuizStaffAttemptView,
 } from "../api/client";
 import { QuizAutoGradedResponse } from "./QuizAutoGradedResponse";
@@ -143,6 +145,36 @@ function AttemptReview({
   );
 }
 
+type AttemptListRow = {
+  kind: "attempt";
+  key: string;
+  enrollment_id: number;
+  student_name: string;
+  attempt: QuizStaffAttemptView;
+};
+
+type NoAttemptListRow = {
+  kind: "no_attempt";
+  key: string;
+  enrollment_id: number;
+  student_name: string;
+};
+
+type SubmissionListRow = AttemptListRow | NoAttemptListRow;
+
+const SUBMISSION_STATES = new Set(["all", "submitted", "in_progress", "no_attempt"]);
+
+function NoAttemptRow({ row }: { row: SubmissionListRow }) {
+  return (
+    <li className="rounded-lg border border-slate-200 bg-white px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="font-medium text-slate-900">{row.student_name}</span>
+        <span className="text-sm text-slate-600">No attempt started</span>
+      </div>
+    </li>
+  );
+}
+
 export function QuizAttemptsPanel({
   courseId,
   quizId,
@@ -152,16 +184,30 @@ export function QuizAttemptsPanel({
   quizId: number;
   timeZone: string | null;
 }) {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const stateParam = searchParams.get("state") ?? "all";
+  const stateFilter = SUBMISSION_STATES.has(stateParam) ? stateParam : "all";
   const [attempts, setAttempts] = useState<QuizStaffAttemptView[] | null>(null);
+  const [nonAttempts, setNonAttempts] = useState<QuizNonAttempt[]>([]);
   const [questions, setQuestions] = useState<QuestionsDocument | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
-  const [stateFilter, setStateFilter] = useState("all");
   const [page, setPage] = useState(1);
 
   function updateFilters(action: () => void) {
     action();
     setPage(1);
+  }
+
+  function updateStateFilter(value: string) {
+    updateFilters(() => {
+      setSearchParams((previous) => {
+        const next = new URLSearchParams(previous);
+        if (value === "all") next.delete("state");
+        else next.set("state", value);
+        return next;
+      }, { replace: true });
+    });
   }
 
   const load = useCallback(async () => {
@@ -171,6 +217,7 @@ export function QuizAttemptsPanel({
         getQuizQuestions(courseId, quizId),
       ]);
       setAttempts(att.attempts);
+      setNonAttempts(att.non_attempts ?? []);
       setQuestions(doc);
       setError(null);
     } catch (e) {
@@ -188,16 +235,37 @@ export function QuizAttemptsPanel({
     return map;
   }, [questions]);
 
-  const filteredAttempts = useMemo(() => {
+  const rows = useMemo<SubmissionListRow[]>(() => {
+    const attemptRows: AttemptListRow[] = (attempts ?? []).map((attempt) => ({
+      kind: "attempt",
+      key: `attempt-${attempt.id}`,
+      enrollment_id: attempt.enrollment_id,
+      student_name: attempt.student_name || `Learner #${attempt.enrollment_id}`,
+      attempt,
+    }));
+    const nonAttemptRows: NoAttemptListRow[] = nonAttempts.map((enrollment) => ({
+      kind: "no_attempt",
+      key: `non-attempt-${enrollment.enrollment_id}`,
+      enrollment_id: enrollment.enrollment_id,
+      student_name: enrollment.student_name || `Learner #${enrollment.enrollment_id}`,
+    }));
+    const base =
+      stateFilter === "no_attempt"
+        ? nonAttemptRows
+        : stateFilter === "all"
+          ? [...attemptRows, ...nonAttemptRows]
+          : attemptRows.filter((row) => row.attempt.state === stateFilter);
     const normalizedQuery = query.trim().toLowerCase();
-    return (attempts ?? []).filter((attempt) => {
-      if (stateFilter !== "all" && attempt.state !== stateFilter) return false;
-      const name = attempt.student_name || `Learner #${attempt.enrollment_id}`;
-      return !normalizedQuery || name.toLowerCase().includes(normalizedQuery);
-    });
-  }, [attempts, query, stateFilter]);
-  const currentPage = Math.min(page, totalMatrixPages(filteredAttempts.length));
-  const pageAttempts = filteredAttempts.slice((currentPage - 1) * MATRIX_PAGE_SIZE, currentPage * MATRIX_PAGE_SIZE);
+    return base
+      .filter((row) => !normalizedQuery || row.student_name.toLowerCase().includes(normalizedQuery))
+      .sort((a, b) => {
+        const diff = a.student_name.localeCompare(b.student_name);
+        return diff || a.enrollment_id - b.enrollment_id;
+      });
+  }, [attempts, nonAttempts, query, stateFilter]);
+  const currentPage = Math.min(page, totalMatrixPages(rows.length));
+  const pageRows = rows.slice((currentPage - 1) * MATRIX_PAGE_SIZE, currentPage * MATRIX_PAGE_SIZE);
+  const totalRowCount = (attempts?.length ?? 0) + nonAttempts.length;
 
   return (
     <section className="space-y-3" aria-label="Quiz attempts">
@@ -206,10 +274,10 @@ export function QuizAttemptsPanel({
         <ErrorState detail={error} onRetry={() => void load()} />
       ) : attempts === null || questions === null ? (
         <LoadingState label="Loading attempts…" />
-      ) : attempts.length === 0 ? (
+      ) : totalRowCount === 0 ? (
         <EmptyState
-          title="No attempts yet"
-          description="Learner attempts will appear here once students start the quiz."
+          title="No roster learners"
+          description="Active roster learners and their quiz attempts will appear here."
         />
       ) : (
         <>
@@ -228,41 +296,53 @@ export function QuizAttemptsPanel({
               <select
                 className="mt-1 block rounded border border-slate-300 px-2 py-1"
                 value={stateFilter}
-                onChange={(e) => updateFilters(() => setStateFilter(e.target.value))}
+                onChange={(e) => updateStateFilter(e.target.value)}
               >
-                <option value="all">Submitted and in progress</option>
+                <option value="all">All roster learners</option>
                 <option value="submitted">Submitted</option>
                 <option value="in_progress">In progress</option>
+                <option value="no_attempt">No attempt started</option>
               </select>
             </label>
             <p role="status" className="pb-1 text-sm text-slate-600">
-              Showing {filteredAttempts.length} of {attempts.length} attempts.
+              Showing {rows.length} of {stateFilter === "all" ? totalRowCount : stateFilter === "no_attempt" ? nonAttempts.length : attempts.length}{" "}
+              {stateFilter === "all" ? "roster learners" : stateFilter === "no_attempt" ? "learners without attempts" : "attempts"}.
             </p>
           </div>
-          {filteredAttempts.length === 0 ? (
+          {rows.length === 0 ? (
             <EmptyState
-              title="No attempts match"
-              description="Adjust the search or submission-state filter to see learner attempts."
+              title={stateFilter === "no_attempt" ? "No learners without attempts" : "No rows match"}
+              description="Adjust the search or submission-state filter to see learner submission state."
             />
           ) : (
             <>
               <ul className="space-y-3">
-                {pageAttempts.map((a) => (
-                  <AttemptReview
-                    key={a.id}
-                    courseId={courseId}
-                    quizId={quizId}
-                    attempt={a}
-                    questionsById={questionsById}
-                    timeZone={timeZone}
-                    onSaved={() => void load()}
-                  />
-                ))}
+                {pageRows.map((row) =>
+                  row.kind === "attempt" ? (
+                    <AttemptReview
+                      key={row.key}
+                      courseId={courseId}
+                      quizId={quizId}
+                      attempt={row.attempt}
+                      questionsById={questionsById}
+                      timeZone={timeZone}
+                      onSaved={() => void load()}
+                    />
+                  ) : (
+                    <NoAttemptRow key={row.key} row={row} />
+                  ),
+                )}
               </ul>
               <MatrixPagination
                 page={currentPage}
-                count={filteredAttempts.length}
-                itemLabel="attempts"
+                count={rows.length}
+                itemLabel={
+                  stateFilter === "all"
+                    ? "roster learners"
+                    : stateFilter === "no_attempt"
+                      ? "learners without attempts"
+                      : "attempts"
+                }
                 onPageChange={setPage}
               />
             </>

@@ -168,9 +168,14 @@ describe("QuizRegradeRequestsPanel", () => {
 
   it("resolves adjusted with points/comment and the CAS revision", async () => {
     const requests = stubFetch();
+    const onRequestResolved = vi.fn();
     render(
       <MemoryRouter>
-        <QuizRegradeRequestsPanel courseId="c1" quizId={7} />
+        <QuizRegradeRequestsPanel
+          courseId="c1"
+          quizId={7}
+          onRequestResolved={onRequestResolved}
+        />
       </MemoryRouter>,
     );
 
@@ -201,6 +206,7 @@ describe("QuizRegradeRequestsPanel", () => {
       });
     });
     expect(await screen.findByText(/Resolution note:/)).toBeInTheDocument();
+    await waitFor(() => expect(onRequestResolved).toHaveBeenCalledTimes(1));
   });
 
   it("blocks adjusted with no grading input", async () => {

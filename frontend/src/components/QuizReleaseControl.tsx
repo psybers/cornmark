@@ -4,6 +4,7 @@ import {
   ApiError,
   releaseQuiz,
   type QuizReleaseState,
+  type QuizReviewReadiness,
 } from "../api/client";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { ConfirmAction } from "./ConfirmAction";
@@ -27,6 +28,7 @@ export function QuizReleaseControl({
   release,
   timeZone = null,
   courseLmsLinked,
+  readiness = null,
   onChange,
 }: {
   courseId: string;
@@ -34,6 +36,7 @@ export function QuizReleaseControl({
   release: QuizReleaseState | null;
   timeZone?: string | null;
   courseLmsLinked: boolean;
+  readiness?: QuizReviewReadiness | null;
   onChange: (r: QuizReleaseState) => void;
 }) {
   const [busy, setBusy] = useState(false);
@@ -68,9 +71,31 @@ export function QuizReleaseControl({
       confirmLabel="Yes, release grades"
       busyLabel="Releasing…"
       description={
-        <p>
-          {`Release all current grades to learners? They will see per-question scores and comments. ${courseLmsLinked ? "This does not send anything to the LMS and cannot be undone." : "This cannot be undone."}`}
-        </p>
+        <div className="space-y-2">
+          <p>
+            {`Release all current grades to learners? They will see per-question scores and comments. ${courseLmsLinked ? "This does not send anything to the LMS and cannot be undone." : "This cannot be undone."}`}
+          </p>
+          {readiness ? (
+            <ul className="list-disc space-y-1 pl-5">
+              <li>
+                Submitted attempts: {readiness.submitted_attempts}; fully graded submitted attempts:{" "}
+                {readiness.fully_graded_submitted_attempts}.
+              </li>
+              <li>
+                In-progress attempts: {readiness.in_progress_attempts}; they become read-only
+                and unsubmittable when release closes the quiz.
+              </li>
+              <li>
+                Active roster learners with no attempt: {readiness.no_attempts}; they receive
+                no score and nothing is zero-filled.
+              </li>
+              <li>
+                Ungraded question items: {readiness.ungraded_items}; ungraded work is not treated
+                as zero.
+              </li>
+            </ul>
+          ) : null}
+        </div>
       }
       busy={busy}
       error={error}

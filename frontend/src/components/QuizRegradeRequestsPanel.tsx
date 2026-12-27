@@ -153,10 +153,12 @@ export function QuizRegradeRequestsPanel({
   courseId,
   quizId,
   timeZone = null,
+  onRequestResolved,
 }: {
   courseId: string;
   quizId: number;
   timeZone?: string | null;
+  onRequestResolved?: () => void;
 }) {
   const [requests, setRequests] = useState<QuizRegradeRequestSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -239,7 +241,10 @@ export function QuizRegradeRequestsPanel({
                 quizId={quizId}
                 requestId={r.id}
                 timeZone={timeZone}
-                onResolved={() => setReloadKey((k) => k + 1)}
+                onResolved={() => {
+                  setReloadKey((k) => k + 1);
+                  onRequestResolved?.();
+                }}
               />
             ) : null}
           </li>

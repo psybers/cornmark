@@ -45,6 +45,7 @@ from apps.quizzes.regrade_api import (
     QuizRegradeRequestListView,
     QuizRegradeRequestResolveView,
 )
+from apps.quizzes.review_api import QuizReviewReadinessView
 from apps.quizzes.sync_prompts_api import (
     QuizSyncPromptListView,
     QuizSyncPromptResolveView,
@@ -161,6 +162,11 @@ urlpatterns = [
         "courses/<str:course_id>/quizzes/<int:quiz_id>/preview/",
         QuizPreviewView.as_view(),
         name="quiz-preview",
+    ),
+    path(
+        "courses/<str:course_id>/quizzes/<int:quiz_id>/review-readiness/",
+        QuizReviewReadinessView.as_view(),
+        name="quiz-review-readiness",
     ),
     path(
         "courses/<str:course_id>/quizzes/<int:quiz_id>/attempts/",
