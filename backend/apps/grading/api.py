@@ -456,6 +456,9 @@ class GradingMatrixSerializer(serializers.Serializer[dict[str, Any]]):
     page = serializers.IntegerField(read_only=True)
     page_size = serializers.IntegerField(read_only=True)
     supports_answer_groups = serializers.BooleanField(read_only=True)
+    active_claimant_emails = serializers.DictField(
+        child=serializers.ListField(child=serializers.CharField()), read_only=True
+    )
     questions = MatrixQuestionSerializer(many=True, read_only=True)
     summary = MatrixSummarySerializer(read_only=True)
     results = MatrixRowSerializer(many=True, read_only=True)
@@ -544,7 +547,8 @@ class GradingMatrixView(APIView):
     ungraded, complete). ``search`` case-insensitively matches the
     visible student/group label across all pages without weakening
     anonymous-grading display boundaries; ``sort`` chooses ascending or
-    descending visible-label order. Members read; advisory only.
+    descending visible-label order. The response aggregates staff emails
+    with unexpired soft claims by question. Members read; advisory only.
     """
 
     serializer_class = GradingMatrixSerializer

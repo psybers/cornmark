@@ -254,7 +254,7 @@ function ExportBatchRow({
  * and retry definite failures; other staff can inspect batches and
  * download the responses CSV.
  */
-export function QuizExportsPanel({
+function LinkedQuizExportsPanel({
   courseId,
   quiz,
   canExport,
@@ -379,5 +379,55 @@ export function QuizExportsPanel({
         </ul>
       )}
     </section>
+  );
+}
+
+
+function QuizResponsesCsvSection({
+  courseId,
+  quizId,
+}: {
+  courseId: string;
+  quizId: number;
+}) {
+  return (
+    <section
+      aria-labelledby="quiz-csv-export-heading"
+      className="rounded-lg border border-slate-200 bg-white p-6"
+    >
+      <h2 id="quiz-csv-export-heading" className="text-lg font-semibold">
+        CSV export
+      </h2>
+      <p className="mt-1 text-sm text-slate-600">
+        Download per-attempt responses and scores as a CSV file.{" "}
+        <InlineLink href={quizResponsesCsvUrl(courseId, quizId)} download>
+          Download responses CSV
+        </InlineLink>
+      </p>
+    </section>
+  );
+}
+
+/** Quiz export affordances appropriate to the course's linkage state. */
+export function QuizExportsPanel({
+  courseId,
+  quiz,
+  canExport,
+  courseLmsLinked = true,
+}: {
+  courseId: string;
+  quiz: Quiz;
+  canExport: boolean;
+  courseLmsLinked?: boolean;
+}) {
+  if (!courseLmsLinked) {
+    return <QuizResponsesCsvSection courseId={courseId} quizId={quiz.id} />;
+  }
+  return (
+    <LinkedQuizExportsPanel
+      courseId={courseId}
+      quiz={quiz}
+      canExport={canExport}
+    />
   );
 }

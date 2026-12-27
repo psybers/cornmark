@@ -141,6 +141,7 @@ export function CodeProjectReviewPage() {
   const [isInstructor, setIsInstructor] = useState(false);
   const [canReleaseGrades, setCanReleaseGrades] = useState(false);
   const [canExportGrades, setCanExportGrades] = useState(false);
+  const [courseLmsLinked, setCourseLmsLinked] = useState(false);
   const [timeZone, setTimeZone] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -159,6 +160,7 @@ export function CodeProjectReviewPage() {
       setIsInstructor(course.role === "instructor");
       setCanReleaseGrades(course.can_release_grades);
       setCanExportGrades(course.can_export_grades);
+      setCourseLmsLinked(course.has_lms);
       setTimeZone(course.lms_time_zone ?? null);
       try {
         setRelease(await getProjectRelease(courseId, pid));
@@ -230,8 +232,9 @@ export function CodeProjectReviewPage() {
           </div>
           <p className="mt-1 text-sm text-slate-600">
             Review complete scores and statistics, approve the current grading
-            revision, resolve regrade requests, and export approved totals.
-            Results revision {review.results_revision}
+            revision, resolve regrade requests, and {courseLmsLinked
+              ? "export approved totals"
+              : "release grades"}. Results revision {review.results_revision}
             {review.version ? ` · grading version ${String((review.version as Record<string, unknown>).version ?? "")}` : ""}.
           </p>
         </div>
@@ -256,9 +259,7 @@ export function CodeProjectReviewPage() {
         ) : (
           <>
             <p className="mt-1 text-sm text-slate-600">
-              Releasing makes each learner's own automated and manual scores,
-              feedback, and annotations visible. This does not send anything
-              to the LMS and cannot be undone.
+              {`Releasing makes each learner's own automated and manual scores, feedback, and annotations visible. ${courseLmsLinked ? "This does not send anything to the LMS and cannot be undone." : "This cannot be undone."}`}
             </p>
             {canReleaseGrades ? (
               <div className="mt-2">
@@ -287,7 +288,7 @@ export function CodeProjectReviewPage() {
         )}
       </section>
 
-      {review.destination === null ? (
+      {courseLmsLinked && review.destination === null ? (
         <p className="rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
           This project is not linked to an LMS gradebook item. Link it through
           the LMS before exporting grades.
@@ -423,6 +424,7 @@ export function CodeProjectReviewPage() {
         </div>
       </section>
 
+      {courseLmsLinked ? (
       <section className="rounded-lg border border-slate-200 bg-white p-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
@@ -482,6 +484,7 @@ export function CodeProjectReviewPage() {
           onChanged={() => void load()}
         />
       </section>
+      ) : null}
 
       <section className="rounded-lg border border-slate-200 bg-white">
         <h2 className="border-b border-slate-200 px-4 py-3 font-semibold text-slate-900">
@@ -496,7 +499,9 @@ export function CodeProjectReviewPage() {
                 <th scope="col" className="px-3 py-2 text-left font-semibold">Automated</th>
                 <th scope="col" className="px-3 py-2 text-left font-semibold">Manual</th>
                 <th scope="col" className="px-3 py-2 text-left font-semibold">Adjusted total</th>
+                {courseLmsLinked ? (
                 <th scope="col" className="px-3 py-2 text-left font-semibold">Export</th>
+              ) : null}
               </tr>
             </thead>
             <tbody>
@@ -521,9 +526,11 @@ export function CodeProjectReviewPage() {
                   <td className="px-3 py-2 tabular-nums">
                     {formatNullablePoints(student.adjusted_total ?? student.combined_total)}
                   </td>
-                  <td className="px-3 py-2 text-xs text-slate-600">
-                    {student.complete ? "Eligible when approved" : "Ineligible"}
-                  </td>
+                  {courseLmsLinked ? (
+                    <td className="px-3 py-2 text-xs text-slate-600">
+                      {student.complete ? "Eligible when approved" : "Ineligible"}
+                    </td>
+                  ) : null}
                 </tr>
               ))}
             </tbody>

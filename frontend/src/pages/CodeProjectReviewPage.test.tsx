@@ -117,10 +117,12 @@ function stubFetch({
   role = "instructor",
   review = REVIEW,
   release = { released: true, released_at: "2026-11-21T11:00:00Z", released_by_email: null },
+  courseOverrides = {},
 }: {
   role?: string;
   review?: unknown;
   release?: unknown;
+  courseOverrides?: Record<string, unknown>;
 } = {}) {
   const requests: { url: string; method: string }[] = [];
   const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
@@ -134,6 +136,8 @@ function stubFetch({
           id: "1",
           name: "Bio 101",
           role,
+          has_lms: true,
+          ...courseOverrides,
           can_release_grades: true,
           can_export_grades: role === "instructor",
         }));
@@ -309,5 +313,32 @@ describe("CodeProjectReviewPage", () => {
       // No information is conveyed only through a title tooltip.
       expect(li.querySelector("[title]")).toBeNull();
     });
+  });
+
+
+  it("hides LMS export UI in a disconnected course while keeping release available", async () => {
+    stubFetch({
+      release: { released: false, released_at: null, released_by_email: null },
+      courseOverrides: { has_lms: false, lms_connection: null, lms_time_zone: null },
+    });
+    renderPage();
+
+    expect(
+      await screen.findByRole("heading", { name: "Review & export" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Release grades to learners" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Approval" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "LMS export" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Export grades to LMS" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/not linked to an LMS gradebook item/)).not.toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/LMS/);
+
+    const scoresTable = screen.getByRole("region", { name: "Scores included in review table" });
+    expect(scoresTable).not.toHaveTextContent("Export");
+    expect(scoresTable).not.toHaveTextContent("Eligible when approved");
   });
 });

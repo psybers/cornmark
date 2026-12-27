@@ -146,6 +146,7 @@ export function ReviewPage() {
   const [isInstructor, setIsInstructor] = useState(false);
   const [canReleaseGrades, setCanReleaseGrades] = useState(false);
   const [canExportGrades, setCanExportGrades] = useState(false);
+  const [courseLmsLinked, setCourseLmsLinked] = useState(false);
   const [timeZone, setTimeZone] = useState<string | null>(null);
   const [approveBusy, setApproveBusy] = useState(false);
   const [approveError, setApproveError] = useState<string | null>(null);
@@ -242,6 +243,7 @@ export function ReviewPage() {
         setIsInstructor(c.role === "instructor");
         setCanReleaseGrades(c.can_release_grades);
         setCanExportGrades(c.can_export_grades);
+        setCourseLmsLinked(c.has_lms);
         setTimeZone(c.lms_time_zone ?? null);
         setRelease(r);
         setIsPdfAssignment(r.pdf_id != null);
@@ -512,8 +514,9 @@ export function ReviewPage() {
             Review evidence
           </h2>
           <p className="text-sm text-slate-600">
-            Check the counts, distributions, per-question breakdown, and student totals
-            before using the release, approval, or export actions below.
+            {courseLmsLinked
+              ? "Check the counts, distributions, per-question breakdown, and student totals before using the release, approval, or export actions below."
+              : "Check the counts, distributions, per-question breakdown, and student totals before releasing grades, approving the review, or downloading CSV files."}
           </p>
         </div>
 
@@ -735,11 +738,12 @@ export function ReviewPage() {
       >
         <div>
           <h2 id="release-export-readiness-heading" className="text-lg font-semibold text-slate-900">
-            Release and export readiness
+            {courseLmsLinked ? "Release and export readiness" : "Release readiness"}
           </h2>
           <p className="text-sm text-slate-600">
-            Current scope from the review and export-preview data. Confirm it against
-            the evidence above before taking an action.
+            {courseLmsLinked
+              ? "Current scope from the review and export-preview data. Confirm it against the evidence above before taking an action."
+              : "Current scope from the review data. Confirm it against the evidence above before releasing grades or downloading CSV files."}
           </p>
         </div>
         <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -771,26 +775,30 @@ export function ReviewPage() {
             <dt className="text-xs font-semibold uppercase tracking-wide text-slate-600">Approval</dt>
             <dd className="mt-1 text-sm text-slate-900">{approvalReadiness}</dd>
           </div>
-          <div className="rounded border border-slate-200 bg-slate-50 px-3 py-2">
-            <dt className="text-xs font-semibold uppercase tracking-wide text-slate-600">Export destination</dt>
-            <dd className="mt-1 break-words text-sm text-slate-900">
-              {preview?.destination
-                ? `${preview.destination.name} (${preview.destination.provider}: ${preview.destination.external_assignment_id})`
-                : "Not linked to an LMS gradebook item"}
-            </dd>
-          </div>
-          <div className="rounded border border-slate-200 bg-slate-50 px-3 py-2">
-            <dt className="text-xs font-semibold uppercase tracking-wide text-slate-600">Revision currency</dt>
-            <dd className="mt-1 text-sm text-slate-900">{revisionReadiness}</dd>
-          </div>
-          <div className="rounded border border-slate-200 bg-slate-50 px-3 py-2">
-            <dt className="text-xs font-semibold uppercase tracking-wide text-slate-600">
-              Approved-total count
-            </dt>
-            <dd className="mt-1 text-sm text-slate-900">
-              {preview ? exportApprovedTotalLabel : "Unavailable until the preview loads"}
-            </dd>
-          </div>
+          {courseLmsLinked ? (
+            <>
+              <div className="rounded border border-slate-200 bg-slate-50 px-3 py-2">
+                <dt className="text-xs font-semibold uppercase tracking-wide text-slate-600">Export destination</dt>
+                <dd className="mt-1 break-words text-sm text-slate-900">
+                  {preview?.destination
+                    ? `${preview.destination.name} (${preview.destination.provider}: ${preview.destination.external_assignment_id})`
+                    : "Not linked to an LMS gradebook item"}
+                </dd>
+              </div>
+              <div className="rounded border border-slate-200 bg-slate-50 px-3 py-2">
+                <dt className="text-xs font-semibold uppercase tracking-wide text-slate-600">Revision currency</dt>
+                <dd className="mt-1 text-sm text-slate-900">{revisionReadiness}</dd>
+              </div>
+              <div className="rounded border border-slate-200 bg-slate-50 px-3 py-2">
+                <dt className="text-xs font-semibold uppercase tracking-wide text-slate-600">
+                  Approved-total count
+                </dt>
+                <dd className="mt-1 text-sm text-slate-900">
+                  {preview ? exportApprovedTotalLabel : "Unavailable until the preview loads"}
+                </dd>
+              </div>
+            </>
+          ) : null}
         </dl>
       </section>
 
@@ -819,9 +827,7 @@ export function ReviewPage() {
             <>
               <div className="space-y-2 text-sm text-slate-700">
                 <p>
-                  Release is one permanent course-wide state change for this assessment;
-                  learner access then follows the visibility rules below. It does not
-                  send anything to the LMS.
+                  {`Release is one permanent course-wide state change for this assessment; learner access then follows the visibility rules below.${courseLmsLinked ? " It does not send anything to the LMS." : ""}`}
                 </p>
                 <p>{releaseVisibilityBehavior}</p>
                 <p>
@@ -838,9 +844,7 @@ export function ReviewPage() {
                   description={
                     <div className="space-y-2">
                       <p>
-                        Release grades now? This is a permanent course-wide release
-                        state change for the assessment. It does not write anything
-                        to the LMS.
+                        {`Release grades now? This is a permanent course-wide release state change for the assessment.${courseLmsLinked ? " It does not write anything to the LMS." : ""}`}
                       </p>
                       <ul className="list-disc space-y-1 pl-5">
                         <li>
@@ -939,11 +943,11 @@ export function ReviewPage() {
             <p className="text-xs text-slate-600">
               Approved by {approval.approval.approved_by_email} at revision{" "}
               {approval.approval.grading_revision}; the review state has since
-              changed, so export eligibility must be re-established.
+              changed{courseLmsLinked ? ", so export eligibility must be re-established" : ""}.
             </p>
           )}
 
-          {preview && (
+          {courseLmsLinked && preview && (
             <div className="border-t border-slate-100 pt-3">
               <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-600">
                 Export preview
@@ -997,6 +1001,7 @@ export function ReviewPage() {
           {/* Controlled grade export (P09-04/ADR 0136): explicit
               policy-authorized action bound to the current approval; per-student
               outcomes are persisted and polled while running. */}
+          {courseLmsLinked ? (
           <div className="border-t border-slate-100 pt-3">
             <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-600">
               LMS export
@@ -1261,6 +1266,7 @@ export function ReviewPage() {
               </ul>
             )}
           </div>
+          ) : null}
 
         </section>
       )}

@@ -133,6 +133,7 @@ const COURSE = {
   id: "c1",
   name: "Bio 101",
   role: "instructor",
+  has_lms: true,
   can_release_grades: true,
   can_export_grades: true,
 };
@@ -1062,5 +1063,45 @@ describe("ReviewPage", () => {
     expect(
       within(confirmation).queryByText(/staff acknowledgement|replacement/),
     ).not.toBeInTheDocument();
+  });
+
+
+  it("hides LMS export affordances in a disconnected course while keeping release and CSV downloads", async () => {
+    stubApi(REVIEW, APPROVAL_STATE, PREVIEW, { ...COURSE, has_lms: false }, [EXPORT_BATCH]);
+    renderApp();
+
+    expect(
+      await screen.findByRole("heading", { name: "Review & export" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Download CSV" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Download gradebook CSV" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Release grades to learners" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Review approval" }),
+    ).toBeInTheDocument();
+
+    expect(screen.queryByText("Export preview")).not.toBeInTheDocument();
+    expect(screen.queryByText("Export destination")).not.toBeInTheDocument();
+    expect(screen.queryByText("Approved-total count")).not.toBeInTheDocument();
+    expect(screen.queryByText("LMS export")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Export grades to LMS" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Re-export .*changed grades/ }),
+    ).not.toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/LMS/);
+
+    fireEvent.click(screen.getByRole("button", { name: "Release grades to learners" }));
+    const confirmation = screen.getByRole("group", {
+      name: "Release grades to learners confirmation",
+    });
+    expect(within(confirmation).queryByText(/LMS/)).not.toBeInTheDocument();
   });
 });

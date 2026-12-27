@@ -292,7 +292,8 @@ export function GradingMatrixPage() {
         </p>
         <p className="mt-1 text-xs text-slate-600">
           Next-ungraded skips questions with another grader’s active soft
-          claim. Claims are advisory and never lock direct grading.
+          claim. Question columns show who holds an unexpired claim; claims
+          are advisory and never lock direct grading.
         </p>
       </div>
 
@@ -421,6 +422,7 @@ export function GradingMatrixPage() {
                   Status
                 </th>
                 {matrix.questions.map((q) => {
+                  const claimantEmails = matrix.active_claimant_emails[String(q.id)] ?? [];
                   const pq = progressByQuestion.get(q.id);
                   const pct =
                     pq && eligibleCount > 0
@@ -437,6 +439,18 @@ export function GradingMatrixPage() {
                       <span className="block max-w-44 break-words text-sm font-semibold">
                         {q.title}
                       </span>
+                      {claimantEmails.length > 0 ? (
+                        <span className="mt-1 block max-w-44 space-y-0.5">
+                          {claimantEmails.map((email) => (
+                            <span
+                              key={email}
+                              className="block break-all rounded border border-amber-300 bg-amber-100 px-1.5 py-0.5 text-xs font-medium leading-4 text-amber-950"
+                            >
+                              {email} currently grading
+                            </span>
+                          ))}
+                        </span>
+                      ) : null}
                       <Button
                         variant="text"
                         size="xs"

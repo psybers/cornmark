@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -60,13 +61,22 @@ const QUIZ_RELEASED = {
   export: { ...QUIZ.export, released: true },
 };
 
-function stubFetch(role: string = "instructor", quiz: unknown = QUIZ) {
+function stubFetch(
+  role: string = "instructor",
+  quiz: unknown = QUIZ,
+  courseOverrides: Record<string, unknown> = {},
+) {
   const fetchMock = vi.fn().mockImplementation((url: string) => {
     if (url === "/api/v1/auth/csrf/") {
       return Promise.resolve(jsonResponse({ csrf_token: "tok" }));
     }
     if (url === "/api/v1/courses/1/") {
-      return Promise.resolve(jsonResponse({ ...COURSE, role, can_export_grades: role === "instructor" }));
+      return Promise.resolve(jsonResponse({
+        ...COURSE,
+        ...courseOverrides,
+        role,
+        can_export_grades: role === "instructor",
+      }));
     }
     if (url === "/api/v1/courses/1/quizzes/7/") {
       return Promise.resolve(jsonResponse(quiz));
@@ -150,5 +160,28 @@ describe("QuizReviewPage", () => {
     expect(
       screen.queryByRole("button", { name: "Export grades to LMS" }),
     ).not.toBeInTheDocument();
+  });
+
+
+  it("hides LMS export UI in a disconnected course while keeping release and the responses CSV", async () => {
+    stubFetch("instructor", QUIZ, { has_lms: false, lms_connection: null, lms_time_zone: null });
+    renderPage();
+
+    expect(await screen.findByText("Learner grade release")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "CSV export" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Download responses CSV" }),
+    ).toHaveAttribute("href", "/api/v1/courses/1/quizzes/7/responses.csv");
+    expect(screen.queryByText("LMS export")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Export grades to LMS" }),
+    ).not.toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/LMS/);
+
+    await userEvent.click(screen.getByRole("button", { name: "Release grades to learners" }));
+    const confirmation = screen.getByRole("group", {
+      name: "Release grades to learners confirmation",
+    });
+    expect(confirmation).not.toHaveTextContent(/LMS/);
   });
 });

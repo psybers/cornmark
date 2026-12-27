@@ -1436,7 +1436,8 @@ export interface paths {
          *     ungraded, complete). ``search`` case-insensitively matches the
          *     visible student/group label across all pages without weakening
          *     anonymous-grading display boundaries; ``sort`` chooses ascending or
-         *     descending visible-label order. Members read; advisory only.
+         *     descending visible-label order. The response aggregates staff emails
+         *     with unexpired soft claims by question. Members read; advisory only.
          */
         get: operations["courses_assignments_grading_matrix_retrieve"];
         put?: never;
@@ -6735,6 +6736,9 @@ export interface components {
             readonly page: number;
             readonly page_size: number;
             readonly supports_answer_groups: boolean;
+            readonly active_claimant_emails: {
+                [key: string]: string[];
+            };
             readonly questions: components["schemas"]["MatrixQuestion"][];
             readonly summary: components["schemas"]["MatrixSummary"];
             readonly results: components["schemas"]["MatrixRow"][];
