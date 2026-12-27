@@ -462,7 +462,17 @@ export function GradingMatrixPage() {
                     }
                   >
                     <span>Student</span>
-                    <span aria-hidden="true">{sort === "name_desc" ? "↓" : "↑"}</span>
+                    <svg
+                      aria-hidden="true"
+                      viewBox="0 0 10 6"
+                      className="h-1.5 w-2.5 shrink-0 fill-current"
+                    >
+                      {sort === "name_desc" ? (
+                        <path d="M0 0h10L5 6Z" />
+                      ) : (
+                        <path d="M5 0l5 6H0Z" />
+                      )}
+                    </svg>
                   </Button>
                 </th>
                 <th scope="col" className="px-3 py-2 text-left font-semibold">

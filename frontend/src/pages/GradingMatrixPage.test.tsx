@@ -461,7 +461,7 @@ describe("GradingMatrixPage", () => {
     const headers = screen
       .getAllByRole("columnheader")
       .map((h) => h.textContent ?? "");
-    expect(headers.slice(0, 2)).toEqual(["Student↑", "Status"]);
+    expect(headers.slice(0, 2)).toEqual(["Student", "Status"]);
     expect(headers[2]).toMatch(/^Part B/);
     expect(headers[3]).toMatch(/^Part A/);
   });
@@ -645,7 +645,7 @@ describe("GradingMatrixPage", () => {
     const ascendingButton = screen.getByRole("button", {
       name: "Student, sorted A–Z. Activate to sort Z–A",
     });
-    expect(ascendingButton).toHaveTextContent("Student↑");
+    expect(ascendingButton.querySelector("svg path")).toHaveAttribute("d", "M5 0l5 6H0Z");
 
     await userEvent.click(ascendingButton);
     await waitFor(() =>
@@ -655,11 +655,11 @@ describe("GradingMatrixPage", () => {
         ),
       ).toBe(true),
     );
-    expect(
-      await screen.findByRole("button", {
-        name: "Student, sorted Z–A. Activate to sort A–Z",
-      }),
-    ).toHaveTextContent("Student↓");
+    const descendingButton = await screen.findByRole("button", {
+      name: "Student, sorted Z–A. Activate to sort A–Z",
+    });
+    expect(descendingButton).toHaveTextContent("Student");
+    expect(descendingButton.querySelector("svg path")).toHaveAttribute("d", "M0 0h10L5 6Z");
     expect(screen.getByRole("columnheader", { name: /Student/ })).toHaveAttribute(
       "aria-sort",
       "descending",
