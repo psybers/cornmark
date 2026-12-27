@@ -178,10 +178,18 @@ def test_create_batch_stores_and_queues(
 
 
 @pytest.mark.django_db
-def test_create_batch_rejects_non_divisible(template: ExamTemplate, instructor: User) -> None:
-    with pytest.raises(services.TemplateError, match="not a multiple"):
-        services.create_scan_batch(template=template, actor=instructor, pdf_bytes=SCAN_5PAGE)
-    assert ScanBatch.objects.count() == 0
+def test_create_batch_holds_non_divisible_scan_for_page_correction(
+    private_root: Path, template: ExamTemplate, instructor: User
+) -> None:
+    batch, created = services.create_scan_batch(
+        template=template, actor=instructor, pdf_bytes=SCAN_5PAGE
+    )
+    assert created
+    assert batch.status == BatchStatus.QUEUED
+    assert batch.page_correction_hold is True
+    assert batch.packet_size == 3
+    assert not batch.version_hold
+    assert ScanBatch.objects.count() == 1
 
 
 @pytest.mark.django_db
@@ -202,7 +210,7 @@ def test_create_batch_requires_template_revision(
     tpl = services.create_template(
         assignment=assignment, actor=instructor, pdf_bytes=EXAM_PDF_3PAGE
     )
-    # revision exists (page_count 3) — sanity; divisibility still enforced
+    # revision exists (page_count 3) — sanity; the divisible scan is accepted
     b, _ = services.create_scan_batch(template=tpl, actor=instructor, pdf_bytes=SCAN_6PAGE)
     assert b.page_count == 6
 
@@ -413,10 +421,13 @@ def test_api_batch_upload_and_detail(
     assert resp2.status_code == 200
     assert resp2.json()["id"] == batch_id
 
-    # Non-divisible → 400.
+    # Non-divisible → accepted but held for explicit page correction,
+    # with no split job until staff save a complete-packet layout.
     bad = SimpleUploadedFile("bad.pdf", SCAN_5PAGE, content_type="application/pdf")
     resp3 = client.post(_url(course, assignment), {"file": bad})
-    assert resp3.status_code == 400
+    assert resp3.status_code == 201, resp3.content
+    assert resp3.json()["page_correction_hold"] is True
+    assert resp3.json()["job_id"] is None
 
     # Detail shows packets after the job ran (run it in-process).
     batch = ScanBatch.objects.get(pk=batch_id)
@@ -618,6 +629,266 @@ def test_api_batch_page_order_boundary_correction(
     # Non-permutation → 400.
     resp2 = client.put(url, data={"page_order": [0, 1, 2]}, content_type="application/json")
     assert resp2.status_code == 400
+
+
+@pytest.mark.django_db
+def test_api_batch_layout_accepts_ignored_pages_and_expected_version(
+    client: Client,
+    private_root: Path,
+    instructor: User,
+    course: Course,
+    assignment: Assignment,
+    batch: ScanBatch,
+) -> None:
+    _member(course, instructor, CourseMember.Role.INSTRUCTOR)
+    client.force_login(instructor)
+    _run_split(batch)
+    url = (
+        f"/api/v1/courses/{course.pk}/assignments/{assignment.pk}"
+        f"/exam-batches/{batch.pk}/page-order/"
+    )
+    resp = client.put(
+        url,
+        data={
+            "page_order": [0, 1, 2, 3, 4, 5],
+            "ignored_pages": [0, 1, 2],
+            "expected_page_order_version": 1,
+        },
+        content_type="application/json",
+    )
+    assert resp.status_code == 200, resp.content
+    body = resp.json()
+    assert body["ignored_pages"] == [0, 1, 2]
+    assert body["ignored_page_count"] == 3
+    assert body["page_correction_hold"] is False
+    assert len(body["packets"]) == 1
+    assert body["packets"][0]["page_map"] == [3, 4, 5]
+
+    stale = client.put(
+        url,
+        data={
+            "page_order": [0, 1, 2, 3, 4, 5],
+            "ignored_pages": [0, 1, 2],
+            "expected_page_order_version": 1,
+        },
+        content_type="application/json",
+    )
+    assert stale.status_code == 409
+
+
+@pytest.mark.django_db
+def test_correction_hold_layout_save_enqueues_valid_split(
+    private_root: Path, template: ExamTemplate, instructor: User
+) -> None:
+    """A 5-page scan held at upload becomes splittable only after staff
+    explicitly ignore enough source pages to leave one complete packet."""
+    batch, _ = services.create_scan_batch(template=template, actor=instructor, pdf_bytes=SCAN_5PAGE)
+    assert batch.page_correction_hold
+
+    services.reorder_batch_pages(
+        batch=batch,
+        actor=instructor,
+        new_page_order=[0, 1, 2, 3, 4],
+        ignored_pages=[1, 4],
+        expected_page_order_version=1,
+    )
+
+    batch.refresh_from_db()
+    assert batch.page_correction_hold is False
+    assert batch.status == BatchStatus.QUEUED
+    assert batch.ignored_pages == [1, 4]
+    assert batch.effective_page_order() == [0, 2, 3]
+    assert batch.page_order_version == 2
+    assert batch.page_order_history[-1]["ignored_pages"] == []
+    assert JobItem.objects.filter(job__kind=services.KIND_BATCH_SPLIT, key=str(batch.pk)).exists()
+
+    _run_split(batch)
+    batch.refresh_from_db()
+    assert batch.status == BatchStatus.READY
+    packet = ExamPacket.objects.get(batch=batch, packet_index=0)
+    assert packet.page_map == [0, 2, 3]
+    assert ExamPacket.objects.filter(batch=batch).count() == 1
+
+
+@pytest.mark.django_db
+def test_correction_hold_rejects_layout_that_still_has_incomplete_pages(
+    private_root: Path, template: ExamTemplate, instructor: User
+) -> None:
+    batch, _ = services.create_scan_batch(template=template, actor=instructor, pdf_bytes=SCAN_5PAGE)
+    with pytest.raises(services.TemplateError, match="positive multiple"):
+        services.reorder_batch_pages(
+            batch=batch,
+            actor=instructor,
+            new_page_order=[0, 1, 2, 3, 4],
+            ignored_pages=[4],
+            expected_page_order_version=1,
+        )
+    batch.refresh_from_db()
+    assert batch.page_correction_hold is True
+    assert batch.page_order_version == 1
+    assert batch.ignored_pages == []
+    assert not JobItem.objects.filter(
+        job__kind=services.KIND_BATCH_SPLIT, key=str(batch.pk)
+    ).exists()
+
+
+@pytest.mark.django_db
+def test_ready_batch_ignored_pages_re_split_and_remove_surplus_candidates(
+    private_root: Path, batch: ScanBatch, instructor: User
+) -> None:
+    """Ignoring a whole packet's worth of source pages shrinks the batch:
+    the remaining fixed packet is rewritten and the surplus candidate row
+    is removed instead of lingering as a fake unmatched packet."""
+    _run_split(batch)
+    assert ExamPacket.objects.filter(batch=batch).count() == 2
+
+    services.reorder_batch_pages(
+        batch=batch,
+        actor=instructor,
+        new_page_order=[0, 1, 2, 3, 4, 5],
+        ignored_pages=[0, 1, 2],
+        expected_page_order_version=1,
+    )
+
+    batch.refresh_from_db()
+    assert batch.ignored_pages == [0, 1, 2]
+    assert batch.effective_page_order() == [3, 4, 5]
+    packets = list(ExamPacket.objects.filter(batch=batch).order_by("packet_index"))
+    assert len(packets) == 1
+    assert packets[0].packet_index == 0
+    assert packets[0].page_map == [3, 4, 5]
+    assert packets[0].page_map_history[-1]["page_map"] == [0, 1, 2]
+    assert batch.page_order_history[-1]["ignored_pages"] == []
+
+
+@pytest.mark.django_db
+def test_ready_batch_re_split_keeps_confirmed_surplus_packet(
+    private_root: Path,
+    batch: ScanBatch,
+    connection: LmsConnection,
+    course: Course,
+    instructor: User,
+) -> None:
+    """A shrinking re-split must not delete confirmed learner work."""
+    _run_split(batch)
+    packet = ExamPacket.objects.get(batch=batch, packet_index=1)
+    student = Student.objects.create(
+        connection=connection, provider_user_id="u-surplus", name="Alex Doe"
+    )
+    enrollment = Enrollment.objects.create(course=course, student=student)
+    matching.confirm_packet(packet=packet, enrollment=enrollment, actor=instructor)
+
+    with pytest.raises(services.TemplateError, match="removes packets"):
+        services.reorder_batch_pages(
+            batch=batch,
+            actor=instructor,
+            new_page_order=[0, 1, 2, 3, 4, 5],
+            ignored_pages=[0, 1, 2],
+            expected_page_order_version=1,
+        )
+
+    assert ExamPacket.objects.filter(batch=batch).count() == 2
+    batch.refresh_from_db()
+    assert batch.ignored_pages == []
+    assert batch.page_order_version == 1
+
+
+@pytest.mark.django_db
+def test_batch_layout_save_rejects_stale_expected_version(
+    private_root: Path, batch: ScanBatch, instructor: User
+) -> None:
+    _run_split(batch)
+    with pytest.raises(ConflictError):
+        services.reorder_batch_pages(
+            batch=batch,
+            actor=instructor,
+            new_page_order=[0, 1, 2, 3, 4, 5],
+            ignored_pages=[],
+            expected_page_order_version=99,
+        )
+
+
+@pytest.mark.django_db(transaction=True)
+def test_batch_layout_independent_connection_race_has_one_winner(
+    private_root: Path, batch: ScanBatch, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Two staged layout saves racing on independent PostgreSQL
+    connections cannot both commit: the row-locked page-order CAS leaves
+    exactly one winner and one conflict instead of interleaving history."""
+    import threading
+
+    from django.db import connections
+
+    _run_split(batch)
+    monkeypatch.setattr(services, "enqueue_ocr", lambda *args, **kwargs: None)
+    monkeypatch.setattr(services, "enqueue_ink_warm", lambda *args, **kwargs: None)
+    monkeypatch.setattr(services, "enqueue_page_warm", lambda *args, **kwargs: None)
+    barrier = threading.Barrier(2)
+    outcomes: list[str] = []
+    errors: list[BaseException] = []
+
+    def worker(order: list[int]) -> None:
+        try:
+            barrier.wait(timeout=10)
+            thread_batch = ScanBatch.objects.get(pk=batch.pk)
+            services.reorder_batch_pages(
+                batch=thread_batch,
+                actor=None,
+                new_page_order=order,
+                ignored_pages=[],
+                expected_page_order_version=1,
+            )
+            outcomes.append("ok")
+        except ConflictError:
+            outcomes.append("conflict")
+        except BaseException as exc:  # report thread failures, don't swallow
+            errors.append(exc)
+        finally:
+            connections.close_all()
+
+    threads = [
+        threading.Thread(target=worker, args=([1, 0, 2, 3, 4, 5],)),
+        threading.Thread(target=worker, args=([0, 2, 1, 3, 4, 5],)),
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=30)
+
+    assert all(not thread.is_alive() for thread in threads), "layout save threads deadlocked"
+    assert errors == []
+    assert sorted(outcomes) == ["conflict", "ok"]
+    batch.refresh_from_db()
+    assert batch.page_order_version == 2
+    assert len(batch.page_order_history) == 1
+
+
+@pytest.mark.django_db
+def test_packet_reorder_preserves_ignored_page_interleaving(
+    private_root: Path, batch: ScanBatch, instructor: User
+) -> None:
+    """The legacy in-packet convenience edits only the effective included
+    sequence while ignored source pages keep their full-order positions."""
+    _run_split(batch)
+    services.reorder_batch_pages(
+        batch=batch,
+        actor=instructor,
+        new_page_order=[0, 1, 2, 3, 4, 5],
+        ignored_pages=[0, 4, 5],
+    )
+    batch.refresh_from_db()
+    assert batch.effective_page_order() == [1, 2, 3]
+    packet = ExamPacket.objects.get(batch=batch, packet_index=0)
+    assert packet.page_map == [1, 2, 3]
+
+    services.reorder_packet_pages(packet=packet, actor=instructor, new_page_map=[3, 1, 2])
+
+    batch.refresh_from_db()
+    packet.refresh_from_db()
+    assert packet.page_map == [3, 1, 2]
+    assert batch.effective_page_order() == [3, 1, 2]
+    assert batch.page_order == [0, 3, 1, 2, 4, 5]
+    assert batch.ignored_pages == [0, 4, 5]
 
 
 def _add_identity_read(packet: ExamPacket) -> IdentityRead:

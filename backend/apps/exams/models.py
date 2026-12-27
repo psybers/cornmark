@@ -174,9 +174,11 @@ class ScanBatch(models.Model):
     """One uploaded scan PDF batch for an exam template (P03-03).
 
     The original scan is stored privately and never rewritten; packets
-    are derived from it. ``page_count`` must be a positive multiple of
-    the template's page count — non-divisible batches are rejected at
-    upload. ``sha256`` deduplicates re-uploads per template.
+    are derived from it. Uploads whose raw page count is incompatible
+    with the pinned packet size enter ``page_correction_hold``; only a
+    validated effective layout whose included pages form complete
+    fixed-size packets is ever split (ADR 0146). ``sha256`` deduplicates
+    re-uploads per template.
     """
 
     template = models.ForeignKey(
@@ -210,12 +212,18 @@ class ScanBatch(models.Model):
     )
     error = models.TextField(blank=True)
     job = models.ForeignKey(Job, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
-    # Effective page order: a permutation of range(page_count) that
-    # packets are chunked from at the template page count. Empty means
-    # identity (original scan order). Corrections — including boundary
-    # fixes that move pages between packets — are permutations of this
-    # list; each change is audited in page_order_history.
+    # Full source-page order: a permutation of range(page_count), with
+    # empty meaning identity (original scan order). Packets are chunked
+    # at the pinned template page count from ``effective_page_order`` —
+    # this full order with ``ignored_pages`` removed. Corrections,
+    # including boundary fixes that move pages between packets, are
+    # permutations of the full list; each change is audited in
+    # page_order_history.
     page_order = models.JSONField(default=list)
+    # Source pages staff explicitly exclude from splitting (ADR 0146).
+    # They remain in the immutable batch PDF and in page_order, but are
+    # omitted from the effective order used to chunk fixed-size packets.
+    ignored_pages = models.JSONField(default=list)
     page_order_history = models.JSONField(default=list)
     page_order_version = models.PositiveIntegerField(default=1)
     # The template revision/page count this batch was validated and will
@@ -234,6 +242,10 @@ class ScanBatch(models.Model):
     # (ADR 0082). Held batches keep ``version``/``packet_size`` null and
     # are excluded from split jobs until ``set_batch_version`` pins one.
     version_hold = models.BooleanField(default=False)
+    # A page-count-incompatible but otherwise versioned upload waits for
+    # explicit batch-layout correction instead of splitting or being
+    # rejected (ADR 0146). The hold never produces incomplete packets.
+    page_correction_hold = models.BooleanField(default=False)
     version_detection = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -251,9 +263,10 @@ class ScanBatch(models.Model):
         )
 
     def effective_page_order(self) -> list[int]:
-        """The batch page order packets are chunked from (identity if unset)."""
+        """The non-ignored batch page order packets are chunked from."""
         order = self.page_order or list(range(self.page_count))
-        return [int(p) for p in order]
+        ignored = {int(p) for p in (self.ignored_pages or [])}
+        return [int(p) for p in order if int(p) not in ignored]
 
     def __str__(self) -> str:
         return f"Scan batch {self.pk} ({self.status})"
@@ -268,8 +281,8 @@ class ExamPacket(models.Model):
     """One fixed-size candidate packet split from a scan batch.
 
     ``page_map`` is the ordered list of source page indices (0-based,
-    within the batch PDF) that make up this packet — a slice of the
-    batch's ``page_order`` at the template page count. It preserves page
+    within the batch PDF) that make up this packet — a fixed-size slice
+    of the batch's effective (non-ignored) page order. It preserves page
     order and blank pages and is the provenance record. Corrections
     regenerate the packet PDF from the batch source and append to
     ``page_map_history``.

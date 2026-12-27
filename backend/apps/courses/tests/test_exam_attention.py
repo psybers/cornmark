@@ -189,6 +189,48 @@ def test_exam_attention_counts_work_without_student_identifiers(
 
 
 @pytest.mark.django_db
+def test_exam_attention_failed_batch_expected_packets_use_effective_pages(
+    client: Client, course: Course, instructor: User
+) -> None:
+    """Course attention matches review/export accounting: explicitly
+    ignored pages are not missing packets for a failed corrected batch."""
+    assignment = Assignment.objects.create(
+        course=course,
+        external_assignment_id="attention-ignored-batch",
+        name="Attention ignored batch exam",
+        points_possible=Decimal("10.00"),
+        ingestion_mode="uploaded_scans",
+    )
+    template = ExamTemplate.objects.create(assignment=assignment)
+    batch = ScanBatch.objects.create(
+        template=template,
+        object_key="attention/ignored-batch.pdf",
+        sha256="c" * 64,
+        page_count=6,
+        ignored_pages=[0, 1],
+        packet_size=2,
+        status=BatchStatus.FAILED,
+    )
+    for index, page_map in enumerate(([2, 3], [4, 5])):
+        ExamPacket.objects.create(
+            template=template,
+            assignment=assignment,
+            batch=batch,
+            packet_index=index,
+            page_map=page_map,
+            object_key=f"attention/ignored-packet-{index}.pdf",
+            sha256=f"c{index}" + "0" * 62,
+            status=PacketStatus.CANDIDATE,
+        )
+
+    client.force_login(instructor)
+    response = client.get(attention_url(course))
+    assert response.status_code == 200, response.content
+    row = next(item for item in response.json() if item["assignment_id"] == assignment.pk)
+    assert row["unresolved_batch_count"] == 0
+
+
+@pytest.mark.django_db
 def test_export_attention_survives_newer_clean_partial_reexport(
     client: Client, course: Course, instructor: User
 ) -> None:

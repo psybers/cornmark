@@ -1107,11 +1107,7 @@ def _scan_unresolved_counts(assignments: list[Assignment]) -> dict[int, int]:
         .order_by("pk")
     )
     for batch in failed_batches:
-        packet_size = batch.packet_size or 0
-        if packet_size <= 0:
-            revision = batch.split_revision or exam_services.batch_current_revision(batch)
-            packet_size = revision.page_count if revision else 0
-        expected = batch.page_count // packet_size if packet_size > 0 else None
+        expected = exam_services.expected_batch_packet_count(batch)
         if expected is not None and batch.packet_total >= expected:
             continue
         counts[batch.template.assignment_id] += 1
