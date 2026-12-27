@@ -47,11 +47,6 @@ const RESULT_FILTERS = [
   { value: "complete", label: "Fully graded" },
 ];
 
-const SORT_OPTIONS = [
-  { value: "name_asc", label: "Student A–Z" },
-  { value: "name_desc", label: "Student Z–A" },
-];
-
 const CONTROL_INPUT_CLASS =
   "mt-1.5 block h-9 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900";
 
@@ -97,7 +92,7 @@ function StudentSearchForm({
 
   return (
     <form
-      className="sm:col-span-2 md:col-span-1 lg:col-span-2 xl:col-span-3"
+      className="sm:col-span-2"
       onSubmit={(e) => {
         e.preventDefault();
         onSearch(draft.trim());
@@ -385,7 +380,7 @@ export function GradingMatrixPage() {
           <p className="mt-1 text-xs leading-5 text-slate-600">
             These controls change only which rows are shown in the matrix.
           </p>
-          <div className="mt-4 grid gap-x-3 gap-y-4 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="mt-4 grid gap-x-3 gap-y-4 sm:grid-cols-2">
             <label className="block text-sm font-medium text-slate-700">
               Submission state
               <select
@@ -408,25 +403,6 @@ export function GradingMatrixPage() {
                 onChange={(e) => updateParams({ result_status: e.target.value, page: "1" })}
               >
                 {RESULT_FILTERS.map((f) => (
-                  <option key={f.value} value={f.value}>
-                    {f.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="block text-sm font-medium text-slate-700">
-              Student sort
-              <select
-                className={CONTROL_INPUT_CLASS}
-                value={sort}
-                onChange={(e) =>
-                  updateParams({
-                    sort: e.target.value === "name_desc" ? e.target.value : null,
-                    page: "1",
-                  })
-                }
-              >
-                {SORT_OPTIONS.map((f) => (
                   <option key={f.value} value={f.value}>
                     {f.label}
                   </option>
@@ -465,9 +441,29 @@ export function GradingMatrixPage() {
               <tr>
                 <th
                   scope="col"
+                  aria-sort={sort === "name_desc" ? "descending" : "ascending"}
                   className="sticky left-0 z-20 w-40 min-w-40 max-w-40 border-r border-slate-200 bg-slate-50 px-3 py-2 text-left font-semibold"
                 >
-                  Student
+                  <Button
+                    variant="text"
+                    size="xs"
+                    type="button"
+                    aria-label={
+                      sort === "name_desc"
+                        ? "Student, sorted Z–A. Activate to sort A–Z"
+                        : "Student, sorted A–Z. Activate to sort Z–A"
+                    }
+                    className="-mx-2 -my-1 gap-1 whitespace-nowrap px-2 py-1 text-sm font-semibold"
+                    onClick={() =>
+                      updateParams({
+                        sort: sort === "name_desc" ? null : "name_desc",
+                        page: "1",
+                      })
+                    }
+                  >
+                    <span>Student</span>
+                    <span aria-hidden="true">{sort === "name_desc" ? "↓" : "↑"}</span>
+                  </Button>
                 </th>
                 <th scope="col" className="px-3 py-2 text-left font-semibold">
                   Status

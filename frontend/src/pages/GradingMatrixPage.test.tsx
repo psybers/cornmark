@@ -359,6 +359,7 @@ describe("GradingMatrixPage", () => {
     expect(within(navigation).getByLabelText("Question")).toBeInTheDocument();
     expect(within(filters).getByLabelText("Student search")).toBeInTheDocument();
     expect(within(filters).getByLabelText("Submission state")).toBeInTheDocument();
+    expect(within(filters).queryByLabelText("Student sort")).not.toBeInTheDocument();
     expect(
       within(filters).queryByRole("button", { name: "Next ungraded →" }),
     ).not.toBeInTheDocument();
@@ -460,7 +461,7 @@ describe("GradingMatrixPage", () => {
     const headers = screen
       .getAllByRole("columnheader")
       .map((h) => h.textContent ?? "");
-    expect(headers.slice(0, 2)).toEqual(["Student", "Status"]);
+    expect(headers.slice(0, 2)).toEqual(["Student↑", "Status"]);
     expect(headers[2]).toMatch(/^Part B/);
     expect(headers[3]).toMatch(/^Part A/);
   });
@@ -587,7 +588,7 @@ describe("GradingMatrixPage", () => {
     renderApp();
     await screen.findByText("Amy First");
 
-    expect(screen.getByRole("columnheader", { name: "Student" })).toHaveClass(
+    expect(screen.getByRole("columnheader", { name: /Student/ })).toHaveClass(
       "sticky",
       "left-0",
       "bg-slate-50",
@@ -633,16 +634,46 @@ describe("GradingMatrixPage", () => {
     );
   });
 
-  it("applies student sorting through the API", async () => {
+  it("sorts students from the Student column header through the API", async () => {
     const { calls } = stubApi();
     renderApp();
     await screen.findByText("Amy First");
 
-    await userEvent.selectOptions(screen.getByLabelText("Student sort"), "name_desc");
+    expect(screen.queryByLabelText("Student sort")).not.toBeInTheDocument();
+    const ascendingHeader = screen.getByRole("columnheader", { name: /Student/ });
+    expect(ascendingHeader).toHaveAttribute("aria-sort", "ascending");
+    const ascendingButton = screen.getByRole("button", {
+      name: "Student, sorted A–Z. Activate to sort Z–A",
+    });
+    expect(ascendingButton).toHaveTextContent("Student↑");
+
+    await userEvent.click(ascendingButton);
     await waitFor(() =>
       expect(
         calls.some(
           (c) => c.url.includes("/grading/matrix/") && c.url.includes("sort=name_desc"),
+        ),
+      ).toBe(true),
+    );
+    expect(
+      await screen.findByRole("button", {
+        name: "Student, sorted Z–A. Activate to sort A–Z",
+      }),
+    ).toHaveTextContent("Student↓");
+    expect(screen.getByRole("columnheader", { name: /Student/ })).toHaveAttribute(
+      "aria-sort",
+      "descending",
+    );
+
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: "Student, sorted Z–A. Activate to sort A–Z",
+      }),
+    );
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (c) => c.url.includes("/grading/matrix/") && !c.url.includes("sort="),
         ),
       ).toBe(true),
     );
