@@ -64,8 +64,10 @@ def test_visible_name_icontains_plans_can_use_trigram_indexes() -> None:
     ]
     with db_connection.cursor() as cursor:
         cursor.execute("SET enable_seqscan = OFF")
+        cursor.execute("SET enable_indexscan = OFF")
         try:
             for index_name, queryset in querysets:
                 assert index_name in queryset.explain()
         finally:
+            cursor.execute("RESET enable_indexscan")
             cursor.execute("RESET enable_seqscan")
