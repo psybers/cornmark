@@ -98,13 +98,13 @@ async function gradeLeafEverywhere(
 ) {
   for (const v of versions) {
     const lookup = await page.request.get(
-      `/api/v1/courses/${courseId}/exams/${assignmentId}/grading/versions/${v.version_id}/results/?question_id=${questionId}`,
+      `/api/v1/courses/${courseId}/assignments/${assignmentId}/grading/versions/${v.version_id}/results/?question_id=${questionId}`,
     );
     if (lookup.status() === 200) {
       const doc = (await lookup.json()) as { id: number; revision: number };
       const res = await apiPatch(
         page,
-        `/api/v1/courses/${courseId}/exams/${assignmentId}/grading/results/${doc.id}/`,
+        `/api/v1/courses/${courseId}/assignments/${assignmentId}/grading/results/${doc.id}/`,
         { expected_revision: doc.revision, comment: "graded via e2e" },
       );
       expect(res.status(), `grade ${v.student_name}`).toBe(200);
@@ -112,7 +112,7 @@ async function gradeLeafEverywhere(
       expect(lookup.status()).toBe(404);
       const res = await apiPost(
         page,
-        `/api/v1/courses/${courseId}/exams/${assignmentId}/grading/results/`,
+        `/api/v1/courses/${courseId}/assignments/${assignmentId}/grading/results/`,
         {
           expected_revision: 0,
           submission_version_id: v.version_id,
@@ -221,7 +221,7 @@ async function ensureGradingSetup(page: Page) {
 
 async function gradingQueue(page: Page): Promise<QueueVersion[]> {
   const res = await page.request.get(
-    `/api/v1/courses/${courseId}/exams/${assignmentId}/grading/queue/`,
+    `/api/v1/courses/${courseId}/assignments/${assignmentId}/grading/queue/`,
   );
   expect(res.status()).toBe(200);
   return ((await res.json()) as { versions: QueueVersion[] }).versions;
@@ -320,7 +320,7 @@ test.describe("grading conflict resolution", () => {
         [leafBId, `Instructor leaf-B note ${stamp}`],
       ] as const) {
         const res = await taPage.request.get(
-          `/api/v1/courses/${courseId}/exams/${assignmentId}/grading/versions/${target.version_id}/results/?question_id=${qid}`,
+          `/api/v1/courses/${courseId}/assignments/${assignmentId}/grading/versions/${target.version_id}/results/?question_id=${qid}`,
         );
         expect(res.status(), `result for question ${qid}`).toBe(200);
         const doc = (await res.json()) as { comment: string };
@@ -389,7 +389,7 @@ test.describe("grading conflict resolution", () => {
 
       // Server truth: the instructor's reapplied comment persisted.
       const res = await instPage.request.get(
-        `/api/v1/courses/${courseId}/exams/${assignmentId}/grading/versions/${target.version_id}/results/?question_id=${leafAId}`,
+        `/api/v1/courses/${courseId}/assignments/${assignmentId}/grading/versions/${target.version_id}/results/?question_id=${leafAId}`,
       );
       expect(res.status()).toBe(200);
       const doc = (await res.json()) as { comment: string; revision: number };
@@ -506,7 +506,7 @@ test.describe("grading conflict resolution", () => {
 
       // Advisory endpoint reports exhaustion for that leaf.
       const exhausted = await instPage.request.get(
-        `/api/v1/courses/${courseId}/exams/${assignmentId}/grading/next-ungraded/?question_id=${leafBId}`,
+        `/api/v1/courses/${courseId}/assignments/${assignmentId}/grading/next-ungraded/?question_id=${leafBId}`,
       );
       expect(exhausted.status()).toBe(200);
       expect(((await exhausted.json()) as { exhausted: boolean }).exhausted).toBe(
@@ -532,7 +532,7 @@ test.describe("grading conflict resolution", () => {
   }) => {
     test.setTimeout(120_000);
     const instPage = await secondSession(browser, INSTRUCTOR);
-    const matrixUrl = `/api/v1/courses/${courseId}/exams/${assignmentId}/grading/matrix/`;
+    const matrixUrl = `/api/v1/courses/${courseId}/assignments/${assignmentId}/grading/matrix/`;
     let excludedSubmissionId: number | null = null;
     try {
       // Pick a gradable submitted row and confirm a missing row exists.

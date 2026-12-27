@@ -158,7 +158,7 @@ export function AssignmentSetupPage({
 }: {
   variant?: "setup" | "settings";
 }) {
-  usePageTitle(variant === "settings" ? "Coursework settings" : "Set up assignment");
+  usePageTitle(variant === "settings" ? "Coursework settings" : "Set up coursework");
   const { courseId, assignmentId } = useParams<{
     courseId: string;
     assignmentId: string;

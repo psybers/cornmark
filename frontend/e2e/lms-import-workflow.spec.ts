@@ -205,7 +205,7 @@ test.describe("LMS import golden path", () => {
 
     // --- Matrix: imported submissions are visible, none failed import. ---
     const matrixRes = await page.request.get(
-      `/api/v1/courses/${courseId}/exams/${assignmentId}/grading/matrix/`,
+      `/api/v1/courses/${courseId}/assignments/${assignmentId}/grading/matrix/`,
     );
     expect(matrixRes.status()).toBe(200);
     const matrix = (await matrixRes.json()) as {
@@ -227,7 +227,7 @@ test.describe("LMS import golden path", () => {
     // downloads through the authorized private-file endpoint. ---
     const gradable = matrix.results.find((r) => r.version_id !== null)!;
     const workspaceRes = await page.request.get(
-      `/api/v1/courses/${courseId}/exams/${assignmentId}/grading/versions/${gradable.version_id}/workspace/`,
+      `/api/v1/courses/${courseId}/assignments/${assignmentId}/grading/versions/${gradable.version_id}/workspace/`,
     );
     expect(workspaceRes.status()).toBe(200);
     const workspace = (await workspaceRes.json()) as {
