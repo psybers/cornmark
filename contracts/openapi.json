@@ -30473,7 +30473,7 @@
         "/api/v1/courses/{course_id}/quizzes/{quiz_id}/attempts/": {
             "get": {
                 "operationId": "courses_quizzes_attempts_retrieve",
-                "description": "GET all attempts for a quiz (staff; no scores pre-release).",
+                "description": "GET quiz attempts, optionally as a paginated roster-row slice.\n\nThe legacy unparameterized form returns every attempt for grading-matrix\nuse. Supplying ``page`` returns only one visible-name-ordered slice for\nthe submissions queue, including active no-attempt rows that fall inside\nthat slice. In either mode staff see scores regardless of release state.",
                 "parameters": [
                     {
                         "in": "path",
@@ -30484,12 +30484,50 @@
                         "required": true
                     },
                     {
+                        "in": "query",
+                        "name": "page",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "Enable server-side submissions pagination and choose the page (default legacy behavior returns all rows)."
+                    },
+                    {
+                        "in": "query",
+                        "name": "page_size",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "Rows per page when paginating (default 50, max 200)."
+                    },
+                    {
+                        "in": "query",
+                        "name": "q",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Case-insensitive visible learner-name substring filter when paginating (max 100 characters)."
+                    },
+                    {
                         "in": "path",
                         "name": "quiz_id",
                         "schema": {
                             "type": "integer"
                         },
                         "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "state",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "all",
+                                "in_progress",
+                                "no_attempt",
+                                "submitted"
+                            ]
+                        },
+                        "description": "Submission-state filter when paginating: all (default), submitted, in_progress, or no_attempt."
                     }
                 ],
                 "tags": [
@@ -57273,11 +57311,53 @@
                             "$ref": "#/components/schemas/QuizNonAttempt"
                         },
                         "readOnly": true
+                    },
+                    "pagination": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/QuizStaffAttemptPagination"
+                            }
+                        ],
+                        "readOnly": true,
+                        "nullable": true
                     }
                 },
                 "required": [
                     "attempts",
-                    "non_attempts"
+                    "non_attempts",
+                    "pagination"
+                ]
+            },
+            "QuizStaffAttemptPagination": {
+                "type": "object",
+                "properties": {
+                    "page": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "page_size": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "total_pages": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "total_rows": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "matching_rows": {
+                        "type": "integer",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "matching_rows",
+                    "page",
+                    "page_size",
+                    "total_pages",
+                    "total_rows"
                 ]
             },
             "QuizSyncPrompt": {

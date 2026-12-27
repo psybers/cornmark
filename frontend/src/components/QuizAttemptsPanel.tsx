@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useNavigationType, useSearchParams } from "react-router";
 
 import {
   ApiError,
@@ -8,6 +8,7 @@ import {
   type QuestionsDocument,
   type QuizQuestionNode,
   type QuizNonAttempt,
+  type QuizStaffAttemptPagination,
   type QuizStaffAttemptView,
 } from "../api/client";
 import { QuizAutoGradedResponse } from "./QuizAutoGradedResponse";
@@ -16,7 +17,7 @@ import { AnnotationMarkdown } from "./AnnotationMarkdown";
 import { EmptyState, ErrorState, LoadingState } from "./states";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { formatPoints, formatScoreOutOf } from "../lib/points";
-import { MATRIX_PAGE_SIZE, MatrixPagination, totalMatrixPages } from "./MatrixPagination";
+import { MATRIX_PAGE_SIZE, MatrixPagination } from "./MatrixPagination";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -187,47 +188,102 @@ export function QuizAttemptsPanel({
   const [searchParams, setSearchParams] = useSearchParams();
   const stateParam = searchParams.get("state") ?? "all";
   const stateFilter = SUBMISSION_STATES.has(stateParam) ? stateParam : "all";
+  const urlQuery = searchParams.get("q") ?? "";
+  const pageParam = searchParams.get("page") ?? "";
+  const page = /^\d+$/.test(pageParam) && Number(pageParam) > 0 ? Number(pageParam) : 1;
+  const [query, setQuery] = useState(urlQuery);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const navigationType = useNavigationType();
   const [attempts, setAttempts] = useState<QuizStaffAttemptView[] | null>(null);
   const [nonAttempts, setNonAttempts] = useState<QuizNonAttempt[]>([]);
+  const [pagination, setPagination] = useState<QuizStaffAttemptPagination | null>(null);
   const [questions, setQuestions] = useState<QuestionsDocument | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [query, setQuery] = useState("");
-  const [page, setPage] = useState(1);
+  const [attemptError, setAttemptError] = useState<string | null>(null);
+  const [questionError, setQuestionError] = useState<string | null>(null);
+  const attemptRequestSeq = useRef(0);
+  const questionRequestSeq = useRef(0);
+  const debouncedQuery = urlQuery.trim();
 
-  function updateFilters(action: () => void) {
-    action();
-    setPage(1);
-  }
+  useEffect(() => {
+    // Keep deep links and browser navigation synchronized without overwriting
+    // responsive multi-character typing while the search input is focused.
+    if (navigationType === "POP" || document.activeElement !== searchInputRef.current) {
+      setQuery(urlQuery);
+    }
+  }, [navigationType, urlQuery]);
+
+  const updateFilterParams = useCallback((updates: Record<string, string | null>) => {
+    setSearchParams((previous) => {
+      const next = new URLSearchParams(previous);
+      for (const [key, value] of Object.entries(updates)) {
+        if (value === null || value === "") next.delete(key);
+        else next.set(key, value);
+      }
+      next.delete("page");
+      return next;
+    }, { replace: true });
+  }, [setSearchParams]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      if (query !== urlQuery) updateFilterParams({ q: query || null });
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [query, urlQuery, updateFilterParams]);
+
+  const updatePage = useCallback((nextPage: number) => {
+    setSearchParams((previous) => {
+      const next = new URLSearchParams(previous);
+      if (nextPage <= 1) next.delete("page");
+      else next.set("page", String(nextPage));
+      return next;
+    });
+  }, [setSearchParams]);
 
   function updateStateFilter(value: string) {
-    updateFilters(() => {
-      setSearchParams((previous) => {
-        const next = new URLSearchParams(previous);
-        if (value === "all") next.delete("state");
-        else next.set("state", value);
-        return next;
-      }, { replace: true });
-    });
+    updateFilterParams({ state: value === "all" ? null : value });
   }
 
-  const load = useCallback(async () => {
+  const loadAttempts = useCallback(async () => {
+    const seq = ++attemptRequestSeq.current;
     try {
-      const [att, doc] = await Promise.all([
-        listQuizAttempts(courseId, quizId),
-        getQuizQuestions(courseId, quizId),
-      ]);
-      setAttempts(att.attempts);
-      setNonAttempts(att.non_attempts ?? []);
-      setQuestions(doc);
-      setError(null);
+      const document = await listQuizAttempts(courseId, quizId, {
+        page,
+        pageSize: MATRIX_PAGE_SIZE,
+        state: stateFilter as "all" | "submitted" | "in_progress" | "no_attempt",
+        q: debouncedQuery,
+      });
+      if (seq !== attemptRequestSeq.current) return;
+      setAttempts(document.attempts);
+      setNonAttempts(document.non_attempts ?? []);
+      setPagination(document.pagination);
+      setAttemptError(null);
     } catch (e) {
-      setError(errorDetail(e, "Failed to load attempts."));
+      if (seq !== attemptRequestSeq.current) return;
+      setAttemptError(errorDetail(e, "Failed to load attempts."));
+    }
+  }, [courseId, quizId, page, stateFilter, debouncedQuery]);
+
+  const loadQuestions = useCallback(async () => {
+    const seq = ++questionRequestSeq.current;
+    try {
+      const document = await getQuizQuestions(courseId, quizId);
+      if (seq !== questionRequestSeq.current) return;
+      setQuestions(document);
+      setQuestionError(null);
+    } catch (e) {
+      if (seq !== questionRequestSeq.current) return;
+      setQuestionError(errorDetail(e, "Failed to load quiz questions."));
     }
   }, [courseId, quizId]);
 
   useEffect(() => {
-    void Promise.resolve().then(load);
-  }, [load]);
+    void Promise.resolve().then(loadAttempts);
+  }, [loadAttempts]);
+
+  useEffect(() => {
+    void Promise.resolve().then(loadQuestions);
+  }, [loadQuestions]);
 
   const questionsById = useMemo(() => {
     const map = new Map<number, QuizQuestionNode>();
@@ -249,32 +305,36 @@ export function QuizAttemptsPanel({
       enrollment_id: enrollment.enrollment_id,
       student_name: enrollment.student_name || `Learner #${enrollment.enrollment_id}`,
     }));
-    const base =
-      stateFilter === "no_attempt"
-        ? nonAttemptRows
-        : stateFilter === "all"
-          ? [...attemptRows, ...nonAttemptRows]
-          : attemptRows.filter((row) => row.attempt.state === stateFilter);
-    const normalizedQuery = query.trim().toLowerCase();
-    return base
-      .filter((row) => !normalizedQuery || row.student_name.toLowerCase().includes(normalizedQuery))
-      .sort((a, b) => {
-        const diff = a.student_name.localeCompare(b.student_name);
-        return diff || a.enrollment_id - b.enrollment_id;
-      });
-  }, [attempts, nonAttempts, query, stateFilter]);
-  const currentPage = Math.min(page, totalMatrixPages(rows.length));
-  const pageRows = rows.slice((currentPage - 1) * MATRIX_PAGE_SIZE, currentPage * MATRIX_PAGE_SIZE);
-  const totalRowCount = (attempts?.length ?? 0) + nonAttempts.length;
+    return [...attemptRows, ...nonAttemptRows].sort((a, b) => {
+      const diff = a.student_name.localeCompare(b.student_name);
+      return diff || a.enrollment_id - b.enrollment_id;
+    });
+  }, [attempts, nonAttempts]);
+
+  const totalRows = pagination?.total_rows ?? rows.length;
+  const matchingRows = pagination?.matching_rows ?? rows.length;
+  const currentPage = pagination?.page ?? page;
+  const error = attemptError ?? questionError;
+  const itemLabel =
+    stateFilter === "all"
+      ? "roster learners"
+      : stateFilter === "no_attempt"
+        ? "learners without attempts"
+        : "attempts";
+
+  function retryLoad() {
+    void loadAttempts();
+    void loadQuestions();
+  }
 
   return (
     <section className="space-y-3" aria-label="Quiz attempts">
       <h2 className="text-lg font-semibold">Learner attempts</h2>
       {error ? (
-        <ErrorState detail={error} onRetry={() => void load()} />
+        <ErrorState detail={error} onRetry={retryLoad} />
       ) : attempts === null || questions === null ? (
         <LoadingState label="Loading attempts…" />
-      ) : totalRowCount === 0 ? (
+      ) : stateFilter === "all" && !debouncedQuery && matchingRows === 0 ? (
         <EmptyState
           title="No roster learners"
           description="Active roster learners and their quiz attempts will appear here."
@@ -286,9 +346,10 @@ export function QuizAttemptsPanel({
               <span className="font-medium text-slate-700">Search student</span>
               <input
                 type="search"
+                ref={searchInputRef}
                 className="mt-1 block w-56 max-w-full rounded border border-slate-300 px-2 py-1"
                 value={query}
-                onChange={(e) => updateFilters(() => setQuery(e.target.value))}
+                onChange={(e) => setQuery(e.target.value)}
               />
             </label>
             <label className="text-sm">
@@ -305,8 +366,7 @@ export function QuizAttemptsPanel({
               </select>
             </label>
             <p role="status" className="pb-1 text-sm text-slate-600">
-              Showing {rows.length} of {stateFilter === "all" ? totalRowCount : stateFilter === "no_attempt" ? nonAttempts.length : attempts.length}{" "}
-              {stateFilter === "all" ? "roster learners" : stateFilter === "no_attempt" ? "learners without attempts" : "attempts"}.
+              Showing {matchingRows} of {totalRows} {itemLabel}.
             </p>
           </div>
           {rows.length === 0 ? (
@@ -317,7 +377,7 @@ export function QuizAttemptsPanel({
           ) : (
             <>
               <ul className="space-y-3">
-                {pageRows.map((row) =>
+                {rows.map((row) =>
                   row.kind === "attempt" ? (
                     <AttemptReview
                       key={row.key}
@@ -326,7 +386,7 @@ export function QuizAttemptsPanel({
                       attempt={row.attempt}
                       questionsById={questionsById}
                       timeZone={timeZone}
-                      onSaved={() => void load()}
+                      onSaved={() => void loadAttempts()}
                     />
                   ) : (
                     <NoAttemptRow key={row.key} row={row} />
@@ -335,15 +395,9 @@ export function QuizAttemptsPanel({
               </ul>
               <MatrixPagination
                 page={currentPage}
-                count={rows.length}
-                itemLabel={
-                  stateFilter === "all"
-                    ? "roster learners"
-                    : stateFilter === "no_attempt"
-                      ? "learners without attempts"
-                      : "attempts"
-                }
-                onPageChange={setPage}
+                count={matchingRows}
+                itemLabel={itemLabel}
+                onPageChange={updatePage}
               />
             </>
           )}
