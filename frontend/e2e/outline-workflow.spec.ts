@@ -105,7 +105,7 @@ test.describe("outline editor workflow", () => {
     await page.goto(`/courses/${courseId}/exams`);
     await page
       .getByRole("row", { name: /Exam 1 - Written/ })
-      .getByRole("link", { name: "Outline" })
+      .getByRole("link", { name: /^Outline/ })
       .click();
     await expect(page).toHaveURL(outlineUrl);
 

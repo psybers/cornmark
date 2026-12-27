@@ -236,7 +236,7 @@ describe("PdfAssignmentsPage", () => {
     expect(screen.getByText("Closed")).toBeInTheDocument();
     expect(screen.getByText("2 / 5")).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "Outline" }),
+      screen.getByRole("link", { name: "Outline (current step)" }),
     ).toHaveAttribute("href", "/courses/1/assignments/5/outline");
     expect(
       screen.getByRole("link", { name: "Submissions" }),

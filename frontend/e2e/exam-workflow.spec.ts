@@ -91,7 +91,7 @@ test.describe("uploaded-exam verify-matches workflow", () => {
     await page.goto(`/courses/${course!.id}/exams`);
     await page
       .getByRole("row", { name: /Exam 1 - Written/ })
-      .getByRole("link", { name: "Template" })
+      .getByRole("link", { name: /^Template/ })
       .click();
     await expect(page).toHaveURL(
       `/courses/${course!.id}/exams/${assignment!.id}/exam-template`,

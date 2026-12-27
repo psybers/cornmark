@@ -30,6 +30,25 @@ describe("PhaseStepper", () => {
     );
   });
 
+  it("marks completed and current phases with shared glyphs and accessible state text", () => {
+    renderStepper(
+      <PhaseStepper
+        steps={[
+          { label: "Outline", to: "/outline", done: true },
+          { label: "Grading", to: "/grading", done: false },
+          { label: "Submissions", to: "/submissions" },
+        ]}
+      />,
+    );
+
+    const completed = screen.getByRole("link", { name: "Outline (completed)" });
+    expect(completed.querySelector("svg")).toHaveClass("text-emerald-600");
+    const current = screen.getByRole("link", { name: "Grading (current step)" });
+    expect(current.querySelector("svg")).toHaveClass("text-blue-600");
+    // Steps without a server completion signal remain plain available links.
+    expect(screen.getByRole("link", { name: "Submissions" })).toBeInTheDocument();
+  });
+
   it("shows only the first unavailable phase's hint as persistent visible text", () => {
     renderStepper(
       <PhaseStepper

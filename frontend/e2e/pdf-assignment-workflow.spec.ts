@@ -136,7 +136,7 @@ test.describe("PDF assignment workflow", () => {
     const pdfSections = page.getByRole("navigation", {
       name: "Assignment sections",
     });
-    await pdfSections.getByRole("link", { name: "Outline" }).click();
+    await pdfSections.getByRole("link", { name: /^Outline/ }).click();
     await page.getByRole("button", { name: "+ Add question" }).click();
     await page
       .locator("li", { hasText: "New question" })
@@ -196,7 +196,7 @@ test.describe("PDF assignment workflow", () => {
     await expect(
       page.getByRole("button", { name: "Unpublish" }),
     ).toBeVisible();
-    await pdfSections.getByRole("link", { name: "Submissions" }).click();
+    await pdfSections.getByRole("link", { name: /^Submissions/ }).click();
     await expect(page.getByText("No submissions yet")).toBeVisible();
   });
 

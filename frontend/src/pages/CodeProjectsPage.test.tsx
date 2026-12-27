@@ -316,15 +316,15 @@ describe("CodeProjectsPage", () => {
     expect(screen.getByText("10.00 pts")).toBeInTheDocument();
     expect(screen.getByText("10.00 pts").closest("td")).toHaveClass("whitespace-nowrap");
     expect(screen.getByRole("columnheader", { name: "Actions" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Tests" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Tests (completed)" })).toHaveAttribute(
       "href",
       "/courses/1/code-projects/2/tests",
     );
-    expect(screen.getByRole("link", { name: "Grading" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Grading (completed)" })).toHaveAttribute(
       "href",
       "/courses/1/code-projects/2/grading",
     );
-    expect(screen.getByRole("link", { name: "Review" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Review (current step)" })).toHaveAttribute(
       "href",
       "/courses/1/code-projects/2/review",
     );
@@ -352,7 +352,7 @@ describe("CodeProjectsPage", () => {
     renderPage();
     expect(await screen.findByText("Project 1")).toBeInTheDocument();
     expect(screen.getByText("Draft")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Tests" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Tests (current step)" })).toBeInTheDocument();
     const row = screen.getByText("Project 1").closest("tr");
     expect(row).not.toBeNull();
     for (const step of ["Submissions", "Grading", "Review"]) {

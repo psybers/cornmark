@@ -1,10 +1,17 @@
 import { InlineRouterLink } from "./InlineLink";
-import { LockGlyph } from "./StepStateIcons";
+import { CurrentGlyph, DoneGlyph, LockGlyph } from "./StepStateIcons";
 
 export interface PhaseStep {
   to: string;
   label: string;
   enabled?: boolean;
+  /**
+   * Completion signal for progression-tracked steps: true shows the
+   * completed glyph and false the current-step glyph. Undefined means the
+   * step has no server completion signal and renders plain while available.
+   * Locked steps always show the lock regardless of this value.
+   */
+  done?: boolean;
   /**
    * How to unblock this step, phrased as a short imperative ("Upload an
    * exam template"). Only the first unavailable step's hint is rendered as
@@ -16,12 +23,13 @@ export interface PhaseStep {
 
 /**
  * Ordered workflow-phase navigation (Outline → … → Review). Available
- * phases are links; unavailable phases are greyed, locked steps whose
- * position in the pipeline shows what must happen first. The first
- * incomplete step's remediation hint is persistent visible text below the
- * pipeline — keyboard, touch, and screen-reader users cannot rely on a
- * `title` tooltip on an unfocusable element (A11Y-25) — and every locked
- * step carries its reason in visually-hidden text for screen readers.
+ * phases are links; those with server completion signals carry the shared
+ * completed/current glyphs, while unavailable phases are greyed, locked
+ * steps whose position in the pipeline shows what must happen first. The
+ * first incomplete step's remediation hint is persistent visible text below
+ * the pipeline — keyboard, touch, and screen-reader users cannot rely on a
+ * `title` tooltip on an unfocusable element (A11Y-25) — and every state
+ * carries visually-hidden text for screen readers.
  */
 export function PhaseStepper({
   steps,
@@ -41,6 +49,13 @@ export function PhaseStepper({
         {steps.map((step, i) => {
           const enabled = step.enabled !== false;
           const isBlocker = i === blockerIndex;
+          const state = !enabled
+            ? "locked"
+            : step.done === true
+              ? "done"
+              : step.done === false
+                ? "current"
+                : undefined;
           return (
             <li
               key={step.label}
@@ -52,7 +67,19 @@ export function PhaseStepper({
                 </span>
               ) : null}
               {enabled ? (
-                <InlineRouterLink to={step.to}>{step.label}</InlineRouterLink>
+                <InlineRouterLink to={step.to} className="relative">
+                  {state === "done" ? (
+                    <DoneGlyph />
+                  ) : state === "current" ? (
+                    <CurrentGlyph />
+                  ) : null}
+                  {step.label}
+                  {state === "done" ? (
+                    <> <span className="sr-only">(completed)</span></>
+                  ) : state === "current" ? (
+                    <> <span className="sr-only">(current step)</span></>
+                  ) : null}
+                </InlineRouterLink>
               ) : (
                 /* `relative` keeps the absolutely-positioned sr-only reason
                    inside the scroll-clipped table cell; without a positioned
