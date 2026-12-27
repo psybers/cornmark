@@ -4919,19 +4919,40 @@ export function createLearnerQuizRegradeRequest(
 
 export type QuizNonAttempt = components["schemas"]["QuizNonAttempt"];
 export type QuizReviewReadiness = components["schemas"]["QuizReviewReadiness"];
+export type QuizStaffAttemptPagination = components["schemas"]["QuizStaffAttemptPagination"];
+export type QuizSubmissionStateFilter = "all" | "submitted" | "in_progress" | "no_attempt";
 
 export interface QuizStaffAttemptListResponse {
   attempts: QuizStaffAttemptView[];
   non_attempts: QuizNonAttempt[];
+  pagination: QuizStaffAttemptPagination | null;
 }
 
-/** Staff: all attempts plus active roster learners without attempts. */
+export interface QuizStaffAttemptListOptions {
+  page?: number;
+  pageSize?: number;
+  state?: QuizSubmissionStateFilter;
+  q?: string;
+}
+
+/**
+ * Staff: quiz attempts plus active roster learners without attempts.
+ * Omitting pagination options preserves the legacy full list used by the
+ * grading matrix; supplying `page` asks the server for one filtered slice.
+ */
 export function listQuizAttempts(
   courseId: string,
   quizId: number,
+  options: QuizStaffAttemptListOptions = {},
 ): Promise<QuizStaffAttemptListResponse> {
+  const params = new URLSearchParams();
+  if (options.page !== undefined) params.set("page", String(options.page));
+  if (options.pageSize !== undefined) params.set("page_size", String(options.pageSize));
+  if (options.state && options.state !== "all") params.set("state", options.state);
+  if (options.q?.trim()) params.set("q", options.q.trim());
+  const suffix = params.toString();
   return apiFetch<QuizStaffAttemptListResponse>(
-    `${quizzesBase(courseId)}/${quizId}/attempts/`,
+    `${quizzesBase(courseId)}/${quizId}/attempts/${suffix ? `?${suffix}` : ""}`,
   );
 }
 

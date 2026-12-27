@@ -3746,7 +3746,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description GET all attempts for a quiz (staff; no scores pre-release). */
+        /**
+         * @description GET quiz attempts, optionally as a paginated roster-row slice.
+         *
+         *     The legacy unparameterized form returns every attempt for grading-matrix
+         *     use. Supplying ``page`` returns only one visible-name-ordered slice for
+         *     the submissions queue, including active no-attempt rows that fall inside
+         *     that slice. In either mode staff see scores regardless of release state.
+         */
         get: operations["courses_quizzes_attempts_retrieve"];
         put?: never;
         post?: never;
@@ -9564,6 +9571,14 @@ export interface components {
         QuizStaffAttemptList: {
             readonly attempts: components["schemas"]["QuizStaffAttempt"][];
             readonly non_attempts: components["schemas"]["QuizNonAttempt"][];
+            readonly pagination: components["schemas"]["QuizStaffAttemptPagination"] | null;
+        };
+        QuizStaffAttemptPagination: {
+            readonly page: number;
+            readonly page_size: number;
+            readonly total_pages: number;
+            readonly total_rows: number;
+            readonly matching_rows: number;
         };
         QuizSyncPrompt: {
             readonly id: number;
@@ -31884,7 +31899,16 @@ export interface operations {
     };
     courses_quizzes_attempts_retrieve: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Enable server-side submissions pagination and choose the page (default legacy behavior returns all rows). */
+                page?: number;
+                /** @description Rows per page when paginating (default 50, max 200). */
+                page_size?: number;
+                /** @description Case-insensitive visible learner-name substring filter when paginating (max 100 characters). */
+                q?: string;
+                /** @description Submission-state filter when paginating: all (default), submitted, in_progress, or no_attempt. */
+                state?: "all" | "in_progress" | "no_attempt" | "submitted";
+            };
             header?: never;
             path: {
                 course_id: string;

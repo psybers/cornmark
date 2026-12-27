@@ -56,6 +56,8 @@ export async function mockQuizGradingApis(
             complete: false,
           },
         })),
+        non_attempts: [],
+        pagination: null,
       },
     }),
   );

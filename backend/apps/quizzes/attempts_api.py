@@ -9,13 +9,16 @@ configured auto-grading answer keys (ADR 0087). Staff attempt payloads
 carry grades per Phase 28.
 """
 
+from collections.abc import Sequence
 from typing import Any, cast
 
+from django.db.models import Q
+from django.db.models.functions import Lower
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404
 from drf_spectacular.types import OpenApiTypes
-from drf_spectacular.utils import extend_schema
-from rest_framework import serializers
+from drf_spectacular.utils import OpenApiParameter, extend_schema
+from rest_framework import exceptions, serializers
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -151,9 +154,18 @@ class QuizNonAttemptSerializer(serializers.Serializer[dict[str, Any]]):
     anon_id = serializers.CharField(read_only=True)
 
 
+class QuizStaffAttemptPaginationSerializer(serializers.Serializer[dict[str, Any]]):
+    page = serializers.IntegerField(read_only=True)
+    page_size = serializers.IntegerField(read_only=True)
+    total_pages = serializers.IntegerField(read_only=True)
+    total_rows = serializers.IntegerField(read_only=True)
+    matching_rows = serializers.IntegerField(read_only=True)
+
+
 class QuizStaffAttemptListSerializer(serializers.Serializer[dict[str, Any]]):
     attempts = QuizStaffAttemptSerializer(many=True, read_only=True)
     non_attempts = QuizNonAttemptSerializer(many=True, read_only=True)
+    pagination = QuizStaffAttemptPaginationSerializer(read_only=True, allow_null=True)
 
 
 # --- scope helpers ---------------------------------------------------------
@@ -506,6 +518,160 @@ class LearnerResponseFileDownloadView(APIView):
 
 # --- staff views -----------------------------------------------------------
 
+_STAFF_ATTEMPT_PAGE_SIZE = 50
+_STAFF_ATTEMPT_MAX_PAGE_SIZE = 200
+_STAFF_ATTEMPT_SEARCH_MAX_LENGTH = 100
+_STAFF_ATTEMPT_STATES = {"all", "submitted", "in_progress", "no_attempt"}
+
+
+def _positive_int_query_param(request: Request, name: str, default: int, maximum: int) -> int:
+    raw = request.query_params.get(name)
+    if raw is None:
+        return default
+    try:
+        value = int(raw)
+    except ValueError:
+        raise exceptions.ValidationError({name: "Must be an integer."}) from None
+    if value < 1 or value > maximum:
+        raise exceptions.ValidationError({name: f"Must be between 1 and {maximum}."})
+    return value
+
+
+def _staff_attempt_page_params(request: Request) -> dict[str, Any] | None:
+    """Validate opt-in staff submissions pagination/filter parameters.
+
+    The unparameterized response remains the legacy full attempt list used
+    by the grading matrix. Supplying ``page`` switches the same endpoint
+    into a roster-row slice for the submissions queue. Filter/page-size
+    parameters without ``page`` are rejected rather than silently ignored.
+    """
+    params = request.query_params
+    if "page" not in params:
+        if any(key in params for key in ("page_size", "state", "q")):
+            raise exceptions.ValidationError(
+                {"page": "Required when filtering or sizing the staff attempt list."}
+            )
+        return None
+    page = _positive_int_query_param(request, "page", 1, 10_000)
+    page_size = _positive_int_query_param(
+        request, "page_size", _STAFF_ATTEMPT_PAGE_SIZE, _STAFF_ATTEMPT_MAX_PAGE_SIZE
+    )
+    state = params.get("state", "all")
+    if state not in _STAFF_ATTEMPT_STATES:
+        raise exceptions.ValidationError({"state": "Unsupported submission-state filter."})
+    query = params.get("q", "").strip()
+    if len(query) > _STAFF_ATTEMPT_SEARCH_MAX_LENGTH:
+        raise exceptions.ValidationError(
+            {"q": f"Must be at most {_STAFF_ATTEMPT_SEARCH_MAX_LENGTH} characters."}
+        )
+    return {"page": page, "page_size": page_size, "state": state, "q": query}
+
+
+def _staff_attempt_documents(
+    quiz: Quiz, attempt_rows: list[QuizAttempt], feedback_questions: Any
+) -> list[dict[str, Any]]:
+    extension_map = quiz_extensions.extensions_by_enrollment_ids(
+        quiz, [attempt.enrollment_id for attempt in attempt_rows]
+    )
+    return [
+        attempts.staff_attempt_document(
+            attempt,
+            feedback_questions=feedback_questions,
+            extension_map=extension_map,
+        )
+        for attempt in attempt_rows
+    ]
+
+
+def _non_attempt_documents(non_attempts: Sequence[Enrollment]) -> list[dict[str, Any]]:
+    return [
+        {
+            "enrollment_id": enrollment.pk,
+            "student_name": enrollment.display_name,
+            "anon_id": enrollment.anon_id or "",
+        }
+        for enrollment in non_attempts
+    ]
+
+
+def _paged_staff_attempt_document(
+    *, quiz: Quiz, params: dict[str, Any], feedback_questions: Any
+) -> dict[str, Any]:
+    """One visible-name-ordered roster slice plus server filter counts.
+
+    Rows are enrollment-centric so active learners without attempts can be
+    interleaved with existing attempts without downloading the whole quiz.
+    Inactive learners remain visible only when they have an attempt, matching
+    the legacy staff queue. Anonymous-grading courses search/sort the same
+    anonymous identifier the UI displays rather than the hidden real name.
+    """
+    state = str(params["state"])
+    page = int(params["page"])
+    page_size = int(params["page_size"])
+    query = str(params["q"])
+
+    attempts_for_quiz = QuizAttempt.objects.filter(quiz=quiz)
+    attempted_enrollment_ids = attempts_for_quiz.values("enrollment_id")
+    enrollments = Enrollment.objects.filter(course=quiz.course).select_related("student", "course")
+    if state == "no_attempt":
+        enrollments = enrollments.filter(state=Enrollment.State.ACTIVE).exclude(
+            pk__in=attempted_enrollment_ids
+        )
+    elif state == "submitted" or state == "in_progress":
+        enrollments = enrollments.filter(
+            pk__in=attempts_for_quiz.filter(state=state).values("enrollment_id")
+        )
+    else:
+        enrollments = enrollments.filter(
+            Q(state=Enrollment.State.ACTIVE) | Q(pk__in=attempted_enrollment_ids)
+        )
+
+    total_rows = enrollments.count()
+    if quiz.course.anonymous_grading:
+        visible_name = Lower("anon_id")
+        if query:
+            enrollments = enrollments.filter(anon_id__icontains=query)
+    else:
+        visible_name = Lower("student__name")
+        if query:
+            enrollments = enrollments.filter(student__name__icontains=query)
+    enrollments = enrollments.annotate(visible_name_order=visible_name).order_by(
+        "visible_name_order", "id"
+    )
+
+    matching_rows = enrollments.count() if query else total_rows
+    total_pages = max(1, (matching_rows + page_size - 1) // page_size)
+    current_page = min(page, total_pages)
+    start = (current_page - 1) * page_size
+    enrollment_rows = list(enrollments[start : start + page_size])
+
+    attempts_by_enrollment = {
+        attempt.enrollment_id: attempt
+        for attempt in QuizAttempt.objects.filter(
+            quiz=quiz, enrollment_id__in=[row.pk for row in enrollment_rows]
+        )
+        .select_related("enrollment__student", "enrollment__course", "quiz__assignment")
+        .prefetch_related("responses__question", "grades__question")
+    }
+    attempt_rows = [
+        attempts_by_enrollment[row.pk]
+        for row in enrollment_rows
+        if row.pk in attempts_by_enrollment
+    ]
+    non_attempt_rows = [row for row in enrollment_rows if row.pk not in attempts_by_enrollment]
+
+    return {
+        "attempts": _staff_attempt_documents(quiz, attempt_rows, feedback_questions),
+        "non_attempts": _non_attempt_documents(non_attempt_rows),
+        "pagination": {
+            "page": current_page,
+            "page_size": page_size,
+            "total_pages": total_pages,
+            "total_rows": total_rows,
+            "matching_rows": matching_rows,
+        },
+    }
+
 
 class QuizPreviewView(APIView):
     """GET the learner-safe quiz document for staff preview (read-only)."""
@@ -524,21 +690,77 @@ class QuizPreviewView(APIView):
 
 
 class StaffAttemptListView(APIView):
-    """GET all attempts for a quiz (staff; no scores pre-release)."""
+    """GET quiz attempts, optionally as a paginated roster-row slice.
 
-    @extend_schema(responses={200: QuizStaffAttemptListSerializer})
+    The legacy unparameterized form returns every attempt for grading-matrix
+    use. Supplying ``page`` returns only one visible-name-ordered slice for
+    the submissions queue, including active no-attempt rows that fall inside
+    that slice. In either mode staff see scores regardless of release state.
+    """
+
+    @extend_schema(
+        parameters=[
+            OpenApiParameter(
+                name="page",
+                type=int,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                description=(
+                    "Enable server-side submissions pagination and choose the page "
+                    "(default legacy behavior returns all rows)."
+                ),
+            ),
+            OpenApiParameter(
+                name="page_size",
+                type=int,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                description=(
+                    f"Rows per page when paginating (default {_STAFF_ATTEMPT_PAGE_SIZE}, "
+                    f"max {_STAFF_ATTEMPT_MAX_PAGE_SIZE})."
+                ),
+            ),
+            OpenApiParameter(
+                name="state",
+                type=str,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                enum=sorted(_STAFF_ATTEMPT_STATES),
+                description=(
+                    "Submission-state filter when paginating: all (default), "
+                    "submitted, in_progress, or no_attempt."
+                ),
+            ),
+            OpenApiParameter(
+                name="q",
+                type=str,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                description=(
+                    "Case-insensitive visible learner-name substring filter when "
+                    f"paginating (max {_STAFF_ATTEMPT_SEARCH_MAX_LENGTH} characters)."
+                ),
+            ),
+        ],
+        responses={200: QuizStaffAttemptListSerializer},
+    )
     def get(self, request: Request, course_id: str, quiz_id: int) -> Response:
         _course, quiz, _membership = _staff_quiz(request, course_id, quiz_id)
+        feedback_questions = grading.leaf_questions(quiz)
+        page_params = _staff_attempt_page_params(request)
+        if page_params is not None:
+            return Response(
+                _paged_staff_attempt_document(
+                    quiz=quiz, params=page_params, feedback_questions=feedback_questions
+                )
+            )
+
         attempts_qs = (
             QuizAttempt.objects.filter(quiz=quiz)
             .select_related("enrollment__student", "enrollment__course", "quiz__assignment")
             .prefetch_related("responses__question", "grades__question")
         )
-        feedback_questions = grading.leaf_questions(quiz)
         attempt_rows = list(attempts_qs)
-        extension_map = quiz_extensions.extensions_by_enrollment_ids(
-            quiz, [attempt.enrollment_id for attempt in attempt_rows]
-        )
         attempted_enrollment_ids = {attempt.enrollment_id for attempt in attempt_rows}
         non_attempts = list(
             Enrollment.objects.filter(
@@ -551,22 +773,9 @@ class StaffAttemptListView(APIView):
         non_attempts.sort(key=lambda e: (e.display_name.casefold(), e.pk))
         return Response(
             {
-                "attempts": [
-                    attempts.staff_attempt_document(
-                        a,
-                        feedback_questions=feedback_questions,
-                        extension_map=extension_map,
-                    )
-                    for a in attempt_rows
-                ],
-                "non_attempts": [
-                    {
-                        "enrollment_id": enrollment.pk,
-                        "student_name": enrollment.display_name,
-                        "anon_id": enrollment.anon_id or "",
-                    }
-                    for enrollment in non_attempts
-                ],
+                "attempts": _staff_attempt_documents(quiz, attempt_rows, feedback_questions),
+                "non_attempts": _non_attempt_documents(non_attempts),
+                "pagination": None,
             }
         )
 

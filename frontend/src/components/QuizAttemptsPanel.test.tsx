@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { QuizAttemptsPanel } from "./QuizAttemptsPanel";
@@ -132,6 +132,56 @@ const ATTEMPT = {
   },
 };
 
+
+type MockRow = Record<string, unknown> & {
+  enrollment_id: number;
+  student_name?: string;
+  state?: string;
+};
+
+function paginatedAttemptBody(attemptsInput: unknown[], nonAttemptsInput: unknown[], url: string) {
+  const attempts = attemptsInput as MockRow[];
+  const nonAttempts = nonAttemptsInput as MockRow[];
+  const parsed = new URL(url, "https://cornmark.test");
+  const requestedPage = Math.max(1, Number(parsed.searchParams.get("page") ?? "1") || 1);
+  const pageSize = Math.max(1, Number(parsed.searchParams.get("page_size") ?? "50") || 50);
+  const state = parsed.searchParams.get("state") ?? "all";
+  const query = (parsed.searchParams.get("q") ?? "").trim().toLowerCase();
+  const rows = [
+    ...attempts.map((row) => ({ kind: "attempt" as const, row })),
+    ...nonAttempts.map((row) => ({ kind: "non_attempt" as const, row })),
+  ];
+  const stateRows = rows.filter(({ kind, row }) => {
+    if (state === "no_attempt") return kind === "non_attempt";
+    if (state === "submitted" || state === "in_progress") {
+      return kind === "attempt" && row.state === state;
+    }
+    return true;
+  });
+  const totalRows = stateRows.length;
+  const matchingRows = stateRows.filter(({ row }) =>
+    !query || String(row.student_name ?? "").toLowerCase().includes(query),
+  );
+  matchingRows.sort((a, b) => {
+    const diff = String(a.row.student_name ?? "").localeCompare(String(b.row.student_name ?? ""));
+    return diff || a.row.enrollment_id - b.row.enrollment_id;
+  });
+  const totalPages = Math.max(1, Math.ceil(matchingRows.length / pageSize));
+  const page = Math.min(requestedPage, totalPages);
+  const slice = matchingRows.slice((page - 1) * pageSize, page * pageSize);
+  return {
+    attempts: slice.filter((row) => row.kind === "attempt").map(({ row }) => row),
+    non_attempts: slice.filter((row) => row.kind === "non_attempt").map(({ row }) => row),
+    pagination: {
+      page,
+      page_size: pageSize,
+      total_pages: totalPages,
+      total_rows: totalRows,
+      matching_rows: matchingRows.length,
+    },
+  };
+}
+
 function stubFetch(
   attempts: unknown[] = [ATTEMPT],
   release: unknown = { released: false, released_at: null, released_by: null },
@@ -162,8 +212,8 @@ function stubFetch(
         }),
       );
     }
-    if (url === "/api/v1/courses/1/quizzes/5/attempts/") {
-      return Promise.resolve(jsonResponse({ attempts, non_attempts: nonAttempts }));
+    if (url.startsWith("/api/v1/courses/1/quizzes/5/attempts/")) {
+      return Promise.resolve(jsonResponse(paginatedAttemptBody(attempts, nonAttempts, url)));
     }
     if (url === "/api/v1/courses/1/quizzes/5/questions/") {
       return Promise.resolve(jsonResponse(QUESTIONS_DOC));
@@ -178,10 +228,16 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+function LocationProbe() {
+  const location = useLocation();
+  return <output data-testid="location-search">{location.search}</output>;
+}
+
 function renderPanel() {
   return render(
     <MemoryRouter initialEntries={["/courses/1/quizzes/5/submissions"]}>
       <QuizAttemptsPanel courseId="1" quizId={5} timeZone={null} />
+      <LocationProbe />
     </MemoryRouter>,
   );
 }
@@ -228,7 +284,7 @@ describe("QuizAttemptsPanel", () => {
       responses: [],
       grades: {},
     }));
-    stubFetch(attempts);
+    const fetchMock = stubFetch(attempts);
     renderPanel();
 
     await screen.findByText("Student 01");
@@ -237,13 +293,31 @@ describe("QuizAttemptsPanel", () => {
     await userEvent.click(screen.getByRole("button", { name: /Next/ }));
     expect(await screen.findByText("Zed Last")).toBeInTheDocument();
 
+    const attemptUrls = () =>
+      fetchMock.mock.calls
+        .map(([url]) => String(url))
+        .filter((url) => url.includes("/quizzes/5/attempts/"));
+    expect(attemptUrls().some((url) => url.includes("page=2"))).toBe(true);
+    expect(attemptUrls().every((url) => url.includes("page_size=50"))).toBe(true);
+    expect(screen.getByTestId("location-search").textContent).toContain("page=2");
+
     await userEvent.selectOptions(screen.getByLabelText("Submission state"), "submitted");
-    expect(screen.queryByText("Zed Last")).not.toBeInTheDocument();
-    expect(screen.getByText(/Page 1 of 1/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText("Zed Last")).not.toBeInTheDocument());
+    expect(await screen.findByText(/Page 1 of 1/)).toBeInTheDocument();
     await userEvent.type(screen.getByLabelText("Search student"), "student 02");
+    expect(await screen.findByText("Showing 1 of 50 attempts.")).toBeInTheDocument();
     expect(screen.getByText("Student 02")).toBeInTheDocument();
     expect(screen.queryByText("Student 01")).not.toBeInTheDocument();
-    expect(screen.getByText("Showing 1 of 51 attempts.")).toBeInTheDocument();
+    const finalUrl = attemptUrls().at(-1) ?? "";
+    const finalParams = new URL(finalUrl, "https://cornmark.test").searchParams;
+    expect(finalParams.get("state")).toBe("submitted");
+    expect(finalParams.get("q")).toBe("student 02");
+    const locationParams = new URLSearchParams(
+      screen.getByTestId("location-search").textContent ?? "",
+    );
+    expect(locationParams.get("state")).toBe("submitted");
+    expect(locationParams.get("q")).toBe("student 02");
+    expect(locationParams.get("page")).toBeNull();
   });
 
   it("shows active learners without attempts through the shareable no-attempt filter", async () => {
@@ -288,8 +362,8 @@ describe("QuizAttemptsPanel", () => {
       ],
     };
     const fetchMock = vi.fn().mockImplementation((url: string) => {
-      if (url === "/api/v1/courses/1/quizzes/5/attempts/") {
-        return Promise.resolve(jsonResponse({ attempts: [ATTEMPT] }));
+      if (url.startsWith("/api/v1/courses/1/quizzes/5/attempts/")) {
+        return Promise.resolve(jsonResponse(paginatedAttemptBody([ATTEMPT], [], url)));
       }
       if (url === "/api/v1/courses/1/quizzes/5/questions/") {
         return Promise.resolve(jsonResponse(nestedDoc));
