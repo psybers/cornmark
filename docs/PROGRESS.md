@@ -2,6 +2,15 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## Grading matrix control panel layout (branch `devin/grading-matrix-controls`, 2026-12-27)
+
+- **Task** — user-requested UI cleanup: keep the grading matrix filtering/search functionality while removing the ad-hoc wrapping layout that moved **Next ungraded →** and visually associated it with the student search.
+- **Frontend** — the controls are now split into named **Grading navigation** and **Filter submissions** cards. Navigation occupies a fixed-width sidebar on wide screens, uses a compact two-column arrangement on medium screens, and stacks predictably on narrow screens; filters use an explicit responsive grid rather than one wrapping flex row. **Next ungraded →** remains full-width at the top of the navigation card and carries visible plus programmatically associated copy clarifying that it searches the whole assignment, not only the current search or filters. Student search, clear, sort/state filters, and question jumping use the same handlers and URL parameters as before; question jumping is hidden when the matrix has no question columns to jump to.
+- **Tests/docs** — matrix tests now pin the separate named regions, stable card/grid layout, next-ungraded scope description, exclusion of navigation from the filter panel, and the empty-question-column case. Instructor and TA grading help now state explicitly that matrix-wide next-ungraded is not limited by rows shown through search or filters.
+- **Verification** — `cd frontend && pnpm typecheck && pnpm lint && CI=1 pnpm test && pnpm build`: typecheck and lint clean, **143 files / 1587 tests passed**, production build succeeded with only the existing large-chunk warning. Responsive browser smoke used the Vite dev server, a live demo login, and an API-mocked realistic matrix at 1280px, 900px, and 320px; controls rendered in the intended card/grid layouts and 320px measurement reported `scrollWidth=320` (no horizontal page overflow). `git diff --check`: clean.
+- **Not applicable / not run** — backend checks and API drift checks: frontend-only presentation/help/test changes with no backend, serializer, URL, or contract artifact change. Help screenshots were not regenerated, so bundled screenshots may still show the prior controls. Full live Playwright workflows were not run because this slice does not change workflow behavior; jsdom tests and local responsive browser smoke cover the changed presentation.
+- **Next task** — open the PR, complete review/CI, and merge.
+
 ## Quiz release/export readiness summary (branch `devin/ux-staff-12-quiz-readiness`, 2026-12-26)
 
 - **Task** — staff UX issue 12: quiz review lacked a final readiness checkpoint before permanent learner release or LMS export. Staff could not see submitted/in-progress/non-attempt scope, remaining manual grading, provider-ineligible rows, or open regrade requests without manually hunting through other surfaces.
