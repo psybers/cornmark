@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 
 const MAX_ATTEMPTS = 4;
 
@@ -13,11 +13,13 @@ export function RetryableImage({
   alt,
   className,
   loading = "lazy",
+  style,
 }: {
   src: string;
   alt: string;
   className?: string;
   loading?: "lazy" | "eager";
+  style?: CSSProperties;
 }) {
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
@@ -44,6 +46,7 @@ export function RetryableImage({
       loading={loading}
       decoding="async"
       className={className}
+      style={style}
       onError={() => {
         if (attempt + 1 >= MAX_ATTEMPTS) {
           setFailed(true);

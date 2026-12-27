@@ -15,6 +15,9 @@ export interface PdfPageThumbProps {
   onOpen: () => void;
   /** Classes sizing the thumbnail image (e.g. "h-20" or "w-full"). */
   imgClassName?: string;
+  /** Viewer noun for the accessible name (default "PDF viewer"). Batch
+   * scan renders open the scan image viewer instead of a PDF. */
+  viewerName?: string;
 }
 
 export function PdfPageThumb({
@@ -22,6 +25,7 @@ export function PdfPageThumb({
   label,
   onOpen,
   imgClassName = "",
+  viewerName = "PDF viewer",
 }: PdfPageThumbProps) {
   return (
     <button
@@ -32,7 +36,7 @@ export function PdfPageThumb({
         // and make the thumbnail look selected after the dialog closes.
         e.currentTarget.blur();
       }}
-      aria-label={`View ${label} in PDF viewer`}
+      aria-label={`View ${label} in ${viewerName}`}
       className="group relative block shrink-0 cursor-zoom-in rounded focus-visible:outline-2 focus-visible:outline-sky-600"
     >
       <RetryableImage

@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   createMemoryRouter,
@@ -492,6 +492,48 @@ describe("ScanBatchesPage batch PDF correction", () => {
       expect(screen.getByText(/2 included pages of 2 per packet/)).toBeInTheDocument(),
     );
     expect(screen.getByText("Batch layout saved. Packet splitting is being refreshed.")).toBeInTheDocument();
+  });
+
+  it("opens a zoomable scan viewer from a page thumbnail instead of a new-tab link", async () => {
+    stubApi();
+    const user = userEvent.setup();
+    renderApp();
+
+    await user.click(await screen.findByText("scan-week3.pdf"));
+    await user.click(await screen.findByRole("button", { name: /Batch PDF correction/ }));
+
+    expect(screen.queryByRole("link", { name: /Open large render/ })).not.toBeInTheDocument();
+    const thumb = screen.getByRole("button", {
+      name: "View batch scan Included position 1, source page 1 in scan viewer",
+    });
+    await user.click(thumb);
+
+    const dialog = await screen.findByRole("dialog", { name: "Scan viewer — Batch 1" });
+    expect(within(dialog).getByText("1 / 4")).toBeInTheDocument();
+    expect(within(dialog).getByText("100%")).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole("button", { name: "Zoom in" }));
+    expect(within(dialog).getByText("125%")).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Zoom in" }));
+    expect(within(dialog).getByText("150%")).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Zoom out" }));
+    expect(within(dialog).getByText("125%")).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole("button", { name: "Next page" }));
+    expect(within(dialog).getByText("2 / 4")).toBeInTheDocument();
+    expect(within(dialog).getByRole("img", { name: "Batch scan source page 2" })).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Previous page" }));
+    expect(within(dialog).getByText("1 / 4")).toBeInTheDocument();
+
+    // Keyboard model matches the packet PDF viewer: arrows step pages,
+    // +/- zoom.
+    await user.keyboard("{ArrowRight}");
+    expect(within(dialog).getByText("2 / 4")).toBeInTheDocument();
+    await user.keyboard("{ArrowLeft}");
+    expect(within(dialog).getByText("1 / 4")).toBeInTheDocument();
+
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("keeps save disabled with an explained error while included pages cannot form complete packets", async () => {

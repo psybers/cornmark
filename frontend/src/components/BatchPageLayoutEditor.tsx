@@ -7,9 +7,9 @@ import {
   type InkVariant,
   type ScanBatchDetail,
 } from "../api/client";
+import { BatchScanViewerDialog } from "./BatchScanViewerDialog";
 import { Button } from "./Button";
-import { NewTabLink } from "./NewTabLink";
-import { RetryableImage } from "./RetryableImage";
+import { PdfPageThumb } from "./PdfPageThumb";
 import { StatusText } from "./StatusText";
 import { InlineError } from "./states";
 
@@ -63,6 +63,7 @@ interface EditorPageCardProps {
   selected: boolean;
   disabled: boolean;
   onToggle: (page: number) => void;
+  onOpen: (page: number) => void;
 }
 
 function EditorPageCard({
@@ -76,6 +77,7 @@ function EditorPageCard({
   selected,
   disabled,
   onToggle,
+  onOpen,
 }: EditorPageCardProps) {
   const imageUrl = batchPageImageUrl(courseId, aid, batchId, page, ink, pageOrderVersion);
   const label =
@@ -92,10 +94,12 @@ function EditorPageCard({
         selected ? "border-sky-600 bg-sky-50" : "border-slate-200 bg-white"
       }`}
     >
-      <RetryableImage
+      <PdfPageThumb
         src={imageUrl}
-        alt={`Batch scan ${label}`}
-        className="h-36 w-full rounded border border-slate-200 bg-slate-50 object-contain"
+        label={`batch scan ${label}`}
+        viewerName="scan viewer"
+        onOpen={() => onOpen(page)}
+        imgClassName="h-36 w-full object-contain"
       />
       <figcaption className="mt-1 space-y-1 text-xs text-slate-700">
         <div className="font-medium">
@@ -110,9 +114,6 @@ function EditorPageCard({
           />
           <span>{selectText}</span>
         </label>
-        <NewTabLink href={imageUrl} className="inline-block min-h-6 py-0.5">
-          Open large render
-        </NewTabLink>
       </figcaption>
     </figure>
   );
@@ -155,6 +156,7 @@ export function BatchPageLayoutEditor({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState("");
+  const [viewerPage, setViewerPage] = useState<number | null>(null);
 
   useEffect(() => {
     if (layoutVersionRef.current === detail.page_order_version) return;
@@ -419,6 +421,7 @@ export function BatchPageLayoutEditor({
                   selected={selectedIncluded.has(page)}
                   disabled={busy || !canEdit}
                   onToggle={(nextPage) => setSelectedIncluded((current) => toggleInSet(current, nextPage))}
+                  onOpen={setViewerPage}
                 />
               ))}
               {included.length === 0 ? <p className="text-sm text-slate-600">No included pages.</p> : null}
@@ -446,12 +449,26 @@ export function BatchPageLayoutEditor({
                   selected={selectedIgnored.has(page)}
                   disabled={busy || !canEdit}
                   onToggle={(nextPage) => setSelectedIgnored((current) => toggleInSet(current, nextPage))}
+                  onOpen={setViewerPage}
                 />
               ))}
               {ignored.length === 0 ? <p className="text-sm text-slate-600">No ignored pages.</p> : null}
             </div>
           </section>
         </div>
+      ) : null}
+      {viewerPage !== null ? (
+        <BatchScanViewerDialog
+          courseId={courseId}
+          aid={aid}
+          batchId={detail.id}
+          pageCount={detail.page_count}
+          initialPage={viewerPage}
+          ink={ink}
+          pageOrderVersion={detail.page_order_version}
+          label={`Batch ${detail.id}`}
+          onClose={() => setViewerPage(null)}
+        />
       ) : null}
     </div>
   );
