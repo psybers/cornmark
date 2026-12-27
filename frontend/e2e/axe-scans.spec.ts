@@ -198,7 +198,7 @@ test.describe("axe WCAG A/AA scans", () => {
     );
     await page.goto("/lti/deep-link?state=test-state");
     await expect(
-      page.getByRole("heading", { name: "Link a CornMark assignment" }),
+      page.getByRole("heading", { name: "Link coursework" }),
     ).toBeVisible();
     await expect(page.getByRole("button", { name: /Exam 1/ })).toBeVisible();
     await scanAxeWcagAA(page, "lti-deep-link", info);
