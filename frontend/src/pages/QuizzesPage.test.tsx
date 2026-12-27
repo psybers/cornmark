@@ -262,15 +262,15 @@ describe("QuizzesPage", () => {
     expect(screen.getByText("20.00 pts")).toBeInTheDocument();
     expect(screen.getByText("20.00 pts").closest("td")).toHaveClass("whitespace-nowrap");
     expect(screen.getByRole("columnheader", { name: "Actions" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Outline" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Outline (completed)" })).toHaveAttribute(
       "href",
       "/courses/1/quizzes/7/outline",
     );
-    expect(screen.getByRole("link", { name: "Grading" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Grading (completed)" })).toHaveAttribute(
       "href",
       "/courses/1/quizzes/7/grading",
     );
-    expect(screen.getByRole("link", { name: "Review" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Review (current step)" })).toHaveAttribute(
       "href",
       "/courses/1/quizzes/7/review",
     );
@@ -297,7 +297,7 @@ describe("QuizzesPage", () => {
     );
     renderPage();
     expect(await screen.findByText("Chapter 3 quiz")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Outline" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Outline (current step)" })).toBeInTheDocument();
     const row = screen.getByText("Chapter 3 quiz").closest("tr");
     expect(row).not.toBeNull();
     for (const step of ["Submissions", "Grading", "Review"]) {

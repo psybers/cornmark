@@ -642,9 +642,15 @@ describe("CourseExamsPage", () => {
     await screen.findByRole("cell", { name: "Quiz 1 Open" });
     // Outline, Template, and Batches stay reachable once the template
     // exists; later phases are disabled.
-    for (const label of ["Outline", "Template", "Batches"]) {
-      expect(screen.getByRole("link", { name: label })).toBeInTheDocument();
-    }
+    expect(
+      screen.getByRole("link", { name: "Outline (current step)" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Template (completed)" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Batches (current step)" }),
+    ).toBeInTheDocument();
     for (const label of ["Matches", "Grading", "Review"]) {
       expect(
         screen.queryByRole("link", { name: label }),
@@ -1169,19 +1175,19 @@ describe("CourseOverviewPage", () => {
     };
 
     const examRow = rowFor(midtermNameCell);
-    expect(within(examRow).getByRole("link", { name: "Outline" })).toHaveAttribute(
+    expect(within(examRow).getByRole("link", { name: "Outline (current step)" })).toHaveAttribute(
       "href",
       "/courses/c1/exams/11/outline",
     );
-    expect(within(examRow).getByRole("link", { name: "Template" })).toHaveAttribute(
+    expect(within(examRow).getByRole("link", { name: "Template (completed)" })).toHaveAttribute(
       "href",
       "/courses/c1/exams/11/exam-template",
     );
-    expect(within(examRow).getByRole("link", { name: "Batches" })).toHaveAttribute(
+    expect(within(examRow).getByRole("link", { name: "Batches (completed)" })).toHaveAttribute(
       "href",
       "/courses/c1/exams/11/scan-batches",
     );
-    expect(within(examRow).getByRole("link", { name: "Matches" })).toHaveAttribute(
+    expect(within(examRow).getByRole("link", { name: "Matches (current step)" })).toHaveAttribute(
       "href",
       "/courses/c1/exams/11/verify-matches",
     );
@@ -1193,7 +1199,7 @@ describe("CourseOverviewPage", () => {
     const draftProjectRow = rowFor(
       screen.getByRole("cell", { name: "Build a parser Draft Code project" }),
     );
-    expect(within(draftProjectRow).getByRole("link", { name: "Tests" })).toHaveAttribute(
+    expect(within(draftProjectRow).getByRole("link", { name: "Tests (current step)" })).toHaveAttribute(
       "href",
       "/courses/c1/code-projects/7/tests",
     );
@@ -1207,20 +1213,20 @@ describe("CourseOverviewPage", () => {
       screen.getByRole("cell", { name: "Capstone Open Code project" }),
     );
     expect(
-      within(publishedProjectRow).getByRole("link", { name: "Tests" }),
+      within(publishedProjectRow).getByRole("link", { name: "Tests (completed)" }),
     ).toHaveAttribute("href", "/courses/c1/code-projects/8/tests");
     expect(
-      within(publishedProjectRow).getByRole("link", { name: "Submissions" }),
+      within(publishedProjectRow).getByRole("link", { name: "Submissions (current step)" }),
     ).toHaveAttribute("href", "/courses/c1/code-projects/8/submissions");
     expect(
-      within(publishedProjectRow).getByRole("link", { name: "Grading" }),
+      within(publishedProjectRow).getByRole("link", { name: "Grading (completed)" }),
     ).toHaveAttribute("href", "/courses/c1/code-projects/8/grading");
     expect(
-      within(publishedProjectRow).getByRole("link", { name: "Review" }),
+      within(publishedProjectRow).getByRole("link", { name: "Review (current step)" }),
     ).toHaveAttribute("href", "/courses/c1/code-projects/8/review");
 
     const quizRow = rowFor(screen.getByRole("cell", { name: "Quiz 1 Draft Quiz" }));
-    expect(within(quizRow).getByRole("link", { name: "Outline" })).toHaveAttribute(
+    expect(within(quizRow).getByRole("link", { name: "Outline (current step)" })).toHaveAttribute(
       "href",
       "/courses/c1/quizzes/9/outline",
     );
@@ -1233,7 +1239,7 @@ describe("CourseOverviewPage", () => {
     const pdfRow = rowFor(
       screen.getByRole("cell", { name: "Lab report Open Assignment" }),
     );
-    expect(within(pdfRow).getByRole("link", { name: "Outline" })).toHaveAttribute(
+    expect(within(pdfRow).getByRole("link", { name: "Outline (completed)" })).toHaveAttribute(
       "href",
       "/courses/c1/assignments/15/outline",
     );
@@ -1241,7 +1247,7 @@ describe("CourseOverviewPage", () => {
       "href",
       "/courses/c1/assignments/15/submissions",
     );
-    expect(within(pdfRow).getByRole("link", { name: "Grading" })).toHaveAttribute(
+    expect(within(pdfRow).getByRole("link", { name: "Grading (current step)" })).toHaveAttribute(
       "href",
       "/courses/c1/assignments/15/grading-matrix",
     );
@@ -1341,7 +1347,7 @@ describe("CourseOverviewPage", () => {
     const called = (fetchMock.mock.calls as unknown as [string][]).map(([u]) => u);
     expect(called.some((u) => u.includes("/registrations/"))).toBe(true);
     expect(called.some((u) => u.includes("/invite/"))).toBe(false);
-    expect(screen.getByRole("link", { name: "Matches" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Matches (current step)" })).toHaveAttribute(
       "href",
       "/courses/c1/exams/a1/verify-matches",
     );

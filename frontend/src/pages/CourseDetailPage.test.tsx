@@ -346,15 +346,15 @@ describe("CourseDetailPage exams", () => {
     fireEvent.click(screen.getByRole("button", { name: "Duplicate / import" }));
     expect(screen.getByText("Import from a CornMark package file instead")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "New exam" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Template" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Template (completed)" })).toHaveAttribute(
       "href",
       "/courses/1/exams/5/exam-template",
     );
-    expect(screen.getByRole("link", { name: "Batches" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Batches (completed)" })).toHaveAttribute(
       "href",
       "/courses/1/exams/5/scan-batches",
     );
-    expect(screen.getByRole("link", { name: "Matches" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Matches (current step)" })).toHaveAttribute(
       "href",
       "/courses/1/exams/5/verify-matches",
     );
