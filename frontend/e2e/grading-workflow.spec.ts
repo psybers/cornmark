@@ -181,7 +181,7 @@ async function ensureGradingSetup(page: Page) {
 
 async function gradingQueue(page: Page): Promise<QueueVersion[]> {
   const res = await page.request.get(
-    `/api/v1/courses/${courseId}/assignments/${assignmentId}/grading/queue/`,
+    `/api/v1/courses/${courseId}/exams/${assignmentId}/grading/queue/`,
   );
   expect(res.status()).toBe(200);
   return ((await res.json()) as { versions: QueueVersion[] }).versions;
@@ -198,7 +198,7 @@ function queueEntry(page: Page, namePart: string): Promise<QueueVersion> {
 }
 
 function gradingUrl(versionId: number, questionId: number) {
-  return `/courses/${courseId}/assignments/${assignmentId}/grading/${versionId}?question=${questionId}`;
+  return `/courses/${courseId}/exams/${assignmentId}/grading/${versionId}?question=${questionId}`;
 }
 
 test.describe("grading workflow", () => {

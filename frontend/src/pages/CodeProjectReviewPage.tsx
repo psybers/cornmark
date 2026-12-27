@@ -431,7 +431,7 @@ export function CodeProjectReviewPage() {
             <h2 className="font-semibold text-slate-900">LMS export</h2>
             <p className="mt-1 text-sm text-slate-600">
               Export sends approved adjusted grade totals for complete selected work
-              to the linked LMS assignment. Missing and incomplete work is omitted.
+              to the linked coursework. Missing and incomplete work is omitted.
               {review.needs_reexport > 0
                 ? ` ${review.needs_reexport} previously exported grade${review.needs_reexport === 1 ? "" : "s"} changed and need re-export.`
                 : ""}
@@ -445,7 +445,7 @@ export function CodeProjectReviewPage() {
                 busyLabel="Starting export…"
                 description={
                   <p>
-                    Export approved project grades to the linked LMS assignment?
+                    Export approved project grades to the linked coursework?
                     This writes the totals approved for the current results revision.
                   </p>
                 }
@@ -464,7 +464,7 @@ export function CodeProjectReviewPage() {
                     <p>
                       Re-export only the project grades that changed after a
                       previous accepted export? This writes the corrected totals
-                      to the linked LMS assignment.
+                      to the linked coursework.
                     </p>
                   }
                   disabled={exportActive || (busy !== null && busy !== "reexport")}

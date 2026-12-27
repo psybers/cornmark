@@ -617,13 +617,16 @@ describe("CourseNav", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("shows no exam section nav for a nonexistent shared assignment", async () => {
+  it("shows no section nav for a nonexistent PDF assignment review path", async () => {
     stubApi({ assignments: [] });
     renderNav("/courses/1/assignments/999/review");
 
     expect(await screen.findByText("Bio 101")).toBeInTheDocument();
     expect(
       screen.queryByRole("navigation", { name: "Exam sections" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("navigation", { name: "Assignment sections" }),
     ).not.toBeInTheDocument();
   });
 
@@ -652,29 +655,18 @@ describe("CourseNav", () => {
     ).toHaveAttribute("aria-current", "page");
   });
 
-  it("marks exam Settings active on settings and legacy setup pages", async () => {
+  it("marks exam Settings active on the canonical settings page", async () => {
     stubApi({
       assignments: [assignment({ id: "7", name: "Exam 1", has_grades: true })],
     });
     const { unmount } = renderNav("/courses/1/exams/7/settings");
-    let sectionNav = await screen.findByRole("navigation", {
+    const sectionNav = await screen.findByRole("navigation", {
       name: "Exam sections",
     });
     expect(
       within(sectionNav).getByRole("link", { name: "Settings" }),
     ).toHaveAttribute("aria-current", "page");
     unmount();
-
-    stubApi({
-      assignments: [assignment({ id: "7", name: "Exam 1", has_grades: true })],
-    });
-    renderNav("/courses/1/assignments/7/setup");
-    sectionNav = await screen.findByRole("navigation", {
-      name: "Exam sections",
-    });
-    expect(
-      within(sectionNav).getByRole("link", { name: "Settings" }),
-    ).toHaveAttribute("aria-current", "page");
   });
 
   it("resolves a pdf-mapped assignment's shared grading-matrix to pdf sections", async () => {
@@ -701,9 +693,9 @@ describe("CourseNav", () => {
     ).toHaveAttribute("href", "/courses/1/assignments/5");
   });
 
-  it("resolves an exam-mapped assignment's shared review page to exam sections", async () => {
+  it("resolves an exam review page to exam sections", async () => {
     stubApi({ assignments: [assignment({ has_grades: true })] });
-    renderNav("/courses/1/assignments/5/review");
+    renderNav("/courses/1/exams/5/review");
     expect(screen.getByRole("link", { name: "Exams" })).toHaveAttribute(
       "aria-current",
       "page",
@@ -716,9 +708,9 @@ describe("CourseNav", () => {
     ).toHaveAttribute("aria-current", "page");
   });
 
-  it("shows no section nav for an unmapped assignment setup page", async () => {
+  it("shows no section nav for an unmapped coursework setup page", async () => {
     stubApi({ assignments: [assignment({})] });
-    renderNav("/courses/1/assignments/5/setup");
+    renderNav("/courses/1/coursework/5/setup");
     await screen.findByText("Bio 101");
     // Unmapped setup belongs to course overview, not the exam workflow.
     expect(screen.getByRole("link", { name: "Overview" })).toHaveAttribute(

@@ -7,7 +7,7 @@ order: 4
 
 ## What observer access is
 
-An **observer** sees a student's course work exactly as the student sees it: the coursework list, exam feedback, direct-upload assignment submissions and grades, quiz state and results, and code-project attempts — including private files such as scanned exam pages and uploaded PDFs. Observer access is always per course and always read-only.
+An **observer** sees a student's course work exactly as the student sees it: the coursework list, exam feedback, assignment submissions and grades, quiz state and results, and code-project attempts — including private files such as scanned exam pages and uploaded PDFs. Observer access is always per course and always read-only.
 
 Typical observers are parents, guardians, advisors, or mentors. Access is granted in one of two ways:
 

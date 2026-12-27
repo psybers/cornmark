@@ -185,7 +185,7 @@
      ]
     }
    },
-   "url": "/courses/{course.id}/assignments/{assignment.id}/grading-matrix",
+   "url": "/courses/{course.id}/exams/{assignment.id}/grading-matrix",
    "waitFor": {
     "selector": "main h1"
    },
@@ -210,7 +210,7 @@
      ]
     }
    },
-   "url": "/courses/{course.id}/assignments/{assignment.id}/review",
+   "url": "/courses/{course.id}/exams/{assignment.id}/review",
    "waitFor": {
     "text": "Review & export"
    },
@@ -247,7 +247,7 @@
      "firstLeaf": true
     }
    },
-   "url": "/courses/{course.id}/assignments/{assignment.id}/grading/{version.id}?question={question.id}",
+   "url": "/courses/{course.id}/exams/{assignment.id}/grading/{version.id}?question={question.id}",
    "waitFor": {
     "text": "Grading \u2014"
    },
@@ -587,7 +587,7 @@
   {
    "id": "pdf-assignments",
    "article": "pdf-assignments-staff",
-   "description": "Assignments course tab: direct-upload assignments linked to Canvas assignments with group settings and submission counts.",
+   "description": "Assignments course tab: assignments linked to LMS coursework with group settings and submission counts.",
    "login": "instructor",
    "resolve": {
     "course": {

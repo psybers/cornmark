@@ -122,7 +122,7 @@ test.describe("320px reflow of open dialogs and overlays", () => {
     // --- Grading workspace overlays: page selections + shortcut help -----
     const { courseId, assignmentId, versionId } = await demoCourseAndExamVersion(page);
     await mockDenseGradingWorkspace(page, versionId);
-    await page.goto(`/courses/${courseId}/assignments/${assignmentId}/grading/${versionId}`);
+    await page.goto(`/courses/${courseId}/exams/${assignmentId}/grading/${versionId}`);
     await expect(page.getByRole("heading", { name: /Grading —/ })).toBeVisible();
 
     await page.getByRole("button", { name: "Page selections" }).click();
@@ -243,7 +243,7 @@ test.describe("320px reflow of open dialogs and overlays", () => {
       await mockDenseGradingWorkspace(page, versionId);
 
       // Grading workspace: every primary control reachable and enabled.
-      await page.goto(`/courses/${courseId}/assignments/${assignmentId}/grading/${versionId}`);
+      await page.goto(`/courses/${courseId}/exams/${assignmentId}/grading/${versionId}`);
       await expect(page.getByRole("heading", { name: /Grading —/ })).toBeVisible();
       await expect(
         page.getByRole("toolbar", { name: "PDF controls" }),

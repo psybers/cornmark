@@ -250,7 +250,7 @@ function ExportBatchRow({
  * Staff LMS export panel for a quiz (P29-01/P29-02).
  *
  * Export writes each released, fully-graded learner total to the linked
- * LMS assignment. Staff permitted by the course grade-export policy
+ * coursework. Staff permitted by the course grade-export policy
  * trigger batches, reconcile uncertain outcomes via provider read-back,
  * and retry definite failures; other staff can inspect batches and
  * download the responses CSV.
@@ -331,7 +331,7 @@ function LinkedQuizExportsPanel({
           <p className="mt-1 text-sm text-slate-600">
             {exportState.destination
               ? `Writes released totals to ${exportState.destination.name} (${exportState.destination.provider}).`
-              : "LMS export requires a linked gradebook item — link this assignment via LTI first."}
+              : "LMS export requires a linked gradebook item — link this coursework through LTI first."}
             {" "}
             <InlineLink
               href={quizResponsesCsvUrl(courseId, quiz.id)}
@@ -349,7 +349,7 @@ function LinkedQuizExportsPanel({
             description={
               <div className="space-y-2">
                 <p>
-                  Export released quiz grades to the linked LMS assignment?
+                  Export released quiz grades to the linked coursework?
                   Quizzes do not use a separate approval snapshot; this export
                   writes the current released results revision.
                 </p>

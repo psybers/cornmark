@@ -907,7 +907,7 @@ export function CourseSettingsPage() {
               </legend>
               <p className="text-xs text-slate-600">
                 Instructors can always perform these actions. “All staff” also
-                allows course TAs. These policies apply to exams, direct-upload assignments,
+                allows course TAs. These policies apply to exams, assignments,
                 code projects, and quizzes; changing them does not change review
                 approval or staff-membership management, which remain instructor-only.
               </p>

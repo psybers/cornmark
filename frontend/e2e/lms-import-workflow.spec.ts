@@ -205,7 +205,7 @@ test.describe("LMS import golden path", () => {
 
     // --- Matrix: imported submissions are visible, none failed import. ---
     const matrixRes = await page.request.get(
-      `/api/v1/courses/${courseId}/assignments/${assignmentId}/grading/matrix/`,
+      `/api/v1/courses/${courseId}/exams/${assignmentId}/grading/matrix/`,
     );
     expect(matrixRes.status()).toBe(200);
     const matrix = (await matrixRes.json()) as {
@@ -227,7 +227,7 @@ test.describe("LMS import golden path", () => {
     // downloads through the authorized private-file endpoint. ---
     const gradable = matrix.results.find((r) => r.version_id !== null)!;
     const workspaceRes = await page.request.get(
-      `/api/v1/courses/${courseId}/assignments/${assignmentId}/grading/versions/${gradable.version_id}/workspace/`,
+      `/api/v1/courses/${courseId}/exams/${assignmentId}/grading/versions/${gradable.version_id}/workspace/`,
     );
     expect(workspaceRes.status()).toBe(200);
     const workspace = (await workspaceRes.json()) as {
@@ -247,7 +247,7 @@ test.describe("LMS import golden path", () => {
     await page.goto(`/courses/${courseId}/roster`);
     await expect(page.getByText("Blake Student").first()).toBeVisible();
     await page.goto(
-      `/courses/${courseId}/assignments/${assignmentId}/grading-matrix`,
+      `/courses/${courseId}/exams/${assignmentId}/grading-matrix`,
     );
     await expect(page.getByText("Blake Student").first()).toBeVisible();
   });
@@ -429,7 +429,7 @@ test.describe("LMS import golden path", () => {
 
     // --- Instructor review + controlled export through the UI. ---
     await page.goto(
-      `/courses/${courseId}/assignments/${assignmentId}/review`,
+      `/courses/${courseId}/exams/${assignmentId}/review`,
     );
     await expect(
       page.getByRole("heading", { name: "Review & export" }),

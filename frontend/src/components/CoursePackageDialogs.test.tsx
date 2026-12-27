@@ -179,7 +179,7 @@ describe("CoursePackageImportDialog", () => {
 
     expect(await screen.findByText("Quiz one")).toBeInTheDocument();
     expect(screen.getByText(/2 questions/)).toBeInTheDocument();
-    const target = screen.getByLabelText("Target assignment for Quiz one") as HTMLSelectElement;
+    const target = screen.getByLabelText("Target coursework for Quiz one") as HTMLSelectElement;
     expect(target.value).toBe("7");
     fireEvent.click(screen.getByRole("button", { name: "Import selected" }));
 
@@ -267,7 +267,7 @@ describe("CoursePackageImportDialog scroll regions", () => {
 
     await screen.findByText("Quiz one");
     expect(
-      screen.getByRole("region", { name: "Package assessments and target assignments" }),
+      screen.getByRole("region", { name: "Package assessments and target coursework" }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("checkbox", { name: /Apply exported teaching defaults/ }),

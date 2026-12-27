@@ -574,7 +574,7 @@ test.describe("uploaded-exam verify-matches workflow", () => {
 
     // --- Instructor review approval + controlled export through the UI. ---
     await page.goto(
-      `/courses/${courseId}/assignments/${assignmentId}/review`,
+      `/courses/${courseId}/exams/${assignmentId}/review`,
     );
     await expect(
       page.getByRole("heading", { name: "Review & export" }),

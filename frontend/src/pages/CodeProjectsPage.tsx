@@ -227,7 +227,7 @@ export function CodeProjectsPage() {
           title="No code projects yet"
           description={
             isStaff
-              ? "Create a project to link an LMS assignment to CornMark test authoring."
+              ? "Create a project to link coursework to CornMark test authoring."
               : "No code projects have been configured for this course."
           }
         />
@@ -312,9 +312,9 @@ interface CreateProjectFormProps {
 
 
 const CREATE_PROJECT_FIELD_TARGETS = {
-  assignment_id: { id: "cp-assignment", label: "Assignment" },
-  name: { id: "cp-new-assignment-name", label: "Assignment name" },
-  points_possible: { id: "cp-new-assignment-points", label: "Points possible" },
+  assignment_id: { id: "cp-assignment", label: "Coursework" },
+  name: { id: "cp-new-coursework-name", label: "Coursework name" },
+  points_possible: { id: "cp-new-coursework-points", label: "Points possible" },
   language: { id: "cp-language", label: "Language" },
   open_at: { id: "cp-open-at", label: "Opens at" },
   due_at: { id: "cp-due-at", label: "Due at" },
@@ -484,7 +484,7 @@ function CreateProjectForm({
           </div>
           <div>
             <label htmlFor="cp-assignment" className="block text-sm font-medium">
-              {hasLms ? "LMS assignment" : "Assignment"}
+              Coursework
             </label>
             <select
               id="cp-assignment"
@@ -494,7 +494,7 @@ function CreateProjectForm({
                 setAssignmentId(e.target.value);
                 clearFieldError("assignment_id");
                 const selected = assignments.find((a) => a.id === e.target.value);
-                // Prefill the project window from the LMS assignment's
+                // Prefill the project window from the coursework's
                 // availability dates, shown in the course timezone like
                 // LMS; leave fields untouched when unset.
                 if (selected?.unlock_at) setOpenAt(formatInTimeZone(selected.unlock_at, timeZone));
@@ -503,10 +503,10 @@ function CreateProjectForm({
               {...fieldErrorProps("cp-assignment", fieldErrors.assignment_id)}
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
             >
-              <option value="">Select an assignment…</option>
+              <option value="">Select coursework…</option>
               {canCreateLocal ? (
                 <option value={NEW_LOCAL_ASSIGNMENT}>
-                  + New CornMark assignment…
+                  + New coursework…
                 </option>
               ) : null}
               {assignments.map((a) => {
@@ -519,7 +519,7 @@ function CreateProjectForm({
                   : exam
                     ? "already an exam"
                     : pdf
-                      ? "already a direct-upload assignment"
+                      ? "already an assignment"
                       : quiz
                         ? "already a quiz"
                         : null;
@@ -534,14 +534,14 @@ function CreateProjectForm({
             <p className="mt-1 text-xs text-slate-600">
               {hasLms
                 ? canCreateLocal
-                  ? "Projects link to an existing LMS assignment or a new CornMark assignment. An assignment worth 0 points cannot be published with scored tests. LMS dates are shown in the course timezone."
-                  : "Projects link to an existing LMS assignment; CornMark never creates assignments. An assignment worth 0 points cannot be published with scored tests. LMS dates are shown in the course timezone."
-                : "Projects link to a CornMark assignment. An assignment worth 0 points cannot be published with scored tests. Dates are shown in the course timezone."}
+                  ? "Projects link to existing or new coursework. Coursework worth 0 points cannot be published with scored tests. LMS dates are shown in the course timezone."
+                  : "Projects link to existing coursework; CornMark never creates coursework in the LMS. Coursework worth 0 points cannot be published with scored tests. LMS dates are shown in the course timezone."
+                : "Projects link to coursework. Coursework worth 0 points cannot be published with scored tests. Dates are shown in the course timezone."}
             </p>
             {isNewLocalAssignment(assignmentId) ? (
               <div className="mt-3">
                 <LocalAssignmentFields
-                  idPrefix="cp-new-assignment"
+                  idPrefix="cp-new-coursework"
                   name={newName}
                   points={newPoints}
                   onNameChange={(value) => {

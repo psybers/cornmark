@@ -238,10 +238,10 @@ describe("CourseDetailPage exams", () => {
     ).toHaveAttribute("href", "/courses/1/exams/5/verify-matches");
     expect(
       screen.getByRole("link", { name: "3 of 5 eligible submissions fully graded" }),
-    ).toHaveAttribute("href", "/courses/1/assignments/5/grading-matrix");
+    ).toHaveAttribute("href", "/courses/1/exams/5/grading-matrix");
     expect(
       screen.getByRole("link", { name: "1 export write needs reconciliation" }),
-    ).toHaveAttribute("href", "/courses/1/assignments/5/review");
+    ).toHaveAttribute("href", "/courses/1/exams/5/review");
     expect(screen.getByText("1 export write failed")).toBeInTheDocument();
     expect(screen.getByText("2 exported grades changed")).toBeInTheDocument();
     expect(
@@ -388,7 +388,7 @@ describe("CourseDetailPage exams", () => {
       expect(Array.from(sourceSelect.options).some((o) => o.value === "21")).toBe(true),
     );
     fireEvent.change(sourceSelect, { target: { value: "21" } });
-    const targetSelect = screen.getByLabelText("LMS assignment") as HTMLSelectElement;
+    const targetSelect = screen.getByLabelText("Coursework") as HTMLSelectElement;
     fireEvent.change(targetSelect, { target: { value: "6" } });
     fireEvent.click(screen.getByRole("button", { name: "Duplicate exam" }));
     await waitFor(() =>
@@ -417,7 +417,7 @@ describe("CourseDetailPage exams", () => {
       expect(Array.from(sourceSelect.options).some((o) => o.value === "5")).toBe(true),
     );
     fireEvent.change(sourceSelect, { target: { value: "5" } });
-    const targetSelect = screen.getByLabelText("LMS assignment") as HTMLSelectElement;
+    const targetSelect = screen.getByLabelText("Coursework") as HTMLSelectElement;
     await waitFor(() =>
       expect(Array.from(targetSelect.options).some((o) => o.value === "6")).toBe(true),
     );
@@ -452,7 +452,7 @@ describe("CourseDetailPage exams", () => {
       expect(Array.from(sourceSelect.options).some((o) => o.value === "5")).toBe(true),
     );
     fireEvent.change(sourceSelect, { target: { value: "5" } });
-    const targetSelect = screen.getByLabelText("LMS assignment") as HTMLSelectElement;
+    const targetSelect = screen.getByLabelText("Coursework") as HTMLSelectElement;
     await waitFor(() =>
       expect(Array.from(targetSelect.options).some((o) => o.value === "6")).toBe(true),
     );
@@ -487,7 +487,7 @@ describe("CourseDetailPage exams", () => {
       Array.from(sourceSelect.options).some((o) => o.value === "22"),
     ).toBe(false);
     fireEvent.change(sourceSelect, { target: { value: "21" } });
-    const targetSelect = screen.getByLabelText("LMS assignment") as HTMLSelectElement;
+    const targetSelect = screen.getByLabelText("Coursework") as HTMLSelectElement;
     await waitFor(() =>
       expect(Array.from(targetSelect.options).some((o) => o.value === "6")).toBe(true),
     );
@@ -506,7 +506,7 @@ describe("CourseDetailPage exams", () => {
     expect(post?.body).toEqual({ source_assignment_id: 21 });
   });
 
-  it("creates a new CornMark assignment in the exam dialog on a disconnected course", async () => {
+  it("creates new coursework in the exam dialog on a disconnected course", async () => {
     const requests = stubFetch(undefined, "instructor", {
       ...COURSE,
       has_lms: false,
@@ -520,8 +520,8 @@ describe("CourseDetailPage exams", () => {
       "true",
     );
     // Disconnected courses default to a new CornMark assignment.
-    await screen.findByLabelText("Assignment name");
-    fireEvent.change(screen.getByLabelText("Assignment name"), {
+    await screen.findByLabelText("Coursework name");
+    fireEvent.change(screen.getByLabelText("Coursework name"), {
       target: { value: "Final exam" },
     });
     fireEvent.change(screen.getByLabelText("Points possible"), {
@@ -553,7 +553,7 @@ describe("CourseDetailPage exams", () => {
     expect(Array.from(sourceSelect.options).some((o) => o.value === "7")).toBe(false);
     expect(Array.from(sourceSelect.options).some((o) => o.value === "8")).toBe(false);
     fireEvent.change(sourceSelect, { target: { value: "5" } });
-    const targetSelect = screen.getByLabelText("LMS assignment") as HTMLSelectElement;
+    const targetSelect = screen.getByLabelText("Coursework") as HTMLSelectElement;
     await waitFor(() =>
       expect(Array.from(targetSelect.options).some((o) => o.value === "6")).toBe(true),
     );
@@ -567,7 +567,7 @@ describe("CourseDetailPage exams", () => {
     expect(free?.disabled).toBe(false);
   });
 
-  it("duplicates an exam into a new CornMark assignment on a disconnected course", async () => {
+  it("duplicates an exam into new coursework on a disconnected course", async () => {
     const disconnectedCourse = { ...COURSE, has_lms: false, lms_provider: null };
     const requests = stubFetch(
       { assignment_id: 42, questions: 4, template_copied: true, versions: 1 },
@@ -585,12 +585,11 @@ describe("CourseDetailPage exams", () => {
     );
     fireEvent.change(sourceSelect, { target: { value: "5" } });
 
-    const targetSelect = screen.getByLabelText("Assignment") as HTMLSelectElement;
-    expect(screen.queryByLabelText("LMS assignment")).not.toBeInTheDocument();
+    const targetSelect = screen.getByLabelText("Coursework") as HTMLSelectElement;
     await waitFor(() =>
       expect(Array.from(targetSelect.options).some((o) => o.value === "6")).toBe(true),
     );
-    fireEvent.change(screen.getByLabelText("Assignment name"), {
+    fireEvent.change(screen.getByLabelText("Coursework name"), {
       target: { value: "Copied final exam" },
     });
     fireEvent.change(screen.getByLabelText("Points possible"), {

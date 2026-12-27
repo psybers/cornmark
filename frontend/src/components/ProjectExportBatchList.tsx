@@ -251,7 +251,7 @@ export function ProjectExportBatchList({
     return (
       <p className="mt-3 text-sm text-slate-600">
         No exports yet. Exports require current instructor approval and send
-        approved totals to the linked LMS assignment.
+        approved totals to the linked coursework.
       </p>
     );
   }

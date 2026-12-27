@@ -44,7 +44,7 @@ export function preferredSourceCourseId(
   return sourceCourses[0]?.id ?? "";
 }
 
-/** Whether a duplication target allows inline CornMark-native assignment
+/** Whether a duplication target allows inline CornMark-native coursework
  * creation. This mirrors the creation forms and the instructor-only backend
  * endpoint: LTI-linked courses and fully disconnected courses only. */
 export function canCreateLocalAssignmentInCourse(course: DuplicationCourseRow | undefined): boolean {

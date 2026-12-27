@@ -406,7 +406,7 @@ describe("CodeProjectsPage", () => {
       "aria-modal",
       "true",
     );
-    fireEvent.change(screen.getByLabelText(/LMS assignment/), {
+    fireEvent.change(screen.getByLabelText(/Coursework/), {
       target: { value: "6" },
     });
     fireEvent.change(screen.getByLabelText("Language"), { target: { value: "python" } });
@@ -431,7 +431,7 @@ describe("CodeProjectsPage", () => {
     expect(await screen.findByText("Project detail")).toBeInTheDocument();
   });
 
-  it("creates a project with a new CornMark assignment on a disconnected course", async () => {
+  it("creates a project with a new coursework on a disconnected course", async () => {
     const requests = stubFetch(undefined, DEFAULT_LANGUAGES, [], [PROJECT_LIST_ITEM], {
       ...COURSE,
       has_lms: false,
@@ -440,9 +440,9 @@ describe("CodeProjectsPage", () => {
     renderPage();
     await screen.findByText("Project 1");
     fireEvent.click(screen.getByRole("button", { name: "New code project" }));
-    // Disconnected courses default to a new CornMark assignment.
-    expect(await screen.findByLabelText("Assignment name")).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("Assignment name"), {
+    // Disconnected courses default to a new coursework.
+    expect(await screen.findByLabelText("Coursework name")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Coursework name"), {
       target: { value: "Sprint project" },
     });
     fireEvent.change(screen.getByLabelText("Language"), { target: { value: "python" } });
@@ -474,7 +474,7 @@ describe("CodeProjectsPage", () => {
     renderPage();
     await screen.findByText("Project 1");
     fireEvent.click(screen.getByRole("button", { name: "New code project" }));
-    const select = (await screen.findByLabelText("Assignment")) as HTMLSelectElement;
+    const select = (await screen.findByLabelText("Coursework")) as HTMLSelectElement;
     expect(
       Array.from(select.options).some((o) => o.value === "__new_local__"),
     ).toBe(false);
@@ -487,7 +487,7 @@ describe("CodeProjectsPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "New code project" }));
     const submit = screen.getByRole("button", { name: "Create project" });
     expect(submit).toBeDisabled();
-    fireEvent.change(screen.getByLabelText(/LMS assignment/), {
+    fireEvent.change(screen.getByLabelText(/Coursework/), {
       target: { value: "6" },
     });
     expect(submit).toBeDisabled();
@@ -513,7 +513,7 @@ describe("CodeProjectsPage", () => {
     renderPage();
     await screen.findByText("Project 1");
     fireEvent.click(screen.getByRole("button", { name: "New code project" }));
-    fireEvent.change(screen.getByLabelText(/LMS assignment/), {
+    fireEvent.change(screen.getByLabelText(/Coursework/), {
       target: { value: "6" },
     });
     fireEvent.change(screen.getByLabelText("Language"), { target: { value: "c" } });
@@ -533,7 +533,7 @@ describe("CodeProjectsPage", () => {
     renderPage();
     await screen.findByText("Project 1");
     fireEvent.click(screen.getByRole("button", { name: "New code project" }));
-    fireEvent.change(screen.getByLabelText(/LMS assignment/), {
+    fireEvent.change(screen.getByLabelText(/Coursework/), {
       target: { value: "6" },
     });
     fireEvent.change(screen.getByLabelText("Language"), { target: { value: "cpp" } });
@@ -553,7 +553,7 @@ describe("CodeProjectsPage", () => {
     renderPage();
     await screen.findByText("Project 1");
     fireEvent.click(screen.getByRole("button", { name: "New code project" }));
-    const select = screen.getByLabelText(/LMS assignment/) as HTMLSelectElement;
+    const select = screen.getByLabelText(/Coursework/) as HTMLSelectElement;
     const linked = Array.from(select.options).find((o) => o.value === "5");
     expect(linked?.disabled).toBe(true);
     expect(linked?.textContent).toContain("already a project");
@@ -565,7 +565,7 @@ describe("CodeProjectsPage", () => {
     renderPage();
     await screen.findByText("Project 1");
     fireEvent.click(screen.getByRole("button", { name: "New code project" }));
-    const select = screen.getByLabelText(/LMS assignment/) as HTMLSelectElement;
+    const select = screen.getByLabelText(/Coursework/) as HTMLSelectElement;
     const exam = Array.from(select.options).find((o) => o.value === "7");
     expect(exam?.disabled).toBe(true);
     expect(exam?.textContent).toContain("already an exam");
@@ -578,7 +578,7 @@ describe("CodeProjectsPage", () => {
     renderPage();
     await screen.findByText("Project 1");
     fireEvent.click(screen.getByRole("button", { name: "New code project" }));
-    const select = screen.getByLabelText(/LMS assignment/) as HTMLSelectElement;
+    const select = screen.getByLabelText(/Coursework/) as HTMLSelectElement;
     const quiz = Array.from(select.options).find((o) => o.value === "8");
     expect(quiz?.disabled).toBe(true);
     expect(quiz?.textContent).toContain("already a quiz");
@@ -593,7 +593,7 @@ describe("CodeProjectsPage", () => {
     const dueInput = screen.getByLabelText(/Due at/) as HTMLInputElement;
     expect(openInput.value).toBe("");
     expect(dueInput.value).toBe("");
-    fireEvent.change(screen.getByLabelText(/LMS assignment/), {
+    fireEvent.change(screen.getByLabelText(/Coursework/), {
       target: { value: "6" },
     });
     // Course tz is America/Denver: 10:00Z -> 03:00 MST, 23:59Z -> 16:59 MST.
@@ -606,7 +606,7 @@ describe("CodeProjectsPage", () => {
     renderPage("/courses/1/code-projects?new=1&assignment=6");
     await screen.findByText("Project 1");
     const select = (await screen.findByLabelText(
-      /LMS assignment/,
+      /Coursework/,
     )) as HTMLSelectElement;
     expect(select.value).toBe("6");
     // LMS dates are prefilled in the course timezone like a manual pick.
@@ -623,7 +623,7 @@ describe("CodeProjectsPage", () => {
     renderPage("/courses/1/code-projects?new=1&assignment=7");
     await screen.findByText("Project 1");
     const select = (await screen.findByLabelText(
-      /LMS assignment/,
+      /Coursework/,
     )) as HTMLSelectElement;
     expect(select.value).toBe("");
   });
@@ -662,7 +662,7 @@ describe("CodeProjectsPage", () => {
       expect(Array.from(sourceSelect.options).some((o) => o.value === "8")).toBe(true),
     );
     fireEvent.change(sourceSelect, { target: { value: "8" } });
-    const targetSelect = screen.getByLabelText("LMS assignment") as HTMLSelectElement;
+    const targetSelect = screen.getByLabelText("Coursework") as HTMLSelectElement;
     await waitFor(() =>
       expect(Array.from(targetSelect.options).some((o) => o.value === "6")).toBe(true),
     );
@@ -695,7 +695,7 @@ describe("CodeProjectsPage", () => {
       expect(Array.from(sourceSelect.options).some((o) => o.value === "2")).toBe(true),
     );
     fireEvent.change(sourceSelect, { target: { value: "2" } });
-    const targetSelect = screen.getByLabelText("LMS assignment") as HTMLSelectElement;
+    const targetSelect = screen.getByLabelText("Coursework") as HTMLSelectElement;
     await waitFor(() =>
       expect(Array.from(targetSelect.options).some((o) => o.value === "6")).toBe(true),
     );
@@ -729,7 +729,7 @@ describe("CodeProjectsPage", () => {
     );
     fireEvent.change(sourceSelect, { target: { value: "8" } });
     fireEvent.change(screen.getByLabelText("Target course"), { target: { value: "1" } });
-    const targetSelect = screen.getByLabelText("LMS assignment") as HTMLSelectElement;
+    const targetSelect = screen.getByLabelText("Coursework") as HTMLSelectElement;
     await waitFor(() =>
       expect(Array.from(targetSelect.options).some((o) => o.value === "6")).toBe(true),
     );
@@ -767,7 +767,7 @@ describe("CodeProjectsPage", () => {
     );
     fireEvent.change(sourceSelect, { target: { value: "2" } });
     fireEvent.change(screen.getByLabelText("Target course"), { target: { value: "2" } });
-    const targetSelect = screen.getByLabelText("LMS assignment") as HTMLSelectElement;
+    const targetSelect = screen.getByLabelText("Coursework") as HTMLSelectElement;
     await waitFor(() =>
       expect(Array.from(targetSelect.options).some((o) => o.value === "21")).toBe(true),
     );
@@ -830,7 +830,7 @@ describe("CodeProjectsPage", () => {
     );
   });
 
-  it("duplicates a project into a new CornMark assignment on a disconnected course", async () => {
+  it("duplicates a project into a new coursework on a disconnected course", async () => {
     const disconnectedCourse = { ...COURSE, has_lms: false, lms_provider: null };
     const requests = stubFetch(
       undefined,
@@ -850,12 +850,11 @@ describe("CodeProjectsPage", () => {
     );
     fireEvent.change(sourceSelect, { target: { value: "2" } });
 
-    const targetSelect = screen.getByLabelText("Assignment") as HTMLSelectElement;
-    expect(screen.queryByLabelText("LMS assignment")).not.toBeInTheDocument();
+    const targetSelect = screen.getByLabelText("Coursework") as HTMLSelectElement;
     await waitFor(() =>
       expect(Array.from(targetSelect.options).some((o) => o.value === "6")).toBe(true),
     );
-    fireEvent.change(screen.getByLabelText("Assignment name"), {
+    fireEvent.change(screen.getByLabelText("Coursework name"), {
       target: { value: "Copied project" },
     });
     fireEvent.change(screen.getByLabelText("Points possible"), {

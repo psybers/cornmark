@@ -8,7 +8,7 @@ import { mockBaseStaffApis } from "./templateEditor";
 
 /**
  * Shared API-mocked harness for the staff grading workspace
- * (/courses/c1/assignments/7/grading/<versionId>?question=2). The
+ * (/courses/c1/exams/7/grading/<versionId>?question=2). The
  * fixture set mirrors the jsdom GradingPage.test.tsx mock surface, but
  * serves a real PDF binary for the submission files because react-pdf
  * actually runs pdf.js in a browser — the scan/keyboard behavior under

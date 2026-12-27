@@ -111,7 +111,7 @@ afterEach(() => {
 describe("AssignmentSetupPage", () => {
   it("offers exam, assignment, and code project setup for the assignment", async () => {
     stubApi();
-    renderApp("/courses/c1/assignments/13/setup");
+    renderApp("/courses/c1/coursework/13/setup");
 
     expect(
       await screen.findByRole("heading", { name: /Set up Quiz 1/ }),
@@ -149,7 +149,7 @@ describe("AssignmentSetupPage", () => {
         { id: 41, assignment_id: 13, assignment_name: "Quiz 1" },
       ],
     });
-    renderApp("/courses/c1/assignments/13/setup");
+    renderApp("/courses/c1/coursework/13/setup");
 
     expect(
       await screen.findByText(
@@ -166,7 +166,7 @@ describe("AssignmentSetupPage", () => {
     expect(screen.queryByRole("link", { name: "Set up quiz" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Set up project" })).not.toBeInTheDocument();
     expect(
-      screen.getAllByText(/Unavailable — this assignment is already set up as a quiz/),
+      screen.getAllByText(/Unavailable — this coursework is already set up as a quiz/),
     ).toHaveLength(3);
   });
 
@@ -181,7 +181,7 @@ describe("AssignmentSetupPage", () => {
       },
       "/api/v1/courses/c1/assignments/13/": mapped,
     });
-    renderApp("/courses/c1/assignments/13/setup");
+    renderApp("/courses/c1/coursework/13/setup");
 
     expect(
       await screen.findByText(
@@ -208,7 +208,7 @@ describe("AssignmentSetupPage", () => {
       },
       "/api/v1/courses/c1/assignments/13/": mapped,
     });
-    renderApp("/courses/c1/assignments/13/setup");
+    renderApp("/courses/c1/coursework/13/setup");
 
     expect(
       await screen.findByText(
@@ -236,7 +236,7 @@ describe("AssignmentSetupPage", () => {
         { id: 51, assignment_id: 13, assignment_name: "Quiz 1" },
       ],
     });
-    renderApp("/courses/c1/assignments/13/setup");
+    renderApp("/courses/c1/coursework/13/setup");
 
     expect(
       await screen.findByText(
@@ -252,10 +252,10 @@ describe("AssignmentSetupPage", () => {
 
   it("shows the regrade window and saves an override", async () => {
     const calls = stubApi();
-    renderApp("/courses/c1/assignments/13/setup");
+    renderApp("/courses/c1/coursework/13/setup");
 
     expect(
-      await screen.findByRole("heading", { name: "Assignment settings" }),
+      await screen.findByRole("heading", { name: "Coursework settings" }),
     ).toBeInTheDocument();
     expect(
       screen.getByText(/Effective now: 14 days after grade release/),
@@ -283,7 +283,7 @@ describe("AssignmentSetupPage", () => {
 
   it("offers exam setup to TAs", async () => {
     stubApi({ "/api/v1/courses/c1/": { ...COURSE, role: "ta" } });
-    renderApp("/courses/c1/assignments/13/setup");
+    renderApp("/courses/c1/coursework/13/setup");
 
     expect(
       await screen.findByRole("link", { name: "Set up exam" }),
@@ -303,7 +303,7 @@ describe("AssignmentSetupPage", () => {
       screen.getByRole("link", { name: /Help: exam settings/ }),
     ).toHaveAttribute("href", "/help/exam-grading-workflow#settings");
     expect(
-      screen.getByRole("heading", { name: "Assignment settings" }),
+      screen.getByRole("heading", { name: "Coursework settings" }),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Save settings" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Set up exam" })).not.toBeInTheDocument();
@@ -315,7 +315,7 @@ describe("AssignmentSetupPage", () => {
     renderApp("/courses/c1/exams/13/settings");
 
     expect(
-      await screen.findByRole("heading", { name: "Assignment settings" }),
+      await screen.findByRole("heading", { name: "Coursework settings" }),
     ).toBeInTheDocument();
     expect(screen.getByText(/Effective now: 14 days after grade release/)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Regrade request window"), {
@@ -430,8 +430,8 @@ describe("AssignmentSetupPage", () => {
         results: [],
       },
     });
-    renderApp("/courses/c1/assignments/99/setup");
+    renderApp("/courses/c1/coursework/99/setup");
 
-    expect(await screen.findByText("Assignment not found")).toBeInTheDocument();
+    expect(await screen.findByText("Coursework not found")).toBeInTheDocument();
   });
 });

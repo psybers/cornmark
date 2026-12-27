@@ -17,10 +17,13 @@ export function GradingSetupPolicySection({
   courseId,
   assignmentId,
   isInstructor,
+  noun = "assignment",
 }: {
   courseId: string;
   assignmentId: number;
   isInstructor: boolean;
+  /** Workflow object shown in explanatory copy. */
+  noun?: "coursework" | "exam" | "assignment";
 }) {
   const [doc, setDoc] = useState<AssignmentGradingSetupPolicy | null>(null);
   const [choice, setChoice] = useState<string>("inherit");
@@ -101,7 +104,7 @@ export function GradingSetupPolicySection({
           : "only instructors can create and edit outlines and rubrics"}
         {doc.grading_setup_edit_policy === null
           ? ` (inherited from the course default: ${courseLabel})`
-          : " (overridden for this assignment)"}
+          : ` (overridden for this ${noun})`}
         .
       </p>
       {isInstructor ? (
@@ -114,7 +117,7 @@ export function GradingSetupPolicySection({
         >
           <label className="block max-w-md text-sm">
             <span className="mb-1 block text-slate-600">
-              Who can create and edit outlines and rubrics for this assignment
+              Who can create and edit outlines and rubrics for this {noun}
             </span>
             <select
               id="assignment-grading-setup-edit-policy"

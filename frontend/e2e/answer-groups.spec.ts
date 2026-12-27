@@ -383,7 +383,7 @@ function groupsUrl() {
 }
 
 function gradingUrl(versionId: number) {
-  return `/courses/${courseId}/assignments/${assignmentId}/grading/${versionId}?question=${questionId}`;
+  return `/courses/${courseId}/exams/${assignmentId}/grading/${versionId}?question=${questionId}`;
 }
 
 test.describe("answer groups workflow", () => {

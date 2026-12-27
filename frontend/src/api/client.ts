@@ -403,7 +403,7 @@ export function updateAssignmentGradingSetupPolicy(
   );
 }
 
-/** Create a CornMark-native assignment with no LMS counterpart yet
+/** Create a CornMark-native coursework with no LMS counterpart yet
  * (LTI-linked courses and disconnected courses; ADRs 0101/0109). */
 export function createLocalAssignment(
   courseId: string,

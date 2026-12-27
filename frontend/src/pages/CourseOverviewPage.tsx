@@ -170,7 +170,7 @@ function AssignmentWorkflow({
   }
   if (mapping === "unmapped") {
     return (
-      <InlineRouterLink to={`/courses/${courseId}/assignments/${assignment.id}/setup`}>
+      <InlineRouterLink to={`/courses/${courseId}/coursework/${assignment.id}/setup`}>
         Set up
       </InlineRouterLink>
     );
@@ -192,7 +192,7 @@ function isActiveJob(job: Job): boolean {
   return ACTIVE_STATUSES.has(job.status);
 }
 
-// State chip for an LMS assignment row: when the assignment maps to a
+// State chip for a coursework row: when the coursework maps to a
 // CornMark entity, mirror that entity's state exactly as its dedicated
 // page does; otherwise fall back to the LMS published flag and
 // unlock/due window.
@@ -341,7 +341,7 @@ function SyncPanel({
         ) : null}
         {stale ? (
           <StatusText className="text-amber-700">
-            Cached assignment metadata may be stale.
+            Cached coursework metadata may be stale.
           </StatusText>
         ) : null}
       </div>
@@ -489,7 +489,7 @@ export function CourseOverviewPage() {
       setActionError(null);
       await load();
     } catch (e) {
-      setActionError(e instanceof Error ? e.message : "Assignment sync request failed.");
+      setActionError(e instanceof Error ? e.message : "Coursework sync request failed.");
     }
   }
 
@@ -508,7 +508,7 @@ export function CourseOverviewPage() {
     if (!courseId) return;
     const name = newAssignmentName.trim();
     if (!name) {
-      setActionError("Assignment name is required.");
+      setActionError("Coursework name is required.");
       return;
     }
     setCreatingAssignmentPending(true);
@@ -520,10 +520,10 @@ export function CourseOverviewPage() {
       setActionError(null);
       setCreatingAssignment(false);
       setNewAssignmentName("");
-      navigate(`/courses/${courseId}/assignments/${assignment.id}/setup`);
+      navigate(`/courses/${courseId}/coursework/${assignment.id}/setup`);
     } catch (e) {
       setActionError(
-        e instanceof Error ? e.message : "Failed to create the assignment.",
+        e instanceof Error ? e.message : "Failed to create the coursework.",
       );
     } finally {
       setCreatingAssignmentPending(false);
@@ -563,14 +563,14 @@ export function CourseOverviewPage() {
           </h2>
           <div className="grid gap-4 lg:grid-cols-2">
             <SyncPanel
-              title="Assignments"
-              noun="assignment"
+              title="Coursework"
+              noun="coursework"
               lastSyncAt={course.last_sync_at}
               job={assignmentSyncJob}
               reportedError={course.last_sync_error}
               stale={course.sync_stale}
               canSync={canSync}
-              actionLabel="Sync assignments"
+              actionLabel="Sync coursework"
               onSync={handleAssignmentSync}
             />
             <SyncPanel
@@ -601,7 +601,7 @@ export function CourseOverviewPage() {
       <section aria-labelledby="course-assignments-heading" className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 id="course-assignments-heading" className="text-lg font-semibold">
-            {course.has_lms ? "LMS assignments" : "Assignments"}
+            Coursework
           </h2>
           {isStaff ? (
             <div className="flex flex-wrap gap-2">
@@ -617,7 +617,7 @@ export function CourseOverviewPage() {
                 <Button variant="primary" size="lg"
                   onClick={() => setCreatingAssignment((v) => !v)}
                 >
-                  New assignment
+                  New coursework
                 </Button>
               ) : null}
             </div>
@@ -627,8 +627,8 @@ export function CourseOverviewPage() {
           <div className="rounded-lg border border-slate-200 bg-white p-4">
             <p className="text-sm text-slate-600">
               {course.has_lms
-                ? "Creates a CornMark assignment with no LMS counterpart yet. Link it to the LMS later via an LTI assignment deep link; grade export and submission import stay disabled until then."
-                : "Creates a CornMark-native assignment. This course has no LMS connection, so grade export and submission import stay disabled; if the course is later linked to an LMS, the assignment can be bound via an LTI deep link."}
+                ? "Creates coursework with no LMS counterpart yet. Link it to the LMS later through an LTI coursework deep link; grade export and submission import stay disabled until then."
+                : "Creates CornMark-native coursework. This course has no LMS connection, so grade export and submission import stay disabled; if the course is later linked to an LMS, the coursework can be bound through an LTI deep link."}
             </p>
             <div className="mt-3 flex flex-wrap items-end gap-3">
               <label className="text-sm font-medium text-slate-900">
@@ -667,18 +667,18 @@ export function CourseOverviewPage() {
         ) : null}
         {assignments.length === 0 ? (
           <EmptyState
-            title={course.has_lms ? "No synced assignments" : "No assignments yet"}
+            title={course.has_lms ? "No synced coursework" : "No coursework yet"}
             description={
               course.has_lms
-                ? "Assignments appear here after a sync imports them from the LMS."
-                : "Create an assignment above, then set up a quiz, code project, direct-upload assignment, or exam on it."
+                ? "Coursework appears here after a sync imports it from the LMS."
+                : "Create coursework above, then set up a quiz, code project, assignment, or exam on it."
             }
           />
         ) : (
           <>
           {assignments.some((a) => a.lms_linked === false) ? (
             <p className="text-xs text-amber-800">
-              Assignments marked Unlinked were created in CornMark; link them
+              Coursework marked Unlinked was created in CornMark; link it
               through LTI before grade export or submission import.
             </p>
           ) : null}

@@ -82,7 +82,7 @@ test.describe("axe WCAG A/AA scans", () => {
 
   test("grading matrix", async ({ page }, info) => {
     await mockMatrixApis(page);
-    await page.goto("/courses/c1/assignments/7/grading-matrix");
+    await page.goto("/courses/c1/exams/7/grading-matrix");
     await expect(
       page.getByRole("table").first(),
     ).toBeVisible();
@@ -91,7 +91,7 @@ test.describe("axe WCAG A/AA scans", () => {
 
   test("dense grading matrix", async ({ page }, info) => {
     await mockMatrixApis(page, { dense: true });
-    await page.goto("/courses/c1/assignments/7/grading-matrix");
+    await page.goto("/courses/c1/exams/7/grading-matrix");
     await expect(page.getByRole("table").first()).toBeVisible();
     // Dense fixture: fifty rows on page one of a sixty-learner matrix
     // across eight leaf questions. Assert the progress and pagination
@@ -115,7 +115,7 @@ test.describe("axe WCAG A/AA scans", () => {
 
   test("grading workspace", async ({ page }, info) => {
     await mockGradingWorkspaceApis(page);
-    await page.goto("/courses/c1/assignments/7/grading/11?question=2");
+    await page.goto("/courses/c1/exams/7/grading/11?question=2");
     await expect(
       page.getByRole("heading", { name: /Grading — Stu Dent/ }),
     ).toBeVisible();

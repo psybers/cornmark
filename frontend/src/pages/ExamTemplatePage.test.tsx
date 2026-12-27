@@ -241,7 +241,7 @@ describe("ExamTemplatePage route validation", () => {
     renderApp();
 
     expect(
-      await screen.findByText("This assignment is configured for another workflow."),
+      await screen.findByText("This coursework is configured for another workflow."),
     ).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Exam template" })).not.toBeInTheDocument();
   });

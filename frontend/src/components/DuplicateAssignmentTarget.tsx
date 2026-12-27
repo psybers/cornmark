@@ -14,7 +14,7 @@ import {
 
 /** Initial target-picker selection for a duplication dialog. Disconnected
  * instructor targets mirror the creation forms by defaulting to a new
- * CornMark-native assignment; every other target starts unselected. */
+ * CornMark-native coursework; every other target starts unselected. */
 export function initialDuplicateAssignmentSelection(
   course: DuplicationCourseRow | undefined,
 ): string {
@@ -70,20 +70,20 @@ export function DuplicateAssignmentTarget({
   const canCreateLocal = canCreateLocalAssignmentInCourse(targetCourse);
   const targetDescription = !hasLms
     ? canCreateLocal
-      ? "a new or existing CornMark assignment"
-      : "an existing CornMark assignment"
+      ? "new or existing coursework"
+      : "existing coursework"
     : canCreateLocal
-      ? "an existing LMS assignment or a new CornMark assignment"
-      : "an existing LMS assignment";
+      ? "existing or new coursework"
+      : "existing coursework";
   const creationNote =
     hasLms && !canCreateLocal && targetCourse?.lms_provider !== "lti"
-      ? " CornMark never creates LMS assignments."
+      ? " CornMark never creates coursework in the LMS."
       : "";
 
   return (
     <div>
       <label htmlFor={selectId} className="block text-sm font-medium">
-        {hasLms ? "LMS assignment" : "Assignment"}
+        Coursework
       </label>
       <select
         id={selectId}
@@ -95,10 +95,10 @@ export function DuplicateAssignmentTarget({
         className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm disabled:opacity-50"
       >
         <option value="">
-          {assignments === null ? "Loading…" : "Select an assignment…"}
+          {assignments === null ? "Loading…" : "Select coursework…"}
         </option>
         {canCreateLocal ? (
-          <option value={NEW_LOCAL_ASSIGNMENT}>+ New CornMark assignment…</option>
+          <option value={NEW_LOCAL_ASSIGNMENT}>+ New coursework…</option>
         ) : null}
         {(assignments ?? []).map((a) => {
           const reason = unavailableReason(a);

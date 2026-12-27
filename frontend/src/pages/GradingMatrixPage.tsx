@@ -23,6 +23,11 @@ import { MatrixPagination } from "../components/MatrixPagination";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { STAFF_HELP } from "../lib/helpTargets";
 import { usePageTitle } from "../lib/usePageTitle";
+import {
+  sharedGradingPath,
+  useSharedGradingRouteKind,
+  type SharedGradingRouteKind,
+} from "../lib/sharedGradingPaths";
 import { Button } from "../components/Button";
 import { ScrollRegion } from "../components/ScrollRegion";
 import { StatusText } from "../components/StatusText";
@@ -69,10 +74,11 @@ const CELL_TINTS: Record<string, string> = {
 function gradingHref(
   courseId: string,
   aid: number,
+  routeKind: SharedGradingRouteKind,
   row: MatrixRow,
   questionId: number | null,
 ): string {
-  const base = `/courses/${courseId}/assignments/${aid}/grading/${row.version_id}`;
+  const base = sharedGradingPath(courseId, aid, routeKind, `grading/${row.version_id}`);
   return questionId ? `${base}?question=${questionId}` : base;
 }
 
@@ -137,6 +143,7 @@ export function GradingMatrixPage() {
   }>();
   const aid = Number(assignmentId);
   const navigate = useNavigate();
+  const routeKind = useSharedGradingRouteKind();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const state = (searchParams.get("state") ?? "all") as MatrixStateFilter;
@@ -241,7 +248,7 @@ export function GradingMatrixPage() {
         : `Next ungraded: ${target.student_name} — ${target.question_title}`;
       announce(label);
       navigate(
-        `/courses/${courseId}/assignments/${aid}/grading/${target.version_id}?question=${target.question_id}`,
+        `${sharedGradingPath(courseId, aid, routeKind, `grading/${target.version_id}`)}?question=${target.question_id}`,
       );
     } catch (e) {
       setActionError(errorMessage(e, "Failed to find the next ungraded submission."));
@@ -462,7 +469,7 @@ export function GradingMatrixPage() {
                       </Button>
                       {matrix.supports_answer_groups ? (
                         <Link
-                          to={`/courses/${courseId}/exams/${aid}/answer-groups?question=${q.id}`}
+                          to={`${sharedGradingPath(courseId ?? "", aid, routeKind, "answer-groups")}?question=${q.id}`}
                           className="flex min-h-6 items-center text-xs font-normal text-slate-600 underline underline-offset-2 hover:text-slate-800"
                         >
                           Answer groups
@@ -506,6 +513,7 @@ export function GradingMatrixPage() {
                   questions={matrix.questions}
                   courseId={courseId!}
                   aid={aid}
+                  routeKind={routeKind}
                   canManage={canManage}
                   busy={busyId === row.submission_id}
                   onAction={(action) => void mutate(row, action)}
@@ -532,6 +540,7 @@ function MatrixRowView({
   questions,
   courseId,
   aid,
+  routeKind,
   canManage,
   busy,
   onAction,
@@ -540,6 +549,7 @@ function MatrixRowView({
   questions: GradingMatrix["questions"];
   courseId: string;
   aid: number;
+  routeKind: SharedGradingRouteKind;
   canManage: boolean;
   busy: boolean;
   onAction: (action: "reinstate" | "acknowledge") => void;
@@ -572,6 +582,7 @@ function MatrixRowView({
             <InlineRouterLink to={gradingHref(
                 courseId,
                 aid,
+                routeKind,
                 row,
                 row.first_ungraded_question_id,
               )}>
@@ -675,7 +686,7 @@ function MatrixRowView({
               </span>
             ) : linked ? (
               <Link
-                to={gradingHref(courseId, aid, row, q.id)}
+                to={gradingHref(courseId, aid, routeKind, row, q.id)}
                 aria-label={`Grade ${row.student_name}, ${q.title} — currently ${CELL_LABELS[cell ?? "ungraded"] ?? cell}`}
                 className={`inline-block rounded px-2 py-0.5 text-xs font-medium underline underline-offset-2 ${tint || "text-sky-800"}`}
                 data-cell-status={cell}

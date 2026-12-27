@@ -11,9 +11,9 @@ Exam rows show the same textual attention counts instructors see, including unve
 
 ## Settings
 
-The **Settings** tab holds assignment-level exam settings, including the regrade-request window. Instructors and TAs can edit that window and delete an unused exam configuration after any scan batches have been removed; later structural/template changes remain instructor-only.
+The **Settings** tab holds coursework-level exam settings, including the regrade-request window. Instructors and TAs can edit that window and delete an unused exam configuration after any scan batches have been removed; later structural/template changes remain instructor-only.
 
-You can also use **Duplicate / import** to copy an exam into this course when the source exam belongs to another course where you are an instructor. Courses where you are only a TA do not appear as sources, and no copy source is available if you have no instructor role anywhere, but package import remains available. The copy is an unpublished draft only: scan batches, packet matches, grades, and history never carry over. When the target is an LTI-linked or disconnected course you instruct, the target picker also offers **+ New CornMark assignment…**; otherwise choose an existing unmapped assignment.
+You can also use **Duplicate / import** to copy an exam into this course when the source exam belongs to another course where you are an instructor. Courses where you are only a TA do not appear as sources, and no copy source is available if you have no instructor role anywhere, but package import remains available. The copy is an unpublished draft only: scan batches, packet matches, grades, and history never carry over. When the target is an LTI-linked or disconnected course you instruct, the target picker also offers **+ New coursework…**; otherwise choose existing unmapped coursework.
 
 ## Scan batches and matching
 

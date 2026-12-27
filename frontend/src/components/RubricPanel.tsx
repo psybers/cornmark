@@ -195,7 +195,7 @@ export function RubricPanel({
   };
   const copyTargets: FieldErrorTargets = {
     source_course_id: { id: "rubric-copy-course", label: "Course" },
-    source_assignment_id: { id: "rubric-copy-assignment", label: "Assignment" },
+    source_assignment_id: { id: "rubric-copy-assignment", label: "Coursework" },
     source_question_id: { id: "rubric-copy-question", label: "Question" },
   };
 
@@ -355,7 +355,7 @@ export function RubricPanel({
     try {
       setAssignments(await listAllAssignments(cid));
     } catch (e) {
-      setPickerError(errorMessage(e, "Failed to load assignments."));
+      setPickerError(errorMessage(e, "Failed to load coursework."));
     } finally {
       setPickerLoading(false);
     }
@@ -891,7 +891,7 @@ export function RubricPanel({
                   Assignment
                   <select
                     id="rubric-copy-assignment"
-                    aria-label="Source assignment"
+                    aria-label="Source coursework"
                     value={srcAssignmentId ?? ""}
                     disabled={pickerLoading || busy || !srcCourseId}
                     onChange={(e) => {

@@ -51,9 +51,9 @@ function errorDetail(e: unknown, fallback: string): string {
 
 const DUPLICATE_PROJECT_FIELD_TARGETS = {
   source_project_id: { id: "dup-source-project", label: "Code project to copy" },
-  assignment_id: { id: "dup-target-assignment", label: "Assignment" },
-  name: { id: "dup-project-new-assignment-name", label: "Assignment name" },
-  points_possible: { id: "dup-project-new-assignment-points", label: "Points possible" },
+  assignment_id: { id: "dup-target-assignment", label: "Coursework" },
+  name: { id: "dup-project-new-coursework-name", label: "Coursework name" },
+  points_possible: { id: "dup-project-new-coursework-points", label: "Points possible" },
 } satisfies FieldErrorTargets;
 
 interface DuplicateProjectDialogProps {
@@ -310,7 +310,7 @@ export function DuplicateProjectDialog({
             clearFieldError("assignment_id");
           }}
           errorMessages={fieldErrors.assignment_id}
-          localFieldsIdPrefix="dup-project-new-assignment"
+          localFieldsIdPrefix="dup-project-new-coursework"
           newName={newName}
           newPoints={newPoints}
           onNewNameChange={(value) => {
@@ -333,13 +333,13 @@ export function DuplicateProjectDialog({
               : exam
                 ? "already an exam"
                 : pdf
-                  ? "already a direct-upload assignment"
+                  ? "already an assignment"
                   : quiz
                     ? "already a quiz"
                     : null;
           }}
           linkSubject="The new project"
-          additionalHelp="Copied points must be rebalanced to match the assignment before publishing."
+          additionalHelp="Copied points must be rebalanced to match the coursework before publishing."
         />
       </div>
       <div className="flex gap-2">

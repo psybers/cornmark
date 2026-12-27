@@ -205,7 +205,7 @@ export function QuizzesPage() {
           title="No quizzes yet"
           description={
             isStaff
-              ? "Create a quiz to link an LMS assignment to online quiz grading."
+              ? "Create a quiz to link coursework to online quiz grading."
               : "No quizzes have been configured for this course."
           }
         />
@@ -316,9 +316,9 @@ function assignmentUnavailableReason(a: Assignment, linked: boolean): string | n
 
 
 const CREATE_QUIZ_FIELD_TARGETS = {
-  assignment_id: { id: "quiz-assignment", label: "Assignment" },
-  name: { id: "quiz-new-assignment-name", label: "Assignment name" },
-  points_possible: { id: "quiz-new-assignment-points", label: "Points possible" },
+  assignment_id: { id: "quiz-assignment", label: "Coursework" },
+  name: { id: "quiz-new-coursework-name", label: "Coursework name" },
+  points_possible: { id: "quiz-new-coursework-points", label: "Points possible" },
   open_at: { id: "quiz-open-at", label: "Opens at" },
   due_at: { id: "quiz-due-at", label: "Due at" },
   description: { id: "quiz-description", label: "Description" },
@@ -414,7 +414,7 @@ function CreateQuizForm({
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="sm:col-span-2">
             <label htmlFor="quiz-assignment" className="block text-sm font-medium">
-              {hasLms ? "LMS assignment" : "Assignment"}
+              Coursework
             </label>
             <select
               id="quiz-assignment"
@@ -424,7 +424,7 @@ function CreateQuizForm({
                 setAssignmentId(e.target.value);
                 clearFieldError("assignment_id");
                 const selected = assignments.find((a) => a.id === e.target.value);
-                // Prefill the quiz window from the LMS assignment's
+                // Prefill the quiz window from the coursework's
                 // availability dates, shown in the course timezone like
                 // LMS; leave fields untouched when unset.
                 if (selected?.unlock_at) setOpenAt(formatInTimeZone(selected.unlock_at, timeZone));
@@ -433,10 +433,10 @@ function CreateQuizForm({
               {...fieldErrorProps("quiz-assignment", fieldErrors.assignment_id)}
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
             >
-              <option value="">Select an assignment…</option>
+              <option value="">Select coursework…</option>
               {canCreateLocal ? (
                 <option value={NEW_LOCAL_ASSIGNMENT}>
-                  + New CornMark assignment…
+                  + New coursework…
                 </option>
               ) : null}
               {assignments.map((a) => {
@@ -455,14 +455,14 @@ function CreateQuizForm({
             <p className="mt-1 text-xs text-slate-600">
               {hasLms
                 ? canCreateLocal
-                  ? "Quizzes link to an existing LMS assignment or a new CornMark assignment. LMS dates are shown in the course timezone."
-                  : "Quizzes link to an existing LMS assignment; CornMark never creates assignments. LMS dates are shown in the course timezone."
-                : "Quizzes link to a CornMark assignment. Dates are shown in the course timezone."}
+                  ? "Quizzes link to existing or new coursework. LMS dates are shown in the course timezone."
+                  : "Quizzes link to existing coursework; CornMark never creates coursework in the LMS. LMS dates are shown in the course timezone."
+                : "Quizzes link to coursework. Dates are shown in the course timezone."}
             </p>
             {isNewLocalAssignment(assignmentId) ? (
               <div className="mt-3">
                 <LocalAssignmentFields
-                  idPrefix="quiz-new-assignment"
+                  idPrefix="quiz-new-coursework"
                   name={newName}
                   points={newPoints}
                   onNameChange={(value) => {

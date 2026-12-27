@@ -114,6 +114,8 @@ Keep these as modules in one repository; no separate microservices are needed.
 
 ### LMS contract and sync behavior
 
+Product terminology distinguishes the shared coursework object from workflows attached to it: **coursework** is the generic LMS-imported or CornMark-local record that carries identity, points, and availability; **assignment** is reserved for direct-upload PDF assignments; exam browser routes use `/courses/:courseId/exams/:assignmentId/…`, direct-upload assignment routes use `/courses/:courseId/assignments/:assignmentId/…`, and unmapped coursework setup uses `/courses/:courseId/coursework/:assignmentId/setup`. API paths/model names remain unchanged unless separately migrated.
+
 The adapter supports `get_self`, paginated course/assignment/roster/submission listing, authorized file retrieval, and total-grade updates. Include provider, external course/assignment/user IDs, attempt number, timestamps, score scale, and typed errors in normalized data. Scope calls with their connection and external course/assignment IDs rather than assuming IDs are globally unique. Provider-specific knowledge lives behind the `apps.lms` provider registry and normalized adapter contract (ADR 0089): stored/API vocabulary is provider-neutral (`lms_submissions`, `lms` source type, `lms_open_at`/`lms_due_at`, gradebook export), and additional providers register a spec plus an `LMSAdapter` implementation — additional implementations themselves remain deferred scope.
 
 - A connection belongs to one instructor. Courses have their own membership and are not visible to every installation user.

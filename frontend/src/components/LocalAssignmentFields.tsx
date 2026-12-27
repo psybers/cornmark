@@ -33,7 +33,7 @@ export function LocalAssignmentFields({
     <div className="grid gap-4 sm:grid-cols-2">
       <div>
         <label htmlFor={`${idPrefix}-name`} className="block text-sm font-medium">
-          Assignment name
+          Coursework name
         </label>
         <input
           id={`${idPrefix}-name`}
@@ -61,7 +61,7 @@ export function LocalAssignmentFields({
           className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
         />
         <p className="mt-1 text-xs text-slate-600">
-          CornMark-native assignment; it can be linked to the LMS later.
+          CornMark-native coursework; it can be linked to the LMS later.
         </p>
         <FieldErrors id={`${idPrefix}-points`} messages={pointsErrors} />
       </div>
@@ -69,7 +69,7 @@ export function LocalAssignmentFields({
   );
 }
 
-/** Validate the inline new-assignment fields. Mirrors the backend rules
+/** Validate the inline new-coursework fields. Mirrors the backend rules
  * (non-empty name, positive decimal points) and keys messages by API field. */
 export function pointsPossibleValidationError(points: string): string | null {
   const trimmed = points.trim();
@@ -88,7 +88,7 @@ export function localAssignmentFieldErrors(
   name: string,
   points: string,
 ): Record<string, string[]> {
-  if (!name.trim()) return { name: ["Enter an assignment name."] };
+  if (!name.trim()) return { name: ["Enter a coursework name."] };
   const trimmed = points.trim();
   if (trimmed !== "") {
     const error = pointsPossibleValidationError(trimmed);

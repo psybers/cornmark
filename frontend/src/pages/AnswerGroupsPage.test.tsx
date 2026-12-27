@@ -1401,7 +1401,7 @@ describe("AnswerGroupsPage", () => {
     });
     await waitFor(() => {
       expect(router.state.location.pathname).toBe(
-        "/courses/c1/assignments/7/grading/501",
+        "/courses/c1/exams/7/grading/501",
       );
       expect(router.state.location.search).toBe("?question=5");
     });
@@ -1426,7 +1426,7 @@ describe("AnswerGroupsPage", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     await waitFor(() => {
       expect(router.state.location.pathname).toBe(
-        "/courses/c1/assignments/7/grading/501",
+        "/courses/c1/exams/7/grading/501",
       );
     });
     expect(

@@ -8,7 +8,7 @@ import { OutlinePage } from "./OutlinePage";
 
 /**
  * PDF-assignment outline/rubric authoring (M7): the outline endpoints are
- * keyed by the underlying LMS assignment id, so this wrapper resolves the
+ * keyed by the underlying coursework id, so this wrapper resolves the
  * PdfAssignment profile first, then renders the shared OutlinePage with
  * assignment-tab chrome (no exam template link).
  */

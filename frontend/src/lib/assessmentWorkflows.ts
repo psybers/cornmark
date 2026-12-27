@@ -38,14 +38,14 @@ export function examWorkflowSteps(
       : []),
     {
       label: "Grading",
-      to: `/courses/${courseId}/assignments/${assignment.id}/grading-matrix`,
+      to: `/courses/${courseId}/exams/${assignment.id}/grading-matrix`,
       enabled: assignment.has_confirmed_matches,
       done: assignment.has_grades === true,
       hint: "Confirm at least one packet match",
     },
     {
       label: "Review",
-      to: `/courses/${courseId}/assignments/${assignment.id}/review`,
+      to: `/courses/${courseId}/exams/${assignment.id}/review`,
       enabled: assignment.has_grades,
       done: false,
       hint: "Save at least one grade",

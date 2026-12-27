@@ -294,7 +294,7 @@ export async function demoCourseAndExamVersion(page: Page) {
   expect(assignment, "seeded Midterm - Written assignment").toBeTruthy();
 
   const queueRes = await page.request.get(
-    `/api/v1/courses/${course!.id}/assignments/${assignment!.id}/grading/queue/`,
+    `/api/v1/courses/${course!.id}/exams/${assignment!.id}/grading/queue/`,
   );
   expect(queueRes.status()).toBe(200);
   const versions = ((await queueRes.json()) as {

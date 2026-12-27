@@ -5,7 +5,7 @@ category: Assignments
 order: 10
 ---
 
-Assignments are take-home work where you upload a **PDF file** — for example a problem set or report — instead of writing code or sitting an in-person exam. Your instructor links each one to an LMS assignment and sets an open date and due date (or inherits them from the LMS). An assignment only appears in your coursework once your instructor has **published** it.
+Assignments are take-home work where you upload a **PDF file** — for example a problem set or report — instead of writing code or sitting an in-person exam. Your instructor links each one to coursework and sets an open date and due date (or inherits them from the LMS). An assignment only appears in your coursework once your instructor has **published** it.
 
 ## Submitting
 
@@ -29,6 +29,6 @@ For **variable-length** assignments — where you upload any PDF you produced yo
 
 Staff grade your newest attempt question by question against the published rubric. Once an instructor or TA **releases grades**, uploads and page-selection edits close, and the assignment page shows your score breakdown — each question's score, the rubric items applied, any adjustment, and instructor comments. On a **fixed-length** assignment, each question also shows a cropped image of that answer area from your newest submitted PDF when the template marks its region. If a grade looks wrong, use **Request a regrade** on that question with a short reason; the question's full request history — request text, status, and resolution note — appears in the same panel, and any resolved request can be disputed again while a pending one blocks duplicates. When staff adjust a grade, the history also shows how the score changed (before and after). Group members share the same submission and grade, and any member can file a regrade request. Requests are only accepted during the regrade window your instructor set after grade release — typically a number of days, or unlimited.
 
-Grades can also reach you through the LMS: once grading is complete the instructor approves the results and exports the totals to the linked LMS assignment, where your grade appears like any other LMS grade. A past-due assignment stays under **Grades pending** on your coursework list until grades are released or exported.
+Grades can also reach you through the LMS: once grading is complete the instructor approves the results and exports the totals to the linked coursework, where your grade appears like any other LMS grade. A past-due assignment stays under **Grades pending** on your coursework list until grades are released or exported.
 
 See [Coursework for students](code-projects-learner.md) for how the coursework list and other assignment types work.

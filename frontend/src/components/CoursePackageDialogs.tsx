@@ -315,7 +315,7 @@ export function CoursePackageImportDialog({
         }
       })
       .catch((e) => {
-        if (!cancelled) setError(errorMessage(e, "Failed to load target assignments."));
+        if (!cancelled) setError(errorMessage(e, "Failed to load target coursework."));
       });
     return () => {
       cancelled = true;
@@ -390,14 +390,14 @@ export function CoursePackageImportDialog({
       return;
     }
     if (selections.some((selection) => !selection.create_new && !selection.target_assignment_id)) {
-      setError("Choose a target assignment for every selected assessment.");
+      setError("Choose target coursework for every selected assessment.");
       return;
     }
     const usedTargets = selections
       .map((selection) => selection.target_assignment_id)
       .filter((id): id is number => typeof id === "number");
     if (new Set(usedTargets).size !== usedTargets.length) {
-      setError("Each selected assessment needs a different target assignment.");
+      setError("Each selected assessment needs different target coursework.");
       return;
     }
     setBusy(true);
@@ -555,7 +555,7 @@ export function CoursePackageImportDialog({
               {skippedRows.length} assessment{skippedRows.length === 1 ? " is" : "s are"} hidden because {skippedRows.length === 1 ? "its type does" : "their types do"} not match this import workflow.
             </p>
           ) : null}
-          <ScrollRegion label="Package assessments and target assignments" className="overflow-x-auto rounded border border-slate-200">
+          <ScrollRegion label="Package assessments and target coursework" className="overflow-x-auto rounded border border-slate-200">
             <table className="w-full min-w-[48rem] text-left text-sm tabular-nums">
               <thead className="bg-slate-50">
                 <tr>
@@ -563,7 +563,7 @@ export function CoursePackageImportDialog({
                   <th scope="col" className="px-3 py-2 font-semibold">Assessment</th>
                   <th scope="col" className="px-3 py-2 font-semibold">Type</th>
                   <th scope="col" className="px-3 py-2 font-semibold">Contents</th>
-                  <th scope="col" className="px-3 py-2 font-semibold">Target assignment</th>
+                  <th scope="col" className="px-3 py-2 font-semibold">Target coursework</th>
                 </tr>
               </thead>
               <tbody>
@@ -598,7 +598,7 @@ export function CoursePackageImportDialog({
                         {row.asset_count ? `, ${row.asset_count} file${row.asset_count === 1 ? "" : "s"}` : ""}
                       </td>
                       <td className="px-3 py-2">
-                        <label className="sr-only" htmlFor={`target-${row.key}`}>Target assignment for {row.name}</label>
+                        <label className="sr-only" htmlFor={`target-${row.key}`}>Target coursework for {row.name}</label>
                         <select
                           id={`target-${row.key}`}
                           value={target}
@@ -607,7 +607,7 @@ export function CoursePackageImportDialog({
                           className="w-full min-w-52 rounded border border-slate-300 px-2 py-1.5 text-sm disabled:opacity-50"
                         >
                           <option value="">Select target…</option>
-                          {resolvedCanCreateNew ? <option value="new">+ New CornMark assignment</option> : null}
+                          {resolvedCanCreateNew ? <option value="new">+ New coursework</option> : null}
                           {cleanAssignments.map((assignment) => (
                             <option key={assignment.id} value={assignment.id}>
                               {assignment.name} ({formatPoints(assignment.points_possible)})

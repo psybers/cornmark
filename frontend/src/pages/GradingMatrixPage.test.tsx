@@ -188,6 +188,16 @@ function stubApi(opts: {
     if (url === "/api/v1/courses/c1/") {
       return Promise.resolve(jsonResponse(course));
     }
+    if (url === "/api/v1/courses/c1/assignments/7/") {
+      return Promise.resolve(
+        jsonResponse({
+          id: "7",
+          has_pdf_assignment: false,
+          has_quiz: false,
+          has_code_project: false,
+        }),
+      );
+    }
     if (url.includes("/grading/matrix/")) {
       return opts.matrixResponse?.(url) ?? Promise.resolve(jsonResponse(matrix));
     }
@@ -227,7 +237,7 @@ function stubApi(opts: {
   return { calls };
 }
 
-function renderApp(path = "/courses/c1/assignments/7/grading-matrix") {
+function renderApp(path = "/courses/c1/exams/7/grading-matrix") {
   const router = createMemoryRouter(createRoutesFromElements(appRoutes), {
     initialEntries: [path],
   });
@@ -236,10 +246,10 @@ function renderApp(path = "/courses/c1/assignments/7/grading-matrix") {
 
 function renderMatrixOnly() {
   return render(
-    <MemoryRouter initialEntries={["/courses/c1/assignments/7/grading-matrix"]}>
+    <MemoryRouter initialEntries={["/courses/c1/exams/7/grading-matrix"]}>
       <Routes>
         <Route
-          path="/courses/:courseId/assignments/:assignmentId/grading-matrix"
+          path="/courses/:courseId/exams/:assignmentId/grading-matrix"
           element={<GradingMatrixPage />}
         />
       </Routes>
@@ -503,7 +513,7 @@ describe("GradingMatrixPage", () => {
     const nameLink = within(amyRow).getByRole("link", { name: "Amy First" });
     expect(nameLink).toHaveAttribute(
       "href",
-      "/courses/c1/assignments/7/grading/101?question=12",
+      "/courses/c1/exams/7/grading/101?question=12",
     );
     // Non-gradable rows keep their names as plain text.
     const missingRow = screen.getByText("Missing Mike").closest("tr")!;
@@ -567,7 +577,7 @@ describe("GradingMatrixPage", () => {
 
   it("clears an active student search and resets to the first page", async () => {
     const { calls } = stubApi();
-    renderApp("/courses/c1/assignments/7/grading-matrix?search=amy&page=2");
+    renderApp("/courses/c1/exams/7/grading-matrix?search=amy&page=2");
     await screen.findByText("Amy First");
 
     await userEvent.click(screen.getByRole("button", { name: "Clear search" }));

@@ -52,7 +52,7 @@ export function LtiDeepLinkPage() {
 
   usePageTitle(
     mode === "assignment"
-      ? "Link a CornMark assignment"
+      ? "Link coursework"
       : mode === "course"
         ? "Link a CornMark course"
         : "LTI deep link",
@@ -92,7 +92,7 @@ export function LtiDeepLinkPage() {
       });
       submitDeepLink(body.return_url, body.jwt);
     } catch (exc) {
-      setError(exc instanceof ApiError ? exc.message : "Failed to link the assignment.");
+      setError(exc instanceof ApiError ? exc.message : "Failed to link the coursework.");
       setPending(null);
     }
   };
@@ -106,23 +106,23 @@ export function LtiDeepLinkPage() {
   const createAssignment = () => {
     const name = newName.trim();
     if (!name) {
-      setError("Assignment name is required.");
+      setError("Coursework name is required.");
       return;
     }
     void complete(
       { new_assignment: { name, points_possible: newPoints.trim() || "100" } },
-      "new-assignment",
+      "new-coursework",
     );
   };
 
   return (
     <div className="mx-auto max-w-2xl px-4 py-10">
       <h1 className="text-2xl font-semibold text-slate-900">
-        {mode === "assignment" ? "Link a CornMark assignment" : "Link a CornMark course"}
+        {mode === "assignment" ? "Link coursework" : "Link a CornMark course"}
       </h1>
       <p className="mt-2 text-sm text-slate-600">
         {mode === "assignment" && course
-          ? `Choose which CornMark assignment in ${course.name} to link to this LTI assignment.`
+          ? `Choose which coursework in ${course.name} to link.`
           : contextTitle
             ? `Choose which CornMark course to link to ${contextTitle} in your LMS.`
             : "Choose which CornMark course to link in your LMS."}
@@ -161,7 +161,7 @@ export function LtiDeepLinkPage() {
         <>
           {assignments.length === 0 && !creating && (
             <p className="mt-6 text-sm text-slate-600">
-              No unlinked CornMark assignments yet — create one below.
+              No unlinked coursework yet — create it below.
             </p>
           )}
           {assignments.length > 0 && (
@@ -185,7 +185,7 @@ export function LtiDeepLinkPage() {
           {creating ? (
             <div className="mt-6 rounded-lg border border-slate-300 bg-white p-4">
               <label className="block text-sm font-medium text-slate-900" htmlFor="dl-new-name">
-                New assignment name
+                New coursework name
               </label>
               <input
                 id="dl-new-name"
@@ -216,7 +216,7 @@ export function LtiDeepLinkPage() {
                   disabled={pending !== null}
                   onClick={createAssignment}
                 >
-                  {pending === "new-assignment" ? "Linking…" : "Create & link"}
+                  {pending === "new-coursework" ? "Linking…" : "Create & link"}
                 </Button>
                 <Button
                   variant="secondary"
@@ -238,7 +238,7 @@ export function LtiDeepLinkPage() {
               disabled={pending !== null}
               onClick={() => setCreating(true)}
             >
-              Create a new CornMark assignment
+              Create new coursework
             </Button>
           )}
         </>

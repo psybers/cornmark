@@ -427,13 +427,13 @@ describe("RubricPanel copy picker", () => {
     return { calls };
   }
 
-  it("copies a rubric through the course/assignment/question picker", async () => {
+  it("copies a rubric through the course/coursework/question picker", async () => {
     const { calls } = stubCopyApi();
     renderPanel();
     await screen.findByText("Part A");
     await userEvent.click(screen.getByRole("button", { name: "Copy rubric…" }));
     await userEvent.selectOptions(await screen.findByLabelText("Source course"), "2");
-    await userEvent.selectOptions(await screen.findByLabelText("Source assignment"), "9");
+    await userEvent.selectOptions(await screen.findByLabelText("Source coursework"), "9");
     // Only leaf questions are offered — the parent is excluded.
     const questionSelect = await screen.findByLabelText("Source question");
     await waitFor(() =>
@@ -497,7 +497,7 @@ describe("RubricPanel copy picker", () => {
     await screen.findByText("Part A");
     await userEvent.click(screen.getByRole("button", { name: "Copy rubric…" }));
     await userEvent.selectOptions(await screen.findByLabelText("Source course"), "2");
-    await userEvent.selectOptions(await screen.findByLabelText("Source assignment"), "9");
+    await userEvent.selectOptions(await screen.findByLabelText("Source coursework"), "9");
     await userEvent.selectOptions(await screen.findByLabelText("Source question"), "21");
     await userEvent.click(screen.getByRole("button", { name: "Copy rubric" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(/manual scoring/i);

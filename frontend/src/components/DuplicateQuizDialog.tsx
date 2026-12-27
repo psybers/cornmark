@@ -51,9 +51,9 @@ function errorDetail(e: unknown, fallback: string): string {
 
 const DUPLICATE_QUIZ_FIELD_TARGETS = {
   source_quiz_id: { id: "dup-quiz-source-quiz", label: "Quiz to copy" },
-  assignment_id: { id: "dup-target-assignment", label: "Assignment" },
-  name: { id: "dup-quiz-new-assignment-name", label: "Assignment name" },
-  points_possible: { id: "dup-quiz-new-assignment-points", label: "Points possible" },
+  assignment_id: { id: "dup-target-assignment", label: "Coursework" },
+  name: { id: "dup-quiz-new-coursework-name", label: "Coursework name" },
+  points_possible: { id: "dup-quiz-new-coursework-points", label: "Points possible" },
 } satisfies FieldErrorTargets;
 
 interface DuplicateQuizDialogProps {
@@ -310,7 +310,7 @@ export function DuplicateQuizDialog({
             clearFieldError("assignment_id");
           }}
           errorMessages={fieldErrors.assignment_id}
-          localFieldsIdPrefix="dup-quiz-new-assignment"
+          localFieldsIdPrefix="dup-quiz-new-coursework"
           newName={newName}
           newPoints={newPoints}
           onNewNameChange={(value) => {
@@ -335,11 +335,11 @@ export function DuplicateQuizDialog({
                 : exam
                   ? "already an exam"
                   : pdf
-                    ? "already a direct-upload assignment"
+                    ? "already an assignment"
                     : null;
           }}
           linkSubject="The new quiz"
-          additionalHelp="Copied question points must be rebalanced to match the assignment before publishing."
+          additionalHelp="Copied question points must be rebalanced to match the coursework before publishing."
         />
       </div>
       <div className="flex gap-2">

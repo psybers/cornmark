@@ -51,9 +51,9 @@ function errorDetail(e: unknown, fallback: string): string {
 
 const DUPLICATE_PDF_FIELD_TARGETS = {
   source_pdf_assignment_id: { id: "dup-pdf-source-assignment", label: "Assignment to copy" },
-  assignment_id: { id: "dup-target-assignment", label: "Assignment" },
-  name: { id: "dup-pdf-new-assignment-name", label: "Assignment name" },
-  points_possible: { id: "dup-pdf-new-assignment-points", label: "Points possible" },
+  assignment_id: { id: "dup-target-assignment", label: "Coursework" },
+  name: { id: "dup-pdf-new-coursework-name", label: "Coursework name" },
+  points_possible: { id: "dup-pdf-new-coursework-points", label: "Points possible" },
 } satisfies FieldErrorTargets;
 
 interface DuplicatePdfAssignmentDialogProps {
@@ -255,7 +255,7 @@ export function DuplicatePdfAssignmentDialog({
             className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm disabled:opacity-50"
           >
             <option value="">
-              {sourcePdfs === null ? "Loading…" : "Select an assignment…"}
+              {sourcePdfs === null ? "Loading…" : "Select coursework…"}
             </option>
             {(sourcePdfs ?? []).map((p) => (
               <option key={p.id} value={p.id}>
@@ -310,7 +310,7 @@ export function DuplicatePdfAssignmentDialog({
             clearFieldError("assignment_id");
           }}
           errorMessages={fieldErrors.assignment_id}
-          localFieldsIdPrefix="dup-pdf-new-assignment"
+          localFieldsIdPrefix="dup-pdf-new-coursework"
           newName={newName}
           newPoints={newPoints}
           onNewNameChange={(value) => {
@@ -329,7 +329,7 @@ export function DuplicatePdfAssignmentDialog({
             const exam = a.has_template;
             const quiz = a.has_quiz;
             return linked
-              ? "already a direct-upload assignment"
+              ? "already an assignment"
               : project
                 ? "already a code project"
                 : exam
@@ -339,7 +339,7 @@ export function DuplicatePdfAssignmentDialog({
                     : null;
           }}
           linkSubject="The copied assignment"
-          additionalHelp="Copied outline points must be rebalanced to match the assignment before publishing."
+          additionalHelp="Copied outline points must be rebalanced to match the coursework before publishing."
         />
       </div>
       <div className="flex gap-2">

@@ -9,15 +9,15 @@ Assignments let students upload a PDF for staff grading — the take-home counte
 
 ## Creating and configuring
 
-TAs have the same assignment configuration rights as instructors on this domain. On the course **Assignments** tab, you can create and edit assignments — link an existing course assignment, set open/due overrides, enable group submissions, and write the student-facing description.
+TAs have the same assignment configuration rights as instructors on this domain. On the course **Assignments** tab, you can create and edit assignments — link an existing coursework, set open/due overrides, enable group submissions, and write the student-facing description.
 
 New assignments start as drafts hidden from students. You can publish and unpublish them, although unpublish is blocked once submissions exist. You can delete an assignment while it has no submission work.
 
-You can use **Duplicate / import** to copy an assignment's configuration, outline, rubrics, and fixed-length template chain into this course when the source belongs to another course where you are an instructor. Courses where you are only a TA do not appear as sources, and no copy source is available if you have no instructor role anywhere, but package import remains available. Submissions, groups, grades, and history never carry over. When the target is an LTI-linked or disconnected course you instruct, the target picker also offers **+ New CornMark assignment…**; otherwise choose an existing unmapped assignment.
+You can use **Duplicate / import** to copy an assignment's configuration, outline, rubrics, and fixed-length template chain into this course when the source belongs to another course where you are an instructor. Courses where you are only a TA do not appear as sources, and no copy source is available if you have no instructor role anywhere, but package import remains available. Submissions, groups, grades, and history never carry over. When the target is an LTI-linked or disconnected course you instruct, the target picker also offers **+ New coursework…**; otherwise choose existing unmapped coursework.
 
 ## Outline and template
 
-Assignments reuse the exam outline and rubric machinery: a nested question tree down to leaf questions, each with points and a rubric. Publishing requires the leaf total to match the assignment maximum, and setup locks once grading begins. **Fixed-length** assignments use an instructor-supplied blank template PDF with marked answer regions; students must upload PDFs whose page count and page sizes match the template exactly. Fixed-length assignments do not use learner page selections and can use answer grouping like scanned exams. See [Assignment templates and outlines](pdf-template-outline.md).
+Assignments reuse the exam outline and rubric machinery: a nested question tree down to leaf questions, each with points and a rubric. Publishing requires the leaf total to match the coursework maximum, and setup locks once grading begins. **Fixed-length** assignments use an instructor-supplied blank template PDF with marked answer regions; students must upload PDFs whose page count and page sizes match the template exactly. Fixed-length assignments do not use learner page selections and can use answer grouping like scanned exams. See [Assignment templates and outlines](pdf-template-outline.md).
 
 Template upload and region marking are instructor-only. Outline and rubric editing is instructor-only by default, but instructors can delegate grading-setup editing to all staff per course or per assignment (see the [staff permissions matrix](staff-permissions.md)). TAs can always read the published structure and fixed layout while grading.
 

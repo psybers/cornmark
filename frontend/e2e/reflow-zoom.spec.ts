@@ -36,7 +36,7 @@ test.describe("320px reflow regressions", () => {
     const { courseId, assignmentId, versionId } = await demoCourseAndExamVersion(page);
     await mockDenseGradingWorkspace(page, versionId);
 
-    await page.goto(`/courses/${courseId}/assignments/${assignmentId}/grading/${versionId}`);
+    await page.goto(`/courses/${courseId}/exams/${assignmentId}/grading/${versionId}`);
     await expect(page.getByRole("heading", { name: /Grading —/ })).toBeVisible();
     await expect(page.getByRole("toolbar", { name: "PDF controls" })).toBeVisible();
     // These controls only appear together in the dense scan/page-selection
