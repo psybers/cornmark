@@ -263,7 +263,7 @@ test.describe("uploaded-exam verify-matches workflow", () => {
     await page.goto(`/courses/${course!.id}/exams`);
     await page.getByRole("button", { name: "New exam" }).click();
     await page
-      .getByLabel("LMS assignment")
+      .getByLabel("Coursework")
       .selectOption(String(assignment.id));
     await page.getByRole("button", { name: "Continue to template" }).click();
     await expect(page).toHaveURL(
