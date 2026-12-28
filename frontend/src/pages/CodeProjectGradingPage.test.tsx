@@ -218,7 +218,7 @@ describe("CodeProjectGradingPage", () => {
     expect(screen.getByText("test_parse")).toBeInTheDocument();
     expect(screen.getByText("Style")).toBeInTheDocument();
     expect(screen.getByRole("progressbar", { name: "Style graded progress" })).toBeInTheDocument();
-    expect(screen.getByText("Page 1 of 1 (2 submissions)")).toBeInTheDocument();
+    expect(screen.queryByText("Page 1 of 1 (2 submissions)")).not.toBeInTheDocument();
     expect(screen.getByText("14.00 pts")).toBeInTheDocument();
     expect(screen.getAllByText("10.00 pts").length).toBeGreaterThan(0);
 

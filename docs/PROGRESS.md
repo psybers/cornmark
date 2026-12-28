@@ -2,6 +2,14 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## Single-page student pagination controls hidden (branch `devin/hide-single-pagination`, 2026-12-27)
+
+- **Task** — user-requested small UI fix: staff pages that paginate student/learner rows should not show paging controls when every filtered row fits on one page.
+- **Change** — the shared `MatrixPagination` component now renders nothing when the calculated page count is one. This applies consistently to roster, grading-matrix, review-totals, quiz-attempt/submission, project-submission, PDF-assignment-submission, and Verify Matches pagination. Multi-page behavior, page clamping, status announcements, and focus preservation are unchanged.
+- **Tests** — shared component coverage now pins the empty single-page render while retaining multi-page and out-of-range clamp checks; affected quiz/project matrix and quiz-attempt tests now assert the absent single-page control text.
+- **Verification** — focused `cd frontend && pnpm exec vitest run src/components/MatrixPagination.test.tsx src/components/QuizAttemptsPanel.test.tsx src/pages/CodeProjectGradingPage.test.tsx src/pages/QuizGradingPage.test.tsx` passed (**4 files / 27 tests**); `cd frontend && git diff --check && pnpm typecheck && pnpm lint && pnpm test && pnpm build` passed with diff/typecheck/lint clean, **143 files / 1597 tests passed**, and the production build successful with only the pre-existing large-chunk warning.
+- **Not applicable / not run** — backend checks, API drift checks, and live browser workflows: frontend-only shared presentation behavior with no backend, serializer, URL, contract, or integration-flow change.
+
 ## Verify Matches crop zoom with source-region highlighting (branch `devin/verify-crop-zoom`, 2026-12-27)
 
 - **Task** — user-requested follow-up to the Verify Matches evidence work: replace the separate “Open page … in PDF viewer” text control under each name/ID crop with the established clickable-image zoom interaction, opening the PDF viewer already zoomed in and marking the region that was clicked.

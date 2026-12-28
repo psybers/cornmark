@@ -303,7 +303,7 @@ describe("QuizAttemptsPanel", () => {
 
     await userEvent.selectOptions(screen.getByLabelText("Submission state"), "submitted");
     await waitFor(() => expect(screen.queryByText("Zed Last")).not.toBeInTheDocument());
-    expect(await screen.findByText(/Page 1 of 1/)).toBeInTheDocument();
+    expect(screen.queryByText(/Page 1 of 1/)).not.toBeInTheDocument();
     await userEvent.type(screen.getByLabelText("Search student"), "student 02");
     expect(await screen.findByText("Showing 1 of 50 attempts.")).toBeInTheDocument();
     expect(screen.getByText("Student 02")).toBeInTheDocument();

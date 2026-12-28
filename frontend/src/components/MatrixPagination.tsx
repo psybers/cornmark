@@ -48,6 +48,10 @@ export function MatrixPagination({
     onPageChange(nextPage);
   }
 
+  if (totalPages <= 1) {
+    return null;
+  }
+
   return (
     <div className="flex items-center gap-3 text-sm">
       <Button variant="secondary" size="sm"
