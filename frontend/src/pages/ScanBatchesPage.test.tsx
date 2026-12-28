@@ -113,9 +113,12 @@ const DETAIL = {
   page_order_version: 1,
 };
 
-function stubApi({ courseRole = "instructor" }: { courseRole?: string } = {}) {
+function stubApi({
+  courseRole = "instructor",
+  detail,
+}: { courseRole?: string; detail?: Record<string, unknown> } = {}) {
   const layoutBodies: Record<string, unknown>[] = [];
-  let detailResponse: Record<string, unknown> = DETAIL;
+  let detailResponse: Record<string, unknown> = detail ?? DETAIL;
   vi.stubGlobal(
     "fetch",
     vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
@@ -603,6 +606,37 @@ describe("ScanBatchesPage batch PDF correction", () => {
 
     const captions = screen.getAllByText(/Position \d · source \d/).map((el) => el.textContent);
     expect(captions).toEqual(["Position 1 · source 1", "Position 2 · source 2", "Position 3 · source 4"]);
+  });
+
+  it("restores pages by scan order even when the saved layout stored ignored pages at the end", async () => {
+    // Regression: saved permutations append ignored pages after all
+    // included ones ([...included, ...ignored]), so anchoring restores
+    // to the committed order placed every restored page at the end.
+    stubApi({
+      detail: {
+        ...DETAIL,
+        page_order: [2, 3, 0, 1],
+        ignored_pages: [0, 1],
+        ignored_page_count: 2,
+      },
+    });
+    const user = userEvent.setup();
+    renderApp();
+
+    await user.click(await screen.findByText("scan-week3.pdf"));
+    await user.click(await screen.findByRole("button", { name: /Batch PDF correction/ }));
+
+    await user.click(screen.getByRole("checkbox", { name: "Select ignored source page 1" }));
+    await user.click(screen.getByRole("button", { name: "Restore selected in original order" }));
+
+    // Source page 1 returns to the front — before source pages 3/4 —
+    // rather than being appended after the last included page.
+    const captions = screen.getAllByText(/Position \d · source \d/).map((el) => el.textContent);
+    expect(captions).toEqual([
+      "Position 1 · source 1",
+      "Position 2 · source 3",
+      "Position 3 · source 4",
+    ]);
   });
 
   it("supports rotate plus staged ignore/restore from the scan viewer", async () => {

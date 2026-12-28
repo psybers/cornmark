@@ -33,31 +33,22 @@ function layoutFromDetail(detail: ScanBatchDetail): { included: number[]; ignore
   };
 }
 
-function fullLayoutOrder(detail: ScanBatchDetail): number[] {
-  return detail.page_order?.length === detail.page_count
-    ? detail.page_order
-    : identityOrder(detail.page_count);
-}
-
 /**
- * Reinsert unignored pages at their committed-layout positions: each
- * page lands after the nearest currently included page that precedes it
- * in the saved batch order, so pages return to their original neighbors
- * instead of the end of the packet sequence. Pages restored together
- * keep their original relative order.
+ * Reinsert unignored pages at their original scan positions: each page
+ * lands after the nearest currently included page with a lower source
+ * page index, so pages return to their original scan neighbors instead
+ * of the end of the packet sequence. Ranking by committed layout order
+ * would be wrong here — saves append ignored pages at the end of the
+ * stored permutation, discarding their pre-ignore positions. Pages
+ * restored together keep their original relative order.
  */
-function reinsertInCommittedOrder(
-  included: number[],
-  pages: number[],
-  rank: Map<number, number>,
-): number[] {
+function reinsertInScanOrder(included: number[], pages: number[]): number[] {
   const result = [...included];
-  const sorted = [...pages].sort((a, b) => (rank.get(a) ?? 0) - (rank.get(b) ?? 0));
+  const sorted = [...pages].sort((a, b) => a - b);
   for (const page of sorted) {
-    const pageRank = rank.get(page) ?? 0;
     let insertAt = 0;
     for (let index = 0; index < result.length; index += 1) {
-      if ((rank.get(result[index]) ?? 0) < pageRank) insertAt = index + 1;
+      if (result[index] < page) insertAt = index + 1;
     }
     result.splice(insertAt, 0, page);
   }
@@ -178,11 +169,6 @@ export function BatchPageLayoutEditor({
   onChanged,
 }: BatchPageLayoutEditorProps) {
   const baseline = useMemo(() => layoutFromDetail(detail), [detail]);
-  const committedRank = useMemo(() => {
-    const rank = new Map<number, number>();
-    fullLayoutOrder(detail).forEach((page, index) => rank.set(page, index));
-    return rank;
-  }, [detail]);
   const disclosureRef = useRef<HTMLButtonElement>(null);
   const includedAnchorRef = useRef<number | null>(null);
   const ignoredAnchorRef = useRef<number | null>(null);
@@ -333,7 +319,7 @@ export function BatchPageLayoutEditor({
   const restorePages = (pages: number[]) => {
     if (pages.length === 0) return;
     setIgnored(ignored.filter((page) => !pages.includes(page)));
-    setIncluded(reinsertInCommittedOrder(included, pages, committedRank));
+    setIncluded(reinsertInScanOrder(included, pages));
     setSelectedIgnored(new Set());
     setStatus(
       `Staged ${pages.length} page${pages.length === 1 ? "" : "s"} back in original order among the included pages. Save the layout to apply the change.`,
