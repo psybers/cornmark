@@ -64,6 +64,12 @@ const PACKET: ExamPacketMatch = {
   student_name: null,
   suggested_enrollment_id: null,
   suggested_student_name: null,
+  suggested_login_id: null,
+  suggested_sis_user_id: null,
+  suggested_provider_user_id: null,
+  suggested_section: null,
+  suggested_manually_added: null,
+  suggested_enrollment_state: null,
   suggestion: {},
   suggestion_stale: false,
   match_history: [],
@@ -91,6 +97,8 @@ function stubApi(
     onBulkMatch?: (body: unknown) => void;
     bulkResponse?: unknown;
     onPacketRequest?: (url: string) => Promise<void>;
+    onConfirm?: (body: unknown, packetId: string) => void;
+    rosterResults?: unknown[];
   } = {},
 ) {
   vi.stubGlobal(
@@ -115,6 +123,16 @@ function stubApi(
       }
       if (url === "/api/v1/courses/c1/assignments/7/") {
         return Promise.resolve(jsonResponse({ id: "7" }));
+      }
+      if (url.includes("/roster/")) {
+        return Promise.resolve(
+          jsonResponse({
+            count: opts.rosterResults?.length ?? 0,
+            next: null,
+            previous: null,
+            results: opts.rosterResults ?? [],
+          }),
+        );
       }
       if (url.includes("/exam-verification/")) {
         return Promise.resolve(jsonResponse(VERIFICATION));
@@ -164,6 +182,17 @@ function stubApi(
           return new Promise<Response>(() => {});
         }
         return Promise.resolve(jsonResponse({ crops: opts.crops ?? [] }));
+      }
+      const confirmMatch = url.match(/\/exam-packets\/(\d+)\/confirm\//);
+      if (confirmMatch) {
+        const body = JSON.parse(String(init?.body ?? "{}")) as unknown;
+        opts.onConfirm?.(body, confirmMatch[1]);
+        return Promise.resolve(
+          jsonResponse({
+            ...(opts.packets?.find((p) => String(p.id) === confirmMatch[1]) ?? PACKET),
+            status: "confirmed",
+          }),
+        );
       }
       if (url.includes("/exam-packets/")) {
         const all = opts.packets ?? [PACKET];
@@ -336,6 +365,199 @@ describe("VerifyMatchesPage shareable batch and packet filters", () => {
     expect(await screen.findByRole("heading", { name: /Packet 2/ })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: /Packet 1/ })).not.toBeInTheDocument();
     expect(packetInput).toHaveFocus();
+  });
+});
+
+describe("VerifyMatchesPage suggested-match evidence", () => {
+  const suggestedPacket: ExamPacketMatch = {
+    ...PACKET,
+    suggestion: { status: "suggested", basis: "id" },
+    suggested_enrollment_id: 101,
+    suggested_student_name: "Alex Doe",
+    suggested_login_id: "alex.doe@example.com",
+    suggested_sis_user_id: "00000001",
+    suggested_provider_user_id: "u-alex",
+    suggested_section: "Section A",
+    suggested_manually_added: false,
+    suggested_enrollment_state: "active",
+  };
+
+  it("shows roster identifiers and match basis beside a direct confirmation action", async () => {
+    let confirmBody: unknown;
+    let confirmedPacketId: string | undefined;
+    stubApi({
+      packets: [suggestedPacket],
+      onConfirm: (body, packetId) => {
+        confirmBody = body;
+        confirmedPacketId = packetId;
+      },
+    });
+    const user = userEvent.setup();
+    renderApp();
+
+    expect(await screen.findByText("Suggested roster match:")).toBeInTheDocument();
+    expect(screen.getByText("Alex Doe")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /login ID alex\.doe@example\.com · SIS ID 00000001 · provider ID u-alex · section Section A · provider · active/,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Match basis: institutional ID evidence\. OCR is advisory/),
+    ).toBeInTheDocument();
+
+    const action = screen.getByRole("button", {
+      name: "Confirm suggested match for packet 1",
+    });
+    action.focus();
+    expect(action).toHaveFocus();
+    await user.keyboard("{Enter}");
+
+    await waitFor(() => {
+      expect(confirmBody).toEqual({
+        enrollment_id: 101,
+        expected_match_version: 1,
+      });
+    });
+    expect(confirmedPacketId).toBe("11");
+  });
+
+  it("does not offer a direct action for the already-confirmed suggested enrollment", async () => {
+    stubApi({
+      packets: [
+        {
+          ...suggestedPacket,
+          status: "confirmed",
+          enrollment_id: 101,
+          student_name: "Alex Doe",
+        },
+      ],
+    });
+    renderApp();
+
+    expect(await screen.findByText("Matched to:")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /suggested match for packet 1/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("disables the direct action with a visible reason when the suggested enrollment is inactive", async () => {
+    stubApi({
+      packets: [
+        {
+          ...suggestedPacket,
+          suggested_enrollment_state: "inactive",
+        },
+      ],
+    });
+    renderApp();
+
+    const action = await screen.findByRole("button", {
+      name: "Confirm suggested match for packet 1",
+    });
+    expect(action).toBeDisabled();
+    expect(
+      screen.getByText("This enrollment is inactive; choose another active roster row."),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("VerifyMatchesPage roster search evidence", () => {
+  it("shows login, SIS, provider, section, origin, and state identifiers in results", async () => {
+    let confirmBody: unknown;
+    stubApi({
+      rosterResults: [
+        {
+          id: "101",
+          student_name: "Alex Doe",
+          provider_user_id: "u-alex",
+          sis_user_id: "00000001",
+          login_id: "alex.doe@example.com",
+          manually_added: false,
+          section: "Section A",
+          state: "active",
+          needs_review: false,
+          review_changes: [],
+          last_synced_at: null,
+        },
+      ],
+      onConfirm: (body) => {
+        confirmBody = body;
+      },
+    });
+    const user = userEvent.setup();
+    renderApp();
+
+    await user.type(await screen.findByLabelText("Search roster"), "alex");
+
+    expect(await screen.findByText("Alex Doe")).toBeInTheDocument();
+    expect(screen.getByText("Showing 1 roster result.")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /login ID alex\.doe@example\.com · SIS ID 00000001 · provider ID u-alex · section Section A · provider · active/,
+      ),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Confirm" }));
+    await waitFor(() => {
+      expect(confirmBody).toEqual({
+        enrollment_id: 101,
+        expected_match_version: 1,
+      });
+    });
+  });
+});
+
+describe("VerifyMatchesPage identity inspection", () => {
+  it("uses larger crop figures and opens the source packet page from a visible control", async () => {
+    stubApi({
+      crops: [{ kind: "name", page: 1, image: "AAAA" }],
+    });
+    const user = userEvent.setup();
+    renderApp();
+
+    const image = await screen.findByRole("img", { name: "name crop, page 2" });
+    expect(image.closest("figure")).toHaveClass("w-56");
+
+    const open = screen.getByRole("button", {
+      name: "Open page 2 in PDF viewer from the name crop for packet 1",
+    });
+    open.focus();
+    expect(open).toHaveFocus();
+    await user.keyboard("{Enter}");
+
+    expect(
+      await screen.findByRole("dialog", { name: "PDF viewer — Packet 1" }),
+    ).toBeInTheDocument();
+    expect(await screen.findByText("page 2")).toBeInTheDocument();
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+    expect(open).toHaveFocus();
+  });
+
+  it("renders every packet page thumbnail instead of truncating later pages", async () => {
+    stubApi({
+      packets: [
+        {
+          ...PACKET,
+          page_map: [0, 1, 2, 3, 4],
+        },
+      ],
+    });
+    const user = userEvent.setup();
+    renderApp();
+
+    await user.click(
+      await screen.findByRole("button", { name: "Show packet pages" }),
+    );
+
+    expect(
+      screen.getByRole("button", { name: "View Packet 1 page 5 in PDF viewer" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/\+\d+ more/)).not.toBeInTheDocument();
   });
 });
 

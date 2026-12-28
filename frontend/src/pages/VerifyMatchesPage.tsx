@@ -50,6 +50,28 @@ function comparePackets(a: ExamPacketMatch, b: ExamPacketMatch): number {
   return a.batch_id - b.batch_id || a.packet_index - b.packet_index;
 }
 
+function presentIdentifier(value: string | null | undefined): string {
+  return value?.trim() || "not recorded";
+}
+
+function rosterIdentifierText(enrollment: RosterEnrollment): string {
+  return [
+    `login ID ${presentIdentifier(enrollment.login_id)}`,
+    `SIS ID ${presentIdentifier(enrollment.sis_user_id)}`,
+    `provider ID ${presentIdentifier(enrollment.provider_user_id)}`,
+    `section ${presentIdentifier(enrollment.section)}`,
+    enrollment.manually_added ? "manual" : "provider",
+    enrollment.state,
+  ].join(" · ");
+}
+
+function suggestionBasisLabel(basis: ExamPacketMatch["suggestion"]["basis"]): string {
+  if (basis === "id") return "institutional ID evidence";
+  if (basis === "name") return "name evidence";
+  if (basis === "approximate") return "approximate OCR evidence";
+  return "OCR evidence";
+}
+
 const STATUS_FILTERS = [
   { value: "", label: "All" },
   { value: "candidate", label: "Unmatched" },
@@ -815,16 +837,51 @@ function RosterPicker({
   const [results, setResults] = useState<RosterEnrollment[]>([]);
   const [searching, setSearching] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [resultMessage, setResultMessage] = useState<string | null>(null);
+  const searchRequestRef = useRef(0);
 
-  const search = async () => {
-    setSearching(true);
-    setError(null);
-    try {
-      const res = await searchRoster(courseId, query);
-      setResults(res.results.slice(0, 10));
-    } catch (e) {
-      setError(e instanceof ApiError ? e.message : "Roster search failed.");
-    } finally {
+  const search = useCallback(
+    async (value: string) => {
+      const requestId = searchRequestRef.current + 1;
+      searchRequestRef.current = requestId;
+      setSearching(true);
+      setError(null);
+      try {
+        const res = await searchRoster(courseId, value);
+        if (searchRequestRef.current !== requestId) return;
+        const rows = res.results.slice(0, 10);
+        setResults(rows);
+        setResultMessage(
+          rows.length === 0
+            ? "No roster results found."
+            : `Showing ${rows.length} roster result${rows.length === 1 ? "" : "s"}.`,
+        );
+      } catch (e) {
+        if (searchRequestRef.current === requestId) {
+          setError(e instanceof ApiError ? e.message : "Roster search failed.");
+          setResultMessage(null);
+        }
+      } finally {
+        if (searchRequestRef.current === requestId) setSearching(false);
+      }
+    },
+    [courseId],
+  );
+
+  useEffect(() => {
+    const value = query.trim();
+    if (!value) return;
+    const timeout = setTimeout(() => void search(value), 300);
+    return () => clearTimeout(timeout);
+  }, [query, search]);
+
+  const updateQuery = (value: string) => {
+    setQuery(value);
+    if (!value.trim()) {
+      searchRequestRef.current += 1;
+      setResults([]);
+      setResultMessage(null);
+      setError(null);
       setSearching(false);
     }
   };
@@ -836,18 +893,23 @@ function RosterPicker({
           type="search"
           placeholder="Search roster…"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && void search()}
+          onChange={(e) => updateQuery(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && void search(query.trim())}
           className="min-w-0 flex-1 rounded border border-slate-300 px-2 py-1 text-sm"
           aria-label="Search roster"
         />
         <Button variant="secondary" size="sm"
-          onClick={() => void search()}
+          onClick={() => void search(query.trim())}
           disabled={searching || !query.trim()}
         >
-          {searching ? "…" : "Search"}
+          {searching ? "Searching…" : "Search"}
         </Button>
       </div>
+      <p className="text-xs text-slate-600" role="status" aria-live="polite">
+        {searching
+          ? "Searching roster…"
+          : (resultMessage ?? "Results update automatically as you type.")}
+      </p>
       {error ? (
         <InlineError size="xs">{error}</InlineError>
       ) : null}
@@ -856,18 +918,19 @@ function RosterPicker({
           {results.map((r) => (
             <li
               key={r.id}
-              className="flex items-center justify-between px-2 py-1"
+              className="flex items-start justify-between gap-2 px-2 py-1"
             >
-              <span>
-                {r.student_name}
-                <span className="ml-1 text-xs text-slate-600">
-                  {r.provider_user_id}
-                </span>
-              </span>
+              <div className="min-w-0">
+                <div className="font-medium text-slate-900">{r.student_name}</div>
+                <div className="mt-0.5 text-xs text-slate-600">
+                  {rosterIdentifierText(r)}
+                </div>
+              </div>
               <Button
                 variant="primary"
                 size="xs"
                 type="button"
+                className="shrink-0"
                 disabled={disabled}
                 onClick={() => onPick(r)}
               >
@@ -975,6 +1038,18 @@ function PacketCard({
     }
   };
 
+  const showDirectSuggestion =
+    canEdit &&
+    hasConfirmableSuggestion(packet) &&
+    packet.enrollment_id !== packet.suggested_enrollment_id;
+  const suggestedEnrollmentInactive =
+    packet.suggested_enrollment_state != null &&
+    packet.suggested_enrollment_state !== "active";
+  const directSuggestionAction =
+    packet.status === "confirmed"
+      ? "Override to suggested match"
+      : "Confirm suggested match";
+
   return (
     <section className="min-w-0 rounded-lg border border-slate-200 bg-white p-3">
       <header className="flex flex-wrap items-center justify-between gap-2">
@@ -1013,6 +1088,57 @@ function PacketCard({
           ) : null}
         </p>
       ) : null}
+
+      {showDirectSuggestion ? (
+        <div
+          className="mt-2 rounded border border-sky-200 bg-sky-50 p-2 text-sm"
+          role="group"
+          aria-label={`Suggested roster match for packet ${packet.packet_index + 1}`}
+        >
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="min-w-0">
+              <p>
+                <span className="font-medium">Suggested roster match:</span>{" "}
+                <strong>
+                  {packet.suggested_student_name ??
+                    `enrollment #${packet.suggested_enrollment_id}`}
+                </strong>
+              </p>
+              <p className="mt-1 text-xs text-slate-700">
+                login ID {presentIdentifier(packet.suggested_login_id)} · SIS ID{" "}
+                {presentIdentifier(packet.suggested_sis_user_id)} · provider ID{" "}
+                {presentIdentifier(packet.suggested_provider_user_id)} · section{" "}
+                {presentIdentifier(packet.suggested_section)} ·{" "}
+                {packet.suggested_manually_added ? "manual" : "provider"}
+                {packet.suggested_enrollment_state
+                  ? ` · ${packet.suggested_enrollment_state}`
+                  : ""}
+              </p>
+              <p className="mt-1 text-xs text-slate-700">
+                Match basis: {suggestionBasisLabel(packet.suggestion.basis)}.
+                OCR is advisory — compare the available identity evidence before confirming.
+              </p>
+              {suggestedEnrollmentInactive ? (
+                <p className="mt-1 text-xs text-amber-700">
+                  This enrollment is inactive; choose another active roster row.
+                </p>
+              ) : null}
+            </div>
+            <Button
+              variant="success"
+              size="sm"
+              type="button"
+              className="shrink-0"
+              disabled={busy || suggestedEnrollmentInactive}
+              aria-label={`${directSuggestionAction} for packet ${packet.packet_index + 1}`}
+              onClick={() => void confirm(packet.suggested_enrollment_id!)}
+            >
+              {busy ? "Working…" : directSuggestionAction}
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
       {packet.suggestion?.status && !showOcr ? (
         <Button variant="text" size="sm"
           type="button"
@@ -1128,13 +1254,13 @@ function PacketCard({
         ) : (
           <div className="flex flex-wrap gap-2">
             {crops.map((c, i) => (
-              <figure key={i} className="w-32">
+              <figure key={i} className="w-56 max-w-full">
                 {/* No alt: the visible figcaption labels the image via
                     aria-labelledby — one programmatic source (A11Y-15). */}
                 <img
                   src={`data:image/png;base64,${c.image}`}
                   aria-labelledby={`${cropCaptionBase}-crop-${i}`}
-                  className="w-full rounded border border-slate-200"
+                  className="w-full rounded border border-slate-200 bg-white"
                 />
                 <figcaption
                   id={`${cropCaptionBase}-crop-${i}`}
@@ -1142,6 +1268,16 @@ function PacketCard({
                 >
                   {c.kind} crop, page {c.page + 1}
                 </figcaption>
+                <Button
+                  variant="text"
+                  size="xs"
+                  type="button"
+                  className="mt-0.5 px-0"
+                  aria-label={`Open page ${c.page + 1} in PDF viewer from the ${c.kind} crop for packet ${packet.packet_index + 1}`}
+                  onClick={() => setViewerPage(c.page + 1)}
+                >
+                  Open page {c.page + 1} in PDF viewer
+                </Button>
               </figure>
             ))}
           </div>
@@ -1165,7 +1301,7 @@ function PacketCard({
 
       {showPages ? (
         <div className="mt-2 flex flex-wrap gap-1">
-          {packet.page_map.slice(0, 4).map((_, i) => (
+          {packet.page_map.map((_, i) => (
             <PdfPageThumb
               key={i}
               src={packetPageImageUrl(
@@ -1181,11 +1317,6 @@ function PacketCard({
               imgClassName="h-20 w-[62px] object-contain"
             />
           ))}
-          {packet.page_map.length > 4 ? (
-            <span className="self-center text-xs text-slate-600">
-              +{packet.page_map.length - 4} more
-            </span>
-          ) : null}
         </div>
       ) : null}
 

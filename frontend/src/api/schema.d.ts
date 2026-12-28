@@ -6533,6 +6533,12 @@ export interface components {
             readonly student_name: string;
             readonly suggested_enrollment_id: number | null;
             readonly suggested_student_name: string;
+            readonly suggested_login_id: string | null;
+            readonly suggested_sis_user_id: string | null;
+            readonly suggested_provider_user_id: string | null;
+            readonly suggested_section: string | null;
+            readonly suggested_manually_added: boolean | null;
+            readonly suggested_enrollment_state: string | null;
             readonly suggestion: unknown;
             readonly suggestion_stale: boolean;
             readonly match_history: unknown;

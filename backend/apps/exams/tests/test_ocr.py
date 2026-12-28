@@ -107,8 +107,9 @@ def student_a(connection: LmsConnection, course: Course) -> Student:
         provider_user_id="u-a",
         name="Alice A",
         sis_user_id="00123",
+        login_id="alice.a@example.com",
     )
-    Enrollment.objects.create(course=course, student=st)
+    Enrollment.objects.create(course=course, student=st, section="Section A")
     return st
 
 
@@ -507,6 +508,12 @@ def test_api_run_ocr_and_suggestion_endpoint(
     assert any(r["id"] == packet.pk for r in results)
     row = next(r for r in results if r["id"] == packet.pk)
     assert row["suggested_student_name"] == "Alice A"
+    assert row["suggested_login_id"] == "alice.a@example.com"
+    assert row["suggested_sis_user_id"] == "00123"
+    assert row["suggested_provider_user_id"] == "u-a"
+    assert row["suggested_section"] == "Section A"
+    assert row["suggested_manually_added"] is False
+    assert row["suggested_enrollment_state"] == "active"
     assert row["suggestion"]["status"] == "suggested"
 
     resp = client.get(f"{base}/exam-packets/{packet.pk}/match-suggestion/")

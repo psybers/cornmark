@@ -1214,6 +1214,12 @@ class ExamPacketMatchSerializer(serializers.ModelSerializer[ExamPacket]):
         read_only=True,
         default=None,
     )
+    suggested_login_id = serializers.SerializerMethodField()
+    suggested_sis_user_id = serializers.SerializerMethodField()
+    suggested_provider_user_id = serializers.SerializerMethodField()
+    suggested_section = serializers.SerializerMethodField()
+    suggested_manually_added = serializers.SerializerMethodField()
+    suggested_enrollment_state = serializers.SerializerMethodField()
     # The OCR suggestion evidence blob (status/basis/reasons/engine
     # provenance) computed by P03-05; empty until a run completes.
     suggestion = serializers.JSONField(read_only=True)
@@ -1237,6 +1243,12 @@ class ExamPacketMatchSerializer(serializers.ModelSerializer[ExamPacket]):
             "student_name",
             "suggested_enrollment_id",
             "suggested_student_name",
+            "suggested_login_id",
+            "suggested_sis_user_id",
+            "suggested_provider_user_id",
+            "suggested_section",
+            "suggested_manually_added",
+            "suggested_enrollment_state",
             "suggestion",
             "suggestion_stale",
             "match_history",
@@ -1245,6 +1257,30 @@ class ExamPacketMatchSerializer(serializers.ModelSerializer[ExamPacket]):
             "created_at",
         ]
         read_only_fields: ClassVar[list[str]] = fields
+
+    def get_suggested_login_id(self, obj: ExamPacket) -> str | None:
+        enrollment = obj.suggested_enrollment
+        return enrollment.student.login_id if enrollment is not None else None
+
+    def get_suggested_sis_user_id(self, obj: ExamPacket) -> str | None:
+        enrollment = obj.suggested_enrollment
+        return enrollment.student.sis_user_id if enrollment is not None else None
+
+    def get_suggested_provider_user_id(self, obj: ExamPacket) -> str | None:
+        enrollment = obj.suggested_enrollment
+        return enrollment.student.provider_user_id if enrollment is not None else None
+
+    def get_suggested_section(self, obj: ExamPacket) -> str | None:
+        enrollment = obj.suggested_enrollment
+        return enrollment.section if enrollment is not None else None
+
+    def get_suggested_manually_added(self, obj: ExamPacket) -> bool | None:
+        enrollment = obj.suggested_enrollment
+        return enrollment.student.manually_added if enrollment is not None else None
+
+    def get_suggested_enrollment_state(self, obj: ExamPacket) -> str | None:
+        enrollment = obj.suggested_enrollment
+        return enrollment.state if enrollment is not None else None
 
     def get_suggestion_stale(self, obj: ExamPacket) -> bool:
         suggestion = obj.suggestion or {}
