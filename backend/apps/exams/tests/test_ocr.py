@@ -956,6 +956,10 @@ def test_packet_identity_crops_render_once_then_serve_cache(
     assert len(calls) == 1
     assert len(first) == len(second) == 2
     assert {c["kind"] for c in first} == {"name", "id"}
+    assert {tuple(c["rect"]) for c in first} == {
+        tuple(NAME_REGION["rect"]),
+        tuple(ID_REGION["rect"]),
+    }
     assert all(c["png"].startswith(b"\x89PNG") for c in first)
     assert first == second
 

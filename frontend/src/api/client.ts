@@ -1295,7 +1295,12 @@ export type ExamPacketPage = {
   results: ExamPacketMatch[];
 };
 
-export type IdentityCrop = { kind: string; page: number; image: string };
+export type IdentityCrop = {
+  kind: string;
+  page: number;
+  rect: [number, number, number, number] | null;
+  image: string;
+};
 
 export type BulkMatchItem = {
   packet_id: number;

@@ -6862,8 +6862,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "type": "object",
-                                    "additionalProperties": {}
+                                    "$ref": "#/components/schemas/ExamPacketCropsResponse"
                                 }
                             }
                         },
@@ -46433,6 +46432,20 @@
                     "updated_at"
                 ]
             },
+            "ExamPacketCropsResponse": {
+                "type": "object",
+                "properties": {
+                    "crops": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/IdentityCrop"
+                        }
+                    }
+                },
+                "required": [
+                    "crops"
+                ]
+            },
             "ExamPacketMatch": {
                 "type": "object",
                 "description": "Packet row for the Verify Matches page: provenance + match state.",
@@ -48240,6 +48253,36 @@
                     "confirmed_packet_id",
                     "requires_acknowledgement",
                     "submission_excluded"
+                ]
+            },
+            "IdentityCrop": {
+                "type": "object",
+                "properties": {
+                    "kind": {
+                        "type": "string"
+                    },
+                    "page": {
+                        "type": "integer"
+                    },
+                    "rect": {
+                        "type": "array",
+                        "items": {
+                            "type": "number",
+                            "format": "double"
+                        },
+                        "nullable": true,
+                        "maxItems": 4,
+                        "minItems": 4
+                    },
+                    "image": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "image",
+                    "kind",
+                    "page",
+                    "rect"
                 ]
             },
             "ImportResult": {

@@ -561,6 +561,7 @@ def test_api_packet_file_and_crops(
     name_crops = [c for c in crops if c["kind"] == "name"]
     assert len(name_crops) == 1
     assert name_crops[0]["page"] == 0
+    assert name_crops[0]["rect"] == [0.1, 0.1, 0.5, 0.08]
     import base64
 
     png = base64.b64decode(name_crops[0]["image"])

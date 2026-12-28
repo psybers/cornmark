@@ -14,7 +14,7 @@
  * instead of hitting the route error boundary.
  */
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Document, Page, pdfjs } from "react-pdf";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 
@@ -33,6 +33,8 @@ export interface PdfViewerDialogProps {
   url: string;
   /** Page to open on (1-based). */
   initialPage?: number;
+  /** Initial zoom factor, clamped to the viewer bounds (default: 1). */
+  initialZoom?: number;
   /**
    * Known page count (e.g. the packet's page map length). Lets
    * prev/next bounds apply before the document finishes loading;
@@ -59,6 +61,7 @@ export interface PdfViewerDialogProps {
 export function PdfViewerDialog({
   url,
   initialPage = 1,
+  initialZoom = 1,
   pageCount,
   label,
   highlight,
@@ -67,9 +70,13 @@ export function PdfViewerDialog({
 }: PdfViewerDialogProps) {
   const [page, setPage] = useState(Math.max(1, initialPage));
   const [numPages, setNumPages] = useState<number | null>(null);
-  const [zoom, setZoom] = useState(1);
+  const [zoom, setZoom] = useState(() =>
+    Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, initialZoom)),
+  );
   const [rotation, setRotation] = useState(0);
+  const [pageRenderTick, setPageRenderTick] = useState(0);
   const dialogRef = useRef<HTMLDivElement>(null);
+  const highlightRef = useRef<HTMLDivElement>(null);
 
   const goToPage = useCallback(
     (n: number) => {
@@ -151,10 +158,24 @@ export function PdfViewerDialog({
   const canNext = totalPages === null ? false : page < totalPages;
   // Region rects are stored in unrotated page space; map into the
   // rotated render space the same way PdfPane does for its outlines.
-  const highlightRect =
-    highlight && highlight.page === page
-      ? rotateRegionRect(highlight.rect, rotation)
-      : null;
+  const highlightRect = useMemo(
+    () =>
+      highlight && highlight.page === page
+        ? rotateRegionRect(highlight.rect, rotation)
+        : null,
+    [highlight, page, rotation],
+  );
+
+  // A zoomed region outline is only useful when it is actually visible.
+  // Re-center it after the first render and after zoom/rotation/page changes;
+  // ordinary manual scrolling does not retrigger this effect.
+  useEffect(() => {
+    if (!highlightRect) return;
+    const frame = window.requestAnimationFrame(() => {
+      highlightRef.current?.scrollIntoView?.({ block: "center", inline: "center" });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [highlightRect, zoom, pageRenderTick]);
 
   return (
     <div
@@ -276,6 +297,7 @@ export function PdfViewerDialog({
                 scale={zoom}
                 rotate={rotation}
                 renderAnnotationLayer={false}
+                onRenderSuccess={() => setPageRenderTick((tick) => tick + 1)}
                 // Text layer enabled for screen-reader access to
                 // embedded PDF text (see A11Y-01).
                 loading={
@@ -291,6 +313,7 @@ export function PdfViewerDialog({
               />
               {highlightRect ? (
                 <div
+                  ref={highlightRef}
                   data-testid="pdf-highlight"
                   className="pointer-events-none absolute border-2 border-sky-500 bg-sky-400/10"
                   style={{
