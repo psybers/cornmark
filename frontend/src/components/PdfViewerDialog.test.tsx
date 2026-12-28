@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -43,9 +43,20 @@ vi.mock("react-pdf", async () => {
         <div data-testid="pdf-document">{children}</div>
       );
     },
-    Page: ({ pageNumber }: { pageNumber: number }) => (
-      <div data-testid="pdf-page">page {pageNumber}</div>
-    ),
+    Page: ({
+      pageNumber,
+      onRenderSuccess,
+    }: {
+      pageNumber: number;
+      onRenderSuccess?: () => void;
+    }) => {
+      const cbRef = React.useRef(onRenderSuccess);
+      cbRef.current = onRenderSuccess;
+      React.useEffect(() => {
+        cbRef.current?.();
+      }, [pageNumber]);
+      return <div data-testid="pdf-page">page {pageNumber}</div>;
+    },
   };
 });
 
@@ -99,6 +110,38 @@ describe("PdfViewerDialog", () => {
 
     await user.click(prev);
     expect(await screen.findByText("page 2")).toBeInTheDocument();
+  });
+
+  it("can open initially zoomed and centers the highlighted region", async () => {
+    const originalScrollIntoView = HTMLElement.prototype.scrollIntoView;
+    const scrollIntoView = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
+      configurable: true,
+      value: scrollIntoView,
+    });
+    try {
+      renderViewer({
+        initialZoom: 2,
+        highlight: { page: 1, rect: [0.1, 0.2, 0.3, 0.4] },
+      });
+      await screen.findByText("page 1");
+
+      expect(screen.getByText("200%")).toBeInTheDocument();
+      await waitFor(() => expect(scrollIntoView).toHaveBeenCalled());
+      expect(scrollIntoView).toHaveBeenCalledWith({
+        block: "center",
+        inline: "center",
+      });
+    } finally {
+      if (originalScrollIntoView) {
+        Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
+          configurable: true,
+          value: originalScrollIntoView,
+        });
+      } else {
+        Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
+      }
+    }
   });
 
   it("zooms in and out from the bottom-right controls", async () => {

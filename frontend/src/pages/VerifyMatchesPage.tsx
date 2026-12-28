@@ -46,6 +46,15 @@ function hasConfirmableSuggestion(packet: ExamPacketMatch): boolean {
   );
 }
 
+type ViewerTarget = {
+  page: number;
+  initialZoom?: number;
+  highlight?: {
+    page: number;
+    rect: readonly [number, number, number, number];
+  };
+};
+
 function comparePackets(a: ExamPacketMatch, b: ExamPacketMatch): number {
   return a.batch_id - b.batch_id || a.packet_index - b.packet_index;
 }
@@ -971,7 +980,7 @@ function PacketCard({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmUnconfirm, setConfirmUnconfirm] = useState(false);
-  const [viewerPage, setViewerPage] = useState<number | null>(null);
+  const [viewerTarget, setViewerTarget] = useState<ViewerTarget | null>(null);
   const cropCaptionBase = useId();
 
   useEffect(() => {
@@ -1255,29 +1264,52 @@ function PacketCard({
           <div className="flex flex-wrap gap-2">
             {crops.map((c, i) => (
               <figure key={i} className="w-56 max-w-full">
-                {/* No alt: the visible figcaption labels the image via
-                    aria-labelledby — one programmatic source (A11Y-15). */}
-                <img
-                  src={`data:image/png;base64,${c.image}`}
-                  aria-labelledby={`${cropCaptionBase}-crop-${i}`}
-                  className="w-full rounded border border-slate-200 bg-white"
-                />
+                <button
+                  type="button"
+                  aria-label={`View ${c.kind} crop on page ${c.page + 1} in PDF viewer for packet ${packet.packet_index + 1}`}
+                  className="group relative block w-full cursor-zoom-in rounded focus-visible:outline-2 focus-visible:outline-sky-600"
+                  onClick={() =>
+                    setViewerTarget({
+                      page: c.page + 1,
+                      initialZoom: 2,
+                      highlight: c.rect
+                        ? { page: c.page + 1, rect: c.rect }
+                        : undefined,
+                    })
+                  }
+                >
+                  {/* No alt: the visible figcaption labels the image via
+                      aria-labelledby — one programmatic source (A11Y-15). */}
+                  <img
+                    src={`data:image/png;base64,${c.image}`}
+                    aria-labelledby={`${cropCaptionBase}-crop-${i}`}
+                    className="w-full rounded border border-slate-200 bg-white transition group-hover:border-sky-400 group-hover:shadow-md group-focus-visible:border-sky-400"
+                  />
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 flex items-center justify-center rounded bg-slate-900/0 opacity-0 transition group-hover:bg-slate-900/20 group-hover:opacity-100 group-focus-visible:bg-slate-900/20 group-focus-visible:opacity-100"
+                  >
+                    <svg
+                      viewBox="0 0 24 24"
+                      className="h-8 w-8 text-white drop-shadow"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <circle cx="11" cy="11" r="7" />
+                      <path d="m21 21-4.3-4.3" />
+                      <path d="M11 8v6M8 11h6" />
+                    </svg>
+                  </span>
+                </button>
                 <figcaption
                   id={`${cropCaptionBase}-crop-${i}`}
-                  className="text-xs text-slate-600"
+                  className="mt-0.5 text-xs text-slate-600"
                 >
                   {c.kind} crop, page {c.page + 1}
                 </figcaption>
-                <Button
-                  variant="text"
-                  size="xs"
-                  type="button"
-                  className="mt-0.5 px-0"
-                  aria-label={`Open page ${c.page + 1} in PDF viewer from the ${c.kind} crop for packet ${packet.packet_index + 1}`}
-                  onClick={() => setViewerPage(c.page + 1)}
-                >
-                  Open page {c.page + 1} in PDF viewer
-                </Button>
               </figure>
             ))}
           </div>
@@ -1313,7 +1345,7 @@ function PacketCard({
                 ink,
               )}
               label={`Packet ${packet.packet_index + 1} page ${i + 1}`}
-              onOpen={() => setViewerPage(i + 1)}
+              onOpen={() => setViewerTarget({ page: i + 1 })}
               imgClassName="h-20 w-[62px] object-contain"
             />
           ))}
@@ -1324,13 +1356,15 @@ function PacketCard({
         <InlineError className="mt-2">{error}</InlineError>
       ) : null}
 
-      {viewerPage !== null ? (
+      {viewerTarget !== null ? (
         <PdfViewerDialog
           url={examPacketFileUrl(courseId, aid, packet.id, ink)}
-          initialPage={viewerPage}
+          initialPage={viewerTarget.page}
+          initialZoom={viewerTarget.initialZoom}
           pageCount={packet.page_map.length}
           label={`Packet ${packet.packet_index + 1}`}
-          onClose={() => setViewerPage(null)}
+          highlight={viewerTarget.highlight}
+          onClose={() => setViewerTarget(null)}
         />
       ) : null}
 

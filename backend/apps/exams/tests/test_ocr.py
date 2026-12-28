@@ -24,8 +24,8 @@ from apps.lms.pdf_fixtures import PdfPage, build_pdf
 
 SCAN_6PAGE = build_pdf([PdfPage(f"Scan p{i}", (f"packet page {i}",)) for i in range(6)])
 
-ID_REGION = {"kind": "id", "page": 0, "rect": [0.1, 0.2, 0.5, 0.06]}
-NAME_REGION = {"kind": "name", "page": 0, "rect": [0.1, 0.1, 0.5, 0.08]}
+ID_REGION: dict[str, Any] = {"kind": "id", "page": 0, "rect": [0.1, 0.2, 0.5, 0.06]}
+NAME_REGION: dict[str, Any] = {"kind": "name", "page": 0, "rect": [0.1, 0.1, 0.5, 0.08]}
 
 
 @pytest.fixture
@@ -956,6 +956,10 @@ def test_packet_identity_crops_render_once_then_serve_cache(
     assert len(calls) == 1
     assert len(first) == len(second) == 2
     assert {c["kind"] for c in first} == {"name", "id"}
+    assert {tuple(c["rect"]) for c in first} == {
+        tuple(NAME_REGION["rect"]),
+        tuple(ID_REGION["rect"]),
+    }
     assert all(c["png"].startswith(b"\x89PNG") for c in first)
     assert first == second
 

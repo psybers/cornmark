@@ -2623,7 +2623,7 @@ def packet_identity_crops(*, packet: ExamPacket, ink: str = "") -> list[dict[str
                         default_store.put(plain_keys[idx], item["png"])
                 png = ink_png if enhance and ink_png else item["png"]
                 default_store.put(key, png)
-            out.append({"kind": kind, "page": page_index, "png": png})
+            out.append({"kind": kind, "page": page_index, "rect": region.get("rect"), "png": png})
     return out
 
 

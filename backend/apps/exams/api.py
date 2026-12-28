@@ -1692,6 +1692,19 @@ class ExamPacketFileView(APIView):
         return response
 
 
+class IdentityCropSerializer(serializers.Serializer[Any]):
+    kind = serializers.CharField()
+    page = serializers.IntegerField()
+    rect = serializers.ListField(
+        child=serializers.FloatField(), allow_null=True, min_length=4, max_length=4
+    )
+    image = serializers.CharField()
+
+
+class ExamPacketCropsResponseSerializer(serializers.Serializer[Any]):
+    crops = IdentityCropSerializer(many=True)
+
+
 class ExamPacketCropsView(APIView):
     """GET name/ID identity crops cut from the packet's pages.
 
@@ -1702,7 +1715,7 @@ class ExamPacketCropsView(APIView):
 
     @extend_schema(
         parameters=[OpenApiParameter("ink", str, OpenApiParameter.QUERY, required=False)],
-        responses={200: OpenApiTypes.OBJECT},
+        responses={200: ExamPacketCropsResponseSerializer},
     )
     def get(self, request: Request, course_id: str, assignment_id: int, packet_id: int) -> Response:
         packet = _packet_for_assignment(request, course_id, assignment_id, packet_id)
@@ -1719,6 +1732,11 @@ class ExamPacketCropsView(APIView):
                     {
                         "kind": crop["kind"],
                         "page": crop["page"],
+                        "rect": (
+                            crop["rect"]
+                            if isinstance(crop.get("rect"), list) and len(crop["rect"]) == 4
+                            else None
+                        ),
                         "image": base64.b64encode(crop["png"]).decode("ascii"),
                     }
                     for crop in crops

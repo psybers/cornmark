@@ -509,9 +509,16 @@ describe("VerifyMatchesPage roster search evidence", () => {
 });
 
 describe("VerifyMatchesPage identity inspection", () => {
-  it("uses larger crop figures and opens the source packet page from a visible control", async () => {
+  it("uses larger zoomable crop figures that open a zoomed, highlighted source page", async () => {
     stubApi({
-      crops: [{ kind: "name", page: 1, image: "AAAA" }],
+      crops: [
+        {
+          kind: "name",
+          page: 1,
+          rect: [0.1, 0.2, 0.3, 0.4],
+          image: "AAAA",
+        },
+      ],
     });
     const user = userEvent.setup();
     renderApp();
@@ -520,8 +527,13 @@ describe("VerifyMatchesPage identity inspection", () => {
     expect(image.closest("figure")).toHaveClass("w-56");
 
     const open = screen.getByRole("button", {
-      name: "Open page 2 in PDF viewer from the name crop for packet 1",
+      name: "View name crop on page 2 in PDF viewer for packet 1",
     });
+    expect(open).toContainElement(image);
+    expect(open).toHaveClass("cursor-zoom-in");
+    expect(
+      screen.queryByRole("button", { name: /Open page 2 in PDF viewer/ }),
+    ).not.toBeInTheDocument();
     open.focus();
     expect(open).toHaveFocus();
     await user.keyboard("{Enter}");
@@ -530,6 +542,13 @@ describe("VerifyMatchesPage identity inspection", () => {
       await screen.findByRole("dialog", { name: "PDF viewer — Packet 1" }),
     ).toBeInTheDocument();
     expect(await screen.findByText("page 2")).toBeInTheDocument();
+    expect(screen.getByText("200%")).toBeInTheDocument();
+    expect(screen.getByTestId("pdf-highlight")).toHaveStyle({
+      left: "10%",
+      top: "20%",
+      width: "30%",
+      height: "40%",
+    });
 
     await user.keyboard("{Escape}");
     await waitFor(() => {

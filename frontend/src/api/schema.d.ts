@@ -6515,6 +6515,9 @@ export interface components {
             /** Format: date-time */
             readonly updated_at: string;
         };
+        ExamPacketCropsResponse: {
+            crops: components["schemas"]["IdentityCrop"][];
+        };
         /** @description Packet row for the Verify Matches page: provenance + match state. */
         ExamPacketMatch: {
             readonly id: number;
@@ -6954,6 +6957,12 @@ export interface components {
             submission_excluded: boolean;
             active_result_count: number;
             requires_acknowledgement: boolean;
+        };
+        IdentityCrop: {
+            kind: string;
+            page: number;
+            rect: number[] | null;
+            image: string;
         };
         ImportResult: {
             readonly assessment_key: string;
@@ -15369,9 +15378,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["ExamPacketCropsResponse"];
                 };
             };
             /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
