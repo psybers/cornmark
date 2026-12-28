@@ -24,8 +24,8 @@ from apps.lms.pdf_fixtures import PdfPage, build_pdf
 
 SCAN_6PAGE = build_pdf([PdfPage(f"Scan p{i}", (f"packet page {i}",)) for i in range(6)])
 
-ID_REGION = {"kind": "id", "page": 0, "rect": [0.1, 0.2, 0.5, 0.06]}
-NAME_REGION = {"kind": "name", "page": 0, "rect": [0.1, 0.1, 0.5, 0.08]}
+ID_REGION: dict[str, Any] = {"kind": "id", "page": 0, "rect": [0.1, 0.2, 0.5, 0.06]}
+NAME_REGION: dict[str, Any] = {"kind": "name", "page": 0, "rect": [0.1, 0.1, 0.5, 0.08]}
 
 
 @pytest.fixture

@@ -1267,7 +1267,6 @@ function PacketCard({
                 <button
                   type="button"
                   aria-label={`View ${c.kind} crop on page ${c.page + 1} in PDF viewer for packet ${packet.packet_index + 1}`}
-                  aria-describedby={`${cropCaptionBase}-crop-${i}`}
                   className="group relative block w-full cursor-zoom-in rounded focus-visible:outline-2 focus-visible:outline-sky-600"
                   onClick={() =>
                     setViewerTarget({
