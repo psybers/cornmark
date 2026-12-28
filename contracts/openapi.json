@@ -46489,6 +46489,36 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "suggested_login_id": {
+                        "type": "string",
+                        "nullable": true,
+                        "readOnly": true
+                    },
+                    "suggested_sis_user_id": {
+                        "type": "string",
+                        "nullable": true,
+                        "readOnly": true
+                    },
+                    "suggested_provider_user_id": {
+                        "type": "string",
+                        "nullable": true,
+                        "readOnly": true
+                    },
+                    "suggested_section": {
+                        "type": "string",
+                        "nullable": true,
+                        "readOnly": true
+                    },
+                    "suggested_manually_added": {
+                        "type": "boolean",
+                        "nullable": true,
+                        "readOnly": true
+                    },
+                    "suggested_enrollment_state": {
+                        "type": "string",
+                        "nullable": true,
+                        "readOnly": true
+                    },
                     "suggestion": {
                         "readOnly": true
                     },
@@ -46529,6 +46559,12 @@
                     "status",
                     "student_name",
                     "suggested_enrollment_id",
+                    "suggested_enrollment_state",
+                    "suggested_login_id",
+                    "suggested_manually_added",
+                    "suggested_provider_user_id",
+                    "suggested_section",
+                    "suggested_sis_user_id",
                     "suggested_student_name",
                     "suggestion",
                     "suggestion_stale",

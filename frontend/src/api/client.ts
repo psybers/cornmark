@@ -1253,6 +1253,12 @@ export type ExamPacketMatch = {
   student_name: string | null;
   suggested_enrollment_id: number | null;
   suggested_student_name: string | null;
+  suggested_login_id: string | null;
+  suggested_sis_user_id: string | null;
+  suggested_provider_user_id: string | null;
+  suggested_section: string | null;
+  suggested_manually_added: boolean | null;
+  suggested_enrollment_state: string | null;
   suggestion: ExamSuggestion;
   suggestion_stale: boolean;
   match_history: MatchHistoryEntry[];
