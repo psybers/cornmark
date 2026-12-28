@@ -1116,7 +1116,7 @@ function PacketCard({
               </p>
               <p className="mt-1 text-xs text-slate-700">
                 Match basis: {suggestionBasisLabel(packet.suggestion.basis)}.
-                OCR is advisory — compare the crop and identifiers before confirming.
+                OCR is advisory — compare the available identity evidence before confirming.
               </p>
               {suggestedEnrollmentInactive ? (
                 <p className="mt-1 text-xs text-amber-700">
