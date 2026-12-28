@@ -507,17 +507,6 @@ export function RosterPage() {
                 <option value="missing_ids">Missing IDs</option>
               </select>
             </label>
-            <label className="text-sm">
-              <span className="font-medium text-slate-700">Sort</span>
-              <select
-                className="mt-1 block rounded border border-slate-300 px-2 py-1"
-                value={rosterSort}
-                onChange={(e) => updateRosterFilters(() => setRosterSort(e.target.value))}
-              >
-                <option value="name_asc">Name A–Z</option>
-                <option value="name_desc">Name Z–A</option>
-              </select>
-            </label>
             <p role="status" className="pb-1 text-sm text-slate-600">
               Showing {filteredLearnerRows.length} of {learnerRows.length} learners
               and {filteredStaffRows.length} of {staffRows.length} staff.
@@ -534,8 +523,40 @@ export function RosterPage() {
           <table className="w-full text-left text-sm tabular-nums">
             <thead className="border-b border-slate-200 bg-slate-50">
               <tr>
-                <th scope="col" className="px-3 py-2 text-left font-semibold">
-                  Name
+                <th
+                  scope="col"
+                  aria-sort={rosterSort === "name_desc" ? "descending" : "ascending"}
+                  className="px-3 py-2 text-left font-semibold"
+                >
+                  <Button
+                    variant="text"
+                    size="xs"
+                    type="button"
+                    aria-label={
+                      rosterSort === "name_desc"
+                        ? "Name, sorted Z–A. Activate to sort A–Z"
+                        : "Name, sorted A–Z. Activate to sort Z–A"
+                    }
+                    className="-mx-2 -my-1 gap-1 whitespace-nowrap px-2 py-1 text-sm font-semibold"
+                    onClick={() =>
+                      updateRosterFilters(() =>
+                        setRosterSort(rosterSort === "name_desc" ? "name_asc" : "name_desc"),
+                      )
+                    }
+                  >
+                    <span>Name</span>
+                    <svg
+                      aria-hidden="true"
+                      viewBox="0 0 10 6"
+                      className="h-1.5 w-2.5 shrink-0 fill-current"
+                    >
+                      {rosterSort === "name_desc" ? (
+                        <path d="M0 0h10L5 6Z" />
+                      ) : (
+                        <path d="M5 0l5 6H0Z" />
+                      )}
+                    </svg>
+                  </Button>
                 </th>
                 <th scope="col" className="px-3 py-2 text-left font-semibold">
                   Role
