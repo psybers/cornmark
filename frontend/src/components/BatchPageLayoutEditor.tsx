@@ -425,64 +425,7 @@ export function BatchPageLayoutEditor({
 
           {canEdit ? (
             <div className="space-y-3 rounded border border-slate-200 bg-white p-3">
-              <fieldset className="flex flex-wrap items-end gap-2">
-                <legend className="text-sm font-medium">Select included pages</legend>
-                <label className="text-sm">
-                  Selection range start position{" "}
-                  <input
-                    value={rangeStart}
-                    onChange={(event) => setRangeStart(event.target.value)}
-                    inputMode="numeric"
-                    className="w-16 rounded border border-slate-300 px-1.5 py-1"
-                  />
-                </label>
-                <label className="text-sm">
-                  Selection range end position{" "}
-                  <input
-                    value={rangeEnd}
-                    onChange={(event) => setRangeEnd(event.target.value)}
-                    inputMode="numeric"
-                    className="w-16 rounded border border-slate-300 px-1.5 py-1"
-                  />
-                </label>
-                <Button size="xs" variant="secondary" disabled={busy || included.length === 0} onClick={selectRange}>
-                  Select range
-                </Button>
-                <span className="text-sm text-slate-600" aria-live="polite">
-                  {selectedIncluded.size} selected
-                </span>
-              </fieldset>
-
-              <fieldset className="flex flex-wrap items-end gap-2">
-                <legend className="text-sm font-medium">Move or ignore selected included pages</legend>
-                <label className="text-sm">
-                  Target position for selected pages{" "}
-                  <input
-                    value={targetPosition}
-                    onChange={(event) => setTargetPosition(event.target.value)}
-                    inputMode="numeric"
-                    className="w-16 rounded border border-slate-300 px-1.5 py-1"
-                  />
-                </label>
-                <Button size="xs" variant="secondary" disabled={busy || selectedIncludedPages.length === 0} onClick={moveSelected}>
-                  Move selected as a block
-                </Button>
-                <Button size="xs" variant="secondary" disabled={busy || selectedIncludedPages.length === 0} onClick={ignoreSelected}>
-                  Ignore selected pages
-                </Button>
-              </fieldset>
-
-              <fieldset className="flex flex-wrap items-center gap-2">
-                <legend className="text-sm font-medium">Ignored pages</legend>
-                <Button size="xs" variant="secondary" disabled={busy || selectedIgnoredPages.length === 0} onClick={restoreSelected}>
-                  Restore selected in original order
-                </Button>
-                <span className="text-sm text-slate-600" aria-live="polite">
-                  {selectedIgnored.size} ignored selected
-                </span>
-              </fieldset>
-
-              <div className="flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3">
+              <div className="flex flex-wrap items-center gap-2">
                 <Button variant="primary" size="sm" disabled={busy || !dirty || !validLayout} onClick={() => void save()}>
                   {busy ? "Saving…" : detail.page_correction_hold ? "Save layout and split batch" : "Save layout and re-split batch"}
                 </Button>
@@ -500,6 +443,9 @@ export function BatchPageLayoutEditor({
               </h4>
               {canEdit ? (
                 <div className="flex items-center gap-2">
+                  <span className="text-sm text-slate-600" aria-live="polite">
+                    {selectedIncluded.size} selected
+                  </span>
                   <Button size="xs" variant="secondary" disabled={busy || included.length === 0}
                     onClick={() => setSelectedIncluded(new Set(included))}
                   >
@@ -513,6 +459,50 @@ export function BatchPageLayoutEditor({
                 </div>
               ) : null}
             </div>
+            {canEdit ? (
+              <div className="mt-2 space-y-2">
+                <div className="flex flex-wrap items-end gap-2">
+                  <label className="text-sm">
+                    Selection range start position{" "}
+                    <input
+                      value={rangeStart}
+                      onChange={(event) => setRangeStart(event.target.value)}
+                      inputMode="numeric"
+                      className="w-16 rounded border border-slate-300 px-1.5 py-1"
+                    />
+                  </label>
+                  <label className="text-sm">
+                    Selection range end position{" "}
+                    <input
+                      value={rangeEnd}
+                      onChange={(event) => setRangeEnd(event.target.value)}
+                      inputMode="numeric"
+                      className="w-16 rounded border border-slate-300 px-1.5 py-1"
+                    />
+                  </label>
+                  <Button size="xs" variant="secondary" disabled={busy || included.length === 0} onClick={selectRange}>
+                    Select range
+                  </Button>
+                </div>
+                <div className="flex flex-wrap items-end gap-2">
+                  <label className="text-sm">
+                    Target position for selected pages{" "}
+                    <input
+                      value={targetPosition}
+                      onChange={(event) => setTargetPosition(event.target.value)}
+                      inputMode="numeric"
+                      className="w-16 rounded border border-slate-300 px-1.5 py-1"
+                    />
+                  </label>
+                  <Button size="xs" variant="secondary" disabled={busy || selectedIncludedPages.length === 0} onClick={moveSelected}>
+                    Move selected as a block
+                  </Button>
+                  <Button size="xs" variant="secondary" disabled={busy || selectedIncludedPages.length === 0} onClick={ignoreSelected}>
+                    Ignore selected pages
+                  </Button>
+                </div>
+              </div>
+            ) : null}
             <div className="mt-2 flex flex-wrap gap-2">
               {included.map((page, index) => (
                 <EditorPageCard
@@ -541,6 +531,9 @@ export function BatchPageLayoutEditor({
               </h4>
               {canEdit ? (
                 <div className="flex items-center gap-2">
+                  <span className="text-sm text-slate-600" aria-live="polite">
+                    {selectedIgnored.size} ignored selected
+                  </span>
                   <Button size="xs" variant="secondary" disabled={busy || ignored.length === 0}
                     onClick={() => setSelectedIgnored(new Set(ignored))}
                   >
@@ -554,6 +547,13 @@ export function BatchPageLayoutEditor({
                 </div>
               ) : null}
             </div>
+            {canEdit ? (
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <Button size="xs" variant="secondary" disabled={busy || selectedIgnoredPages.length === 0} onClick={restoreSelected}>
+                  Restore selected in original order
+                </Button>
+              </div>
+            ) : null}
             <p className="mt-1 text-xs text-slate-600">
               Ignored pages remain preserved in the original batch PDF but are omitted when packets are split.
             </p>
