@@ -633,11 +633,21 @@ describe("ScanBatchesPage batch PDF correction", () => {
     await user.click(within(dialog).getByRole("button", { name: "Next page" }));
     expect(within(dialog).getByRole("button", { name: "Ignore this page" })).toBeInTheDocument();
 
-    // Restoring returns the page in original order (position 1 here).
+    // Restoring returns the page in original order (position 1 here):
+    // the editor's staged status updates behind the dialog while the
+    // dialog-local live region carries the announcement for screen
+    // readers, since the modal hides the editor's status.
     await user.click(within(dialog).getByRole("button", { name: "Previous page" }));
     await user.click(within(dialog).getByRole("button", { name: "Restore this page" }));
     expect(
-      screen.getByText(/back in original order among the included pages/),
+      screen.getByText(
+        "Staged 1 page back in original order among the included pages. Save the layout to apply the change.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(
+        "Source page 1 staged back in original order among the included pages.",
+      ),
     ).toBeInTheDocument();
 
     await user.keyboard("{Escape}");
