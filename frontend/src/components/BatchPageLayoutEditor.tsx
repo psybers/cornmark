@@ -427,16 +427,6 @@ export function BatchPageLayoutEditor({
             <div className="space-y-3 rounded border border-slate-200 bg-white p-3">
               <fieldset className="flex flex-wrap items-end gap-2">
                 <legend className="text-sm font-medium">Select included pages</legend>
-                <Button size="xs" variant="secondary" disabled={busy || included.length === 0}
-                  onClick={() => setSelectedIncluded(new Set(included))}
-                >
-                  Select all included
-                </Button>
-                <Button size="xs" variant="secondary" disabled={busy || selectedIncluded.size === 0}
-                  onClick={() => setSelectedIncluded(new Set())}
-                >
-                  Clear included selection
-                </Button>
                 <label className="text-sm">
                   Selection range start position{" "}
                   <input
@@ -484,18 +474,8 @@ export function BatchPageLayoutEditor({
 
               <fieldset className="flex flex-wrap items-center gap-2">
                 <legend className="text-sm font-medium">Ignored pages</legend>
-                <Button size="xs" variant="secondary" disabled={busy || ignored.length === 0}
-                  onClick={() => setSelectedIgnored(new Set(ignored))}
-                >
-                  Select all ignored
-                </Button>
                 <Button size="xs" variant="secondary" disabled={busy || selectedIgnoredPages.length === 0} onClick={restoreSelected}>
                   Restore selected in original order
-                </Button>
-                <Button size="xs" variant="secondary" disabled={busy || selectedIgnored.size === 0}
-                  onClick={() => setSelectedIgnored(new Set())}
-                >
-                  Clear ignored selection
                 </Button>
                 <span className="text-sm text-slate-600" aria-live="polite">
                   {selectedIgnored.size} ignored selected
@@ -514,9 +494,25 @@ export function BatchPageLayoutEditor({
           ) : null}
 
           <section aria-labelledby={`included-pages-${detail.id}`}>
-            <h4 id={`included-pages-${detail.id}`} className="text-sm font-medium">
-              Included pages in split order
-            </h4>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h4 id={`included-pages-${detail.id}`} className="text-sm font-medium">
+                Included pages in split order
+              </h4>
+              {canEdit ? (
+                <div className="flex items-center gap-2">
+                  <Button size="xs" variant="secondary" disabled={busy || included.length === 0}
+                    onClick={() => setSelectedIncluded(new Set(included))}
+                  >
+                    Select all included
+                  </Button>
+                  <Button size="xs" variant="secondary" disabled={busy || selectedIncluded.size === 0}
+                    onClick={() => setSelectedIncluded(new Set())}
+                  >
+                    Clear included selection
+                  </Button>
+                </div>
+              ) : null}
+            </div>
             <div className="mt-2 flex flex-wrap gap-2">
               {included.map((page, index) => (
                 <EditorPageCard
@@ -539,9 +535,25 @@ export function BatchPageLayoutEditor({
           </section>
 
           <section aria-labelledby={`ignored-pages-${detail.id}`}>
-            <h4 id={`ignored-pages-${detail.id}`} className="text-sm font-medium">
-              Ignored source pages
-            </h4>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h4 id={`ignored-pages-${detail.id}`} className="text-sm font-medium">
+                Ignored source pages
+              </h4>
+              {canEdit ? (
+                <div className="flex items-center gap-2">
+                  <Button size="xs" variant="secondary" disabled={busy || ignored.length === 0}
+                    onClick={() => setSelectedIgnored(new Set(ignored))}
+                  >
+                    Select all ignored
+                  </Button>
+                  <Button size="xs" variant="secondary" disabled={busy || selectedIgnored.size === 0}
+                    onClick={() => setSelectedIgnored(new Set())}
+                  >
+                    Clear ignored selection
+                  </Button>
+                </div>
+              ) : null}
+            </div>
             <p className="mt-1 text-xs text-slate-600">
               Ignored pages remain preserved in the original batch PDF but are omitted when packets are split.
             </p>
