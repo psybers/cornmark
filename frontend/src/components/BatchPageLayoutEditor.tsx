@@ -46,9 +46,21 @@ function reinsertInScanOrder(included: number[], pages: number[]): number[] {
   const result = [...included];
   const sorted = [...pages].sort((a, b) => a - b);
   for (const page of sorted) {
-    let insertAt = 0;
-    for (let index = 0; index < result.length; index += 1) {
-      if (result[index] < page) insertAt = index + 1;
+    // Anchor to the nearest scan neighbor, not the last smaller page in
+    // list order: once staff have deliberately moved a block of
+    // lower-numbered pages later in the sequence, those pages must not
+    // drag the restored page to the end with them. The restored page
+    // belongs immediately after its closest included scan predecessor
+    // (or before its closest successor when no predecessor is included).
+    const predecessors = result.filter((candidate) => candidate < page);
+    let insertAt = result.length;
+    if (predecessors.length > 0) {
+      insertAt = result.indexOf(Math.max(...predecessors)) + 1;
+    } else {
+      const successors = result.filter((candidate) => candidate > page);
+      if (successors.length > 0) {
+        insertAt = result.indexOf(Math.min(...successors));
+      }
     }
     result.splice(insertAt, 0, page);
   }

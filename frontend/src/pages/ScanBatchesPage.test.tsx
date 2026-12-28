@@ -639,6 +639,39 @@ describe("ScanBatchesPage batch PDF correction", () => {
     ]);
   });
 
+  it("restores beside the nearest scan neighbor after a block move", async () => {
+    // Regression: with scan page 1 moved to the end, restoring scan
+    // page 3 must land after scan page 2 — not after the moved block,
+    // which an any-smaller-page-in-list-order anchor would do.
+    stubApi();
+    const user = userEvent.setup();
+    renderApp();
+
+    await user.click(await screen.findByText("scan-week3.pdf"));
+    await user.click(await screen.findByRole("button", { name: /Batch PDF correction/ }));
+
+    // Move scan page 1 to the end: [2, 3, 4, 1] in display terms.
+    await user.click(screen.getByRole("checkbox", { name: "Select included position 1" }));
+    await user.type(screen.getByLabelText("Target position for selected pages"), "4");
+    await user.click(screen.getByRole("button", { name: "Move selected as a block" }));
+
+    // Ignore scan page 3 (now at position 2), then restore it. The
+    // moved page stays selected after the block move, so clear first.
+    await user.click(screen.getByRole("button", { name: "Clear included selection" }));
+    await user.click(screen.getByRole("checkbox", { name: "Select included position 2" }));
+    await user.click(screen.getByRole("button", { name: "Ignore selected pages" }));
+    await user.click(screen.getByRole("checkbox", { name: "Select ignored source page 3" }));
+    await user.click(screen.getByRole("button", { name: "Restore selected in original order" }));
+
+    const captions = screen.getAllByText(/Position \d · source \d/).map((el) => el.textContent);
+    expect(captions).toEqual([
+      "Position 1 · source 2",
+      "Position 2 · source 3",
+      "Position 3 · source 4",
+      "Position 4 · source 1",
+    ]);
+  });
+
   it("supports rotate plus staged ignore/restore from the scan viewer", async () => {
     stubApi();
     const user = userEvent.setup();
