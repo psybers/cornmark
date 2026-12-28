@@ -20,6 +20,7 @@ import { NewTabLink } from "./NewTabLink";
 import { MAX_ZOOM, MIN_ZOOM } from "./PdfPane";
 import { isInsideScrollRegion, ScrollRegion } from "./ScrollRegion";
 import { RetryableImage } from "./RetryableImage";
+import { StatusText } from "./StatusText";
 
 const ZOOM_STEP = 0.25;
 
@@ -36,6 +37,14 @@ export interface BatchScanViewerDialogProps {
   pageOrderVersion: number;
   /** Accessible name for the dialog, e.g. "Batch 3". */
   label?: string;
+  /** Staged ignored source pages — the viewer's ignore/restore button
+   * reflects and edits this staged state through ``onToggleIgnore``. */
+  ignoredPages: number[];
+  /** Toggle one source page's staged ignored state (0-based page). */
+  onToggleIgnore: (page: number) => void;
+  /** Disable the ignore/restore action while a save is in flight or the
+   * user cannot edit. */
+  ignoreDisabled: boolean;
   onClose: () => void;
 }
 
@@ -48,10 +57,16 @@ export function BatchScanViewerDialog({
   ink,
   pageOrderVersion,
   label,
+  ignoredPages,
+  onToggleIgnore,
+  ignoreDisabled,
   onClose,
 }: BatchScanViewerDialogProps) {
   const [page, setPage] = useState(Math.max(0, initialPage));
   const [zoom, setZoom] = useState(1);
+  const [rotation, setRotation] = useState(0);
+  const [aspect, setAspect] = useState<number | null>(null);
+  const [actionNote, setActionNote] = useState("");
   const dialogRef = useRef<HTMLDivElement>(null);
 
   const goToPage = useCallback(
@@ -60,6 +75,10 @@ export function BatchScanViewerDialog({
     },
     [pageCount],
   );
+
+  const rotate = useCallback(() => {
+    setRotation((r) => (r + 90) % 360);
+  }, []);
 
   const zoomBy = useCallback((delta: number) => {
     setZoom((z) =>
@@ -121,6 +140,11 @@ export function BatchScanViewerDialog({
   const imageUrl = batchPageImageUrl(courseId, aid, batchId, page, ink, pageOrderVersion);
   const canPrev = page > 0;
   const canNext = page < pageCount - 1;
+  // Letter-portrait fallback until the first render reports its real
+  // aspect ratio; only the rotated bounding box depends on it.
+  const aspectValue = aspect ?? 0.7727;
+  const widthCss = `${zoom * 80}vw`;
+  const heightCss = `calc(${zoom * 80}vw / ${aspectValue})`;
 
   return (
     <div
@@ -171,6 +195,31 @@ export function BatchScanViewerDialog({
           ›
         </button>
 
+        <div className="absolute bottom-3 left-3 z-10 rounded-lg bg-white/90 p-1.5 text-sm shadow">
+          <button
+            type="button"
+            disabled={ignoreDisabled}
+            onClick={() => {
+              // The editor's staged-layout live region sits behind this
+              // modal, so the outcome is announced by the dialog-local
+              // status below instead.
+              setActionNote(
+                ignoredPages.includes(page)
+                  ? `Source page ${page + 1} staged back in original order among the included pages.`
+                  : `Source page ${page + 1} staged as ignored.`,
+              );
+              onToggleIgnore(page);
+            }}
+            className="rounded px-2 py-1 text-slate-700 hover:bg-slate-100 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-sky-600"
+          >
+            {ignoredPages.includes(page) ? "Restore this page" : "Ignore this page"}
+          </button>
+        </div>
+
+        <StatusText tone="polite" className="sr-only">
+          {actionNote}
+        </StatusText>
+
         <div className="absolute bottom-3 right-3 z-10 flex items-center gap-1 rounded-lg bg-white/90 p-1.5 text-sm shadow">
           <button
             type="button"
@@ -194,6 +243,14 @@ export function BatchScanViewerDialog({
             +
           </button>
           <span className="mx-1 h-5 w-px bg-slate-200" aria-hidden="true" />
+          <button
+            type="button"
+            aria-label="Rotate 90 degrees"
+            onClick={rotate}
+            className="rounded px-2 py-1 text-slate-700 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-sky-600"
+          >
+            Rotate
+          </button>
           <NewTabLink
             href={imageUrl}
             aria-label="Open page render in a new tab — your browser's built-in image zoom may be more accessible for some assistive technology"
@@ -206,15 +263,36 @@ export function BatchScanViewerDialog({
         <ScrollRegion label="Batch scan page image" className="h-full overflow-auto p-8 pt-14">
           <div className="flex min-h-full min-w-full items-start justify-center">
             {/* Width scales with zoom in viewport units so no intrinsic-size
-                measurement is needed; the scroll region pans any overflow. */}
-            <RetryableImage
-              key={imageUrl}
-              src={imageUrl}
-              alt={`Batch scan source page ${page + 1}`}
-              loading="eager"
-              className="h-auto rounded bg-white shadow"
-              style={{ width: `${zoom * 80}vw`, maxWidth: "none" }}
-            />
+                measurement is needed; the scroll region pans any overflow.
+                The wrapper takes the rotated bounding box — quarter turns
+                swap width/height using the loaded page's aspect ratio — so
+                rotated pages stay fully reachable by scrolling. */}
+            <div
+              className="relative shrink-0"
+              style={{
+                width: rotation % 180 !== 0 ? heightCss : widthCss,
+                height: rotation % 180 !== 0 ? widthCss : heightCss,
+              }}
+            >
+              <RetryableImage
+                key={imageUrl}
+                src={imageUrl}
+                alt={`Batch scan source page ${page + 1}`}
+                loading="eager"
+                className="absolute left-1/2 top-1/2 h-auto rounded bg-white shadow"
+                style={{
+                  width: widthCss,
+                  maxWidth: "none",
+                  transform: `translate(-50%, -50%) rotate(${rotation}deg)`,
+                }}
+                onLoad={(event) => {
+                  const img = event.currentTarget;
+                  if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+                    setAspect(img.naturalWidth / img.naturalHeight);
+                  }
+                }}
+              />
+            </div>
           </div>
         </ScrollRegion>
       </div>

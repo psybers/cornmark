@@ -33,6 +33,37 @@ function layoutFromDetail(detail: ScanBatchDetail): { included: number[]; ignore
   };
 }
 
+function fullLayoutOrder(detail: ScanBatchDetail): number[] {
+  return detail.page_order?.length === detail.page_count
+    ? detail.page_order
+    : identityOrder(detail.page_count);
+}
+
+/**
+ * Reinsert unignored pages at their committed-layout positions: each
+ * page lands after the nearest currently included page that precedes it
+ * in the saved batch order, so pages return to their original neighbors
+ * instead of the end of the packet sequence. Pages restored together
+ * keep their original relative order.
+ */
+function reinsertInCommittedOrder(
+  included: number[],
+  pages: number[],
+  rank: Map<number, number>,
+): number[] {
+  const result = [...included];
+  const sorted = [...pages].sort((a, b) => (rank.get(a) ?? 0) - (rank.get(b) ?? 0));
+  for (const page of sorted) {
+    const pageRank = rank.get(page) ?? 0;
+    let insertAt = 0;
+    for (let index = 0; index < result.length; index += 1) {
+      if ((rank.get(result[index]) ?? 0) < pageRank) insertAt = index + 1;
+    }
+    result.splice(insertAt, 0, page);
+  }
+  return result;
+}
+
 function errorMessage(error: unknown): string {
   if (error instanceof ApiError) {
     const fields = error.fieldErrors
@@ -43,6 +74,10 @@ function errorMessage(error: unknown): string {
     return fields ? `${error.message} (${fields})` : error.message;
   }
   return error instanceof Error ? error.message : "Save failed.";
+}
+
+function shiftRangeVerb(selected: Set<number>, page: number): string {
+  return selected.has(page) ? "Deselected" : "Selected";
 }
 
 function toggleInSet(values: Set<number>, page: number): Set<number> {
@@ -62,7 +97,7 @@ interface EditorPageCardProps {
   position: number | null;
   selected: boolean;
   disabled: boolean;
-  onToggle: (page: number) => void;
+  onToggle: (page: number, shiftKey: boolean) => void;
   onOpen: (page: number) => void;
 }
 
@@ -110,7 +145,7 @@ function EditorPageCard({
             type="checkbox"
             checked={selected}
             disabled={disabled}
-            onChange={() => onToggle(page)}
+            onChange={(event) => onToggle(page, (event.nativeEvent as MouseEvent).shiftKey === true)}
           />
           <span>{selectText}</span>
         </label>
@@ -143,7 +178,14 @@ export function BatchPageLayoutEditor({
   onChanged,
 }: BatchPageLayoutEditorProps) {
   const baseline = useMemo(() => layoutFromDetail(detail), [detail]);
+  const committedRank = useMemo(() => {
+    const rank = new Map<number, number>();
+    fullLayoutOrder(detail).forEach((page, index) => rank.set(page, index));
+    return rank;
+  }, [detail]);
   const disclosureRef = useRef<HTMLButtonElement>(null);
+  const includedAnchorRef = useRef<number | null>(null);
+  const ignoredAnchorRef = useRef<number | null>(null);
   const layoutVersionRef = useRef(detail.page_order_version);
   const [open, setOpen] = useState(detail.page_correction_hold);
   const [included, setIncluded] = useState<number[]>(baseline.included);
@@ -166,6 +208,8 @@ export function BatchPageLayoutEditor({
     setSelectedIncluded(new Set());
     setSelectedIgnored(new Set());
     setError(null);
+    includedAnchorRef.current = null;
+    ignoredAnchorRef.current = null;
   }, [baseline, detail.page_order_version]);
 
   const packetSize =
@@ -176,6 +220,60 @@ export function BatchPageLayoutEditor({
   const packetCount = validLayout && packetSize ? included.length / packetSize : null;
   const selectedIncludedPages = included.filter((page) => selectedIncluded.has(page));
   const selectedIgnoredPages = ignored.filter((page) => selectedIgnored.has(page));
+
+  const togglePageSelection = (
+    page: number,
+    shiftKey: boolean,
+    list: number[],
+    selected: Set<number>,
+    setSelected: (next: Set<number>) => void,
+    anchorRef: { current: number | null },
+    describe: (lo: number, hi: number) => string,
+  ) => {
+    if (shiftKey && anchorRef.current !== null) {
+      const anchorIndex = list.indexOf(anchorRef.current);
+      const pageIndex = list.indexOf(page);
+      if (anchorIndex !== -1 && pageIndex !== -1 && anchorIndex !== pageIndex) {
+        const lo = Math.min(anchorIndex, pageIndex);
+        const hi = Math.max(anchorIndex, pageIndex);
+        const target = !selected.has(page);
+        const next = new Set(selected);
+        for (const rangePage of list.slice(lo, hi + 1)) {
+          if (target) next.add(rangePage);
+          else next.delete(rangePage);
+        }
+        setSelected(next);
+        setStatus(describe(lo, hi));
+        return;
+      }
+    }
+    setSelected(toggleInSet(selected, page));
+    anchorRef.current = page;
+  };
+
+  const toggleIncludedSelection = (page: number, shiftKey: boolean) =>
+    togglePageSelection(
+      page,
+      shiftKey,
+      included,
+      selectedIncluded,
+      setSelectedIncluded,
+      includedAnchorRef,
+      (lo, hi) =>
+        `${shiftRangeVerb(selectedIncluded, page)} included positions ${lo + 1} through ${hi + 1}.`,
+    );
+
+  const toggleIgnoredSelection = (page: number, shiftKey: boolean) =>
+    togglePageSelection(
+      page,
+      shiftKey,
+      ignored,
+      selectedIgnored,
+      setSelectedIgnored,
+      ignoredAnchorRef,
+      (lo, hi) =>
+        `${shiftRangeVerb(selectedIgnored, page)} ignored list entries ${lo + 1} through ${hi + 1}.`,
+    );
 
   const reset = () => {
     setIncluded(baseline.included);
@@ -232,14 +330,26 @@ export function BatchPageLayoutEditor({
     );
   };
 
-  const includeSelected = () => {
-    if (selectedIgnoredPages.length === 0) return;
-    setIgnored(ignored.filter((page) => !selectedIgnored.has(page)));
-    setIncluded([...included, ...selectedIgnoredPages]);
+  const restorePages = (pages: number[]) => {
+    if (pages.length === 0) return;
+    setIgnored(ignored.filter((page) => !pages.includes(page)));
+    setIncluded(reinsertInCommittedOrder(included, pages, committedRank));
     setSelectedIgnored(new Set());
     setStatus(
-      `Staged ${selectedIgnoredPages.length} page${selectedIgnoredPages.length === 1 ? "" : "s"} at the end of the included pages. Move them if needed, then save.`,
+      `Staged ${pages.length} page${pages.length === 1 ? "" : "s"} back in original order among the included pages. Save the layout to apply the change.`,
     );
+  };
+
+  const restoreSelected = () => restorePages(selectedIgnoredPages);
+
+  const toggleIgnorePage = (page: number) => {
+    if (ignored.includes(page)) {
+      restorePages([page]);
+      return;
+    }
+    setIncluded(included.filter((includedPage) => includedPage !== page));
+    setIgnored([...ignored, page]);
+    setStatus(`Staged source page ${page + 1} as ignored. Save the layout to apply the change.`);
   };
 
   const save = async () => {
@@ -379,8 +489,8 @@ export function BatchPageLayoutEditor({
                 >
                   Select all ignored
                 </Button>
-                <Button size="xs" variant="secondary" disabled={busy || selectedIgnoredPages.length === 0} onClick={includeSelected}>
-                  Include selected at end
+                <Button size="xs" variant="secondary" disabled={busy || selectedIgnoredPages.length === 0} onClick={restoreSelected}>
+                  Restore selected in original order
                 </Button>
                 <Button size="xs" variant="secondary" disabled={busy || selectedIgnored.size === 0}
                   onClick={() => setSelectedIgnored(new Set())}
@@ -420,7 +530,7 @@ export function BatchPageLayoutEditor({
                   position={index}
                   selected={selectedIncluded.has(page)}
                   disabled={busy || !canEdit}
-                  onToggle={(nextPage) => setSelectedIncluded((current) => toggleInSet(current, nextPage))}
+                  onToggle={toggleIncludedSelection}
                   onOpen={setViewerPage}
                 />
               ))}
@@ -448,7 +558,7 @@ export function BatchPageLayoutEditor({
                   position={null}
                   selected={selectedIgnored.has(page)}
                   disabled={busy || !canEdit}
-                  onToggle={(nextPage) => setSelectedIgnored((current) => toggleInSet(current, nextPage))}
+                  onToggle={toggleIgnoredSelection}
                   onOpen={setViewerPage}
                 />
               ))}
@@ -467,6 +577,9 @@ export function BatchPageLayoutEditor({
           ink={ink}
           pageOrderVersion={detail.page_order_version}
           label={`Batch ${detail.id}`}
+          ignoredPages={ignored}
+          onToggleIgnore={toggleIgnorePage}
+          ignoreDisabled={busy || !canEdit}
           onClose={() => setViewerPage(null)}
         />
       ) : null}

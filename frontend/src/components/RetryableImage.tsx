@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from "react";
+import { useState, type CSSProperties, type SyntheticEvent } from "react";
 
 const MAX_ATTEMPTS = 4;
 
@@ -14,12 +14,14 @@ export function RetryableImage({
   className,
   loading = "lazy",
   style,
+  onLoad,
 }: {
   src: string;
   alt: string;
   className?: string;
   loading?: "lazy" | "eager";
   style?: CSSProperties;
+  onLoad?: (event: SyntheticEvent<HTMLImageElement>) => void;
 }) {
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
@@ -47,6 +49,7 @@ export function RetryableImage({
       decoding="async"
       className={className}
       style={style}
+      onLoad={onLoad}
       onError={() => {
         if (attempt + 1 >= MAX_ATTEMPTS) {
           setFailed(true);

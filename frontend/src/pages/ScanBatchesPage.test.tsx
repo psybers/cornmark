@@ -536,6 +536,115 @@ describe("ScanBatchesPage batch PDF correction", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
+  it("shift+click selects and deselects the inclusive range between two checkbox clicks", async () => {
+    stubApi();
+    const user = userEvent.setup();
+    renderApp();
+
+    await user.click(await screen.findByText("scan-week3.pdf"));
+    await user.click(await screen.findByRole("button", { name: /Batch PDF correction/ }));
+
+    // Plain click anchors at position 1.
+    await user.click(screen.getByRole("checkbox", { name: "Select included position 1" }));
+    expect(screen.getByText("1 selected")).toBeInTheDocument();
+
+    // Shift+click position 3 extends the selection over positions 1-3.
+    await user.keyboard("{Shift>}");
+    await user.click(screen.getByRole("checkbox", { name: "Select included position 3" }));
+    await user.keyboard("{/Shift}");
+    expect(screen.getByText("3 selected")).toBeInTheDocument();
+    expect(screen.getByText("Selected included positions 1 through 3.")).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Select included position 2" })).toBeChecked();
+
+    // Plain-clicking position 3 deselects it alone and re-anchors there;
+    // shift+clicking position 1 then deselects the whole range between.
+    await user.click(screen.getByRole("checkbox", { name: "Select included position 3" }));
+    expect(screen.getByText("2 selected")).toBeInTheDocument();
+    await user.keyboard("{Shift>}");
+    await user.click(screen.getByRole("checkbox", { name: "Select included position 1" }));
+    await user.keyboard("{/Shift}");
+    expect(screen.getByText("0 selected")).toBeInTheDocument();
+    expect(screen.getByText("Deselected included positions 1 through 3.")).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Select included position 2" })).not.toBeChecked();
+  });
+
+  it("restores ignored pages at their original order instead of the end", async () => {
+    stubApi();
+    const user = userEvent.setup();
+    renderApp();
+
+    await user.click(await screen.findByText("scan-week3.pdf"));
+    await user.click(await screen.findByRole("button", { name: /Batch PDF correction/ }));
+
+    // Ignore positions 1 and 3 (source pages 1 and 3).
+    await user.click(screen.getByRole("checkbox", { name: "Select included position 1" }));
+    await user.click(screen.getByRole("checkbox", { name: "Select included position 3" }));
+    await user.click(screen.getByRole("button", { name: "Ignore selected pages" }));
+    expect(screen.getByText(/2 included pages of 2 per packet/)).toBeInTheDocument();
+
+    // Restore both at once: they return to their original positions,
+    // making the staged layout match the committed baseline again.
+    await user.click(screen.getByRole("button", { name: "Select all ignored" }));
+    await user.click(screen.getByRole("button", { name: "Restore selected in original order" }));
+    expect(
+      screen.getByText(/back in original order among the included pages/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Unsaved batch layout changes.")).not.toBeInTheDocument();
+    expect(screen.getByText(/4 included pages of 2 per packet/)).toBeInTheDocument();
+
+    // Ignore positions 2 and 3, then restore only source page 2: it
+    // returns to position 2 between its original neighbors rather than
+    // being appended at the end.
+    await user.click(screen.getByRole("checkbox", { name: "Select included position 2" }));
+    await user.click(screen.getByRole("checkbox", { name: "Select included position 3" }));
+    await user.click(screen.getByRole("button", { name: "Ignore selected pages" }));
+    await user.click(screen.getByRole("checkbox", { name: "Select ignored source page 2" }));
+    await user.click(screen.getByRole("button", { name: "Restore selected in original order" }));
+
+    const captions = screen.getAllByText(/Position \d · source \d/).map((el) => el.textContent);
+    expect(captions).toEqual(["Position 1 · source 1", "Position 2 · source 2", "Position 3 · source 4"]);
+  });
+
+  it("supports rotate plus staged ignore/restore from the scan viewer", async () => {
+    stubApi();
+    const user = userEvent.setup();
+    renderApp();
+
+    await user.click(await screen.findByText("scan-week3.pdf"));
+    await user.click(await screen.findByRole("button", { name: /Batch PDF correction/ }));
+    await user.click(
+      screen.getByRole("button", {
+        name: "View batch scan Included position 1, source page 1 in scan viewer",
+      }),
+    );
+
+    const dialog = await screen.findByRole("dialog", { name: "Scan viewer — Batch 1" });
+    await user.click(within(dialog).getByRole("button", { name: "Rotate 90 degrees" }));
+    expect(within(dialog).getByRole("img", { name: "Batch scan source page 1" })).toHaveStyle({
+      transform: "translate(-50%, -50%) rotate(90deg)",
+    });
+
+    // Ignoring from the viewer stages the edit in the editor behind it.
+    await user.click(within(dialog).getByRole("button", { name: "Ignore this page" }));
+    expect(screen.getByText("Staged source page 1 as ignored. Save the layout to apply the change.")).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Restore this page" })).toBeInTheDocument();
+
+    // Navigating to another page still offers ignore for included pages.
+    await user.click(within(dialog).getByRole("button", { name: "Next page" }));
+    expect(within(dialog).getByRole("button", { name: "Ignore this page" })).toBeInTheDocument();
+
+    // Restoring returns the page in original order (position 1 here).
+    await user.click(within(dialog).getByRole("button", { name: "Previous page" }));
+    await user.click(within(dialog).getByRole("button", { name: "Restore this page" }));
+    expect(
+      screen.getByText(/back in original order among the included pages/),
+    ).toBeInTheDocument();
+
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.queryByText("Unsaved batch layout changes.")).not.toBeInTheDocument();
+  });
+
   it("keeps save disabled with an explained error while included pages cannot form complete packets", async () => {
     stubApi();
     const user = userEvent.setup();
