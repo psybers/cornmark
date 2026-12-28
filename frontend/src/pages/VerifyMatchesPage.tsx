@@ -902,7 +902,7 @@ function RosterPicker({
           onClick={() => void search(query.trim())}
           disabled={searching || !query.trim()}
         >
-          {searching ? "…" : "Search"}
+          {searching ? "Searching…" : "Search"}
         </Button>
       </div>
       <p className="text-xs text-slate-600" role="status" aria-live="polite">
