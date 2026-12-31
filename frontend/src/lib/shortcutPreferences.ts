@@ -11,9 +11,10 @@
  * non-printable keys (arrows, PageUp/PageDown, Escape) are unaffected
  * because they are outside WCAG 2.1.4 scope.
  *
- * Focus-scoped zoom keys inside the PDF viewer/viewport (`+`/`-` fire
- * only while the viewer component itself holds keyboard focus, or
- * inside the modal viewer dialog whose focus is trapped) satisfy the
+ * Focus-scoped keys inside the PDF viewer/viewport (`+`/`-` and, where
+ * question regions exist, `0` fire only while the viewer component itself
+ * holds keyboard focus, or inside the modal viewer dialog whose focus is
+ * trapped) satisfy the
  * focus-scoping compliance path independently and stay active.
  *
  * The preference is cached module-wide after the first `/auth/me/`

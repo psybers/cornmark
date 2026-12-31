@@ -434,6 +434,24 @@ export function LearnerExamPage() {
     [page, zoom, rotation],
   );
 
+  const frameQuestionRegion = useCallback(() => {
+    const region = regionsForQuestion[0];
+    if (!region) return;
+    const target = region.page + 1;
+    pendingFrameRef.current = {
+      page: target,
+      rect: region.rect as [number, number, number, number],
+    };
+    if (page === target) {
+      const size = pageSizeRef.current;
+      if (size && size.page === target) {
+        applyPendingFrame(size.w, size.h);
+      }
+    } else {
+      setPage(target);
+    }
+  }, [regionsForQuestion, page, applyPendingFrame]);
+
   const onPageSize = useCallback(
     (w: number, h: number) => {
       pageSizeRef.current = { w, h, page };
@@ -773,33 +791,14 @@ export function LearnerExamPage() {
                     numPages={numPages}
                     onNumPages={setNumPages}
                     onLoadError={handlePdfLoadError}
+                    onZoomQuestion={hasQuestionRegion ? frameQuestionRegion : undefined}
                     regionRects={regionRects}
                     innerViewportRef={pdfViewportRef}
                     toolbarActions={
                       <Button variant="secondary" size="sm" className="px-2"
-                        onClick={() => {
-                          const region = regionsForQuestion[0];
-                          if (!region) return;
-                          const target = region.page + 1;
-                          pendingFrameRef.current = {
-                            page: target,
-                            rect: region.rect as [
-                              number,
-                              number,
-                              number,
-                              number,
-                            ],
-                          };
-                          if (page === target) {
-                            const size = pageSizeRef.current;
-                            if (size && size.page === target) {
-                              applyPendingFrame(size.w, size.h);
-                            }
-                          } else {
-                            setPage(target);
-                          }
-                        }}
+                        onClick={frameQuestionRegion}
                         disabled={!hasQuestionRegion}
+                        aria-keyshortcuts="0"
                       >
                         Zoom question
                       </Button>

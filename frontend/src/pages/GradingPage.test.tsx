@@ -1127,6 +1127,36 @@ describe("GradingPage", () => {
     );
   });
 
+  it("frames the question when 0 is pressed in the PDF viewer", async () => {
+    const user = userEvent.setup();
+    stubApi({
+      savedView: {
+        file_id: 101,
+        page: 3,
+        zoom: "1.00",
+        anchor_x: "0.5000",
+        anchor_y: "0.5000",
+      },
+      questionRegions: { "2": [{ page: 0, rect: [0.1, 0.2, 0.5, 0.4] }] },
+    });
+    renderApp();
+    await screen.findByText(/Stu Dent/);
+    const pageInput = (await screen.findByLabelText("Page number")) as HTMLInputElement;
+    await waitFor(() => expect(pageInput).toHaveValue(3));
+
+    const viewer = screen.getByRole("group", { name: "PDF page viewer" });
+    viewer.focus();
+    await user.keyboard("0");
+    await waitFor(() => expect(pageInput).toHaveValue(1));
+    await waitFor(() =>
+      expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-scale", "0.5"),
+    );
+    expect(screen.getByRole("button", { name: "Zoom question" })).toHaveAttribute(
+      "aria-keyshortcuts",
+      "0",
+    );
+  });
+
   it("Zoom question is disabled without a marked region", async () => {
     renderApp();
     await screen.findByText(/Stu Dent/);

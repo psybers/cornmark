@@ -1355,6 +1355,7 @@ export function GradingPage() {
                 numPages={numPages}
                 onNumPages={setNumPages}
                 onLoadError={handlePdfLoadError}
+                onZoomQuestion={hasQuestionRegion ? frameQuestionRegion : undefined}
                 rotateDisabled={!rotationReady}
                 regionRects={regionRects}
                 innerViewportRef={pdfViewportRef}
@@ -1365,6 +1366,7 @@ export function GradingPage() {
                       size="sm"
                       onClick={frameQuestionRegion}
                       disabled={!hasQuestionRegion}
+                      aria-keyshortcuts="0"
                     >
                       Zoom question
                     </Button>
