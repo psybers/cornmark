@@ -177,6 +177,7 @@ def test_matrix_rows_cells_and_order(
     assert zed["cells"] == {str(leaf_a.pk): "ungraded", str(leaf_b.pk): "ungraded"}
     assert all(r["gradable"] for r in rows)
     assert body["summary"]["eligible"] == 3
+    assert body["results"][0]["student_name_is_person"] is True
     assert body["summary"]["leaf_question_count"] == 2
 
 
@@ -262,13 +263,26 @@ def test_matrix_search_matches_visible_labels_across_pages(
     _submission(assignment, course, instructor, name="Alpha Visible")
     _submission(assignment, course, instructor, name="Beta Target")
     _submission(assignment, course, instructor, name="Gamma Visible")
+    _submission(assignment, course, instructor, name="TEST USER")
 
     resp = client.get(f"{_url(course, assignment)}?search=beta&page_size=1")
     assert resp.status_code == 200
     body = resp.json()
     assert body["count"] == 1
     assert [r["student_name"] for r in body["results"]] == ["Beta Target"]
-    assert body["summary"]["eligible"] == 3
+    assert body["summary"]["eligible"] == 4
+
+    formatted = client.get(
+        _url(course, assignment), {"search": "Target, Beta", "sort": "last_first_asc"}
+    ).json()
+    assert formatted["count"] == 1
+    assert [r["student_name"] for r in formatted["results"]] == ["Beta Target"]
+
+    uppercase = client.get(
+        _url(course, assignment), {"search": "USER, TEST", "sort": "last_first_asc"}
+    ).json()
+    assert uppercase["count"] == 1
+    assert [r["student_name"] for r in uppercase["results"]] == ["TEST USER"]
 
     empty = client.get(f"{_url(course, assignment)}?search=not-present").json()
     assert empty["count"] == 0
@@ -295,6 +309,14 @@ def test_matrix_search_respects_anonymous_visible_labels(
     anonymous = client.get(f"{_url(course, assignment)}?search={anon_id.lower()}").json()
     assert anonymous["count"] == 1
     assert anonymous["results"][0]["student_name"] == anon_id
+    assert anonymous["results"][0]["student_name_is_person"] is False
+
+    anon_parts = anon_id.split(" ", 1)
+    reordered = client.get(
+        _url(course, assignment),
+        {"search": f"{anon_parts[1]}, {anon_parts[0]}", "sort": "last_first_asc"},
+    ).json()
+    assert reordered["count"] == 0
 
 
 def test_matrix_student_sort_direction(

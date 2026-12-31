@@ -89,6 +89,7 @@ const ATTEMPTS = {
       created_at: "2026-01-01T00:00:00Z",
       enrollment_id: 42,
       student_name: "Learner One",
+      student_name_is_person: true,
       anon_id: "AB12CD345",
       responses: [],
       grades: {
@@ -110,6 +111,7 @@ const ATTEMPTS = {
       created_at: "2026-01-01T00:00:00Z",
       enrollment_id: 43,
       student_name: "Learner Two",
+      student_name_is_person: true,
       anon_id: "ZZ99YY888",
       responses: [],
       grades: {},
@@ -254,10 +256,19 @@ describe("QuizGradingPage", () => {
     expect(alexIndex()).toBeLessThan(zuluIndex());
 
     await userEvent.selectOptions(screen.getByLabelText("Sort students"), "last_first_asc");
-    expect(zuluIndex()).toBeLessThan(alexIndex());
+    const formattedAlexIndex = () =>
+      rowOrder().findIndex((text) => text.includes("Zulu, Alex"));
+    const formattedZuluIndex = () =>
+      rowOrder().findIndex((text) => text.includes("Alpha, Zulu"));
+    expect(formattedZuluIndex()).toBeLessThan(formattedAlexIndex());
+    expect(screen.queryByText("Alex Zulu")).not.toBeInTheDocument();
 
     await userEvent.selectOptions(screen.getByLabelText("Sort students"), "last_first_desc");
-    expect(alexIndex()).toBeLessThan(zuluIndex());
+    expect(formattedAlexIndex()).toBeLessThan(formattedZuluIndex());
+
+    await userEvent.type(screen.getByLabelText("Search student"), "Zulu, Alex");
+    expect(screen.getByText("Zulu, Alex")).toBeInTheDocument();
+    expect(screen.queryByText("Alpha, Zulu")).not.toBeInTheDocument();
   });
 
   it("shows the empty state when there are no leaf questions", async () => {

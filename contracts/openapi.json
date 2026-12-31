@@ -50997,6 +50997,10 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "student_name_is_person": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
                     "state": {
                         "type": "string",
                         "readOnly": true
@@ -51069,6 +51073,7 @@
                     "pending_replacement",
                     "state",
                     "student_name",
+                    "student_name_is_person",
                     "submission_id",
                     "ungradable_reason",
                     "version_id"
@@ -56687,6 +56692,10 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "student_name_is_person": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
                     "anon_id": {
                         "type": "string",
                         "readOnly": true
@@ -56695,7 +56704,8 @@
                 "required": [
                     "anon_id",
                     "enrollment_id",
-                    "student_name"
+                    "student_name",
+                    "student_name_is_person"
                 ]
             },
             "QuizQuestionCreate": {
@@ -57350,6 +57360,10 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "student_name_is_person": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
                     "anon_id": {
                         "type": "string",
                         "readOnly": true
@@ -57398,6 +57412,7 @@
                     "responses",
                     "state",
                     "student_name",
+                    "student_name_is_person",
                     "submitted_at"
                 ]
             },
@@ -58350,6 +58365,10 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "student_name_is_person": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
                     "state": {
                         "type": "string",
                         "readOnly": true
@@ -58379,6 +58398,7 @@
                     "scores",
                     "state",
                     "student_name",
+                    "student_name_is_person",
                     "submission_id",
                     "total",
                     "version_id"

@@ -222,6 +222,11 @@ class Enrollment(models.Model):
             return self.anon_id
         return self.student.name
 
+    @property
+    def display_name_is_person(self) -> bool:
+        """Whether ``display_name`` is a person name rather than an anonymous ID."""
+        return not (self.course.anonymous_grading and self.anon_id)
+
     def __str__(self) -> str:
         return f"{self.student.name} in {self.course.name}"
 

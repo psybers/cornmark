@@ -1,8 +1,8 @@
-"""Visible student-name ordering helpers.
+"""Visible student-name ordering/display helpers.
 
 Provider roster rows carry one free-form display name rather than structured
 given/family-name fields. These helpers normalize the two staff-selected
-ordering representations without changing the stored or displayed name:
+ordering representations without changing the stored/provider name:
 ``first last`` compares the leading/given portion first, while
 ``last, first`` compares the trailing/family portion first. Names already
 written with a comma are interpreted as ``family, given`` for both modes.
@@ -55,3 +55,15 @@ def display_name_sort_key(name: str, name_format: str) -> tuple[str, str]:
     """Case-insensitive ordering key with the original label as tiebreaker."""
     ordering = display_name_ordering_value(name, name_format)
     return ordering.casefold(), _clean_name(name).casefold()
+
+
+def display_name_table_label(name: str, name_format: str, *, treat_as_person_name: bool) -> str:
+    """Return the staff-table label for one name format.
+
+    Machine-generated labels are not identifiable from the name text alone;
+    callers pass ``treat_as_person_name=False`` for group, fallback learner,
+    and anonymous identifiers so those labels are left intact.
+    """
+    if name_format == "first_last" or not treat_as_person_name:
+        return name
+    return display_name_ordering_value(name, "last_first")

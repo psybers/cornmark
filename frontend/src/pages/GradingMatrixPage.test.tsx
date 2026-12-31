@@ -53,6 +53,7 @@ const MATRIX = {
     {
       submission_id: 5,
       student_name: "Amy First",
+      student_name_is_person: true,
       state: "submitted",
       attempt: 1,
       version_id: 101,
@@ -69,6 +70,7 @@ const MATRIX = {
     {
       submission_id: 6,
       student_name: "Missing Mike",
+      student_name_is_person: true,
       state: "missing",
       attempt: null,
       version_id: null,
@@ -85,6 +87,7 @@ const MATRIX = {
     {
       submission_id: 7,
       student_name: "Excluded Erin",
+      student_name_is_person: true,
       state: "excluded",
       attempt: 1,
       version_id: 102,
@@ -673,6 +676,11 @@ describe("GradingMatrixPage", () => {
         name: "Student, sorted by last, first, A–Z. Activate to sort Z–A",
       }),
     ).toBeInTheDocument();
+    expect(await screen.findByText("First, Amy")).toBeInTheDocument();
+    expect(screen.queryByText("Amy First")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Grade First, Amy, Part B — currently Ungraded" }),
+    ).toBeInTheDocument();
 
     await userEvent.click(
       screen.getByRole("button", {
@@ -722,10 +730,49 @@ describe("GradingMatrixPage", () => {
         name: "Student, sorted by first last, A–Z. Activate to sort Z–A",
       }),
     ).toBeInTheDocument();
+    expect(await screen.findByText("Amy First")).toBeInTheDocument();
+    expect(screen.queryByText("First, Amy")).not.toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: /Student/ })).toHaveAttribute(
       "aria-sort",
       "ascending",
     );
+  });
+
+  it("uses authoritative person-label metadata for last-first display", async () => {
+    const matrix = {
+      ...MATRIX,
+      results: [
+        {
+          ...MATRIX.results[0],
+          submission_id: 20,
+          student_name: "AB12 CD34",
+          student_name_is_person: false,
+        },
+        {
+          ...MATRIX.results[0],
+          submission_id: 21,
+          student_name: "Group 12",
+          student_name_is_person: false,
+        },
+        {
+          ...MATRIX.results[0],
+          submission_id: 22,
+          student_name: "TEST USER",
+          student_name_is_person: true,
+        },
+      ],
+    };
+    stubApi({ matrix });
+    renderApp();
+    await screen.findByText("TEST USER");
+
+    await userEvent.selectOptions(screen.getByLabelText("Sort names by"), "last_first");
+
+    expect(await screen.findByText("USER, TEST")).toBeInTheDocument();
+    expect(screen.getByText("AB12 CD34")).toBeInTheDocument();
+    expect(screen.getByText("Group 12")).toBeInTheDocument();
+    expect(screen.queryByText("CD34, AB12")).not.toBeInTheDocument();
+    expect(screen.queryByText("12, Group")).not.toBeInTheDocument();
   });
 
   it("jumps to a question column with a keyboard-operable selector", async () => {

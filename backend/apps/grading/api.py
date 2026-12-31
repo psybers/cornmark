@@ -428,6 +428,7 @@ class MatrixRowSerializer(serializers.Serializer[dict[str, Any]]):
 
     submission_id = serializers.IntegerField(read_only=True)
     student_name = serializers.CharField(read_only=True)
+    student_name_is_person = serializers.BooleanField(read_only=True)
     state = serializers.CharField(read_only=True)
     attempt = serializers.IntegerField(allow_null=True, read_only=True)
     version_id = serializers.IntegerField(allow_null=True, read_only=True)
@@ -1158,6 +1159,7 @@ class ReviewHistogramBucketSerializer(serializers.Serializer[Any]):
 class ReviewStudentSerializer(serializers.Serializer[Any]):
     submission_id = serializers.IntegerField(read_only=True)
     student_name = serializers.CharField(read_only=True)
+    student_name_is_person = serializers.BooleanField(read_only=True)
     state = serializers.CharField(read_only=True)
     scores = serializers.DictField(read_only=True)
     total = serializers.CharField(allow_null=True, read_only=True)
