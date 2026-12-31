@@ -2,6 +2,15 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## Sticky grading-matrix column headers (branch `rd/grading-matrix-sticky-header`, 2026-12-31)
+
+- **Task** — user-requested grading-matrix usability improvement: keep the question heading row visible while scrolling through long student tables.
+- **Frontend** — the matrix table region is now vertically bounded at 70% of viewport height and scrolls vertically as well as horizontally; question and status column headers use sticky positioning at the top, while the student corner/header retains higher layering with the existing sticky first column. Header bottom borders and opaque backgrounds move with the sticky cells, preserving visual separation without changing table semantics or keyboard access to the labelled scroll region.
+- **Tests** — matrix coverage now pins the vertical scroll container, sticky top positioning/layering for student/status/question headers, and retained sticky student row headers for horizontal scrolling.
+- **Verification** — focused frontend `cd frontend && pnpm vitest run src/pages/GradingMatrixPage.test.tsx`: **29 tests passed**. `cd frontend && pnpm typecheck`: clean; `pnpm lint`: clean; `pnpm build`: passed with only the pre-existing large-chunk warning. A Chromium layout probe against the production-built CSS confirmed that the student and question headers remain aligned with the top of the vertically scrolled matrix region. `git diff --check`: clean.
+- **Not run / limitations** — backend tests/static checks and API drift were not run because the diff is frontend-only CSS/markup/test behavior with no API contract change. Live seeded-browser Playwright/axe workflows were not run; the change uses native table semantics and the existing keyboard-focusable `ScrollRegion`, but visual cross-browser behavior beyond Chromium remains unverified.
+- **Next task** — commit and push this small frontend change; implement matrix score display separately.
+
 ## Header-integrated student-name sorting (branch `rd/header-name-sort`, 2026-12-30)
 
 - **Task** — user-requested follow-up to last-first student-name display: remove sorting controls from filter areas so sorting is handled entirely by the relevant table column headers, with separate actions for direction and first-last/last-first format.
