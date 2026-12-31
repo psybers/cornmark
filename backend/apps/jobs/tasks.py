@@ -3,7 +3,8 @@
 ``run_job`` executes a persisted Job: it acknowledges dispatch, guards
 against duplicate/terminal delivery, then processes JobItems in order —
 checking cancellation between units and recording sanitized per-item
-outcomes. Broker messages are triggers acknowledged on receipt;
+outcomes. Broker messages are triggers acknowledged when Celery
+constructs their consumer request, before ETA or pool queuing;
 PostgreSQL Job/JobItem rows, claim leases, and the sweeper own recovery
 so a multi-item job's duration cannot hit the broker's whole-delivery
 acknowledgement timeout. Delivery remains at-least-once at the
@@ -25,6 +26,7 @@ from django.db.models import Max
 from django.utils import timezone
 
 from apps.courses.models import CourseMember
+from apps.jobs.celery_requests import AcknowledgeOnReceiptRequest
 from apps.jobs.models import Job, JobItem
 from apps.jobs.registry import (
     DEFAULT_MEMBER_ROLES,
@@ -51,6 +53,15 @@ DISPATCH_GRACE = timedelta(seconds=60)
 # duplicate work, never double-counted outcomes.
 ITEM_CLAIM_LEASE = timedelta(minutes=4)
 CLAIM_RENEW_INTERVAL = ITEM_CLAIM_LEASE / 3
+
+# Successful sweeper republications are throttled. The broker/consumer
+# cannot tell the sweeper whether an earlier trigger is still queued, so
+# without a cooldown a long outage or a busy worker could accumulate one
+# duplicate trigger per sweep interval. The claim lease is already the
+# system's worker-loss detection bound, making it the appropriate minimum
+# recovery cadence; failed publishes are not stamped and are retried on
+# the next sweep because they cannot create broker backlog.
+RECOVERY_REPUBLISH_INTERVAL = ITEM_CLAIM_LEASE
 
 
 def _renew_claim(item_id: int, interval: timedelta, stop: threading.Event) -> None:
@@ -305,6 +316,9 @@ def _run_job_body(job_id: int) -> bool:
 # How long run_job waits before rescheduling when items are still claimed
 # elsewhere. Bounded retries are unnecessary: claims expire after
 # ITEM_CLAIM_LEASE, after which a delivery reclaims and finishes the job.
+# The retry countdown produces an ETA message, but job wrappers' custom
+# request type acknowledges even ETA messages on consumer receipt (ADR 0148),
+# so this scheduling convenience cannot recreate a broker ack timeout.
 INFLIGHT_RETRY_COUNTDOWN = 60
 
 
@@ -331,6 +345,7 @@ def dispatch_job(job_id: int, queue: str = "sync") -> None:
     # on receipt rather than after every item in the job has finished.
     acks_late=False,
     reject_on_worker_lost=False,
+    Request=AcknowledgeOnReceiptRequest,
     max_retries=None,
 )
 def run_job(self: Any, job_id: int) -> None:
@@ -339,7 +354,9 @@ def run_job(self: Any, job_id: int) -> None:
         # Items are claimed elsewhere (or their claim awaits expiry).
         # Reschedule rather than acking-and-forgetting: if the claiming
         # worker died, its fresh claim goes stale and a later delivery
-        # reclaims it; if it is alive, it finishes the job itself.
+        # reclaims it; if it is alive, it finishes the job itself. The
+        # countdown ETA message is itself acknowledged on consumer
+        # receipt by AcknowledgeOnReceiptRequest.
         self.retry(countdown=INFLIGHT_RETRY_COUNTDOWN)
 
 
@@ -350,6 +367,7 @@ def run_job(self: Any, job_id: int) -> None:
     # on receipt rather than after every item in the job has finished.
     acks_late=False,
     reject_on_worker_lost=False,
+    Request=AcknowledgeOnReceiptRequest,
     max_retries=None,
 )
 def run_job_heavy(self: Any, job_id: int) -> None:
@@ -365,6 +383,7 @@ def run_job_heavy(self: Any, job_id: int) -> None:
     # on receipt rather than after every item in the job has finished.
     acks_late=False,
     reject_on_worker_lost=False,
+    Request=AcknowledgeOnReceiptRequest,
     max_retries=None,
 )
 def run_job_runner(self: Any, job_id: int) -> None:
@@ -379,26 +398,44 @@ def run_job_runner(self: Any, job_id: int) -> None:
 
 @shared_task(name="jobs.sweep_dispatch")  # type: ignore[untyped-decorator]
 def sweep_dispatch() -> int:
-    """Republish jobs needing recovery.
+    """Republish jobs needing recovery, throttled per job.
 
     Three cases: (1) pending jobs whose dispatch intent outlived the
     grace period (missed publication), (2) running jobs whose claimed
     items have seen no heartbeat activity for longer than the claim
     lease — the signature of worker loss — and (3) running jobs with no
-    remaining non-terminal items whose finalization was interrupted.
+    open claim whose execution was interrupted before startup, between
+    items, or during finalization.
     Republished deliveries are safe: fresh claims are skipped, stale
     claims are reclaimed, and terminal items are not re-executed.
+
+    Successful sweeper publications update ``recovery_published_at`` so
+    repeated sweeps do not accumulate duplicate triggers faster than the
+    recovery cadence while an earlier trigger may still be queued.
+    Publication failures are not stamped, so a broker outage is retried
+    on the next sweep without creating broker backlog.
     """
     now = timezone.now()
-    stale = list(
-        Job.objects.filter(
-            dispatch_pending=True,
-            status=Job.Status.PENDING,
-            created_at__lt=now - DISPATCH_GRACE,
-        ).values_list("pk", flat=True)
-    )
+    recovery_cutoff = now - RECOVERY_REPUBLISH_INTERVAL
+
+    def _recently_republished(job: Job) -> bool:
+        return (
+            job.recovery_published_at is not None and job.recovery_published_at >= recovery_cutoff
+        )
+
+    stale: list[int] = []
+    for job in Job.objects.filter(
+        dispatch_pending=True,
+        status=Job.Status.PENDING,
+        created_at__lt=now - DISPATCH_GRACE,
+    ):
+        if not _recently_republished(job):
+            stale.append(job.pk)
+
     stalled_cutoff = now - ITEM_CLAIM_LEASE
     for job in Job.objects.filter(status=Job.Status.RUNNING):
+        if _recently_republished(job):
+            continue
         job_items = JobItem.objects.filter(job=job)
         running_items = job_items.filter(status=JobItem.Status.RUNNING)
         if running_items.exists():
@@ -408,14 +445,20 @@ def sweep_dispatch() -> int:
                 stale.append(job.pk)
             continue
         # No item currently holds a claim. This is normally a momentary
-        # state between items or during finalization; use the newest item
-        # update or job start/creation as the last signs of life. If all
-        # are older than the lease, the worker either died between items,
-        # died before expanding a zero-item job, or died after the final
-        # item before marking the job finished. The broker message —
-        # acknowledged on receipt under ADR 0148 — cannot return on its
-        # own, so republish for a worker to resume/finalize.
-        latest_item_activity = job_items.aggregate(latest=Max("updated_at"))["latest"]
+        # state between items or during finalization; use the newest
+        # worker-generated item update or job start/creation as the last
+        # signs of life. Pending rows are deliberately excluded: adding
+        # work to a job is not evidence that a worker is alive, and
+        # otherwise continual item insertion could indefinitely mask a
+        # dead worker. If all remaining evidence is older than the lease,
+        # the worker either died between items, died before expanding a
+        # zero-item job, or died after the final item before marking the
+        # job finished. The broker message — acknowledged on receipt
+        # under ADR 0148 — cannot return on its own, so republish for a
+        # worker to resume/finalize.
+        latest_item_activity = job_items.exclude(status=JobItem.Status.PENDING).aggregate(
+            latest=Max("updated_at")
+        )["latest"]
         activity = max(
             value
             for value in (latest_item_activity, job.started_at, job.created_at)
@@ -428,7 +471,11 @@ def sweep_dispatch() -> int:
         try:
             kind = Job.objects.filter(pk=job_id).values_list("kind", flat=True).first()
             dispatch_job(int(job_id), queue_for_kind(kind or ""))
-            count += 1
         except Exception:
             logger.exception("Dispatch sweep failed to republish job %s", job_id)
+            continue
+        Job.objects.filter(pk=job_id, status__in=Job.ACTIVE_STATUSES).update(
+            recovery_published_at=now
+        )
+        count += 1
     return count

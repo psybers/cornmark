@@ -397,6 +397,17 @@ def _password_reset_task_events(broker: _Broker) -> int:
         return 0
 
 
+def _received_task_events(broker: _Broker, task_name: str) -> int:
+    """Count consumer receipt log lines, excluding task success lines."""
+    log_path = broker.faults.parent / "worker.log"
+    try:
+        lines = log_path.read_text(errors="ignore").splitlines()
+    except OSError:
+        return 0
+    marker = f"Task {task_name}["
+    return sum(1 for line in lines if marker in line and line.endswith(" received"))
+
+
 def _wait_job(job_id: int, *, timeout: float = 90.0) -> Job:
     def done() -> bool:
         return Job.objects.filter(pk=job_id, status__in=Job.TERMINAL_STATUSES).exists()
@@ -659,6 +670,71 @@ class TestBrokerLifecycle:
 
 
 class TestWorkerRecovery:
+    def test_queued_follower_trigger_is_acknowledged_before_pool_acceptance(
+        self, broker: _Broker, settings: Any
+    ) -> None:
+        """A trigger reserved behind an occupied one-concurrency worker is
+        acknowledged in the consumer path, before pool acceptance.
+
+        This is the ADR 0148 regression test for the production failure:
+        if only ``acks_late=False`` were used, the follower would remain
+        unacknowledged while queued in Celery and RabbitMQ would requeue
+        it when the worker died. Here the receipt count must not increase
+        after restart until the sweeper deliberately republishes durable
+        work.
+        """
+        settings.PRIVATE_FILE_ROOT = broker.private_root
+        connection = _connection()
+        course = _linked_course(connection)
+        assignment = _assignment(course)
+        _pending_file(assignment, "file-queued-follower")
+        baseline = _received_task_events(broker, "jobs.run_job")
+        broker.write_faults({"delay_seconds": 12.0, "log": str(broker.calls_log)})
+        killed = False
+        try:
+            blocking_job, _ = services.create_job(kind="lms.file_import", actor=None, course=course)
+            _wait_for(lambda: "get_file" in broker.calls(), timeout=60)
+
+            follower_job, _ = services.create_job(
+                kind="jobs.selftest", actor=None, course=_course("Queued follower")
+            )
+            # Prefetch 1 lets the consumer reserve exactly one follower
+            # while the first job occupies the single pool thread.
+            _wait_for(
+                lambda: _received_task_events(broker, "jobs.run_job") >= baseline + 2,
+                timeout=30,
+            )
+            assert Job.objects.get(pk=follower_job.pk).status == Job.Status.PENDING
+
+            broker.worker.kill()
+            killed = True
+            broker.clear_faults()
+            old = timezone.now() - timedelta(minutes=20)
+            JobItem.objects.filter(job=blocking_job).update(claimed_at=old, updated_at=old)
+            Job.objects.filter(pk=follower_job.pk).update(
+                created_at=timezone.now() - timedelta(seconds=120)
+            )
+
+            broker.worker.restart()
+            killed = False
+            # Broker redelivery, if the follower had remained unacked,
+            # happens immediately when the replacement consumer starts.
+            # Give it a brief opportunity to appear; the correct count is
+            # still just the two original receipts.
+            time.sleep(2)
+            assert _received_task_events(broker, "jobs.run_job") == baseline + 2
+
+            assert sweep_dispatch() >= 1
+            blocking_done = _wait_job(blocking_job.pk, timeout=180)
+            follower_done = _wait_job(follower_job.pk, timeout=180)
+            assert blocking_done.status == Job.Status.SUCCEEDED
+            assert follower_done.status == Job.Status.SUCCEEDED
+            assert sweep_dispatch() == 0
+        finally:
+            broker.clear_faults()
+            if killed and not broker.worker.alive():
+                broker.worker.restart()
+
     def test_worker_kill_mid_download_recovers_and_completes(
         self, broker: _Broker, settings: Any
     ) -> None:

@@ -25,7 +25,7 @@ build-profile target, not a running service):
 | `web` | `backend/Dockerfile` (repo-root context) | gunicorn (2 workers) serving Django/DRF + built React assets same-origin via WhiteNoise on `:8000` | `127.0.0.1:8000` |
 | `worker` | same image | Celery worker, `--concurrency=2`, queues `sync,celery` — routine sync/export job kinds | none |
 | `heavy-worker` | same image | Celery worker, `--concurrency=1`, queue `heavy` — CPU-bound PDF/OCR kinds (`jobs.run_job_heavy`, e.g. `exams.ocr_match`) | none |
-| `beat` | same image | Celery beat — `jobs.sweep_dispatch` every 30 s republishes jobs whose `dispatch_pending` intent outlived the grace period (ADR 0017); `quizzes.submit_expired_attempts` every 30 s auto-submits quiz attempts past their optional time limit (ADR 0112) | none |
+| `beat` | same image | Celery beat — `jobs.sweep_dispatch` every 30 s republishes jobs whose `dispatch_pending` intent outlived the grace period, stalled running jobs, and interrupted finalization (ADRs 0017/0148); `quizzes.submit_expired_attempts` every 30 s auto-submits quiz attempts past their optional time limit (ADR 0112) | none |
 | `runner` | `backend/runner_service.Dockerfile` | Isolated code-runner service (M5, ADR 0039): narrow HTTP contract `GET /healthz`, `POST /v1/runs`, `POST /v1/environments`, `POST /v1/environments/prune`, `GET /v1/runs/{request_id}/debug`; launches gVisor (`runsc`) sandbox containers via the mounted Docker socket; per-request workspaces under `RUNNER_WORK_DIR` (host path mounted at the identical path) | none (internal only) |
 | `runner-proxy` | same image | Allowlisting HTTP/CONNECT egress proxy for package installs (`python -m cornmark_runner.proxy`); sole peer of install containers on the `internal: true` `runner-pkg` network | none |
 | `runner-worker` | same image as `web` | Celery worker, `--concurrency=2`, queue `runner` — code-project job kinds (registered by later P16 issues) so sandbox waits cannot starve routine/heavy work | none |
@@ -61,11 +61,15 @@ password-reset delivery/sweeping routes explicitly to `sync`. Delivery is
 persistent; the global `CELERY_TASK_ACKS_LATE=True` and
 `CELERY_TASK_REJECT_ON_WORKER_LOST=True` settings still apply to ordinary
 non-job tasks. The three durable job wrappers (`jobs.run_job`,
-`jobs.run_job_heavy`, `jobs.run_job_runner`) explicitly acknowledge their
-ID-only broker trigger on receipt instead: PostgreSQL `Job`/`JobItem`
-rows, claim leases, in-job retries, and the beat sweeper own recovery
-(ADR 0148), so a multi-item job cannot hit RabbitMQ's whole-delivery
-acknowledgement timeout merely by running for a long time.
+`jobs.run_job_heavy`, `jobs.run_job_runner`) use a custom Celery request
+that schedules acknowledgement of their ID-only broker trigger when the
+consumer request is constructed — before ETA timer placement, pool
+queuing, or execution — with `acks_late=False` as the idempotent
+fallback. PostgreSQL `Job`/`JobItem` rows, claim leases, in-job retries,
+and the beat sweeper own recovery (ADR 0148), so neither a multi-item
+job nor a follower trigger queued behind one can hit RabbitMQ's
+whole-delivery acknowledgement timeout merely by waiting/running for a
+long time.
 `CELERY_WORKER_PREFETCH_MULTIPLIER=1` still applies. Application-level
 idempotency guards in PostgreSQL prevent duplicate effects
 (ADR 0017/0009/0148). There is no Celery result backend; `Job`/`JobItem`
@@ -448,20 +452,26 @@ with the Celery settings this gives at-least-once delivery:
 
 - `CELERY_TASK_DEFAULT_DELIVERY_MODE=persistent` + durable queues:
   messages survive broker restart.
-- Job-wrapper triggers acknowledge on receipt (ADR 0148). A killed job
-  worker's delivery is not broker-requeued; instead the item heartbeat
-  stops, the four-minute claim lease expires, and the next in-job retry
-  or `jobs.sweep_dispatch` republishes the durable job. The sweeper also
-  covers crashes before startup, between items, and during final job
-  finalization. Duplicate execution remains possible and is handled by
-  row locks, fresh-claim skips, terminal-item skips, and application
-  idempotency guards.
+- Job-wrapper triggers acknowledge when Celery constructs their consumer
+  request, before ETA/pool queuing (ADR 0148). A killed job worker's
+  delivery is not broker-requeued once that acknowledgement has flushed;
+  instead the item heartbeat stops, the four-minute claim lease expires,
+  and either an in-job retry already active elsewhere or
+  `jobs.sweep_dispatch` republishes the durable job. The sweeper also covers crashes before startup, between
+  items, and during final job finalization. Successful sweeper
+  republications are throttled per job through `recovery_published_at`
+  so repeated sweeps only add recovery triggers at the lease cadence
+  during an outage or queue backlog.
+  Duplicate execution remains possible and is handled by row locks,
+  fresh-claim skips, terminal-item skips, and application idempotency
+  guards.
 - `CELERY_TASK_ACKS_LATE` + `REJECT_ON_WORKER_LOST`: ordinary non-job
   Celery tasks that have not opted out still broker-redeliver after
   worker loss; password-reset and notification rows additionally use
   their durable intent/lease fences.
-- `CELERY_WORKER_PREFETCH_MULTIPLIER=1`: workers hold one task each, so
-  cancellation checks and shutdown are prompt.
+- `CELERY_WORKER_PREFETCH_MULTIPLIER=1`: workers reserve only a small
+  number of deliveries per execution slot, so cancellation checks and
+  shutdown are prompt.
 - `dispatch_pending` on `Job` rows + beat `jobs.sweep_dispatch` (30 s):
   if a job commits but its broker publish fails or the message is lost,
   the sweeper republishes — publication failure is not data loss.

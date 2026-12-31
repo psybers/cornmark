@@ -35,8 +35,9 @@ PLAN.md requires Celery/RabbitMQ for bulk work with PostgreSQL-backed applicatio
 [ADR 0148](0148-job-trigger-broker-acknowledgement.md) supersedes the
 whole-job wrapper acknowledgement mechanism described above for
 `jobs.run_job`, `jobs.run_job_heavy`, and `jobs.run_job_runner`: those
-broker triggers are acknowledged on receipt, and worker-loss recovery is
-owned by PostgreSQL rows, item leases, in-job retries, and an expanded
+broker triggers are acknowledged when Celery constructs their consumer
+request (before ETA/pool queuing), and worker-loss recovery is owned by
+PostgreSQL rows, item leases, in-job retries, and an expanded throttled
 sweeper. The durable job/item model, publish-after-commit intent,
 guards, idempotency requirements, cancellation, authorization, routing,
 and sanitization decisions in this ADR remain in force.
