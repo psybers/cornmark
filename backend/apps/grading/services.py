@@ -29,6 +29,7 @@ from apps.assignments.models import OutlinePublication, Question, RubricEntry
 from apps.assignments.services import leaf_questions_in_outline_order
 from apps.courses import regrade_windows
 from apps.courses.models import CourseMember
+from apps.courses.name_sorting import display_name_sort_key
 from apps.exams import services as exam_services
 from apps.grading.models import (
     ExamGradeRelease,
@@ -965,7 +966,18 @@ MATRIX_STATE_FILTERS = {
 # ``result`` filters match rows that have at least one eligible leaf cell
 # in that state; ``complete`` requires every scored leaf graded.
 MATRIX_RESULT_FILTERS = {"all", "draft", "graded", "ungraded", "complete"}
-MATRIX_SORTS = {"name_asc", "name_desc"}
+MATRIX_SORTS = {
+    "first_last_asc",
+    "first_last_desc",
+    "last_first_asc",
+    "last_first_desc",
+}
+# Pre-four-mode API/query values remain accepted as first-last aliases so
+# existing bookmarked matrix URLs and API callers keep their meaning.
+MATRIX_SORT_ALIASES = {
+    "name_asc": "first_last_asc",
+    "name_desc": "first_last_desc",
+}
 MATRIX_SEARCH_MAX_LENGTH = 100
 
 
@@ -1081,13 +1093,13 @@ def grading_matrix(
     state: str = "all",
     result_status: str = "all",
     search: str = "",
-    sort: str = "name_asc",
+    sort: str = "first_last_asc",
     page: int = 1,
     page_size: int = MATRIX_PAGE_SIZE,
 ) -> dict[str, Any]:
     """Paginated submission-by-leaf-question grading status matrix (P08-01).
 
-    Rows are submissions in roster order (student name, then id); each
+    Rows are submissions in the selected visible-name order (then id); each
     row's ``cells`` maps scored-leaf question ids to ``graded`` /
     ``draft`` / ``ungraded`` for the active acknowledged attempt. Top-level
     ``active_claimant_names`` maps those ids to the display names of staff
@@ -1101,6 +1113,7 @@ def grading_matrix(
         raise exceptions.ValidationError({"state": "Unsupported status filter."})
     if result_status not in MATRIX_RESULT_FILTERS:
         raise exceptions.ValidationError({"result_status": "Unsupported result filter."})
+    sort = MATRIX_SORT_ALIASES.get(sort, sort)
     if sort not in MATRIX_SORTS:
         raise exceptions.ValidationError({"sort": "Unsupported student sort."})
     search = search.strip()
@@ -1118,9 +1131,10 @@ def grading_matrix(
         .prefetch_related(_submission_versions_prefetch())
     )
     submissions = sorted(submissions_qs, key=lambda s: s.pk)
+    name_format = "last_first" if sort.startswith("last_first") else "first_last"
     submissions.sort(
-        key=lambda s: s.display_name.casefold(),
-        reverse=sort == "name_desc",
+        key=lambda s: display_name_sort_key(s.display_name, name_format),
+        reverse=sort.endswith("_desc"),
     )
 
     # Eligibility/display info and summary counts cover the FULL

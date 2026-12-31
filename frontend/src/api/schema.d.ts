@@ -1435,8 +1435,9 @@ export interface paths {
          *     keeps rows with a matching eligible cell state (draft, graded,
          *     ungraded, complete). ``search`` case-insensitively matches the
          *     visible student/group label across all pages without weakening
-         *     anonymous-grading display boundaries; ``sort`` chooses ascending or
-         *     descending visible-label order. The response aggregates staff display names
+         *     anonymous-grading display boundaries; ``sort`` chooses one of four
+         *     visible-label orderings: ascending or descending by either the first-last
+         *     or last-first name representation. The response aggregates staff display names
          *     with unexpired soft claims by question. Members read; advisory only.
          */
         get: operations["courses_assignments_grading_matrix_retrieve"];
@@ -17960,8 +17961,8 @@ export interface operations {
                 result_status?: "all" | "complete" | "draft" | "graded" | "ungraded";
                 /** @description Case-insensitive substring match on the visible student/group label across all matrix pages (max 100 characters). */
                 search?: string;
-                /** @description Student row sort: name_asc (default) or name_desc. */
-                sort?: "name_asc" | "name_desc";
+                /** @description Student row sort: first_last_asc (default), first_last_desc, last_first_asc, or last_first_desc. */
+                sort?: "first_last_asc" | "first_last_desc" | "last_first_asc" | "last_first_desc";
                 /** @description Submission-state filter: all (default), submitted, missing, excluded, import_failed, pending_replacement. */
                 state?: "all" | "excluded" | "import_failed" | "missing" | "pending_replacement" | "submitted";
             };

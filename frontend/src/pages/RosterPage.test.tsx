@@ -497,28 +497,31 @@ describe("RosterPage", () => {
     expect(screen.getByText(/Showing 1 of 2 learners/)).toBeInTheDocument();
   });
 
-  it("sorts roster rows from the name column header", async () => {
+  it("sorts roster rows by name format and header direction", async () => {
     const alex = {
       ...ENROLLMENT,
       id: "e1",
-      student_name: "Alex Doe",
+      student_name: "Alex Zulu",
       needs_review: false,
       review_changes: [],
     };
-    const blair = {
+    const zulu = {
       ...ENROLLMENT,
       id: "e2",
-      student_name: "Blair Doe",
+      student_name: "Zulu Alpha",
       needs_review: false,
       review_changes: [],
     };
-    stubApi({ "/api/v1/courses/c1/roster/": paginated([blair, alex]) });
+    stubApi({ "/api/v1/courses/c1/roster/": paginated([zulu, alex]) });
     renderApp("/courses/c1/roster");
 
-    const sortButton = await screen.findByRole("button", {
-      name: "Name, sorted A–Z. Activate to sort Z–A",
-    });
+    expect(
+      await screen.findByRole("button", {
+        name: "Name, sorted by first last, A–Z. Activate to sort Z–A",
+      }),
+    ).toBeInTheDocument();
     expect(screen.queryByLabelText("Sort")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Sort names by")).toHaveValue("first_last");
     expect(screen.getByRole("columnheader", { name: /Name/ })).toHaveAttribute(
       "aria-sort",
       "ascending",
@@ -529,21 +532,33 @@ describe("RosterPage", () => {
         .getAllByRole("row")
         .slice(1)
         .map((row) => row.textContent ?? "");
-    expect(rowOrder().findIndex((text) => text.includes("Alex Doe"))).toBeLessThan(
-      rowOrder().findIndex((text) => text.includes("Blair Doe")),
-    );
+    const alexIndex = () => rowOrder().findIndex((text) => text.includes("Alex Zulu"));
+    const zuluIndex = () => rowOrder().findIndex((text) => text.includes("Zulu Alpha"));
+    expect(alexIndex()).toBeLessThan(zuluIndex());
 
-    await userEvent.click(sortButton);
+    await userEvent.selectOptions(screen.getByLabelText("Sort names by"), "last_first");
     expect(
-      screen.getByRole("button", { name: "Name, sorted Z–A. Activate to sort A–Z" }),
+      screen.getByRole("button", {
+        name: "Name, sorted by last, first, A–Z. Activate to sort Z–A",
+      }),
+    ).toBeInTheDocument();
+    expect(zuluIndex()).toBeLessThan(alexIndex());
+
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: "Name, sorted by last, first, A–Z. Activate to sort Z–A",
+      }),
+    );
+    expect(
+      screen.getByRole("button", {
+        name: "Name, sorted by last, first, Z–A. Activate to sort A–Z",
+      }),
     ).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: /Name/ })).toHaveAttribute(
       "aria-sort",
       "descending",
     );
-    expect(rowOrder().findIndex((text) => text.includes("Blair Doe"))).toBeLessThan(
-      rowOrder().findIndex((text) => text.includes("Alex Doe")),
-    );
+    expect(alexIndex()).toBeLessThan(zuluIndex());
   });
 
   it("paginates learner roster rows", async () => {

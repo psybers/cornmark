@@ -10,6 +10,7 @@
 
 import type { components, paths } from "./schema";
 import { withObserverParam } from "../lib/observer";
+import type { StudentNameSort } from "../lib/studentNameSort";
 
 export type HealthResponse =
   paths["/api/v1/health/"]["get"]["responses"][200]["content"]["application/json"];
@@ -1903,7 +1904,7 @@ export type MatrixStateFilter =
   | "import_failed"
   | "pending_replacement";
 export type MatrixResultFilter = "all" | "draft" | "graded" | "ungraded" | "complete";
-export type MatrixSort = "name_asc" | "name_desc";
+export type MatrixSort = StudentNameSort;
 
 export function getGradingMatrix(
   courseId: string,
@@ -1922,7 +1923,7 @@ export function getGradingMatrix(
   if (params.result_status && params.result_status !== "all")
     qs.set("result_status", params.result_status);
   if (params.search?.trim()) qs.set("search", params.search.trim());
-  if (params.sort && params.sort !== "name_asc") qs.set("sort", params.sort);
+  if (params.sort && params.sort !== "first_last_asc") qs.set("sort", params.sort);
   if (params.page && params.page > 1) qs.set("page", String(params.page));
   if (params.page_size) qs.set("page_size", String(params.page_size));
   const suffix = qs.toString() ? `?${qs.toString()}` : "";

@@ -546,8 +546,9 @@ class GradingMatrixView(APIView):
     keeps rows with a matching eligible cell state (draft, graded,
     ungraded, complete). ``search`` case-insensitively matches the
     visible student/group label across all pages without weakening
-    anonymous-grading display boundaries; ``sort`` chooses ascending or
-    descending visible-label order. The response aggregates staff display names
+    anonymous-grading display boundaries; ``sort`` chooses one of four
+    visible-label orderings: ascending or descending by either the first-last
+    or last-first name representation. The response aggregates staff display names
     with unexpired soft claims by question. Members read; advisory only.
     """
 
@@ -594,7 +595,10 @@ class GradingMatrixView(APIView):
                 location=OpenApiParameter.QUERY,
                 required=False,
                 enum=sorted(services.MATRIX_SORTS),
-                description="Student row sort: name_asc (default) or name_desc.",
+                description=(
+                    "Student row sort: first_last_asc (default), first_last_desc, "
+                    "last_first_asc, or last_first_desc."
+                ),
             ),
             OpenApiParameter(
                 name="page",
@@ -622,7 +626,7 @@ class GradingMatrixView(APIView):
             state=request.query_params.get("state", "all"),
             result_status=request.query_params.get("result_status", "all"),
             search=request.query_params.get("search", ""),
-            sort=request.query_params.get("sort", "name_asc"),
+            sort=request.query_params.get("sort", "first_last_asc"),
             page=page,
             page_size=page_size,
         )

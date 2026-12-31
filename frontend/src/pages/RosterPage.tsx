@@ -35,6 +35,16 @@ import { InlineRouterLink } from "../components/InlineLink";
 import { ScrollRegion } from "../components/ScrollRegion";
 import { MATRIX_PAGE_SIZE, MatrixPagination, totalMatrixPages } from "../components/MatrixPagination";
 import { visibleLearnerEnrollments } from "../lib/rosterVisibility";
+import {
+  StudentNameFormatSelect,
+  StudentNameSortHeaderButton,
+} from "../components/StudentNameSortControls";
+import {
+  compareStudentNames,
+  parseStudentNameSort,
+  studentNameSortDescending,
+  toggleStudentNameSortDirection,
+} from "../lib/studentNameSort";
 
 function missingIds(e: RosterEnrollment): string[] {
   const missing: string[] = [];
@@ -213,7 +223,7 @@ export function RosterPage() {
     (["all", "active", "inactive", "needs_review", "missing_ids"].includes(stateParam ?? "")
       ? (stateParam as string)
       : "all");
-  const [rosterSort, setRosterSort] = useState("name_asc");
+  const [rosterSort, setRosterSort] = useState(parseStudentNameSort(null));
   const [learnerPage, setLearnerPage] = useState(1);
 
   function updateRosterFilters(action: () => void) {
@@ -319,9 +329,7 @@ export function RosterPage() {
         row.loginId,
       ]);
     })
-    .sort((a, b) =>
-      rosterSort === "name_desc" ? b.name.localeCompare(a.name) : a.name.localeCompare(b.name),
-    );
+    .sort((a, b) => compareStudentNames(a.name, b.name, rosterSort));
   const filteredLearnerRows = (learnerRows ?? [])
     .filter((row) => {
       if (roleFilter !== "all" && roleFilter !== "student") return false;
@@ -338,11 +346,7 @@ export function RosterPage() {
         row.section,
       ]);
     })
-    .sort((a, b) =>
-      rosterSort === "name_desc"
-        ? b.student_name.localeCompare(a.student_name)
-        : a.student_name.localeCompare(b.student_name),
-    );
+    .sort((a, b) => compareStudentNames(a.student_name, b.student_name, rosterSort));
   const currentLearnerPage = Math.min(learnerPage, totalMatrixPages(filteredLearnerRows.length));
   const pageLearnerRows = filteredLearnerRows.slice(
     (currentLearnerPage - 1) * MATRIX_PAGE_SIZE,
@@ -507,6 +511,10 @@ export function RosterPage() {
                 <option value="missing_ids">Missing IDs</option>
               </select>
             </label>
+            <StudentNameFormatSelect
+              sort={rosterSort}
+              onChange={(nextSort) => updateRosterFilters(() => setRosterSort(nextSort))}
+            />
             <p role="status" className="pb-1 text-sm text-slate-600">
               Showing {filteredLearnerRows.length} of {learnerRows.length} learners
               and {filteredStaffRows.length} of {staffRows.length} staff.
@@ -525,38 +533,17 @@ export function RosterPage() {
               <tr>
                 <th
                   scope="col"
-                  aria-sort={rosterSort === "name_desc" ? "descending" : "ascending"}
+                  aria-sort={studentNameSortDescending(rosterSort) ? "descending" : "ascending"}
                   className="px-3 py-2 text-left font-semibold"
                 >
-                  <Button
-                    variant="text"
-                    size="xs"
-                    type="button"
-                    aria-label={
-                      rosterSort === "name_desc"
-                        ? "Name, sorted Z–A. Activate to sort A–Z"
-                        : "Name, sorted A–Z. Activate to sort Z–A"
-                    }
+                  <StudentNameSortHeaderButton
+                    label="Name"
+                    sort={rosterSort}
                     className="-mx-2 -my-1 gap-1 whitespace-nowrap px-2 py-1 text-sm font-semibold"
                     onClick={() =>
-                      updateRosterFilters(() =>
-                        setRosterSort(rosterSort === "name_desc" ? "name_asc" : "name_desc"),
-                      )
+                      updateRosterFilters(() => setRosterSort(toggleStudentNameSortDirection(rosterSort)))
                     }
-                  >
-                    <span>Name</span>
-                    <svg
-                      aria-hidden="true"
-                      viewBox="0 0 10 6"
-                      className="h-1.5 w-2.5 shrink-0 fill-current"
-                    >
-                      {rosterSort === "name_desc" ? (
-                        <path d="M0 0h10L5 6Z" />
-                      ) : (
-                        <path d="M5 0l5 6H0Z" />
-                      )}
-                    </svg>
-                  </Button>
+                  />
                 </th>
                 <th scope="col" className="px-3 py-2 text-left font-semibold">
                   Role

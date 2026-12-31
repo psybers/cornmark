@@ -19,6 +19,7 @@ import { EmptyState, ErrorState, InlineError, LoadingState } from "../components
 import { STAFF_HELP } from "../lib/helpTargets";
 import { usePageTitle } from "../lib/usePageTitle";
 import { formatAttempts, formatCount } from "../lib/points";
+import { compareStudentNames, parseStudentNameSort } from "../lib/studentNameSort";
 import { ScrollRegion } from "../components/ScrollRegion";
 
 function errorDetail(e: unknown, fallback: string): string {
@@ -65,7 +66,7 @@ export function QuizGradingPage() {
   const resultStatus = searchParams.get("result_status") ?? "all";
   const urlQuery = searchParams.get("q") ?? "";
   const enrollmentFilter = Number(searchParams.get("enrollment") ?? "") || null;
-  const sort = searchParams.get("sort") ?? "name_asc";
+  const sort = parseStudentNameSort(searchParams.get("sort"));
   const page = Math.max(1, Number(searchParams.get("page") ?? "1") || 1);
 
   const [query, setQuery] = useState(urlQuery);
@@ -134,8 +135,7 @@ export function QuizGradingPage() {
     return [...searched].sort((a, b) => {
       const aName = a.student_name || `Learner #${a.enrollment_id}`;
       const bName = b.student_name || `Learner #${b.enrollment_id}`;
-      const diff = aName.localeCompare(bName);
-      return (sort === "name_desc" ? -diff : diff) || a.enrollment_id - b.enrollment_id;
+      return compareStudentNames(aName, bName, sort) || a.enrollment_id - b.enrollment_id;
     });
   }, [attempts, state, resultStatus, query, sort, enrollmentFilter]);
 
@@ -175,7 +175,7 @@ export function QuizGradingPage() {
           !value ||
           ((key === "state" || key === "result_status") && value === "all") ||
           (key === "page" && value === "1") ||
-          (key === "sort" && value === "name_asc");
+          (key === "sort" && value === "first_last_asc");
         if (isDefault) next.delete(key);
         else next.set(key, value);
       }
@@ -255,8 +255,10 @@ export function QuizGradingPage() {
             value={sort}
             onChange={(e) => updateParams({ sort: e.target.value, page: "1" })}
           >
-            <option value="name_asc">Student A–Z</option>
-            <option value="name_desc">Student Z–A</option>
+            <option value="first_last_asc">First last A–Z</option>
+            <option value="first_last_desc">First last Z–A</option>
+            <option value="last_first_asc">Last, first A–Z</option>
+            <option value="last_first_desc">Last, first Z–A</option>
           </select>
         </label>
         <p role="status" className="pb-1 text-sm text-slate-600">

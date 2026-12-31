@@ -54,6 +54,7 @@ import { formatPoints } from "../lib/points";
 import { Button } from "../components/Button";
 import { ScrollableList, ScrollRegion } from "../components/ScrollRegion";
 import { MATRIX_PAGE_SIZE, MatrixPagination, totalMatrixPages } from "../components/MatrixPagination";
+import { compareStudentNames, type StudentNameSort } from "../lib/studentNameSort";
 
 function errorMessage(e: unknown, fallback: string): string {
   if (e instanceof ApiError) return e.message;
@@ -78,6 +79,8 @@ const ITEM_STATUS_LABEL: Record<string, string> = {
   uncertain: "Uncertain",
   not_sent: "Not sent",
 };
+
+type ReviewStudentSort = StudentNameSort | "total_asc" | "total_desc";
 
 function decimalStringToCents(value: string): number {
   const negative = value.startsWith("-");
@@ -178,7 +181,7 @@ export function ReviewPage() {
   const [error, setError] = useState<string | null>(null);
   const [studentQuery, setStudentQuery] = useState("");
   const [studentStateFilter, setStudentStateFilter] = useState("all");
-  const [studentSort, setStudentSort] = useState("name_asc");
+  const [studentSort, setStudentSort] = useState<ReviewStudentSort>("first_last_asc");
   const [studentPage, setStudentPage] = useState(1);
 
   function updateStudentTableFilters(action: () => void) {
@@ -412,17 +415,17 @@ export function ReviewPage() {
       return !normalizedStudentQuery || student.student_name.toLowerCase().includes(normalizedStudentQuery);
     })
     .sort((a, b) => {
-      if (studentSort === "name_desc") return b.student_name.localeCompare(a.student_name);
+      const nameTiebreak = compareStudentNames(a.student_name, b.student_name, "first_last_asc");
       if (studentSort === "total_desc" || studentSort === "total_asc") {
         const aTotal = a.total === null ? null : decimalStringToCents(a.total);
         const bTotal = b.total === null ? null : decimalStringToCents(b.total);
-        if (aTotal === null && bTotal === null) return a.student_name.localeCompare(b.student_name);
+        if (aTotal === null && bTotal === null) return nameTiebreak;
         if (aTotal === null) return 1;
         if (bTotal === null) return -1;
         const diff = studentSort === "total_desc" ? bTotal - aTotal : aTotal - bTotal;
-        return diff || a.student_name.localeCompare(b.student_name);
+        return diff || nameTiebreak;
       }
-      return a.student_name.localeCompare(b.student_name);
+      return compareStudentNames(a.student_name, b.student_name, studentSort);
     });
   const currentStudentPage = Math.min(studentPage, totalMatrixPages(filteredStudents.length));
   const pageStudents = filteredStudents.slice(
@@ -665,10 +668,12 @@ export function ReviewPage() {
               <select
                 className="mt-1 block rounded border border-slate-300 px-2 py-1"
                 value={studentSort}
-                onChange={(e) => updateStudentTableFilters(() => setStudentSort(e.target.value))}
+                onChange={(e) => updateStudentTableFilters(() => setStudentSort(e.target.value as ReviewStudentSort))}
               >
-                <option value="name_asc">Student A–Z</option>
-                <option value="name_desc">Student Z–A</option>
+                <option value="first_last_asc">First last A–Z</option>
+                <option value="first_last_desc">First last Z–A</option>
+                <option value="last_first_asc">Last, first A–Z</option>
+                <option value="last_first_desc">Last, first Z–A</option>
                 <option value="total_desc">Total high to low</option>
                 <option value="total_asc">Total low to high</option>
               </select>
