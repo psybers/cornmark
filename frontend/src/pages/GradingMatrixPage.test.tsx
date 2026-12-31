@@ -597,14 +597,33 @@ describe("GradingMatrixPage", () => {
     );
   });
 
-  it("keeps student identity cells sticky during horizontal scrolling", async () => {
+  it("keeps matrix headers sticky during vertical and horizontal scrolling", async () => {
     stubApi();
     renderApp();
     await screen.findByText("Amy First");
 
+    expect(screen.getByRole("region", { name: "Grading matrix table" })).toHaveClass(
+      "max-h-[70vh]",
+      "overflow-x-auto",
+      "overflow-y-auto",
+    );
     expect(screen.getByRole("columnheader", { name: /Student/ })).toHaveClass(
       "sticky",
       "left-0",
+      "top-0",
+      "z-30",
+      "bg-slate-50",
+    );
+    expect(screen.getByRole("columnheader", { name: "Status" })).toHaveClass(
+      "sticky",
+      "top-0",
+      "z-20",
+      "bg-slate-50",
+    );
+    expect(document.getElementById("matrix-question-11")).toHaveClass(
+      "sticky",
+      "top-0",
+      "z-20",
       "bg-slate-50",
     );
     expect(screen.getByRole("rowheader", { name: "Amy First" })).toHaveClass(

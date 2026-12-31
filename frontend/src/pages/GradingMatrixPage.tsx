@@ -449,15 +449,15 @@ export function GradingMatrixPage() {
       ) : (
         <ScrollRegion
           label="Grading matrix table"
-          className="scroll-pl-40 overflow-x-auto rounded-lg border border-slate-200 bg-white"
+          className="scroll-pl-40 max-h-[70vh] overflow-x-auto overflow-y-auto rounded-lg border border-slate-200 bg-white"
         >
-          <table className="w-full text-left text-sm tabular-nums">
-            <thead className="border-b border-slate-200 bg-slate-50">
+          <table className="w-full border-separate border-spacing-0 text-left text-sm tabular-nums">
+            <thead className="bg-slate-50">
               <tr>
                 <th
                   scope="col"
                   aria-sort={studentNameSortDescending(sort) ? "descending" : "ascending"}
-                  className="sticky left-0 z-20 w-40 min-w-40 max-w-40 border-r border-slate-200 bg-slate-50 px-3 py-2 text-left font-semibold"
+                  className="sticky left-0 top-0 z-30 w-40 min-w-40 max-w-40 border-b border-r border-slate-200 bg-slate-50 px-3 py-2 text-left font-semibold"
                 >
                   <StudentNameSortHeaderControls
                     label="Student"
@@ -472,7 +472,10 @@ export function GradingMatrixPage() {
                     }
                   />
                 </th>
-                <th scope="col" className="px-3 py-2 text-left font-semibold">
+                <th
+                  scope="col"
+                  className="sticky top-0 z-20 border-b border-slate-200 bg-slate-50 px-3 py-2 text-left font-semibold"
+                >
                   Status
                 </th>
                 {matrix.questions.map((q) => {
@@ -488,7 +491,7 @@ export function GradingMatrixPage() {
                       id={`matrix-question-${q.id}`}
                       scope="col"
                       tabIndex={-1}
-                      className="min-w-40 px-3 py-2 text-left font-semibold focus-visible:outline-2 focus-visible:outline-sky-600"
+                      className="sticky top-0 z-20 min-w-40 border-b border-slate-200 bg-slate-50 px-3 py-2 text-left font-semibold focus-visible:outline-2 focus-visible:outline-sky-600"
                     >
                       <span className="block max-w-44 break-words text-sm font-semibold">
                         {q.title}
