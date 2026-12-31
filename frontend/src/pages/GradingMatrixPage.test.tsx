@@ -348,7 +348,7 @@ describe("GradingMatrixPage", () => {
     await screen.findByText("Amy First");
 
     const navigation = screen.getByRole("region", { name: "Grading navigation" });
-    const filters = screen.getByRole("region", { name: "Filter and sort submissions" });
+    const filters = screen.getByRole("region", { name: "Filter submissions" });
 
     expect(navigation.parentElement).toHaveClass(
       "grid",
@@ -474,7 +474,8 @@ describe("GradingMatrixPage", () => {
     const headers = screen
       .getAllByRole("columnheader")
       .map((h) => h.textContent ?? "");
-    expect(headers.slice(0, 2)).toEqual(["Student", "Status"]);
+    expect(headers[0]).toMatch(/^Student/);
+    expect(headers[1]).toBe("Status");
     expect(headers[2]).toMatch(/^Part B/);
     expect(headers[3]).toMatch(/^Part A/);
   });
@@ -653,7 +654,12 @@ describe("GradingMatrixPage", () => {
     await screen.findByText("Amy First");
 
     expect(screen.queryByLabelText("Student sort")).not.toBeInTheDocument();
-    expect(screen.getByLabelText("Sort names by")).toHaveValue("first_last");
+    expect(screen.queryByLabelText("Sort names by")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", {
+        name: "Name format: first last. Activate to use last, first",
+      }),
+    ).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: /Student/ })).toHaveAttribute(
       "aria-sort",
       "ascending",
@@ -663,7 +669,11 @@ describe("GradingMatrixPage", () => {
     });
     expect(ascendingButton.querySelector("svg path")).toHaveAttribute("d", "M5 0l5 6H0Z");
 
-    await userEvent.selectOptions(screen.getByLabelText("Sort names by"), "last_first");
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: "Name format: first last. Activate to use last, first",
+      }),
+    );
     await waitFor(() =>
       expect(
         calls.some(
@@ -703,7 +713,11 @@ describe("GradingMatrixPage", () => {
       "descending",
     );
 
-    await userEvent.selectOptions(screen.getByLabelText("Sort names by"), "first_last");
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: "Name format: last, first. Activate to use first last",
+      }),
+    );
     await waitFor(() =>
       expect(
         calls.some(
@@ -766,7 +780,11 @@ describe("GradingMatrixPage", () => {
     renderApp();
     await screen.findByText("TEST USER");
 
-    await userEvent.selectOptions(screen.getByLabelText("Sort names by"), "last_first");
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: "Name format: first last. Activate to use last, first",
+      }),
+    );
 
     expect(await screen.findByText("USER, TEST")).toBeInTheDocument();
     expect(screen.getByText("AB12 CD34")).toBeInTheDocument();

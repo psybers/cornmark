@@ -35,17 +35,13 @@ import { InlineRouterLink } from "../components/InlineLink";
 import { ScrollRegion } from "../components/ScrollRegion";
 import { MATRIX_PAGE_SIZE, MatrixPagination, totalMatrixPages } from "../components/MatrixPagination";
 import { visibleLearnerEnrollments } from "../lib/rosterVisibility";
-import {
-  StudentNameFormatSelect,
-  StudentNameSortHeaderButton,
-} from "../components/StudentNameSortControls";
+import { StudentNameSortHeaderControls } from "../components/StudentNameSortControls";
 import {
   compareStudentNames,
   parseStudentNameSort,
   studentNameDisplayValue,
   studentNameSortDescending,
   studentNameSortFormat,
-  toggleStudentNameSortDirection,
 } from "../lib/studentNameSort";
 
 function missingIds(e: RosterEnrollment): string[] {
@@ -516,10 +512,6 @@ export function RosterPage() {
                 <option value="missing_ids">Missing IDs</option>
               </select>
             </label>
-            <StudentNameFormatSelect
-              sort={rosterSort}
-              onChange={(nextSort) => updateRosterFilters(() => setRosterSort(nextSort))}
-            />
             <p role="status" className="pb-1 text-sm text-slate-600">
               Showing {filteredLearnerRows.length} of {learnerRows.length} learners
               and {filteredStaffRows.length} of {staffRows.length} staff.
@@ -541,12 +533,13 @@ export function RosterPage() {
                   aria-sort={studentNameSortDescending(rosterSort) ? "descending" : "ascending"}
                   className="px-3 py-2 text-left font-semibold"
                 >
-                  <StudentNameSortHeaderButton
+                  <StudentNameSortHeaderControls
                     label="Name"
                     sort={rosterSort}
-                    className="-mx-2 -my-1 gap-1 whitespace-nowrap px-2 py-1 text-sm font-semibold"
-                    onClick={() =>
-                      updateRosterFilters(() => setRosterSort(toggleStudentNameSortDirection(rosterSort)))
+                    className="inline-flex flex-wrap items-center gap-1"
+                    buttonClassName="gap-1 whitespace-nowrap px-1 py-1 text-sm font-semibold"
+                    onSortChange={(nextSort) =>
+                      updateRosterFilters(() => setRosterSort(nextSort))
                     }
                   />
                 </th>

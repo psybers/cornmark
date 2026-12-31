@@ -23,10 +23,12 @@ import {
   compareStudentNames,
   parseStudentNameSort,
   studentNameDisplayValue,
+  studentNameSortDescending,
   studentNameSortFormat,
   type StudentNameFormat,
 } from "../lib/studentNameSort";
 import { ScrollRegion } from "../components/ScrollRegion";
+import { StudentNameSortHeaderControls } from "../components/StudentNameSortControls";
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -259,19 +261,6 @@ export function QuizGradingPage() {
             ))}
           </select>
         </label>
-        <label className="text-sm">
-          <span className="font-medium text-slate-700">Sort students</span>
-          <select
-            className="mt-1 block rounded border border-slate-300 px-2 py-1"
-            value={sort}
-            onChange={(e) => updateParams({ sort: e.target.value, page: "1" })}
-          >
-            <option value="first_last_asc">First last A–Z</option>
-            <option value="first_last_desc">First last Z–A</option>
-            <option value="last_first_asc">Last, first A–Z</option>
-            <option value="last_first_desc">Last, first Z–A</option>
-          </select>
-        </label>
         <p role="status" className="pb-1 text-sm text-slate-600">
           Showing {rows.length} of {(attempts ?? []).length} attempts.
           {enrollmentFilter ? " Exact student link applied." : ""}
@@ -303,8 +292,18 @@ export function QuizGradingPage() {
           <table className="w-full text-left text-sm tabular-nums">
             <thead className="border-b border-slate-200 bg-slate-50">
               <tr>
-                <th scope="col" className="px-3 py-2 text-left font-semibold">
-                  Student
+                <th
+                  scope="col"
+                  aria-sort={studentNameSortDescending(sort) ? "descending" : "ascending"}
+                  className="px-3 py-2 text-left font-semibold"
+                >
+                  <StudentNameSortHeaderControls
+                    label="Student"
+                    sort={sort}
+                    className="inline-flex flex-wrap items-center gap-1"
+                    buttonClassName="gap-1 whitespace-nowrap px-1 py-1 text-sm font-semibold"
+                    onSortChange={(nextSort) => updateParams({ sort: nextSort, page: "1" })}
+                  />
                 </th>
                 {leafQuestions.map((q) => {
                   const p = progressByQuestion.get(q.id);

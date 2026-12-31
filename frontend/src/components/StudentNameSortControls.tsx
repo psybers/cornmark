@@ -10,61 +10,80 @@ import {
   type StudentNameSort,
 } from "../lib/studentNameSort";
 
-export function StudentNameSortHeaderButton({
-  label,
-  sort,
-  onClick,
-  className,
+export function ColumnSortArrow({
+  direction,
 }: {
-  label: string;
-  sort: StudentNameSort;
-  onClick: () => void;
-  className?: string;
+  direction: "ascending" | "descending" | "none";
 }) {
-  const format = studentNameFormatLabel(studentNameSortFormat(sort));
-  return (
-    <Button
-      variant="text"
-      size="xs"
-      type="button"
-      aria-label={`${label}, sorted by ${format}, ${studentNameDirectionLabel(sort)}. Activate to sort ${
-        studentNameDirectionLabel(toggleStudentNameSortDirection(sort))
-      }`}
-      className={className}
-      onClick={onClick}
-    >
-      <span>{label}</span>
-      <svg aria-hidden="true" viewBox="0 0 10 6" className="h-1.5 w-2.5 shrink-0 fill-current">
-        {studentNameSortDescending(sort) ? <path d="M0 0h10L5 6Z" /> : <path d="M5 0l5 6H0Z" />}
+  if (direction === "none") {
+    return (
+      <svg aria-hidden="true" viewBox="0 0 10 10" className="h-2.5 w-2.5 shrink-0 fill-current">
+        <path d="M5 0l4 4H1Z" />
+        <path d="M5 10L1 6h8Z" />
       </svg>
-    </Button>
+    );
+  }
+  return (
+    <svg aria-hidden="true" viewBox="0 0 10 6" className="h-1.5 w-2.5 shrink-0 fill-current">
+      {direction === "descending" ? <path d="M0 0h10L5 6Z" /> : <path d="M5 0l5 6H0Z" />}
+    </svg>
   );
 }
 
-export function StudentNameFormatSelect({
+export function StudentNameSortHeaderControls({
+  label,
   sort,
-  onChange,
-  labelClassName = "text-sm",
-  selectClassName = "mt-1 block rounded border border-slate-300 px-2 py-1",
+  onSortChange,
+  className,
+  buttonClassName,
+  active = true,
 }: {
+  label: string;
   sort: StudentNameSort;
-  onChange: (sort: StudentNameSort) => void;
-  labelClassName?: string;
-  selectClassName?: string;
+  onSortChange: (sort: StudentNameSort) => void;
+  className?: string;
+  buttonClassName?: string;
+  active?: boolean;
 }) {
+  const format = studentNameSortFormat(sort);
+  const formatLabel = studentNameFormatLabel(format);
+  const nextFormat: StudentNameFormat = format === "first_last" ? "last_first" : "first_last";
+  const nextFormatLabel = studentNameFormatLabel(nextFormat);
+  const visibleFormatLabel = format === "first_last" ? "First last" : "Last, first";
+  const directionLabel = studentNameDirectionLabel(sort);
+  const directionAction = active ? toggleStudentNameSortDirection(sort) : sort;
+  const directionDescription = active
+    ? `${label}, sorted by ${formatLabel}, ${directionLabel}. Activate to sort ${studentNameDirectionLabel(directionAction)}`
+    : `${label}, not sorted. Activate to sort by ${formatLabel}, ${directionLabel}`;
+  const formatDescription = active
+    ? `Name format: ${formatLabel}. Activate to use ${nextFormatLabel}`
+    : `${label}, not sorted. Activate to sort by ${nextFormatLabel}, ${directionLabel}`;
+
   return (
-    <label className={labelClassName}>
-      <span className="font-medium text-slate-700">Sort names by</span>
-      <select
-        className={selectClassName}
-        value={studentNameSortFormat(sort)}
-        onChange={(e) =>
-          onChange(withStudentNameSortFormat(sort, e.target.value as StudentNameFormat))
-        }
+    <span className={className}>
+      <Button
+        variant="text"
+        size="xs"
+        type="button"
+        aria-label={directionDescription}
+        className={buttonClassName}
+        onClick={() => onSortChange(directionAction)}
       >
-        <option value="first_last">First last</option>
-        <option value="last_first">Last, first</option>
-      </select>
-    </label>
+        <span>{label}</span>
+        <ColumnSortArrow
+          direction={active ? (studentNameSortDescending(sort) ? "descending" : "ascending") : "none"}
+        />
+      </Button>
+      <Button
+        variant="text"
+        size="xs"
+        type="button"
+        aria-label={formatDescription}
+        className={buttonClassName}
+        onClick={() => onSortChange(withStudentNameSortFormat(sort, nextFormat))}
+      >
+        {visibleFormatLabel}
+      </Button>
+    </span>
   );
 }

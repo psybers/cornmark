@@ -232,7 +232,11 @@ describe("QuizGradingPage", () => {
     expect(screen.getByLabelText("Search student")).toHaveValue("1");
 
     await userEvent.clear(screen.getByLabelText("Search student"));
-    await userEvent.selectOptions(screen.getByLabelText("Sort students"), "first_last_desc");
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: "Student, sorted by first last, A–Z. Activate to sort Z–A",
+      }),
+    );
     const rows = screen.getAllByRole("row");
     expect(rows[1]).toHaveTextContent("Learner Two");
     expect(rows[2]).toHaveTextContent("Learner One");
@@ -252,10 +256,23 @@ describe("QuizGradingPage", () => {
     const rowOrder = () => screen.getAllByRole("row").map((row) => row.textContent ?? "");
     const alexIndex = () => rowOrder().findIndex((text) => text.includes("Alex Zulu"));
     const zuluIndex = () => rowOrder().findIndex((text) => text.includes("Zulu Alpha"));
-    expect(screen.getByLabelText("Sort students")).toHaveValue("first_last_asc");
+    expect(screen.queryByLabelText("Sort students")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", {
+        name: "Name format: first last. Activate to use last, first",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: /Student/ })).toHaveAttribute(
+      "aria-sort",
+      "ascending",
+    );
     expect(alexIndex()).toBeLessThan(zuluIndex());
 
-    await userEvent.selectOptions(screen.getByLabelText("Sort students"), "last_first_asc");
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: "Name format: first last. Activate to use last, first",
+      }),
+    );
     const formattedAlexIndex = () =>
       rowOrder().findIndex((text) => text.includes("Zulu, Alex"));
     const formattedZuluIndex = () =>
@@ -263,8 +280,16 @@ describe("QuizGradingPage", () => {
     expect(formattedZuluIndex()).toBeLessThan(formattedAlexIndex());
     expect(screen.queryByText("Alex Zulu")).not.toBeInTheDocument();
 
-    await userEvent.selectOptions(screen.getByLabelText("Sort students"), "last_first_desc");
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: "Student, sorted by last, first, A–Z. Activate to sort Z–A",
+      }),
+    );
     expect(formattedAlexIndex()).toBeLessThan(formattedZuluIndex());
+    expect(screen.getByRole("columnheader", { name: /Student/ })).toHaveAttribute(
+      "aria-sort",
+      "descending",
+    );
 
     await userEvent.type(screen.getByLabelText("Search student"), "Zulu, Alex");
     expect(screen.getByText("Zulu, Alex")).toBeInTheDocument();
