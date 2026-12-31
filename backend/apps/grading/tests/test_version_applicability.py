@@ -17,6 +17,7 @@ from apps.exams import matching
 from apps.exams import services as exam_services
 from apps.exams.models import ExamPacket, PacketStatus
 from apps.grading import services
+from apps.grading.models import GradingClaim
 from apps.jobs.models import JobItem
 from apps.jobs.services import create_job
 from apps.lms.fixtures import EXAM_PDF_3PAGE
@@ -150,7 +151,12 @@ def _confirmed_version_on(
         filename="scan.pdf",
         version=version,
     )
-    job, _j = create_job(kind=exam_services.KIND_BATCH_SPLIT, actor=None, course=course)
+    job, _j = create_job(
+        kind=exam_services.KIND_BATCH_SPLIT,
+        actor=None,
+        course=course,
+        dedup_suffix=str(batch.pk),
+    )
     item = JobItem.objects.get(job=job, key=str(batch.pk))
     exam_services.split_scan_batch(item, job)
     packet = ExamPacket.objects.get(batch=batch, packet_index=0)
@@ -189,6 +195,47 @@ def versioned_setup(
         name="Bea",
     )
     return {"template": template, "version_b": version_b, "sv": sv}
+
+
+def test_claim_release_ignores_versions_where_question_is_not_applicable(
+    versioned_setup: dict[str, Any],
+    course: Course,
+    connection: LmsConnection,
+    leaf_a: Question,
+    leaf_b: Question,
+    instructor: User,
+) -> None:
+    template = versioned_setup["template"]
+    version_a = template.versions.order_by("position", "id").first()
+    assert version_a is not None
+    version_c, _warnings = exam_services.create_version_from_pdf(
+        template=template,
+        actor=instructor,
+        pdf_bytes=EXAM_PDF_3PAGE,
+        copy_mode="index",
+        source_version_id=version_a.pk,
+        marker_texts=["Version C"],
+        applicable_questions=[leaf_b.pk],
+    )
+    sv_b = versioned_setup["sv"]
+    _sv_c = _confirmed_version_on(
+        template=template,
+        version=version_c,
+        course=course,
+        connection=connection,
+        instructor=instructor,
+        name="Cara",
+    )
+    GradingClaim.objects.create(
+        user=instructor,
+        version=sv_b,
+        question=leaf_a,
+        expires_at=timezone.now() + services.GRADING_CLAIM_TTL,
+    )
+
+    services.create_result(version=sv_b, question=leaf_a, actor=instructor)
+
+    assert not GradingClaim.objects.filter(question=leaf_a).exists()
 
 
 def test_save_rejected_for_inapplicable_question(

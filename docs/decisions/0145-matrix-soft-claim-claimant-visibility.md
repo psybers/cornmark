@@ -1,6 +1,6 @@
 # ADR 0145: Matrix soft-claim claimant visibility
 
-- Status: Accepted.
+- Status: Accepted; completion filtering amended by [0147](0147-completed-question-claim-release.md).
 - Source: User request for the grading matrix to show who is actively grading
   a particular question after soft claims were introduced, refined by the
   follow-up request to place the markers on question columns using “currently
@@ -80,3 +80,7 @@ learner submissions.
   assignment leaf questions, independent of the returned matrix page.
 - Result revision conflicts remain the integrity mechanism when graders
   deliberately choose the same cell.
+
+## Amendment note (ADR 0147)
+
+[ADR 0147](0147-completed-question-claim-release.md) narrows the marker population: question columns omit claimant markers once every applicable answer for that question is graded, even if a raced or pre-existing unexpired claim row remains. The staff-only visibility boundary and advisory snapshot semantics are unchanged.

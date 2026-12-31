@@ -1955,8 +1955,8 @@ export function acquireGradingClaim(
   assignmentId: number,
   submissionVersionId: number,
   questionId: number,
-): Promise<GradingClaim> {
-  return apiFetch<GradingClaim>(
+): Promise<GradingClaim | null> {
+  return apiFetch<GradingClaim | null>(
     `/api/v1/courses/${courseId}/assignments/${assignmentId}/grading/claims/`,
     {
       method: "POST",

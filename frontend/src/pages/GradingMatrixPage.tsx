@@ -317,8 +317,9 @@ export function GradingMatrixPage() {
         </p>
         <p className="mt-1 text-xs text-slate-600">
           Next-ungraded skips questions with another grader’s active soft
-          claim. Question columns show who holds an unexpired claim; claims
-          are advisory and never lock direct grading.
+          claim. Question columns show who holds an unexpired claim while
+          applicable ungraded answers remain; claims are advisory and
+          never lock direct grading.
         </p>
       </div>
 

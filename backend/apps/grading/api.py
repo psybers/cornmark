@@ -496,11 +496,14 @@ class GradingClaimSerializer(serializers.Serializer[dict[str, Any]]):
 
 
 class GradingClaimView(APIView):
-    """POST create/renew a five-minute soft grading-work claim."""
+    """POST create/renew a soft claim while applicable ungraded work remains."""
 
     serializer_class = GradingClaimCreateSerializer
 
-    @extend_schema(request=GradingClaimCreateSerializer, responses={200: GradingClaimSerializer})
+    @extend_schema(
+        request=GradingClaimCreateSerializer,
+        responses={200: GradingClaimSerializer, 204: None},
+    )
     def post(self, request: Request, course_id: str, assignment_id: int) -> Response:
         _course, assignment, _membership = _course_assignment(request, course_id, assignment_id)
         serializer = GradingClaimCreateSerializer(data=request.data)
@@ -515,6 +518,8 @@ class GradingClaimView(APIView):
         claim = services.acquire_grading_claim(
             version=version, question=question, actor=cast(User, request.user)
         )
+        if claim is None:
+            return Response(status=status.HTTP_204_NO_CONTENT)
         return Response(
             GradingClaimSerializer(
                 {
@@ -550,7 +555,8 @@ class GradingMatrixView(APIView):
     anonymous-grading display boundaries; ``sort`` chooses one of four
     visible-label orderings: ascending or descending by either the first-last
     or last-first name representation. The response aggregates staff display names
-    with unexpired soft claims by question. Members read; advisory only.
+    with unexpired soft claims by question while applicable ungraded answers
+    remain. Members read; advisory only.
     """
 
     serializer_class = GradingMatrixSerializer
