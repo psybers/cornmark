@@ -981,6 +981,13 @@ MATRIX_SORT_ALIASES = {
 MATRIX_SEARCH_MAX_LENGTH = 100
 
 
+def _displayed_student_name_is_person(submission: Submission) -> bool:
+    """Whether the submission's staff-facing label is a person name."""
+    if submission.enrollment_id is None:
+        return False
+    return submission.enrollment is not None and submission.enrollment.display_name_is_person
+
+
 def _cell_status_map(version_ids: list[int], leaf_ids: list[int]) -> dict[int, dict[int, str]]:
     """version_id -> {question_id: result status} for scored leaves."""
     statuses: dict[int, dict[int, str]] = {}
@@ -1029,6 +1036,8 @@ def _matrix_row(
     gradable_version: SubmissionVersion | None,
     reason: str | None,
     applicable: set[int] | None = None,
+    *,
+    student_name_is_person: bool,
 ) -> dict[str, Any]:
     # Cells reflect the active acknowledged attempt whenever one exists —
     # including preserved results on excluded submissions — while
@@ -1050,6 +1059,7 @@ def _matrix_row(
     return {
         "submission_id": submission.pk,
         "student_name": submission.display_name,
+        "student_name_is_person": student_name_is_person,
         "state": submission.state,
         "attempt": display_version.attempt if display_version else None,
         "version_id": display_version.pk if display_version else None,
@@ -1187,10 +1197,13 @@ def grading_matrix(
     rows: list[dict[str, Any]] = []
     search_folded = search.casefold()
     for submission in submissions:
+        student_name_is_person = _displayed_student_name_is_person(submission)
         if search_folded:
             display_folded = submission.display_name.casefold()
             formatted_folded = display_name_table_label(
-                submission.display_name, name_format
+                submission.display_name,
+                name_format,
+                treat_as_person_name=student_name_is_person,
             ).casefold()
             if search_folded not in display_folded and search_folded not in formatted_folded:
                 continue
@@ -1223,6 +1236,7 @@ def grading_matrix(
                 gradable_version,
                 reason,
                 applicable,
+                student_name_is_person=student_name_is_person,
             )
         )
 
@@ -1841,6 +1855,7 @@ def review_dataset(*, assignment: Assignment) -> dict[str, Any]:
             {
                 "submission_id": submission.pk,
                 "student_name": submission.display_name,
+                "student_name_is_person": _displayed_student_name_is_person(submission),
                 "state": state_label,
                 "scores": {str(qid): per_q.get(qid) for qid in leaf_ids},
                 "total": _q2(adjusted_total) if adjusted_total is not None else None,

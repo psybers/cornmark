@@ -57,15 +57,13 @@ def display_name_sort_key(name: str, name_format: str) -> tuple[str, str]:
     return ordering.casefold(), _clean_name(name).casefold()
 
 
-_NON_PERSON_LABEL_RE = re.compile(r"^(?:Group \d+|Learner #\d+|[A-Z0-9]{4} [A-Z0-9]{4})$")
-
-
-def display_name_table_label(name: str, name_format: str) -> str:
+def display_name_table_label(name: str, name_format: str, *, treat_as_person_name: bool) -> str:
     """Return the staff-table label for one name format.
 
-    Machine-generated group, fallback learner, and anonymous identifiers are
-    labels rather than person names, so last-first display leaves them intact.
+    Machine-generated labels are not identifiable from the name text alone;
+    callers pass ``treat_as_person_name=False`` for group, fallback learner,
+    and anonymous identifiers so those labels are left intact.
     """
-    if name_format == "first_last" or _NON_PERSON_LABEL_RE.fullmatch(_clean_name(name)) is not None:
+    if name_format == "first_last" or not treat_as_person_name:
         return name
     return display_name_ordering_value(name, "last_first")

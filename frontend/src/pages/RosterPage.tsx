@@ -326,7 +326,7 @@ export function RosterPage() {
       if (stateFilter === "inactive" && row.state !== "inactive") return false;
       return matchesRosterQuery([
         row.name,
-        studentNameDisplayValue(row.name, rosterNameFormat),
+        studentNameDisplayValue(row.name, rosterNameFormat, true),
         row.detail,
         row.providerUserId,
         row.sisUserId,
@@ -344,7 +344,7 @@ export function RosterPage() {
       }
       return matchesRosterQuery([
         row.student_name,
-        studentNameDisplayValue(row.student_name, rosterNameFormat),
+        studentNameDisplayValue(row.student_name, rosterNameFormat, true),
         row.provider_user_id,
         row.sis_user_id,
         row.login_id,
@@ -579,7 +579,7 @@ export function RosterPage() {
               {filteredStaffRows.map((s) => (
                 <tr key={s.key} className="border-b border-slate-100">
                   <td className="px-3 py-2">
-                    {studentNameDisplayValue(s.name, rosterNameFormat)}
+                    {studentNameDisplayValue(s.name, rosterNameFormat, true)}
                     {s.detail ? (
                       <span className="ml-2 text-xs text-slate-600">{s.detail}</span>
                     ) : null}
@@ -647,7 +647,7 @@ export function RosterPage() {
                 return (
                   <tr key={r.id} className="border-b border-slate-100 last:border-0">
                     <td className="px-3 py-2">
-                      {studentNameDisplayValue(r.student_name, rosterNameFormat)}
+                      {studentNameDisplayValue(r.student_name, rosterNameFormat, true)}
                       {r.needs_review ? (
                         <span className="ml-2 rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-800">
                           Changed — review

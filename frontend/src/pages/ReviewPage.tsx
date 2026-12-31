@@ -421,7 +421,11 @@ export function ReviewPage() {
     .filter((student) => {
       if (studentStateFilter !== "all" && student.state !== studentStateFilter) return false;
       if (!normalizedStudentQuery) return true;
-      const displayName = studentNameDisplayValue(student.student_name, studentNameFormat);
+      const displayName = studentNameDisplayValue(
+        student.student_name,
+        studentNameFormat,
+        student.student_name_is_person,
+      );
       return (
         student.student_name.toLowerCase().includes(normalizedStudentQuery) ||
         displayName.toLowerCase().includes(normalizedStudentQuery)
@@ -720,7 +724,11 @@ export function ReviewPage() {
                             ? `?question=${s.first_ungraded_question_id}`
                             : ""
                         }`}>
-                        {studentNameDisplayValue(s.student_name, studentNameFormat)}
+                        {studentNameDisplayValue(
+                          s.student_name,
+                          studentNameFormat,
+                          s.student_name_is_person,
+                        )}
                       </InlineRouterLink>
                     </th>
                     <td className="px-3 py-2">

@@ -135,7 +135,7 @@ export function QuizGradingPage() {
     const searched = normalizedQuery
       ? enrollmentFiltered.filter((row) => {
           const rawName = row.student_name || `Learner #${row.enrollment_id}`;
-          const isPersonName = Boolean(row.student_name) && row.student_name !== row.anon_id;
+          const isPersonName = Boolean(row.student_name) && row.student_name_is_person;
           const displayName = studentNameDisplayValue(rawName, nameFormat, isPersonName);
           return (
             rawName.toLowerCase().includes(normalizedQuery) ||
@@ -388,7 +388,7 @@ function MatrixRow({
   nameFormat: StudentNameFormat;
 }) {
   const rawName = row.student_name || `Learner #${row.enrollment_id}`;
-  const isPersonName = Boolean(row.student_name) && row.student_name !== row.anon_id;
+  const isPersonName = Boolean(row.student_name) && row.student_name_is_person;
   const name = studentNameDisplayValue(rawName, nameFormat, isPersonName);
   return (
     <tr className="border-b border-slate-100 last:border-0 align-top">

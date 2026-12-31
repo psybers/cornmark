@@ -89,6 +89,7 @@ const ATTEMPTS = {
       created_at: "2026-01-01T00:00:00Z",
       enrollment_id: 42,
       student_name: "Learner One",
+      student_name_is_person: true,
       anon_id: "AB12CD345",
       responses: [],
       grades: {
@@ -110,6 +111,7 @@ const ATTEMPTS = {
       created_at: "2026-01-01T00:00:00Z",
       enrollment_id: 43,
       student_name: "Learner Two",
+      student_name_is_person: true,
       anon_id: "ZZ99YY888",
       responses: [],
       grades: {},

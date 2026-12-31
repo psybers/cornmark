@@ -634,7 +634,11 @@ function MatrixRowView({
   const hasCells = cellValues.length > 0;
   const rowPct =
     hasCells && applicableCount > 0 ? (gradedCount / applicableCount) * 100 : null;
-  const displayName = studentNameDisplayValue(row.student_name, nameFormat);
+  const displayName = studentNameDisplayValue(
+    row.student_name,
+    nameFormat,
+    row.student_name_is_person,
+  );
 
   return (
     <tr className="border-b border-slate-100 last:border-0 align-top">

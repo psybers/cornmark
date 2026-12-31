@@ -295,6 +295,7 @@ def test_review_csv_uses_real_names_under_anonymous_grading(
     # The staff-facing JSON document stays anonymized.
     assert data["students"][0]["student_name"] == sub.display_name
     assert data["students"][0]["student_name"] != "Zed Real"
+    assert data["students"][0]["student_name_is_person"] is False
     # The CSV is a permanent record: real names, never anon ids.
     rows = list(csv.reader(io.StringIO(services.review_csv(assignment=assignment, dataset=data))))
     assert rows[1][0] == "Zed Real"

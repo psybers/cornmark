@@ -83,19 +83,16 @@ export function studentNameOrderingValue(name: string, format: StudentNameFormat
   return format === "last_first" ? `${family}, ${given}` : `${given} ${family}`;
 }
 
-const NON_PERSON_LABEL_RE = /^(?:Group \d+|Learner #\d+|[A-Z0-9]{4} [A-Z0-9]{4})$/;
-
-/** Visible table label for the selected format, leaving machine-generated labels intact. */
+/**
+ * Visible table label for the selected format. Callers must identify
+ * machine-generated labels explicitly; name shape alone is not authoritative.
+ */
 export function studentNameDisplayValue(
   name: string,
   format: StudentNameFormat,
-  treatAsPersonName = true,
+  treatAsPersonName: boolean,
 ): string {
-  if (
-    format === "first_last" ||
-    !treatAsPersonName ||
-    NON_PERSON_LABEL_RE.test(cleanName(name))
-  ) {
+  if (format === "first_last" || !treatAsPersonName) {
     return name;
   }
   return studentNameOrderingValue(name, "last_first");

@@ -74,6 +74,7 @@ const REVIEW = {
     {
       submission_id: 5,
       student_name: "Amy First",
+      student_name_is_person: true,
       state: "complete",
       scores: { "11": "8.00", "12": "6.00" },
       total: "14.00",
@@ -83,6 +84,7 @@ const REVIEW = {
     {
       submission_id: 6,
       student_name: "Bob Second",
+      student_name_is_person: true,
       state: "complete",
       scores: { "11": "10.00", "12": "2.00" },
       total: "12.00",
@@ -92,6 +94,7 @@ const REVIEW = {
     {
       submission_id: 7,
       student_name: "Cid Third",
+      student_name_is_person: true,
       state: "incomplete",
       scores: { "11": "9.00", "12": null },
       total: null,
@@ -539,6 +542,7 @@ describe("ReviewPage", () => {
     const students = Array.from({ length: 51 }, (_, index) => ({
       submission_id: 100 + index,
       student_name: index === 50 ? "Zed Last" : `Student ${String(index + 1).padStart(2, "0")}`,
+      student_name_is_person: true,
       state: "complete",
       scores: { "11": "8.00", "12": "6.00" },
       total: "14.00",
