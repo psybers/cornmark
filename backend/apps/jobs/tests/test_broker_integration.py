@@ -683,7 +683,7 @@ class TestWorkerRecovery:
         )
         broker.clear_faults()
         broker.worker.restart()
-        # ADR 0147: the original broker trigger was acknowledged on
+        # ADR 0148: the original broker trigger was acknowledged on
         # receipt, so worker-loss recovery is the database/sweeper path.
         assert sweep_dispatch() == 1
         done = _wait_job(job.pk, timeout=180)
@@ -952,7 +952,7 @@ class TestExamJobRecovery:
             heavy.kill()
 
             # Simulate lease expiry for the abandoned claim, then let the
-            # restarted worker reclaim it. ADR 0147: the original broker
+            # restarted worker reclaim it. ADR 0148: the original broker
             # trigger was acknowledged on receipt, so recovery comes from
             # the sweeper's database-backed republication.
             JobItem.objects.filter(job=job).update(

@@ -1,4 +1,4 @@
-"""Celery tasks for application jobs (P02-02, ADR 0017/0147).
+"""Celery tasks for application jobs (P02-02, ADR 0017/0148).
 
 ``run_job`` executes a persisted Job: it acknowledges dispatch, guards
 against duplicate/terminal delivery, then processes JobItems in order —
@@ -327,7 +327,7 @@ def dispatch_job(job_id: int, queue: str = "sync") -> None:
 @shared_task(  # type: ignore[untyped-decorator]
     name="jobs.run_job",
     bind=True,
-    # PostgreSQL owns recovery (ADR 0147); acknowledge the broker trigger
+    # PostgreSQL owns recovery (ADR 0148); acknowledge the broker trigger
     # on receipt rather than after every item in the job has finished.
     acks_late=False,
     reject_on_worker_lost=False,
@@ -346,7 +346,7 @@ def run_job(self: Any, job_id: int) -> None:
 @shared_task(  # type: ignore[untyped-decorator]
     name="jobs.run_job_heavy",
     bind=True,
-    # PostgreSQL owns recovery (ADR 0147); acknowledge the broker trigger
+    # PostgreSQL owns recovery (ADR 0148); acknowledge the broker trigger
     # on receipt rather than after every item in the job has finished.
     acks_late=False,
     reject_on_worker_lost=False,
@@ -361,7 +361,7 @@ def run_job_heavy(self: Any, job_id: int) -> None:
 @shared_task(  # type: ignore[untyped-decorator]
     name="jobs.run_job_runner",
     bind=True,
-    # PostgreSQL owns recovery (ADR 0147); acknowledge the broker trigger
+    # PostgreSQL owns recovery (ADR 0148); acknowledge the broker trigger
     # on receipt rather than after every item in the job has finished.
     acks_late=False,
     reject_on_worker_lost=False,
@@ -413,7 +413,7 @@ def sweep_dispatch() -> int:
         # are older than the lease, the worker either died between items,
         # died before expanding a zero-item job, or died after the final
         # item before marking the job finished. The broker message —
-        # acknowledged on receipt under ADR 0147 — cannot return on its
+        # acknowledged on receipt under ADR 0148 — cannot return on its
         # own, so republish for a worker to resume/finalize.
         latest_item_activity = job_items.aggregate(latest=Max("updated_at"))["latest"]
         activity = max(

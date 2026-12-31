@@ -94,7 +94,7 @@ def _login(client: Client, email: str) -> None:
 
 
 def test_job_wrapper_tasks_acknowledge_trigger_on_receipt() -> None:
-    """ADR 0147: job wrappers are dispatch triggers, not multi-hour broker
+    """ADR 0148: job wrappers are dispatch triggers, not multi-hour broker
     deliveries. PostgreSQL job rows/leases/sweeps own recovery, so the
     broker message must be acknowledged on receipt instead of after all
     items complete."""

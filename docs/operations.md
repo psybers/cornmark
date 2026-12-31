@@ -64,11 +64,11 @@ non-job tasks. The three durable job wrappers (`jobs.run_job`,
 `jobs.run_job_heavy`, `jobs.run_job_runner`) explicitly acknowledge their
 ID-only broker trigger on receipt instead: PostgreSQL `Job`/`JobItem`
 rows, claim leases, in-job retries, and the beat sweeper own recovery
-(ADR 0147), so a multi-item job cannot hit RabbitMQ's whole-delivery
+(ADR 0148), so a multi-item job cannot hit RabbitMQ's whole-delivery
 acknowledgement timeout merely by running for a long time.
 `CELERY_WORKER_PREFETCH_MULTIPLIER=1` still applies. Application-level
 idempotency guards in PostgreSQL prevent duplicate effects
-(ADR 0017/0009/0147). There is no Celery result backend; `Job`/`JobItem`
+(ADR 0017/0009/0148). There is no Celery result backend; `Job`/`JobItem`
 rows in PostgreSQL are authoritative. Job workers must use an
 asynchronous Celery pool — the reference services use the default prefork
 pool — never `--pool=solo`; a solo worker executes on the consumer event
@@ -172,7 +172,7 @@ expand/contract rule as §5 (add columns/tables first, contract later).
 Killed job workers do not rely on broker redelivery: their ID-only
 trigger was acknowledged on receipt, and PostgreSQL-backed item claims,
 in-job retries, and the dispatch sweeper recover the durable work — this
-is the designed recovery path, not data loss (§7, ADR 0147). Ordinary
+is the designed recovery path, not data loss (§7, ADR 0148). Ordinary
 non-job tasks still use the global late-ack/reject-on-lost policy.
 
 Rollback: there is no automatic down-migration. Restore the pre-upgrade
@@ -448,7 +448,7 @@ with the Celery settings this gives at-least-once delivery:
 
 - `CELERY_TASK_DEFAULT_DELIVERY_MODE=persistent` + durable queues:
   messages survive broker restart.
-- Job-wrapper triggers acknowledge on receipt (ADR 0147). A killed job
+- Job-wrapper triggers acknowledge on receipt (ADR 0148). A killed job
   worker's delivery is not broker-requeued; instead the item heartbeat
   stops, the four-minute claim lease expires, and the next in-job retry
   or `jobs.sweep_dispatch` republishes the durable job. The sweeper also
@@ -1289,7 +1289,7 @@ three levels:
   the host, `docker compose up -d`, then apply the stale
   container/workspace sweep above before accepting new runs.
 - **Queue/worker loss:** `runner-worker` job wrappers use the same
-  acknowledge-on-receipt policy as other application jobs (ADR 0147);
+  acknowledge-on-receipt policy as other application jobs (ADR 0148);
   killed in-flight items are not broker-redelivered, but stale claims
   are reclaimed after lease expiry through the beat sweeper
   (`jobs.sweep_dispatch`, 30 s), and `dispatch_pending` republishes

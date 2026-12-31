@@ -118,7 +118,9 @@ class GradingClaim(models.Model):
     the same (version, question) when they navigate there directly;
     ``next_ungraded`` uses active claims by other users to avoid
     assigning the same cell again. A claimant's row is renewed in place
-    and expires quickly when the grading workspace stops heartbeating.
+    and expires quickly when the grading workspace stops heartbeating;
+    claims for a question are discarded once every applicable gradable
+    answer for that question is graded.
     """
 
     user = models.ForeignKey(

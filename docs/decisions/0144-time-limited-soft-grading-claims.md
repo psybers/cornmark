@@ -1,6 +1,6 @@
 # ADR 0144: Time-limited soft grading claims
 
-- Status: Accepted; matrix claimant visibility amended by [0145](0145-matrix-soft-claim-claimant-visibility.md).
+- Status: Accepted; matrix claimant visibility amended by [0145](0145-matrix-soft-claim-claimant-visibility.md); completion release amended by [0147](0147-completed-question-claim-release.md).
 - Source: User-approved staff UX issue 5 remediation: a grader working a
   question should hold a time-limited soft claim, and another grader using
   next-ungraded should be sent to different unclaimed ungraded work.
@@ -93,3 +93,7 @@ coordination among staff.
   advisory wording are amended for this narrow soft-claim mechanism only;
   hard locking, live collaborative editing, WebSockets, and automatic export
   remain deferred.
+
+## Amendment note (ADR 0147)
+
+[ADR 0147](0147-completed-question-claim-release.md) narrows the lease lifecycle: once every applicable answer for a scored leaf question is graded, that question's claims are released rather than retained until expiry, and renewal returns no claim. The five-minute expiry remains the cleanup mechanism for unfinished work after a workspace closes or crashes.
