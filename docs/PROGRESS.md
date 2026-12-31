@@ -2,6 +2,15 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## Column-aligned matrix claim strip (branch `devin/matrix-claim-columns`, 2026-12-31)
+
+- **Task** — user clarification of the preceding matrix-claim presentation change: the grouped outside-table panel was not the intended placement; each soft-claim marker should remain positioned above the question column it describes.
+- **Frontend/accessibility** — active claimants now render in a dedicated alignment row at the top of the matrix, immediately before the normal column-header row and in the same table cell index as the relevant question column. The question-header cells themselves no longer contain claim badges. The alignment row has a visually hidden row header, each badge carries visually hidden question-title context for screen readers, wrapping protection remains for long text, and cells use the repository's standard table density. Matrix explanatory copy and instructor/TA help now describe the per-column placement.
+- **Tests** — matrix coverage verifies that the claim row immediately precedes the header row, the claim cell index matches its question-header cell index, hidden question context is present, the prior grouped region is absent, and neither headers nor student rows contain claim text. The cross-cutting table typography guard passes with the standard cell density.
+- **Verification** — focused frontend `cd frontend && pnpm exec vitest run src/pages/GradingMatrixPage.test.tsx src/table-typography.test.ts --reporter=dot`: **36 passed**. Full frontend `CI=1 pnpm test`: **144 files / 1,613 tests passed**. `pnpm lint`: clean. `pnpm build`: passed with only the pre-existing large-chunk warning. Focused API-mocked accessibility evidence `pnpm exec playwright test e2e/axe-scans.spec.ts --grep "grading matrix" --workers=1`: **2 passed** with only the harness's previously documented suppressed glyph-control incomplete item. Matrix keyboard coverage `pnpm exec playwright test e2e/pdf-viewer-keyboard.spec.ts --grep "matrix" --workers=1`: **2 passed**. `git diff --check`: clean.
+- **Not run / limitations** — backend checks and API drift were not run because this is a frontend-only presentation/help change with no API contract or backend behavior change. Live seeded-browser workflows and screenshot regeneration were not run. An earlier full Vitest run hit the repository's known unrelated single-test focus flake in `ScanBatchesPage`; that file passed when run focused (**23 passed**), and the subsequent full suite passed.
+- **Next task** — commit and push this small frontend follow-up directly.
+
 ## Grading-matrix active-claim summary (branch `devin/matrix-claim-above`, 2026-12-31)
 
 - **Task** — user-requested grading-matrix presentation adjustment: move soft-claim grading notifications out of the sticky question-header row and show them above the table.
