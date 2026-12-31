@@ -19,7 +19,13 @@ import { EmptyState, ErrorState, InlineError, LoadingState } from "../components
 import { STAFF_HELP } from "../lib/helpTargets";
 import { usePageTitle } from "../lib/usePageTitle";
 import { formatAttempts, formatCount } from "../lib/points";
-import { compareStudentNames, parseStudentNameSort } from "../lib/studentNameSort";
+import {
+  compareStudentNames,
+  parseStudentNameSort,
+  studentNameDisplayValue,
+  studentNameSortFormat,
+  type StudentNameFormat,
+} from "../lib/studentNameSort";
 import { ScrollRegion } from "../components/ScrollRegion";
 
 function errorDetail(e: unknown, fallback: string): string {
@@ -125,12 +131,17 @@ export function QuizGradingPage() {
       ? gradingFiltered.filter((row) => row.enrollment_id === enrollmentFilter)
       : gradingFiltered;
     const normalizedQuery = query.trim().toLowerCase();
+    const nameFormat = studentNameSortFormat(sort);
     const searched = normalizedQuery
-      ? enrollmentFiltered.filter((row) =>
-          (row.student_name || `Learner #${row.enrollment_id}`)
-            .toLowerCase()
-            .includes(normalizedQuery),
-        )
+      ? enrollmentFiltered.filter((row) => {
+          const rawName = row.student_name || `Learner #${row.enrollment_id}`;
+          const isPersonName = Boolean(row.student_name) && row.student_name !== row.anon_id;
+          const displayName = studentNameDisplayValue(rawName, nameFormat, isPersonName);
+          return (
+            rawName.toLowerCase().includes(normalizedQuery) ||
+            displayName.toLowerCase().includes(normalizedQuery)
+          );
+        })
       : enrollmentFiltered;
     return [...searched].sort((a, b) => {
       const aName = a.student_name || `Learner #${a.enrollment_id}`;
@@ -345,6 +356,7 @@ export function QuizGradingPage() {
                   questions={leafQuestions}
                   courseId={courseId}
                   quizId={quiz.id}
+                  nameFormat={studentNameSortFormat(sort)}
                 />
               ))}
             </tbody>
@@ -367,13 +379,17 @@ function MatrixRow({
   questions,
   courseId,
   quizId,
+  nameFormat,
 }: {
   row: QuizStaffAttemptView;
   questions: QuizQuestionNode[];
   courseId: string;
   quizId: number;
+  nameFormat: StudentNameFormat;
 }) {
-  const name = row.student_name || `Learner #${row.enrollment_id}`;
+  const rawName = row.student_name || `Learner #${row.enrollment_id}`;
+  const isPersonName = Boolean(row.student_name) && row.student_name !== row.anon_id;
+  const name = studentNameDisplayValue(rawName, nameFormat, isPersonName);
   return (
     <tr className="border-b border-slate-100 last:border-0 align-top">
       <th scope="row" className="px-3 py-2 text-left font-normal">

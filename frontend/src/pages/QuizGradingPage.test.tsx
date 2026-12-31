@@ -254,10 +254,19 @@ describe("QuizGradingPage", () => {
     expect(alexIndex()).toBeLessThan(zuluIndex());
 
     await userEvent.selectOptions(screen.getByLabelText("Sort students"), "last_first_asc");
-    expect(zuluIndex()).toBeLessThan(alexIndex());
+    const formattedAlexIndex = () =>
+      rowOrder().findIndex((text) => text.includes("Zulu, Alex"));
+    const formattedZuluIndex = () =>
+      rowOrder().findIndex((text) => text.includes("Alpha, Zulu"));
+    expect(formattedZuluIndex()).toBeLessThan(formattedAlexIndex());
+    expect(screen.queryByText("Alex Zulu")).not.toBeInTheDocument();
 
     await userEvent.selectOptions(screen.getByLabelText("Sort students"), "last_first_desc");
-    expect(alexIndex()).toBeLessThan(zuluIndex());
+    expect(formattedAlexIndex()).toBeLessThan(formattedZuluIndex());
+
+    await userEvent.type(screen.getByLabelText("Search student"), "Zulu, Alex");
+    expect(screen.getByText("Zulu, Alex")).toBeInTheDocument();
+    expect(screen.queryByText("Alpha, Zulu")).not.toBeInTheDocument();
   });
 
   it("shows the empty state when there are no leaf questions", async () => {

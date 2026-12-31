@@ -515,13 +515,24 @@ describe("ReviewPage", () => {
     fireEvent.change(screen.getByLabelText("Sort"), {
       target: { value: "last_first_asc" },
     });
-    expect(zuluIndex()).toBeLessThan(alexIndex());
+    const formattedAlexIndex = () =>
+      rowOrder().findIndex((text) => text.includes("Zulu, Alex"));
+    const formattedZuluIndex = () =>
+      rowOrder().findIndex((text) => text.includes("Alpha, Zulu"));
+    expect(formattedZuluIndex()).toBeLessThan(formattedAlexIndex());
+    expect(within(totals).queryByText("Alex Zulu")).not.toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText("Sort"), {
       target: { value: "last_first_desc" },
     });
-    expect(alexIndex()).toBeLessThan(zuluIndex());
+    expect(formattedAlexIndex()).toBeLessThan(formattedZuluIndex());
     expect(screen.getByRole("option", { name: "Total high to low" })).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Search student"), {
+      target: { value: "Zulu, Alex" },
+    });
+    expect(within(totals).getByText("Zulu, Alex")).toBeInTheDocument();
+    expect(within(totals).queryByText("Alpha, Zulu")).not.toBeInTheDocument();
   });
 
   it("paginates student totals", async () => {

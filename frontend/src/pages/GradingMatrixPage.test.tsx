@@ -673,6 +673,11 @@ describe("GradingMatrixPage", () => {
         name: "Student, sorted by last, first, A–Z. Activate to sort Z–A",
       }),
     ).toBeInTheDocument();
+    expect(await screen.findByText("First, Amy")).toBeInTheDocument();
+    expect(screen.queryByText("Amy First")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Grade First, Amy, Part B — currently Ungraded" }),
+    ).toBeInTheDocument();
 
     await userEvent.click(
       screen.getByRole("button", {
@@ -722,6 +727,8 @@ describe("GradingMatrixPage", () => {
         name: "Student, sorted by first last, A–Z. Activate to sort Z–A",
       }),
     ).toBeInTheDocument();
+    expect(await screen.findByText("Amy First")).toBeInTheDocument();
+    expect(screen.queryByText("First, Amy")).not.toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: /Student/ })).toHaveAttribute(
       "aria-sort",
       "ascending",

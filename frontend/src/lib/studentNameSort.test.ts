@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   compareStudentNames,
   parseStudentNameSort,
+  studentNameDisplayValue,
   studentNameOrderingValue,
   toggleStudentNameSortDirection,
   withStudentNameSortFormat,
@@ -46,6 +47,17 @@ describe("studentNameSort", () => {
       "Zulu Alpha",
       "Charlie Alpha",
     ]);
+  });
+
+  it("formats table display names without rewriting machine-generated labels", () => {
+    expect(studentNameDisplayValue("Charlie Alpha", "first_last")).toBe("Charlie Alpha");
+    expect(studentNameDisplayValue("Charlie Alpha", "last_first")).toBe("Alpha, Charlie");
+    expect(studentNameDisplayValue("Beta, Delta", "last_first")).toBe("Beta, Delta");
+    expect(studentNameDisplayValue("Mononym", "last_first")).toBe("Mononym");
+    expect(studentNameDisplayValue("Group 12", "last_first")).toBe("Group 12");
+    expect(studentNameDisplayValue("Learner #42", "last_first")).toBe("Learner #42");
+    expect(studentNameDisplayValue("AB12 CD34", "last_first")).toBe("AB12 CD34");
+    expect(studentNameDisplayValue("ab12 cd34", "last_first", false)).toBe("ab12 cd34");
   });
 
   it("parses legacy directions, toggles direction, and preserves direction across formats", () => {

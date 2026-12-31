@@ -245,6 +245,12 @@ def test_matrix_search_matches_visible_labels_across_pages(
     assert [r["student_name"] for r in body["results"]] == ["Beta Target"]
     assert body["summary"]["eligible"] == 3
 
+    formatted = client.get(
+        _url(course, assignment), {"search": "Target, Beta", "sort": "last_first_asc"}
+    ).json()
+    assert formatted["count"] == 1
+    assert [r["student_name"] for r in formatted["results"]] == ["Beta Target"]
+
     empty = client.get(f"{_url(course, assignment)}?search=not-present").json()
     assert empty["count"] == 0
     assert empty["results"] == []
@@ -270,6 +276,13 @@ def test_matrix_search_respects_anonymous_visible_labels(
     anonymous = client.get(f"{_url(course, assignment)}?search={anon_id.lower()}").json()
     assert anonymous["count"] == 1
     assert anonymous["results"][0]["student_name"] == anon_id
+
+    anon_parts = anon_id.split(" ", 1)
+    reordered = client.get(
+        _url(course, assignment),
+        {"search": f"{anon_parts[1]}, {anon_parts[0]}", "sort": "last_first_asc"},
+    ).json()
+    assert reordered["count"] == 0
 
 
 def test_matrix_student_sort_direction(

@@ -29,7 +29,7 @@ from apps.assignments.models import OutlinePublication, Question, RubricEntry
 from apps.assignments.services import leaf_questions_in_outline_order
 from apps.courses import regrade_windows
 from apps.courses.models import CourseMember
-from apps.courses.name_sorting import display_name_sort_key
+from apps.courses.name_sorting import display_name_sort_key, display_name_table_label
 from apps.exams import services as exam_services
 from apps.grading.models import (
     ExamGradeRelease,
@@ -1187,8 +1187,13 @@ def grading_matrix(
     rows: list[dict[str, Any]] = []
     search_folded = search.casefold()
     for submission in submissions:
-        if search_folded and search_folded not in submission.display_name.casefold():
-            continue
+        if search_folded:
+            display_folded = submission.display_name.casefold()
+            formatted_folded = display_name_table_label(
+                submission.display_name, name_format
+            ).casefold()
+            if search_folded not in display_folded and search_folded not in formatted_folded:
+                continue
         if not _state_match(submission):
             continue
         gradable_version, reason, display_version = info[submission.pk]
