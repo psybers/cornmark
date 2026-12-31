@@ -47647,6 +47647,10 @@
                         "type": "integer",
                         "readOnly": true
                     },
+                    "applicable": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
                     "first_grader_emails": {
                         "type": "array",
                         "items": {
@@ -47663,6 +47667,7 @@
                     }
                 },
                 "required": [
+                    "applicable",
                     "draft",
                     "first_grader_emails",
                     "graded",

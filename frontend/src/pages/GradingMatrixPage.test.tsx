@@ -122,6 +122,7 @@ const PROGRESS = {
       title: "Part A",
       draft: 1,
       graded: 2,
+      applicable: 4,
       first_grader_emails: [],
       last_grader_emails: [],
     },
@@ -130,6 +131,7 @@ const PROGRESS = {
       title: "Part B",
       draft: 0,
       graded: 1,
+      applicable: 4,
       first_grader_emails: [],
       last_grader_emails: [],
     },
@@ -578,6 +580,38 @@ describe("GradingMatrixPage", () => {
     expect(grouping).not.toHaveClass("underline");
     expect(grouping.parentElement).toBe(grade.parentElement);
     expect(grouping.parentElement).toHaveClass("flex", "flex-nowrap");
+  });
+
+  it("hides grade and grouping actions only for fully graded questions", async () => {
+    stubApi({
+      progress: {
+        ...PROGRESS,
+        per_question: [
+          { ...PROGRESS.per_question[0], graded: 2, applicable: 2 },
+          PROGRESS.per_question[1],
+        ],
+      },
+    });
+    renderApp();
+    await screen.findByText("Amy First");
+
+    expect(
+      screen.queryByRole("button", { name: "Grade next ungraded for Part A" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Grouping for Part A" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Grade next ungraded for Part B" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Grouping for Part B" }),
+    ).toBeInTheDocument();
+    const partAProgress = screen.getByRole("progressbar", {
+      name: "Part A graded progress",
+    });
+    expect(partAProgress).toHaveAttribute("aria-valuenow", "100");
+    expect(partAProgress).toHaveAttribute("title", "2/2 submissions graded");
   });
 
   it("shows a per-question graded-progress bar in each column header", async () => {

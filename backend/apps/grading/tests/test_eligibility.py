@@ -397,6 +397,7 @@ def test_api_progress_and_mutations(
     assert progress.status_code == 200
     body = progress.json()
     assert body["eligible_version_count"] == 1
+    assert body["per_question"][0]["applicable"] == 1
     assert body["submissions"]["pending_replacement"] == 1
 
     ack = _json(

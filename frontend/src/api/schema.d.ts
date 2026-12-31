@@ -6804,6 +6804,7 @@ export interface components {
             readonly title: string;
             readonly draft: number;
             readonly graded: number;
+            readonly applicable: number;
             readonly first_grader_emails: string[];
             readonly last_grader_emails: string[];
         };

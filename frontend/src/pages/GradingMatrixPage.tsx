@@ -393,7 +393,6 @@ export function GradingMatrixPage() {
   const progressByQuestion = new Map(
     progress?.per_question.map((q) => [q.question_id, q]) ?? [],
   );
-  const eligibleCount = progress?.eligible_version_count ?? 0;
 
   return (
     <div className="space-y-4">
@@ -589,10 +588,13 @@ export function GradingMatrixPage() {
                 {matrix.questions.map((q) => {
                   const claimantNames = matrix.active_claimant_names[String(q.id)] ?? [];
                   const pq = progressByQuestion.get(q.id);
+                  const applicableCount = pq?.applicable ?? 0;
                   const pct =
-                    pq && eligibleCount > 0
-                      ? (pq.graded / eligibleCount) * 100
+                    pq && applicableCount > 0
+                      ? (pq.graded / applicableCount) * 100
                       : null;
+                  const fullyGraded =
+                    pq !== undefined && applicableCount > 0 && pq.graded >= applicableCount;
                   return (
                     <th
                       key={q.id}
@@ -632,26 +634,28 @@ export function GradingMatrixPage() {
                           ))}
                         </span>
                       ) : null}
-                      <span className="mt-1 flex flex-nowrap items-center gap-1">
-                        <Button
-                          variant="text"
-                          size="xs"
-                          aria-label={`Grade next ungraded for ${q.title}`}
-                          onClick={() => void goNextUngraded(q.id)}
-                          className="whitespace-nowrap"
-                        >
-                          Grade
-                        </Button>
-                        {matrix.supports_answer_groups ? (
-                          <Link
-                            to={`${sharedGradingPath(courseId ?? "", aid, routeKind, "answer-groups")}?question=${q.id}`}
-                            aria-label={`Grouping for ${q.title}`}
-                            className="inline-flex min-h-6 min-w-6 items-center justify-center whitespace-nowrap rounded px-2 py-0.5 text-xs font-medium text-sky-700 hover:bg-sky-100 focus-visible:outline-2 focus-visible:outline-sky-600"
+                      {fullyGraded ? null : (
+                        <span className="mt-1 flex flex-nowrap items-center gap-1">
+                          <Button
+                            variant="text"
+                            size="xs"
+                            aria-label={`Grade next ungraded for ${q.title}`}
+                            onClick={() => void goNextUngraded(q.id)}
+                            className="whitespace-nowrap"
                           >
-                            Grouping
-                          </Link>
-                        ) : null}
-                      </span>
+                            Grade
+                          </Button>
+                          {matrix.supports_answer_groups ? (
+                            <Link
+                              to={`${sharedGradingPath(courseId ?? "", aid, routeKind, "answer-groups")}?question=${q.id}`}
+                              aria-label={`Grouping for ${q.title}`}
+                              className="inline-flex min-h-6 min-w-6 items-center justify-center whitespace-nowrap rounded px-2 py-0.5 text-xs font-medium text-sky-700 hover:bg-sky-100 focus-visible:outline-2 focus-visible:outline-sky-600"
+                            >
+                              Grouping
+                            </Link>
+                          ) : null}
+                        </span>
+                      )}
                       <span className="mt-1 flex items-center gap-1">
                         <span
                           role="progressbar"
@@ -663,7 +667,7 @@ export function GradingMatrixPage() {
                           }
                           title={
                             pq
-                              ? `${pq.graded}/${eligibleCount} submissions graded`
+                              ? `${pq.graded}/${applicableCount} submissions graded`
                               : "Progress unavailable"
                           }
                           className="block h-1.5 min-w-8 flex-1 overflow-hidden rounded bg-slate-200"
@@ -674,7 +678,7 @@ export function GradingMatrixPage() {
                           />
                         </span>
                         <span className="text-[10px] font-normal tabular-nums text-slate-600">
-                          {pq ? `${pq.graded}/${eligibleCount}` : "—"}
+                          {pq ? `${pq.graded}/${applicableCount}` : "—"}
                         </span>
                       </span>
                     </th>

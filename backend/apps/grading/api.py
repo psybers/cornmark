@@ -343,6 +343,7 @@ class GradingProgressQuestionSerializer(serializers.Serializer[dict[str, Any]]):
     title = serializers.CharField(read_only=True)
     draft = serializers.IntegerField(read_only=True)
     graded = serializers.IntegerField(read_only=True)
+    applicable = serializers.IntegerField(read_only=True)
     first_grader_emails = serializers.ListField(child=serializers.CharField(), read_only=True)
     last_grader_emails = serializers.ListField(child=serializers.CharField(), read_only=True)
 
