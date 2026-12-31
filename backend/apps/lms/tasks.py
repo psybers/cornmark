@@ -13,8 +13,9 @@ def extract_page_texts_task(file_id: int) -> str:
 
     Thin wrapper over ``apps.lms.page_text.extract_and_store`` — the
     service owns idempotency so redelivered or duplicated deliveries are
-    safe. Routed to the heavy queue: OCR is CPU-bound and must not
-    starve routine sync work.
+    safe. Routed to the dedicated extract queue: OCR is CPU-bound and
+    ordinary late-acked work is process-separated from durable job
+    triggers (ADR 0148).
     """
     from apps.lms.page_text import extract_and_store
 
