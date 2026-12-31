@@ -11,6 +11,15 @@ Tracks implementation state per PLAN.md phases and GitHub issues. Commands below
 - **Not run / limitations** — backend checks and API drift were not run because this is a frontend-only presentation/help change with no API contract or backend behavior change. Live seeded-browser workflows and screenshot regeneration were not run. An earlier full Vitest run hit the repository's known unrelated single-test focus flake in `ScanBatchesPage`; that file passed when run focused (**23 passed**), and the subsequent full suite passed.
 - **Next task** — commit and push this small frontend follow-up directly.
 
+## Grading-matrix header bottom alignment (branch `matrix-header-align-bottom`, 2026-12-31)
+
+- **Task** — user-requested grading-matrix presentation adjustment: header-row content (Student, Status, and question headers) vertically aligns to the bottom of the header cells.
+- **Frontend** — the three sticky matrix column headers now use `align-bottom`, so shorter header content (Student, Status) sits flush with the bottom border rather than floating at the top beside taller question headers. Sticky positioning, sorting controls, keyboard model, and accessible names are unchanged.
+- **Tests** — matrix coverage now pins `align-bottom` on the Student, Status, and question column headers alongside the existing sticky-position assertions.
+- **Verification** — focused frontend `cd frontend && pnpm exec vitest run src/pages/GradingMatrixPage.test.tsx --reporter=dot`: **34 passed**. `pnpm lint`: clean. `pnpm typecheck`: clean.
+- **Not run / limitations** — full frontend suite, backend checks, API drift, live browser workflows, and screenshot regeneration were not run because this is a frontend-only presentation change with no API contract or interaction change; CI on the direct main push remains the broader gate.
+- **Next task** — commit and push this small frontend change directly.
+
 ## Grading-matrix active-claim summary (branch `devin/matrix-claim-above`, 2026-12-31)
 
 - **Task** — user-requested grading-matrix presentation adjustment: move soft-claim grading notifications out of the sticky question-header row and show them above the table.
