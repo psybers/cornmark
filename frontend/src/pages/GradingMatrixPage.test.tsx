@@ -745,18 +745,21 @@ describe("GradingMatrixPage", () => {
       "top-0",
       "z-30",
       "bg-slate-50",
+      "align-bottom",
     );
     expect(screen.getByRole("columnheader", { name: "Status" })).toHaveClass(
       "sticky",
       "top-0",
       "z-20",
       "bg-slate-50",
+      "align-bottom",
     );
     expect(document.getElementById("matrix-question-11")).toHaveClass(
       "sticky",
       "top-0",
       "z-20",
       "bg-slate-50",
+      "align-bottom",
     );
     const studentHeader = screen.getByRole("columnheader", { name: /Student/ });
     expect(studentHeader.firstElementChild).toHaveClass("flex-nowrap");
