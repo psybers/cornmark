@@ -13,6 +13,24 @@ export function formatScoreOutOf(score: string | number, maxPoints: string | num
   return maxPoints === null ? String(score) : `${score} / ${formatPoints(maxPoints)}`;
 }
 
+/** Compact decimal text for dense matrix cells: trailing fractional zeros are omitted. */
+export function formatCompactPointValue(points: string | number): string {
+  return String(points)
+    .replace(/(\.\d*?)0+$/, "$1")
+    .replace(/\.$/, "");
+}
+
+/** Dense score as `earned/available`, compacting trailing fractional zeros. */
+export function formatCompactScoreOutOf(
+  score: string | number,
+  maxPoints: string | number | null,
+): string {
+  const formattedScore = formatCompactPointValue(score);
+  return maxPoints === null
+    ? formattedScore
+    : `${formattedScore}/${formatCompactPointValue(maxPoints)}`;
+}
+
 /** Count noun with correct singular/plural inflection. */
 export function formatCount(count: number, singular: string, plural = `${singular}s`): string {
   return `${count} ${count === 1 ? singular : plural}`;

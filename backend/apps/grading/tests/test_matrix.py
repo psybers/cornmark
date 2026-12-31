@@ -117,11 +117,11 @@ def _submission(
 
 
 def _result(
-    version: SubmissionVersion, question: Question, actor: User, status: str
+    version: SubmissionVersion, question: Question, actor: User, status: str, **kwargs: Any
 ) -> GradingResult:
     # The service always persists ``graded``; tests exercising draft cells
     # downgrade the row directly to cover legacy/migrated data.
-    result = services.create_result(version=version, question=question, actor=actor)
+    result = services.create_result(version=version, question=question, actor=actor, **kwargs)
     if status != GradingResult.Status.GRADED:
         GradingResult.objects.filter(pk=result.pk).update(status=status, graded_at=None)
         result.refresh_from_db()
@@ -157,7 +157,14 @@ def test_matrix_rows_cells_and_order(
     _submission(assignment, course, instructor, name="Zed Last")
     _amy, v_amy = _submission(assignment, course, instructor, name="Amy First")
     _mid, v_mid = _submission(assignment, course, instructor, name="Mid One")
-    _result(v_amy, leaf_a, instructor, GradingResult.Status.GRADED)
+    _result(
+        v_amy,
+        leaf_a,
+        instructor,
+        GradingResult.Status.GRADED,
+        selected_item_ids=[leaf_a.rubric_entries.get().pk],
+        adjustment="0.25",
+    )
     _result(v_mid, leaf_a, instructor, GradingResult.Status.DRAFT)
 
     resp = client.get(_url(course, assignment))
@@ -172,9 +179,12 @@ def test_matrix_rows_cells_and_order(
     amy, mid, zed = rows
     assert amy["cells"][str(leaf_a.pk)] == "graded"
     assert amy["cells"][str(leaf_b.pk)] == "ungraded"
+    assert amy["cell_scores"] == {str(leaf_a.pk): "5.25"}
     assert amy["first_ungraded_question_id"] == leaf_b.pk
     assert mid["cells"][str(leaf_a.pk)] == "draft"
+    assert mid["cell_scores"] == {}
     assert zed["cells"] == {str(leaf_a.pk): "ungraded", str(leaf_b.pk): "ungraded"}
+    assert zed["cell_scores"] == {}
     assert all(r["gradable"] for r in rows)
     assert body["summary"]["eligible"] == 3
     assert body["results"][0]["student_name_is_person"] is True
@@ -454,8 +464,9 @@ def test_matrix_ineligible_states(
     assert rows["Missing"]["cells"] == {}
     assert rows["Excluded"]["gradable"] is False
     assert rows["Excluded"]["ungradable_reason"] == "excluded"
-    # Preserved results still show as historical cells.
+    # Preserved results still show as historical cells and scores.
     assert rows["Excluded"]["cells"][str(leaf_a.pk)] == "graded"
+    assert rows["Excluded"]["cell_scores"][str(leaf_a.pk)] == "0.00"
     assert rows["Failed"]["import_error"] == "download failed"
     assert rows["Failed"]["gradable"] is True
     assert rows["Pending"]["gradable"] is False

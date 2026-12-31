@@ -1030,18 +1030,45 @@ def _displayed_student_name_is_person(submission: Submission) -> bool:
     return submission.enrollment is not None and submission.enrollment.display_name_is_person
 
 
-def _cell_status_map(version_ids: list[int], leaf_ids: list[int]) -> dict[int, dict[int, str]]:
-    """version_id -> {question_id: result status} for scored leaves."""
-    statuses: dict[int, dict[int, str]] = {}
+def _cell_result_map(
+    version_ids: list[int], leaf_ids: list[int]
+) -> dict[int, dict[int, tuple[str, Decimal]]]:
+    """version_id -> {question_id: (result status, score)} for scored leaves."""
+    results: dict[int, dict[int, tuple[str, Decimal]]] = {}
     if not version_ids or not leaf_ids:
-        return statuses
-    for version_id, question_id, result_status in (
+        return results
+    for version_id, question_id, result_status, score in (
         GradingResult.objects.filter(version_id__in=version_ids, question_id__in=leaf_ids)
         .order_by("version_id", "question_id")
-        .values_list("version_id", "question_id", "status")
+        .values_list("version_id", "question_id", "status", "score")
     ):
-        statuses.setdefault(version_id, {})[question_id] = result_status
-    return statuses
+        results.setdefault(version_id, {})[question_id] = (result_status, score)
+    return results
+
+
+def _matrix_cells(
+    leaf_ids: list[int],
+    result_map: dict[int, dict[int, tuple[str, Decimal]]],
+    display_version: SubmissionVersion | None,
+    applicable: set[int] | None,
+) -> tuple[dict[str, str], dict[str, str]]:
+    """Status cells plus graded-result scores for one matrix row."""
+    cells: dict[str, str] = {}
+    scores: dict[str, str] = {}
+    if display_version is None:
+        return cells, scores
+    per_question = result_map.get(display_version.pk, {})
+    for qid in leaf_ids:
+        key = str(qid)
+        if applicable is not None and qid not in applicable:
+            cells[key] = "n/a"
+            continue
+        result = per_question.get(qid)
+        cell = result[0] if result is not None else "ungraded"
+        cells[key] = cell
+        if result is not None and cell == GradingResult.Status.GRADED:
+            scores[key] = _q2(result[1])
+    return cells, scores
 
 
 def _gradable_info(
@@ -1073,7 +1100,7 @@ def _gradable_info(
 def _matrix_row(
     submission: Submission,
     leaf_ids: list[int],
-    status_map: dict[int, dict[int, str]],
+    result_map: dict[int, dict[int, tuple[str, Decimal]]],
     display_version: SubmissionVersion | None,
     gradable_version: SubmissionVersion | None,
     reason: str | None,
@@ -1086,17 +1113,12 @@ def _matrix_row(
     # ``gradable`` marks whether new saves are accepted right now.
     # Questions absent from the student's exam version render ``n/a``
     # and never count toward completeness (ADR 0058).
-    cells: dict[str, str] = {}
+    cells, cell_scores = _matrix_cells(leaf_ids, result_map, display_version, applicable)
     first_ungraded: int | None = None
     if display_version is not None:
-        per_question = status_map.get(display_version.pk, {})
         for qid in leaf_ids:
-            if applicable is not None and qid not in applicable:
-                cells[str(qid)] = "n/a"
-                continue
-            cell = per_question.get(qid, "ungraded")
-            cells[str(qid)] = cell
-            if first_ungraded is None and cell != GradingResult.Status.GRADED:
+            cell = cells.get(str(qid))
+            if first_ungraded is None and cell != GradingResult.Status.GRADED and cell != "n/a":
                 first_ungraded = qid
     return {
         "submission_id": submission.pk,
@@ -1114,6 +1136,7 @@ def _matrix_row(
         "excluded_at": submission.excluded_at,
         "first_ungraded_question_id": first_ungraded,
         "cells": cells,
+        "cell_scores": cell_scores,
     }
 
 
@@ -1153,7 +1176,9 @@ def grading_matrix(
 
     Rows are submissions in the selected visible-name order (then id); each
     row's ``cells`` maps scored-leaf question ids to ``graded`` /
-    ``draft`` / ``ungraded`` for the active acknowledged attempt. Top-level
+    ``draft`` / ``ungraded`` for the active acknowledged attempt, while
+    ``cell_scores`` carries decimal-string scores for graded result cells.
+    Top-level
     ``active_claimant_names`` maps those ids to the display names of staff
     holding unexpired soft claims on currently gradable versions, omitting
     questions whose applicable answers are all graded.
@@ -1220,7 +1245,7 @@ def grading_matrix(
         if gradable_version is not None:
             counts["eligible"] += 1
 
-    status_map = _cell_status_map([v.pk for _g, _r, v in info.values() if v is not None], leaf_ids)
+    result_map = _cell_result_map([v.pk for _g, _r, v in info.values() if v is not None], leaf_ids)
 
     def _state_match(submission: Submission) -> bool:
         if state == "all":
@@ -1257,15 +1282,7 @@ def grading_matrix(
         applicable_ids = (
             leaf_ids if applicable is None else [qid for qid in leaf_ids if qid in applicable]
         )
-        per_question = status_map.get(display_version.pk, {}) if display_version else {}
-        cells = {
-            str(qid): (
-                "n/a"
-                if applicable is not None and qid not in applicable
-                else per_question.get(qid, "ungraded")
-            )
-            for qid in leaf_ids
-        }
+        cells, _cell_scores = _matrix_cells(leaf_ids, result_map, display_version, applicable)
         if not _matches_result_filter(
             cells, applicable_ids, gradable_version is not None, result_status
         ):
@@ -1274,7 +1291,7 @@ def grading_matrix(
             _matrix_row(
                 submission,
                 leaf_ids,
-                status_map,
+                result_map,
                 display_version,
                 gradable_version,
                 reason,
@@ -1297,11 +1314,12 @@ def grading_matrix(
         if gradable_version is None:
             continue
         applicable = _exam_version_applicable_ids(gradable_version)
-        version_status = status_map.get(gradable_version.pk, {})
+        version_results = result_map.get(gradable_version.pk, {})
         for qid in leaf_ids:
             if applicable is not None and qid not in applicable:
                 continue
-            if version_status.get(qid) != GradingResult.Status.GRADED:
+            cell_result = version_results.get(qid)
+            if cell_result is None or cell_result[0] != GradingResult.Status.GRADED:
                 unfinished_question_ids.add(qid)
     claimants: dict[int, dict[int, str]] = {}
     if gradable_version_ids and unfinished_question_ids:
