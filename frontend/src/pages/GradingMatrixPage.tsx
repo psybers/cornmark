@@ -760,6 +760,11 @@ function MatrixRowView({
         const tint = isNA ? "text-slate-600" : (CELL_TINTS[cell ?? ""] ?? "");
         const statusLabel = CELL_LABELS[cell ?? "ungraded"] ?? cell;
         const scoreText = cellScoreText(cell, row.cell_scores[String(q.id)], q.points);
+        const scorePrefix = scoreText ? (
+          <span className="mr-1 whitespace-nowrap text-xs font-semibold text-slate-800">
+            {scoreText.visible}
+          </span>
+        ) : null;
         return (
           <td key={q.id} className="px-3 py-2 align-middle">
             {notApplicable ? (
@@ -770,38 +775,26 @@ function MatrixRowView({
                 N/A
               </span>
             ) : linked ? (
-              <span
-                className={`inline-block rounded px-2 py-0.5 text-xs font-medium ${tint || "text-sky-800"}`}
-              >
-                {scoreText ? (
-                  <>
-                    <span className="whitespace-nowrap font-semibold">{scoreText.visible}</span>
-                    {" "}
-                  </>
-                ) : null}
+              <>
+                {scorePrefix}
                 <Link
                   to={gradingHref(courseId, aid, routeKind, row, q.id)}
                   aria-label={`Grade ${displayName}, ${q.title} — currently ${statusLabel}${scoreText ? `, ${scoreText.accessible}` : ""}`}
-                  className="underline underline-offset-2"
+                  className={`inline-block rounded px-2 py-0.5 text-xs font-medium underline underline-offset-2 ${tint || "text-sky-800"}`}
                   data-cell-status={cell}
                 >
                   {statusLabel}
                 </Link>
-              </span>
+              </>
             ) : (
               <>
+                {scorePrefix}
                 <span
                   className={`inline-block rounded px-2 py-0.5 text-xs font-medium ${tint || "text-slate-600"}`}
                   data-cell-status={cell}
                   title="Historical result — this submission is not gradable"
                 >
-                  {scoreText ? (
-                    <>
-                      <span className="whitespace-nowrap font-semibold">{scoreText.visible}</span>
-                      {" "}
-                    </>
-                  ) : null}
-                  <span>{statusLabel}</span>
+                  {statusLabel}
                 </span>
                 <div className="mt-0.5 text-[10px] text-slate-600">
                   historical — not gradable

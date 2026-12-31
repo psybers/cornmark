@@ -2,6 +2,15 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## Matrix score text outside status badges (branch `rd/matrix-score-outside-badge`, 2026-12-31)
+
+- **Task** — user clarification of the matrix-score follow-up: the compact score must be outside the colored status badge itself, rendering as `5/10 <badge with link>` rather than merely being unlinked inside the badge.
+- **Frontend** — linked matrix cells now render plain neutral score text followed by a separate status-colored badge/link containing only `Graded`, `Ungraded`, or `Draft`. Historical non-gradable cells use the same score-then-badge reading order, with their badges remaining noninteractive. Link accessible names are unchanged: they still expose student, question, status, and expanded score/no-score context.
+- **Tests** — matrix coverage now pins exact link/badge text, DOM order, absence of score text inside linked badges, neutral non-badge score styling, and the same outside-badge structure for preserved historical scores.
+- **Verification** — focused frontend `cd frontend && pnpm vitest run src/pages/GradingMatrixPage.test.tsx`: **30 passed**. Full frontend `pnpm test`: **144 files / 1,609 tests passed**. `pnpm typecheck`: clean; `pnpm lint`: clean; `pnpm build`: passed with only the pre-existing large-chunk warning. Focused browser accessibility evidence `pnpm exec playwright test e2e/axe-scans.spec.ts --grep "grading matrix" --workers=1`: **2 passed** with only the harness's previously documented suppressed incomplete item. `git diff --check`: clean.
+- **Not run / limitations** — backend tests and API drift were not run because this is a frontend-only markup/test/docs change with no API contract or backend behavior change. Live seeded-browser workflows and screenshot regeneration were not run.
+- **Next task** — commit and push this small frontend change directly.
+
 ## Matrix score text outside grading links (branch `rd/matrix-score-outside-link`, 2026-12-31)
 
 - **Task** — user-requested follow-up to the merged matrix-score display: keep the compact `x/y` score visible before the grading action, but do not make that score part of the clickable link.

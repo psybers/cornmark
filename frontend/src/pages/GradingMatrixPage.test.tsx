@@ -341,15 +341,21 @@ describe("GradingMatrixPage", () => {
     });
     const gradedScore = within(amyRow).getByText("5/10");
     expect(gradedScore.nextElementSibling).toBe(gradedLink);
+    expect(gradedScore).not.toHaveClass("rounded");
+    expect(gradedLink).toHaveTextContent(/^Graded$/);
     expect(within(gradedLink).queryByText("5/10")).not.toBeInTheDocument();
     const ungradedLink = within(amyRow).getByRole("link", {
       name: "Grade Amy First, Part B — currently Ungraded, no score recorded out of 10",
     });
     const ungradedScore = within(amyRow).getByText("-/10");
     expect(ungradedScore.nextElementSibling).toBe(ungradedLink);
+    expect(ungradedScore).not.toHaveClass("rounded");
+    expect(ungradedLink).toHaveTextContent(/^Ungraded$/);
     expect(within(ungradedLink).queryByText("-/10")).not.toBeInTheDocument();
     const erinRow = screen.getByText("Excluded Erin").closest("tr")!;
-    expect(within(erinRow).getByText("0/10")).toBeInTheDocument();
+    const historicalScore = within(erinRow).getByText("0/10");
+    expect(historicalScore.nextElementSibling).toHaveTextContent(/^Graded$/);
+    expect(historicalScore.nextElementSibling).not.toHaveTextContent("0/10");
     expect(within(erinRow).getByText("9.5/10")).toBeInTheDocument();
     // Missing row has no gradeable cells.
     const missingRow = screen.getByText("Missing Mike").closest("tr")!;
@@ -591,7 +597,10 @@ describe("GradingMatrixPage", () => {
       'span[data-cell-status="graded"]',
     );
     expect(historyCells.length).toBe(2);
-    expect(historyCells[0].textContent).toBe("0/10 Graded");
+    expect(historyCells[0].textContent).toBe("Graded");
+    expect(historyCells[0].previousElementSibling?.textContent).toBe("0/10");
+    expect(historyCells[1].textContent).toBe("Graded");
+    expect(historyCells[1].previousElementSibling?.textContent).toBe("9.5/10");
     expect(within(screen.getByText("Excluded Erin").closest("tr")!).getAllByText(
       "historical — not gradable",
     )).toHaveLength(2);
