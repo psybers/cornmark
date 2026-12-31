@@ -31,6 +31,7 @@ import {
 import { Button } from "../components/Button";
 import { ScrollRegion } from "../components/ScrollRegion";
 import { StatusText } from "../components/StatusText";
+import { formatCompactPointValue, formatCompactScoreOutOf } from "../lib/points";
 import { StudentNameSortHeaderControls } from "../components/StudentNameSortControls";
 import {
   parseStudentNameSort,
@@ -76,6 +77,30 @@ const CELL_TINTS: Record<string, string> = {
   graded: "bg-sky-100 text-sky-900",
   ungraded: "bg-red-100 text-red-900",
 };
+
+function cellScoreText(
+  cell: string | undefined,
+  score: string | undefined,
+  maxPoints: string | null,
+): { visible: string; accessible: string } | null {
+  const compactMax = maxPoints === null ? null : formatCompactPointValue(maxPoints);
+  if (cell === "graded" && score !== undefined) {
+    const earned = formatCompactPointValue(score);
+    return {
+      visible: formatCompactScoreOutOf(score, maxPoints),
+      accessible:
+        compactMax === null ? `score ${earned}` : `score ${earned} out of ${compactMax}`,
+    };
+  }
+  if (cell === "ungraded" || cell === "draft") {
+    return {
+      visible: compactMax === null ? "-" : `-/${compactMax}`,
+      accessible:
+        compactMax === null ? "no score recorded" : `no score recorded out of ${compactMax}`,
+    };
+  }
+  return null;
+}
 
 function gradingHref(
   courseId: string,
@@ -733,6 +758,8 @@ function MatrixRowView({
         const linked =
           !notApplicable && row.gradable && row.version_id !== null;
         const tint = isNA ? "text-slate-600" : (CELL_TINTS[cell ?? ""] ?? "");
+        const statusLabel = CELL_LABELS[cell ?? "ungraded"] ?? cell;
+        const scoreText = cellScoreText(cell, row.cell_scores[String(q.id)], q.points);
         return (
           <td key={q.id} className="px-3 py-2 align-middle">
             {notApplicable ? (
@@ -745,11 +772,17 @@ function MatrixRowView({
             ) : linked ? (
               <Link
                 to={gradingHref(courseId, aid, routeKind, row, q.id)}
-                aria-label={`Grade ${displayName}, ${q.title} — currently ${CELL_LABELS[cell ?? "ungraded"] ?? cell}`}
+                aria-label={`Grade ${displayName}, ${q.title} — currently ${statusLabel}${scoreText ? `, ${scoreText.accessible}` : ""}`}
                 className={`inline-block rounded px-2 py-0.5 text-xs font-medium underline underline-offset-2 ${tint || "text-sky-800"}`}
                 data-cell-status={cell}
               >
-                {CELL_LABELS[cell ?? "ungraded"] ?? cell}
+                {scoreText ? (
+                  <>
+                    <span className="whitespace-nowrap font-semibold">{scoreText.visible}</span>
+                    {" "}
+                  </>
+                ) : null}
+                <span>{statusLabel}</span>
               </Link>
             ) : (
               <>
@@ -758,7 +791,13 @@ function MatrixRowView({
                   data-cell-status={cell}
                   title="Historical result — this submission is not gradable"
                 >
-                  {CELL_LABELS[cell ?? "ungraded"] ?? cell}
+                  {scoreText ? (
+                    <>
+                      <span className="whitespace-nowrap font-semibold">{scoreText.visible}</span>
+                      {" "}
+                    </>
+                  ) : null}
+                  <span>{statusLabel}</span>
                 </span>
                 <div className="mt-0.5 text-[10px] text-slate-600">
                   historical — not gradable

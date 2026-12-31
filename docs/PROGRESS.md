@@ -2,6 +2,16 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## Grading-matrix per-question scores (branch `rd/grading-matrix-scores`, 2026-12-31)
+
+- **Task** — user-requested grading-matrix improvement: show each student's per-question points in the matrix, with `-/10`-style placeholders for applicable work that has no recorded score.
+- **Backend/API** — matrix rows now include additive `cell_scores`, keyed the same way as `cells` and containing two-decimal string scores only for graded result cells; ungraded and legacy-draft cells omit keys rather than implying a zero score. The existing question `points` values remain the authoritative maxima, and preserved historical results on excluded rows retain their scores. OpenAPI and generated TypeScript artifacts were regenerated through the normal pipeline.
+- **Frontend** — matrix cell links/badges now prefix compact scores such as `5/10` for graded work and `-/10` when no score is recorded; `N/A` cells are unchanged. Cell accessible names state the earned score or explicitly say that no score is recorded instead of hiding that information behind the visual shorthand. Instructor and TA help text describes the compact score display and the now-sticky matrix headings.
+- **Tests** — backend matrix coverage pins nonzero score exposure, zero-score preservation on excluded rows, and omission for ungraded/legacy-draft cells. Frontend coverage pins compact decimal formatting, linked graded/ungraded/draft rendering and accessible names, historical scores, and unchanged missing/N/A behavior.
+- **Verification** — focused backend `set -a; . ./.env; set +a; cd backend && CORNMARK_DEMO_MODE=0 DJANGO_DEBUG=1 uv run pytest -q apps/grading/tests/test_matrix.py -n auto --dist loadfile`: **32 passed**. Backend static chain `cd backend && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run ruff check . && uv run ruff format --check . && uv run mypy . && uv run python manage.py check`: ruff/format clean, mypy clean for **485 source files**, Django system check clean. Backend grading suite with the local `.env` database: `uv run pytest -q apps/grading/tests -n auto --dist loadfile`: **232 passed**. Frontend `cd frontend && pnpm lint`: clean; `pnpm test`: **144 files / 1,609 tests passed**; `pnpm build`: passed with only the pre-existing large-chunk warning. `./scripts/check-api-drift.sh`: **API contract artifacts are up to date** with only the pre-existing drf-spectacular warnings/errors. `git diff --check`: clean.
+- **Not run / limitations** — live seeded-browser Playwright/axe workflows and help screenshot regeneration were not run; the interaction is native table text/link rendering covered by component tests, but committed grading-matrix screenshots may still omit scores until normal regeneration. Schema regeneration emitted the repository's existing drf-spectacular warnings/errors unrelated to this contract change.
+- **Next task** — stage/commit, verify API drift, push, open a PR, complete PR review/CI, and merge.
+
 ## Sticky grading-matrix column headers (branch `rd/grading-matrix-sticky-header`, 2026-12-31)
 
 - **Task** — user-requested grading-matrix usability improvement: keep the question heading row visible while scrolling through long student tables.
