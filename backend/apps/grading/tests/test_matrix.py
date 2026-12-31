@@ -374,6 +374,98 @@ def test_matrix_student_sort_name_formats(
     assert [r["student_name"] for r in legacy["results"]] == expected["first_last_desc"]
 
 
+def test_matrix_question_score_sort_orders_before_pagination(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    leaf_a: Question,
+    leaf_b: Question,
+    instructor: User,
+    members: None,
+    published: None,
+) -> None:
+    client.force_login(instructor)
+    _low, v_low = _submission(assignment, course, instructor, name="Low Score")
+    _high, v_high = _submission(assignment, course, instructor, name="High Score")
+    _mid, v_mid = _submission(assignment, course, instructor, name="Mid Score")
+    _zero, v_zero = _submission(assignment, course, instructor, name="Zero Score")
+    _submission(assignment, course, instructor, name="No Score")
+    _result(v_zero, leaf_a, instructor, GradingResult.Status.GRADED)
+    _result(v_low, leaf_a, instructor, GradingResult.Status.GRADED, adjustment="2.00")
+    _result(v_high, leaf_a, instructor, GradingResult.Status.GRADED, adjustment="8.00")
+    _result(v_mid, leaf_a, instructor, GradingResult.Status.GRADED, adjustment="5.00")
+
+    ascending = client.get(f"{_url(course, assignment)}?sort=question_{leaf_a.pk}_asc").json()
+    assert [r["student_name"] for r in ascending["results"]] == [
+        "Zero Score",
+        "Low Score",
+        "Mid Score",
+        "High Score",
+        "No Score",
+    ]
+
+    descending = client.get(
+        f"{_url(course, assignment)}?sort=question_{leaf_a.pk}_desc&page_size=2"
+    ).json()
+    assert [r["student_name"] for r in descending["results"]] == ["High Score", "Mid Score"]
+    second_page = client.get(
+        f"{_url(course, assignment)}?sort=question_{leaf_a.pk}_desc&page_size=2&page=2"
+    ).json()
+    assert [r["student_name"] for r in second_page["results"]] == ["Low Score", "Zero Score"]
+    third_page = client.get(
+        f"{_url(course, assignment)}?sort=question_{leaf_a.pk}_desc&page_size=2&page=3"
+    ).json()
+    assert [r["student_name"] for r in third_page["results"]] == ["No Score"]
+
+
+def test_matrix_status_sort_uses_visible_completion_fraction(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    leaf_a: Question,
+    leaf_b: Question,
+    instructor: User,
+    members: None,
+    published: None,
+) -> None:
+    client.force_login(instructor)
+    _done, v_done = _submission(assignment, course, instructor, name="Complete")
+    _half, v_half = _submission(assignment, course, instructor, name="Half Done")
+    _submission(assignment, course, instructor, name="Fresh")
+    _submission(assignment, course, instructor, name="Missing", state=Submission.State.MISSING)
+    _result(v_done, leaf_a, instructor, GradingResult.Status.GRADED)
+    _result(v_done, leaf_b, instructor, GradingResult.Status.GRADED)
+    _result(v_half, leaf_a, instructor, GradingResult.Status.GRADED)
+
+    ascending = client.get(f"{_url(course, assignment)}?sort=status_asc").json()
+    assert [r["student_name"] for r in ascending["results"]] == [
+        "Fresh",
+        "Half Done",
+        "Complete",
+        "Missing",
+    ]
+    descending = client.get(f"{_url(course, assignment)}?sort=status_desc").json()
+    assert [r["student_name"] for r in descending["results"]] == [
+        "Complete",
+        "Half Done",
+        "Fresh",
+        "Missing",
+    ]
+
+
+def test_matrix_rejects_unknown_question_sort(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    instructor: User,
+    members: None,
+    published: None,
+) -> None:
+    client.force_login(instructor)
+    assert client.get(f"{_url(course, assignment)}?sort=question_999999_asc").status_code == 400
+    assert client.get(f"{_url(course, assignment)}?sort=question_1").status_code == 400
+
+
 def test_matrix_supports_answer_groups_flag(
     client: Client,
     course: Course,

@@ -32,13 +32,17 @@ import { Button } from "../components/Button";
 import { ScrollRegion } from "../components/ScrollRegion";
 import { StatusText } from "../components/StatusText";
 import { formatCompactPointValue, formatCompactScoreOutOf } from "../lib/points";
-import { StudentNameSortHeaderControls } from "../components/StudentNameSortControls";
+import {
+  ColumnSortArrow,
+  StudentNameSortHeaderControls,
+} from "../components/StudentNameSortControls";
 import {
   parseStudentNameSort,
   studentNameDisplayValue,
   studentNameSortDescending,
   studentNameSortFormat,
   type StudentNameFormat,
+  type StudentNameSort,
 } from "../lib/studentNameSort";
 
 function errorMessage(e: unknown, fallback: string): string {
@@ -100,6 +104,63 @@ function cellScoreText(
     };
   }
   return null;
+}
+
+function parseMatrixSort(value: string | null): MatrixSort {
+  if (value && /^(status|question_[1-9][0-9]{0,18})_(asc|desc)$/.test(value)) {
+    return value as MatrixSort;
+  }
+  return parseStudentNameSort(value);
+}
+
+function isStatusSort(sort: MatrixSort): boolean {
+  return sort === "status_asc" || sort === "status_desc";
+}
+
+function questionSortId(sort: MatrixSort): number | null {
+  const match = /^question_([1-9][0-9]{0,18})_(asc|desc)$/.exec(sort);
+  return match ? Number(match[1]) : null;
+}
+
+function matrixSortDirection(sort: MatrixSort): "ascending" | "descending" {
+  return sort.endsWith("_desc") ? "descending" : "ascending";
+}
+
+function studentSortValue(sort: MatrixSort): StudentNameSort {
+  return sort.startsWith("first_last") || sort.startsWith("last_first")
+    ? (sort as StudentNameSort)
+    : "first_last_asc";
+}
+
+function MatrixColumnSortButton({
+  label,
+  accessibleLabel,
+  active,
+  direction,
+  onClick,
+  className,
+}: {
+  label: string;
+  accessibleLabel?: string;
+  active: boolean;
+  direction: "ascending" | "descending";
+  onClick: () => void;
+  className?: string;
+}) {
+  const nextDirection = active && direction === "ascending" ? "descending" : "ascending";
+  return (
+    <Button
+      variant="text"
+      size="xs"
+      type="button"
+      aria-label={`${accessibleLabel ?? label}, ${active ? `sorted ${direction}` : "not sorted"}. Activate to sort ${nextDirection}`}
+      className={className}
+      onClick={onClick}
+    >
+      <span>{label}</span>
+      <ColumnSortArrow direction={active ? direction : "none"} />
+    </Button>
+  );
 }
 
 function gradingHref(
@@ -191,7 +252,7 @@ export function GradingMatrixPage() {
     "all") as MatrixResultFilter;
   const page = Math.max(1, Number(searchParams.get("page") ?? "1") || 1);
   const search = (searchParams.get("search") ?? "").trim();
-  const sort: MatrixSort = parseStudentNameSort(searchParams.get("sort"));
+  const sort: MatrixSort = parseMatrixSort(searchParams.get("sort"));
 
   const routeKey = `${courseId ?? ""}:${aid}`;
   const requestSeq = useRef(0);
@@ -319,6 +380,16 @@ export function GradingMatrixPage() {
   if (!matrix) return <LoadingState label="Loading grading matrix…" />;
 
   const s = matrix.summary;
+  const activeQuestionSortId = questionSortId(sort);
+  const statusSortActive = isStatusSort(sort);
+  const studentSortActive = activeQuestionSortId === null && !statusSortActive;
+  const studentSort = studentSortValue(sort);
+  const updateSort = (nextSort: MatrixSort) => {
+    updateParams({
+      sort: nextSort === "first_last_asc" ? null : nextSort,
+      page: "1",
+    });
+  };
   const progressByQuestion = new Map(
     progress?.per_question.map((q) => [q.question_id, q]) ?? [],
   );
@@ -418,7 +489,7 @@ export function GradingMatrixPage() {
             Filter submissions
           </h2>
           <p className="mt-1 text-xs leading-5 text-slate-600">
-            Search and filters change which rows are shown; use the Student column header to change ordering.
+            Search and filters change which rows are shown; use column headers to change ordering.
           </p>
           <div className="mt-4 grid gap-x-3 gap-y-4 sm:grid-cols-2">
             <label className="block text-sm font-medium text-slate-700">
@@ -481,27 +552,39 @@ export function GradingMatrixPage() {
               <tr>
                 <th
                   scope="col"
-                  aria-sort={studentNameSortDescending(sort) ? "descending" : "ascending"}
+                  aria-sort={
+                    studentSortActive
+                      ? studentNameSortDescending(studentSort)
+                        ? "descending"
+                        : "ascending"
+                      : undefined
+                  }
                   className="sticky left-0 top-0 z-30 w-48 min-w-48 max-w-48 border-b border-r border-slate-200 bg-slate-50 px-3 py-2 text-left font-semibold"
                 >
                   <StudentNameSortHeaderControls
                     label="Student"
-                    sort={sort}
+                    sort={studentSort}
+                    active={studentSortActive}
                     className="inline-flex flex-nowrap items-center gap-1"
                     buttonClassName="gap-1 whitespace-nowrap px-1 py-1 text-sm font-semibold"
-                    onSortChange={(nextSort) =>
-                      updateParams({
-                        sort: nextSort === "first_last_asc" ? null : nextSort,
-                        page: "1",
-                      })
-                    }
+                    onSortChange={updateSort}
                   />
                 </th>
                 <th
                   scope="col"
+                  aria-sort={statusSortActive ? matrixSortDirection(sort) : undefined}
                   className="sticky top-0 z-20 border-b border-slate-200 bg-slate-50 px-3 py-2 text-left font-semibold"
                 >
-                  Status
+                  <MatrixColumnSortButton
+                    label="Status"
+                    accessibleLabel="Status by graded completion"
+                    active={statusSortActive}
+                    direction={statusSortActive ? matrixSortDirection(sort) : "ascending"}
+                    className="gap-1 whitespace-nowrap px-1 py-1 text-sm font-semibold text-slate-900"
+                    onClick={() =>
+                      updateSort(sort === "status_asc" ? "status_desc" : "status_asc")
+                    }
+                  />
                 </th>
                 {matrix.questions.map((q) => {
                   const claimantNames = matrix.active_claimant_names[String(q.id)] ?? [];
@@ -515,12 +598,28 @@ export function GradingMatrixPage() {
                       key={q.id}
                       id={`matrix-question-${q.id}`}
                       scope="col"
+                      aria-sort={
+                        activeQuestionSortId === q.id ? matrixSortDirection(sort) : undefined
+                      }
                       tabIndex={-1}
                       className="sticky top-0 z-20 min-w-40 border-b border-slate-200 bg-slate-50 px-3 py-2 text-left font-semibold focus-visible:outline-2 focus-visible:outline-sky-600"
                     >
-                      <span className="block max-w-44 break-words text-sm font-semibold">
-                        {q.title}
-                      </span>
+                      <MatrixColumnSortButton
+                        label={q.title}
+                        accessibleLabel={`${q.title} score`}
+                        active={activeQuestionSortId === q.id}
+                        direction={
+                          activeQuestionSortId === q.id ? matrixSortDirection(sort) : "ascending"
+                        }
+                        className="max-w-44 gap-1 whitespace-normal break-words px-1 py-1 text-left text-sm font-semibold text-slate-900"
+                        onClick={() =>
+                          updateSort(
+                            sort === `question_${q.id}_asc`
+                              ? `question_${q.id}_desc`
+                              : `question_${q.id}_asc`,
+                          )
+                        }
+                      />
                       {claimantNames.length > 0 ? (
                         <span className="mt-1 block max-w-44 space-y-0.5">
                           {claimantNames.map((name, index) => (
@@ -589,7 +688,7 @@ export function GradingMatrixPage() {
                   courseId={courseId!}
                   aid={aid}
                   routeKind={routeKind}
-                  nameFormat={studentNameSortFormat(sort)}
+                  nameFormat={studentNameSortFormat(studentSort)}
                   canManage={canManage}
                   busy={busyId === row.submission_id}
                   onAction={(action) => void mutate(row, action)}

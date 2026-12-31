@@ -1904,7 +1904,10 @@ export type MatrixStateFilter =
   | "import_failed"
   | "pending_replacement";
 export type MatrixResultFilter = "all" | "draft" | "graded" | "ungraded" | "complete";
-export type MatrixSort = StudentNameSort;
+export type MatrixSort =
+  | StudentNameSort
+  | `status_${"asc" | "desc"}`
+  | `question_${number}_${"asc" | "desc"}`;
 
 export function getGradingMatrix(
   courseId: string,
