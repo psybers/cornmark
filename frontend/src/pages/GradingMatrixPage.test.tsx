@@ -468,6 +468,12 @@ describe("GradingMatrixPage", () => {
     const claimRow = claimCell.closest("tr")!;
     expect(claimRow.nextElementSibling).toBe(questionHeader.closest("tr"));
     expect(claimCell.cellIndex).toBe(questionHeader.cellIndex);
+    expect(claimRow.firstElementChild).toHaveClass(
+      "sticky",
+      "left-0",
+      "z-30",
+      "bg-slate-50",
+    );
 
     expect(
       screen.queryByRole("region", { name: "Active grading claims" }),

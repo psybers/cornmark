@@ -553,7 +553,10 @@ export function GradingMatrixPage() {
             <thead className="bg-slate-50">
               {hasActiveClaims ? (
                 <tr>
-                  <th scope="row" className="w-48 min-w-48 max-w-48 px-3 py-2">
+                  <th
+                    scope="row"
+                    className="sticky left-0 z-30 w-48 min-w-48 max-w-48 border-r border-slate-200 bg-slate-50 px-3 py-2"
+                  >
                     <span className="sr-only">Active grading claims</span>
                   </th>
                   <td className="px-3 py-2" />

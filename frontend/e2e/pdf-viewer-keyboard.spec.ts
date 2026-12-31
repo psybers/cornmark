@@ -172,7 +172,7 @@ test.describe("scroll-container keyboard access", () => {
           page: 1,
           page_size: 50,
           supports_answer_groups: false,
-          active_claimant_names: {},
+          active_claimant_names: { "100": ["Tessa Assistant"] },
           questions,
           summary: {
             leaf_question_count: 12,
@@ -236,6 +236,35 @@ test.describe("scroll-container keyboard access", () => {
       const after = await region.evaluate((el) => el.scrollLeft);
       expect(after).toBeGreaterThan(before);
     }).toPass();
+
+    await region.evaluate((el) => {
+      el.scrollLeft = 160;
+    });
+    const claimOcclusion = await page.evaluate(() => {
+      const badge = [...document.querySelectorAll("thead span")]
+        .filter((el) => el.textContent?.includes("Tessa Assistant currently grading"))
+        .at(-1);
+      const mask = document.querySelector("thead tr th[scope='row']");
+      const rowHeader = document.querySelector("tbody th");
+      if (!(badge instanceof HTMLElement) || !(mask instanceof HTMLElement) || !(rowHeader instanceof HTMLElement)) {
+        throw new Error("claim strip fixture elements missing");
+      }
+      const badgeBox = badge.getBoundingClientRect();
+      const rowHeaderBox = rowHeader.getBoundingClientRect();
+      const x = Math.min(rowHeaderBox.right - 8, badgeBox.right - 8);
+      const y = badgeBox.top + badgeBox.height / 2;
+      const hit = document.elementFromPoint(x, y);
+      return {
+        badgeLeft: badgeBox.left,
+        badgeRight: badgeBox.right,
+        studentLeft: rowHeaderBox.left,
+        studentRight: rowHeaderBox.right,
+        hitInsideMask: hit !== null && mask.contains(hit),
+      };
+    });
+    expect(claimOcclusion.badgeLeft).toBeLessThan(claimOcclusion.studentRight);
+    expect(claimOcclusion.badgeRight).toBeGreaterThan(claimOcclusion.studentLeft);
+    expect(claimOcclusion.hitInsideMask).toBe(true);
 
     const positions = await region.evaluate((el) => {
       const regionBox = el.getBoundingClientRect();
