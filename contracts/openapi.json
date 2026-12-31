@@ -12133,7 +12133,7 @@
         "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/review/": {
             "get": {
                 "operationId": "courses_assignments_grading_review_retrieve",
-                "description": "GET authoritative review totals for the assignment (members read).\n\nStatistics cover only fully graded eligible active submissions;\nthe response labels the eligible denominator and the\nincomplete/missing/excluded counts. The same dataset backs the CSV\nexport so UI and file totals cannot diverge.",
+                "description": "GET authoritative review totals for the assignment (members read).\n\nTotal-score statistics cover only fully graded eligible active\nsubmissions; per-question statistics cover a question once every\neligible applicable answer for that question is graded. The response\nlabels the eligible denominator and the incomplete/missing/excluded\ncounts. The same dataset backs the CSV export so UI and file totals\ncannot diverge.",
                 "parameters": [
                     {
                         "in": "path",
@@ -58305,7 +58305,7 @@
             },
             "ReviewQuestion": {
                 "type": "object",
-                "description": "count/mean/median/population-stddev/min/max; stats are decimal strings.",
+                "description": "Per-question distribution and graded/applicable denominator.\n\nDistribution values are present only when ``complete`` is true;\nincomplete questions expose their graded/applicable denominator with\na zero distribution count and null statistics rather than presenting\npartial grading as final.",
                 "properties": {
                     "count": {
                         "type": "integer",
@@ -58348,10 +58348,25 @@
                         "type": "string",
                         "readOnly": true,
                         "nullable": true
+                    },
+                    "graded": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "applicable": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "complete": {
+                        "type": "boolean",
+                        "readOnly": true
                     }
                 },
                 "required": [
+                    "applicable",
+                    "complete",
                     "count",
+                    "graded",
                     "max",
                     "mean",
                     "median",
@@ -58414,7 +58429,7 @@
             },
             "ReviewTotals": {
                 "type": "object",
-                "description": "Review document: only fully graded eligible submissions score.",
+                "description": "Review document: fully graded submissions score totals.\n\nPer-question distributions use complete question populations.",
                 "properties": {
                     "assignment_id": {
                         "type": "integer",

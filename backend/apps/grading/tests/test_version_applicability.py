@@ -277,7 +277,13 @@ def test_review_dataset_marks_n_a_and_per_version_totals(
     assert dataset["students"][0]["total"] == "8.00"
     # Per-question stats: leaf_b has no applicable population.
     per_q = {q["question_id"]: q for q in dataset["per_question"]}
+    assert per_q[leaf_b.pk]["applicable"] == 0
+    assert per_q[leaf_b.pk]["graded"] == 0
+    assert per_q[leaf_b.pk]["complete"] is False
     assert per_q[leaf_b.pk]["count"] == 0
+    assert per_q[leaf_a.pk]["applicable"] == 1
+    assert per_q[leaf_a.pk]["graded"] == 1
+    assert per_q[leaf_a.pk]["complete"] is True
     assert per_q[leaf_a.pk]["count"] == 1
 
 

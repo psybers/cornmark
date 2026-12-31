@@ -1900,12 +1900,15 @@ def review_completion_counts_for_assignments(
 def review_dataset(*, assignment: Assignment) -> dict[str, Any]:
     """Authoritative review totals for one assignment (P09-01).
 
-    Statistics are computed ONLY over fully graded eligible active
-    submissions — every scored leaf marked ``graded``. Incomplete,
+    Total-score statistics are computed ONLY over fully graded eligible
+    active submissions — every scored leaf marked ``graded``. Incomplete,
     missing, excluded, import-failed, and pending-replacement work is
-    counted and labeled but never contributes a score, and missing work
-    is never treated as zero. The same dataset backs the JSON review
-    document and the CSV export so UI/CSV/payload totals cannot diverge.
+    counted and labeled but never contributes a total, and missing work
+    is never treated as zero. Per-question statistics are independent:
+    a leaf contributes once every eligible applicable answer for that
+    leaf is graded, even when other leaves remain ungraded. The same
+    dataset backs the JSON review document and the CSV export so
+    UI/CSV/payload totals cannot diverge.
     """
     leaves = _scored_leaves(assignment)
     leaf_ids = [pk for pk, _t, _p in leaves]
@@ -2021,21 +2024,30 @@ def review_dataset(*, assignment: Assignment) -> dict[str, Any]:
             }
         )
 
-    # Per-question breakdown over the SAME fully-graded population so
-    # every statistic shares one labeled denominator.
+    # Per-question breakdowns are independent of whole-submission totals:
+    # once every eligible applicable answer for a leaf is graded, that
+    # complete question population contributes statistics even when other
+    # questions remain ungraded. Until then, expose the graded/applicable
+    # denominator but withhold partial distribution statistics so an
+    # incomplete grading pass is not presented as representative.
     questions = []
     for qid, title, points in leaves:
-        vals = [
-            Decimal(s["scores"][str(qid)])
-            for s in students
-            if s["state"] == "complete" and s["scores"].get(str(qid)) not in (None, "n/a")
+        key = str(qid)
+        applicable_count = sum(1 for s in students if s["scores"].get(key) != "n/a")
+        graded_vals = [
+            Decimal(s["scores"][key]) for s in students if s["scores"].get(key) not in (None, "n/a")
         ]
+        graded_count = len(graded_vals)
+        question_complete = applicable_count > 0 and graded_count == applicable_count
         questions.append(
             {
                 "question_id": qid,
                 "title": title,
                 "points": str(points) if points is not None else None,
-                **_distribution(vals),
+                "graded": graded_count,
+                "applicable": applicable_count,
+                "complete": question_complete,
+                **_distribution(graded_vals if question_complete else []),
             }
         )
 

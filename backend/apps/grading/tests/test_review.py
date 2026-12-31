@@ -196,12 +196,25 @@ def test_review_totals_match_independent_calculation(
     assert by_name["Cid"]["version_id"] == v3.pk
     assert by_name["Cid"]["first_ungraded_question_id"] == leaf_b.pk
 
-    # Per-question stats share the complete-only denominator.
+    # Per-question stats use each leaf's own complete applicable
+    # population. Leaf A is graded for all three eligible submissions, so
+    # Cid's 9.00 contributes even though Cid is incomplete overall. Leaf B
+    # is not fully graded, so its partial distribution stays hidden while
+    # its denominator remains visible.
     qa = next(q for q in data["per_question"] if q["question_id"] == leaf_a.pk)
-    assert qa["count"] == 2
-    assert qa["mean"] == "9.00"  # (8+10)/2 — Cid's 9.00 excluded
+    assert qa["graded"] == 3
+    assert qa["applicable"] == 3
+    assert qa["complete"] is True
+    assert qa["count"] == 3
+    assert qa["mean"] == "9.00"  # (8+10+9)/3
     assert qa["min"] == "8.00"
     assert qa["max"] == "10.00"
+    qb = next(q for q in data["per_question"] if q["question_id"] == leaf_b.pk)
+    assert qb["graded"] == 2
+    assert qb["applicable"] == 3
+    assert qb["complete"] is False
+    assert qb["count"] == 0
+    assert qb["mean"] is None
 
     # Histogram buckets cover both totals exactly once.
     assert sum(b["count"] for b in data["histogram"]) == 2
@@ -220,6 +233,46 @@ def test_review_empty_assignment_has_null_stats(
     assert data["complete_count"] == 0
     assert data["totals"]["mean"] is None
     assert data["histogram"] == []
+
+
+def test_fully_graded_question_has_stats_without_complete_submission(
+    course: Course,
+    assignment: Assignment,
+    leaf_a: Question,
+    leaf_b: Question,
+    instructor: User,
+    members: None,
+    published: None,
+) -> None:
+    """A leaf graded for every eligible applicable submission reports its
+    own statistics even while another leaf keeps every submission total
+    incomplete."""
+    _s1, v1 = _submission(assignment, course, instructor, name="Amy")
+    _grade(v1, leaf_a, instructor, adjustment="7.50")
+
+    data = services.review_dataset(assignment=assignment)
+
+    assert data["complete_count"] == 0
+    assert data["totals"]["count"] == 0
+    assert data["totals"]["mean"] is None
+    assert data["histogram"] == []
+    per_q = {q["question_id"]: q for q in data["per_question"]}
+    qa = per_q[leaf_a.pk]
+    assert qa["graded"] == 1
+    assert qa["applicable"] == 1
+    assert qa["complete"] is True
+    assert qa["count"] == 1
+    assert qa["mean"] == "7.50"
+    assert qa["median"] == "7.50"
+    assert qa["stddev"] == "0.00"
+    assert qa["min"] == "7.50"
+    assert qa["max"] == "7.50"
+    qb = per_q[leaf_b.pk]
+    assert qb["graded"] == 0
+    assert qb["applicable"] == 1
+    assert qb["complete"] is False
+    assert qb["count"] == 0
+    assert qb["mean"] is None
 
 
 # --- CSV ---------------------------------------------------------------------
@@ -437,6 +490,11 @@ def test_review_endpoints_authorized(
     body = resp.json()
     assert body["totals"]["mean"] == "10.00"
     assert body["counts"]["eligible"] == 1
+    qa = next(q for q in body["per_question"] if q["question_id"] == leaf_a.pk)
+    assert qa["graded"] == 1
+    assert qa["applicable"] == 1
+    assert qa["complete"] is True
+    assert qa["count"] == 1
 
     csv_resp = client.get(_export_url(course, assignment))
     assert csv_resp.status_code == 200

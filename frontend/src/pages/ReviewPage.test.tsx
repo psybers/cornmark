@@ -47,6 +47,9 @@ const REVIEW = {
       question_id: 11,
       title: "Part A",
       points: "10.00",
+      graded: 2,
+      applicable: 2,
+      complete: true,
       count: 2,
       mean: "9.00",
       median: "9.00",
@@ -58,6 +61,9 @@ const REVIEW = {
       question_id: 12,
       title: "Part B",
       points: "10.00",
+      graded: 2,
+      applicable: 2,
+      complete: true,
       count: 2,
       mean: "4.00",
       median: "4.00",
@@ -391,7 +397,10 @@ describe("ReviewPage", () => {
     expect(screen.getByText("Missing:")).toBeInTheDocument();
     expect(screen.getByText("Excluded:")).toBeInTheDocument();
     expect(
-      screen.getByText(/Statistics below cover only the 2 fully graded/),
+      screen.getByText(/Total-score statistics cover only the 2 fully graded/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Per-question statistics appear once that question is graded/),
     ).toBeInTheDocument();
 
     // Distribution stats (Mean also heads the per-question table).
@@ -403,9 +412,10 @@ describe("ReviewPage", () => {
     // Histogram bucket labels and counts.
     expect(screen.getByText("12.00–12.20")).toBeInTheDocument();
 
-    // Per-question breakdown rows.
+    // Per-question breakdown rows expose the graded/applicable denominator.
     expect(screen.getByText("Part A")).toBeInTheDocument();
     expect(screen.getByText("Part B")).toBeInTheDocument();
+    expect(screen.getAllByText("2 of 2")).toHaveLength(2);
 
     // Student totals: complete rows show totals, incomplete shows dash.
     // (Names also appear in the export-preview score snapshot.)
@@ -747,9 +757,17 @@ describe("ReviewPage", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("shows the empty state when nothing is fully graded", async () => {
+  it("shows fully graded question statistics when no submission total is complete", async () => {
     stubApi({
       ...REVIEW,
+      counts: {
+        eligible: 1,
+        incomplete: 1,
+        missing: 0,
+        excluded: 0,
+        import_failed: 0,
+        pending_replacement: 0,
+      },
       complete_count: 0,
       totals: {
         count: 0,
@@ -759,13 +777,56 @@ describe("ReviewPage", () => {
         min: null,
         max: null,
       },
+      per_question: [
+        {
+          question_id: 11,
+          title: "Part A",
+          points: "10.00",
+          graded: 1,
+          applicable: 1,
+          complete: true,
+          count: 1,
+          mean: "7.50",
+          median: "7.50",
+          stddev: "0.00",
+          min: "7.50",
+          max: "7.50",
+        },
+        {
+          question_id: 12,
+          title: "Part B",
+          points: "10.00",
+          graded: 0,
+          applicable: 1,
+          complete: false,
+          count: 0,
+          mean: null,
+          median: null,
+          stddev: null,
+          min: null,
+          max: null,
+        },
+      ],
       histogram: [],
     });
     renderApp();
     expect(
-      await screen.findByText("No fully graded eligible submissions yet"),
+      await screen.findByText("No fully graded submission totals yet"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Total-score statistics and the histogram appear once/),
     ).toBeInTheDocument();
     expect(screen.queryByText("Students")).not.toBeInTheDocument();
+
+    const table = screen.getByRole("region", {
+      name: "Per-question breakdown table",
+    });
+    const partARow = within(table).getByRole("row", { name: /Part A/ });
+    expect(within(partARow).getByText("1 of 1")).toBeInTheDocument();
+    expect(within(partARow).getAllByText("7.50")).toHaveLength(4);
+    const partBRow = within(table).getByRole("row", { name: /Part B/ });
+    expect(within(partBRow).getByText("0 of 1")).toBeInTheDocument();
+    expect(within(partBRow).getAllByText("—")).toHaveLength(6);
   });
 
   it("shows an error state when the review fetch fails", async () => {

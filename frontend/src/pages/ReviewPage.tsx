@@ -1,6 +1,7 @@
 /**
- * Review totals page (P09-01): authoritative statistics over fully
- * graded eligible active submissions only.
+ * Review totals page (P09-01): authoritative total statistics over fully
+ * graded eligible active submissions, plus independent statistics for
+ * fully graded question populations.
  *
  * The eligible denominator and incomplete/missing/excluded counts are
  * labeled explicitly; missing work is never treated as zero. The same
@@ -580,15 +581,16 @@ export function ReviewPage() {
           )}
         </section>
         <p className="text-xs text-slate-600">
-          Statistics below cover only the {data.complete_count} fully graded
+          Total-score statistics cover only the {data.complete_count} fully graded
           eligible submission{data.complete_count === 1 ? "" : "s"}; missing
-          and incomplete work is never counted as zero.
+          and incomplete work is never counted as zero. Per-question statistics
+          appear once that question is graded for every eligible submission where it applies.
         </p>
 
         {data.complete_count === 0 ? (
           <EmptyState
-            title="No fully graded eligible submissions yet"
-            description="Statistics appear once every scored question is graded for an eligible submission."
+            title="No fully graded submission totals yet"
+            description="Total-score statistics and the histogram appear once an eligible submission has every scored question graded. Fully graded question statistics may still appear in the per-question breakdown below."
           />
         ) : (
           <>
@@ -634,6 +636,7 @@ export function ReviewPage() {
                 <tr>
                   <th scope="col" className="px-3 py-2 text-left font-semibold">Question</th>
                   <th scope="col" className="px-3 py-2 text-left font-semibold">Points</th>
+                  <th scope="col" className="px-3 py-2 text-left font-semibold">Graded / applicable</th>
                   <th scope="col" className="px-3 py-2 text-left font-semibold">n</th>
                   <th scope="col" className="px-3 py-2 text-left font-semibold">Mean</th>
                   <th scope="col" className="px-3 py-2 text-left font-semibold">Median</th>
@@ -647,7 +650,8 @@ export function ReviewPage() {
                   <tr key={q.question_id} className="border-t border-slate-100">
                     <th scope="row" className="px-3 py-2 text-left font-normal">{q.title}</th>
                     <td className="px-3 py-2">{q.points ?? "—"}</td>
-                    <td className="px-3 py-2">{q.count}</td>
+                    <td className="px-3 py-2">{q.graded} of {q.applicable}</td>
+                    <td className="px-3 py-2">{q.complete ? q.count : "—"}</td>
                     <td className="px-3 py-2">{q.mean ?? "—"}</td>
                     <td className="px-3 py-2">{q.median ?? "—"}</td>
                     <td className="px-3 py-2">{q.stddev ?? "—"}</td>

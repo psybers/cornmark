@@ -1149,9 +1149,20 @@ class ReviewDistributionSerializer(serializers.Serializer[Any]):
 
 
 class ReviewQuestionSerializer(ReviewDistributionSerializer):
+    """Per-question distribution and graded/applicable denominator.
+
+    Distribution values are present only when ``complete`` is true;
+    incomplete questions expose their graded/applicable denominator with
+    a zero distribution count and null statistics rather than presenting
+    partial grading as final.
+    """
+
     question_id = serializers.IntegerField(read_only=True)
     title = serializers.CharField(read_only=True)
     points = serializers.CharField(allow_null=True, read_only=True)
+    graded = serializers.IntegerField(read_only=True)
+    applicable = serializers.IntegerField(read_only=True)
+    complete = serializers.BooleanField(read_only=True)
 
 
 class ReviewHistogramBucketSerializer(serializers.Serializer[Any]):
@@ -1181,7 +1192,10 @@ class ReviewCountsSerializer(serializers.Serializer[Any]):
 
 
 class ReviewTotalsSerializer(serializers.Serializer[Any]):
-    """Review document: only fully graded eligible submissions score."""
+    """Review document: fully graded submissions score totals.
+
+    Per-question distributions use complete question populations.
+    """
 
     assignment_id = serializers.IntegerField(read_only=True)
     leaf_question_count = serializers.IntegerField(read_only=True)
@@ -1196,10 +1210,12 @@ class ReviewTotalsSerializer(serializers.Serializer[Any]):
 class ReviewTotalsView(APIView):
     """GET authoritative review totals for the assignment (members read).
 
-    Statistics cover only fully graded eligible active submissions;
-    the response labels the eligible denominator and the
-    incomplete/missing/excluded counts. The same dataset backs the CSV
-    export so UI and file totals cannot diverge.
+    Total-score statistics cover only fully graded eligible active
+    submissions; per-question statistics cover a question once every
+    eligible applicable answer for that question is graded. The response
+    labels the eligible denominator and the incomplete/missing/excluded
+    counts. The same dataset backs the CSV export so UI and file totals
+    cannot diverge.
     """
 
     serializer_class = ReviewTotalsSerializer
