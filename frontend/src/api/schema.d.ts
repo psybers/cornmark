@@ -1689,10 +1689,12 @@ export interface paths {
         /**
          * @description GET authoritative review totals for the assignment (members read).
          *
-         *     Statistics cover only fully graded eligible active submissions;
-         *     the response labels the eligible denominator and the
-         *     incomplete/missing/excluded counts. The same dataset backs the CSV
-         *     export so UI and file totals cannot diverge.
+         *     Total-score statistics cover only fully graded eligible active
+         *     submissions; per-question statistics cover a question once every
+         *     eligible applicable answer for that question is graded. The response
+         *     labels the eligible denominator and the incomplete/missing/excluded
+         *     counts. The same dataset backs the CSV export so UI and file totals
+         *     cannot diverge.
          */
         get: operations["courses_assignments_grading_review_retrieve"];
         put?: never;
@@ -9831,7 +9833,14 @@ export interface components {
             readonly upper: string;
             readonly count: number;
         };
-        /** @description count/mean/median/population-stddev/min/max; stats are decimal strings. */
+        /**
+         * @description Per-question distribution and graded/applicable denominator.
+         *
+         *     Distribution values are present only when ``complete`` is true;
+         *     incomplete questions expose their graded/applicable denominator with
+         *     a zero distribution count and null statistics rather than presenting
+         *     partial grading as final.
+         */
         ReviewQuestion: {
             readonly count: number;
             readonly mean: string | null;
@@ -9842,6 +9851,9 @@ export interface components {
             readonly question_id: number;
             readonly title: string;
             readonly points: string | null;
+            readonly graded: number;
+            readonly applicable: number;
+            readonly complete: boolean;
         };
         ReviewStudent: {
             readonly submission_id: number;
@@ -9855,7 +9867,11 @@ export interface components {
             readonly version_id: number;
             readonly first_ungraded_question_id: number | null;
         };
-        /** @description Review document: only fully graded eligible submissions score. */
+        /**
+         * @description Review document: fully graded submissions score totals.
+         *
+         *     Per-question distributions use complete question populations.
+         */
         ReviewTotals: {
             readonly assignment_id: number;
             readonly leaf_question_count: number;

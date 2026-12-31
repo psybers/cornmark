@@ -256,7 +256,7 @@ def test_review_dataset_covers_individual_and_group_subjects(
     assert by_name[group_label]["total"] == "6.00"
     individual = subjects["individual"]
     assert by_name[individual.display_name]["total"] == "8.00"
-    # Per-question statistics share the same fully-graded population.
+    # Both rows are fully graded, so the leaf's complete population has n=2.
     assert dataset["per_question"][0]["count"] == 2
     assert dataset["per_question"][0]["mean"] == "7.00"
 
