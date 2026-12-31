@@ -2,6 +2,15 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## PDF viewer repeated zoom-in (branch `devin/pdf-zoom-in`, 2026-12-31)
+
+- **Task** — user-reported grading-workflow bug: zooming out repeatedly worked, but after reversing direction only the first zoom-in step had any effect and subsequent zoom-in steps appeared to do nothing.
+- **Frontend** — the grading PDF pane now treats an in-flight hidden-buffer zoom commit as the logical starting zoom for further steps, retargets that pending render instead of discarding the newer step, and reuses an already-rendered hidden bitmap immediately when reversing direction. Render completions are tied to their scale/page so superseded pdf.js callbacks cannot promote stale bitmaps, and zoom-commit failsafe timers are cancelled once no longer needed. Keyboard, pointer, toolbar, pan, rotation, saved-view, and accessibility interaction models are unchanged.
+- **Tests** — component coverage now defers hidden-buffer render completion and proves that a second zoom-in click issued while the first render is still pending accumulates from 100% through 150% rather than collapsing back to the first target. API-mocked real-pdf.js browser coverage reproduces the reported zoom-out/zoom-in sequence and verifies both the visible zoom readout and the actual front canvas bitmap dimensions.
+- **Verification** — before the fix, the new browser regression failed with the readout stuck at `75%` instead of reaching `100%`. After the fix, focused `cd frontend && pnpm exec vitest run src/components/PdfPane.test.tsx --reporter=dot`: **18 passed**. Focused `pnpm exec vitest run src/pages/GradingPage.test.tsx --reporter=dot`: **65 passed** (with the repository's existing act-warning noise in two wheel tests). Focused browser `pnpm exec playwright test e2e/pdf-viewer-keyboard.spec.ts --workers=1`: **4 passed**. `pnpm typecheck`: clean. Full `pnpm lint`: clean. Full `CI=1 pnpm test -- --reporter=dot`: **144 files / 1,614 tests passed**. `pnpm build`: passed with only the pre-existing large-chunk warning. `git diff --check`: clean.
+- **Not run / limitations** — backend checks and API drift were not run because this is a frontend-only PDF-viewer interaction change with no API contract or backend behavior change. Live seeded-browser workflows were not run; the regression uses the real react-pdf/pdf.js renderer in Chromium with API mocks.
+- **Next task** — commit, push, open a PR, complete review/CI, and merge.
+
 ## Sticky matrix claim-strip mask (branch `devin/matrix-claim-sticky`, 2026-12-31)
 
 - **Task** — user-reported follow-up to the column-aligned claim strip: during horizontal matrix scrolling, question claim indicators could remain visible in the space above the sticky Student column header.

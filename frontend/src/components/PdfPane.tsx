@@ -11,6 +11,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
@@ -186,6 +187,7 @@ export function PdfPane({
   } | null>(null);
   const zoomGesture = useRef<{
     startZoom: number;
+    renderZoom: number;
     wheelDelta: number;
     target: number;
     ox: number;
@@ -205,7 +207,13 @@ export function PdfPane({
     target: number;
     startZoom: number;
     backId: "a" | "b";
+    baseKey: string;
   } | null>(null);
+  const bufRenderedRef = useRef<{ a: number | null; b: number | null }>({
+    a: null,
+    b: null,
+  });
+  const commitFailsafeRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const bufFrontRef = useRef(bufFront);
   const bufScaleRef = useRef(bufScale);
   const pageBaseRef = useRef(pageBase);
@@ -278,6 +286,9 @@ export function PdfPane({
       const g = zoomGesture.current;
       if (g?.timer) clearTimeout(g.timer);
       zoomGesture.current = null;
+      pendingCommit.current = null;
+      if (commitFailsafeRef.current) clearTimeout(commitFailsafeRef.current);
+      commitFailsafeRef.current = null;
       setZoomPreview(null);
       onZoomChange(z);
     },
@@ -291,7 +302,7 @@ export function PdfPane({
   const panRef = useRef(pan);
   const disabledRef = useRef(disabled);
   const zoomAtPointRef = useRef(zoomAtPoint);
-  useEffect(() => {
+  useLayoutEffect(() => {
     zoomRef.current = zoom;
     panRef.current = pan;
     disabledRef.current = disabled;
@@ -309,6 +320,32 @@ export function PdfPane({
     onViewZoomRef.current = onViewZoom;
     onPageSizeRef.current = onPageSize;
   });
+
+  useLayoutEffect(() => {
+    for (const id of ["a", "b"] as const) {
+      const scale = bufScale[id];
+      if (
+        scale !== null &&
+        bufRenderedRef.current[id] !== null &&
+        bufRenderedRef.current[id] !== scale
+      ) {
+        bufRenderedRef.current[id] = null;
+      }
+    }
+  }, [bufScale]);
+
+  const resetBaseKeyRef = useRef(baseKey);
+  useLayoutEffect(() => {
+    if (resetBaseKeyRef.current === baseKey) return;
+    resetBaseKeyRef.current = baseKey;
+    pendingCommit.current = null;
+    if (commitFailsafeRef.current) clearTimeout(commitFailsafeRef.current);
+    commitFailsafeRef.current = null;
+    bufRenderedRef.current = { a: null, b: null };
+    const g = zoomGesture.current;
+    if (g?.timer) clearTimeout(g.timer);
+    zoomGesture.current = null;
+  }, [baseKey]);
 
   // A different file/page/rotation invalidates both buffers — drop
   // back to a single canvas rather than carry stale bitmaps across.
@@ -331,13 +368,70 @@ export function PdfPane({
     );
   }
 
+  const finishZoomCommit = useCallback(
+    (pc: NonNullable<typeof pendingCommit.current>) => {
+      if (pendingCommit.current !== pc) return;
+      pendingCommit.current = null;
+      if (commitFailsafeRef.current) clearTimeout(commitFailsafeRef.current);
+      commitFailsafeRef.current = null;
+      const target = pc.target;
+      const base = pageBaseRef.current;
+      const baseOk = base !== null && base.key === baseKeyRef.current;
+      // Keep the viewport-centre page point fixed across the swap.
+      const vp = viewportRef.current;
+      let pan: { x: number; y: number } | null = null;
+      if (baseOk && vp && zoomRef.current > 0) {
+        const cx = vp.clientWidth / 2;
+        const cy = vp.clientHeight / 2;
+        const curW = base.w * zoomRef.current;
+        const curH = base.h * zoomRef.current;
+        const ax = (cx - panRef.current.x) / curW;
+        const ay = (cy - panRef.current.y) / curH;
+        pan = { x: cx - ax * base.w * target, y: cy - ay * base.h * target };
+      }
+      // Synthesise the post-commit page size so the region overlay and
+      // saved-view anchor stay live without waiting for another render.
+      if (baseOk) {
+        const nw = base.w * target;
+        const nh = base.h * target;
+        setPageSize({
+          key: `${urlRef.current}#${pageRef.current}@${target}#${rotationRef.current}`,
+          w: nw,
+          h: nh,
+        });
+        onPageSizeRef.current?.(nw, nh);
+      }
+      setBufFront(pc.backId);
+      if (pan) onPanChangeRef.current(pan);
+      onZoomChangeRef.current(target);
+
+      const g = zoomGesture.current;
+      if (g) {
+        const ratio = target / g.renderZoom;
+        g.ox *= ratio;
+        g.oy *= ratio;
+        g.renderZoom = target;
+        const previewTarget = clampZoom(g.target);
+        setZoomPreview(
+          previewTarget === target
+            ? null
+            : { s: previewTarget / target, z: previewTarget, ox: g.ox, oy: g.oy },
+        );
+      } else {
+        setZoomPreview(null);
+      }
+    },
+    [clampZoom],
+  );
+
   const commitZoomGesture = useCallback(() => {
     const g = zoomGesture.current;
     zoomGesture.current = null;
     if (!g) return;
+    const priorPending = pendingCommit.current;
     // If the zoom changed through another path (saved view, Full
     // page, Zoom question, pinch) while previewing, that wins.
-    if (g.startZoom !== zoomRef.current) {
+    if (!priorPending && g.startZoom !== zoomRef.current) {
       setZoomPreview(null);
       return;
     }
@@ -345,14 +439,29 @@ export function PdfPane({
     // Hand the target to the hidden buffer: it renders offscreen while
     // the CSS preview keeps the view looking zoomed, and the swap
     // happens in its render callback — no flash and no snap-back.
-    const back: "a" | "b" = bufFrontRef.current === "a" ? "b" : "a";
-    const pc = { target, startZoom: g.startZoom, backId: back };
+    const back: "a" | "b" =
+      priorPending?.backId ?? (bufFrontRef.current === "a" ? "b" : "a");
+    const pc = {
+      target,
+      startZoom: priorPending?.startZoom ?? g.startZoom,
+      backId: back,
+      baseKey: baseKeyRef.current,
+    };
     pendingCommit.current = pc;
+    if (
+      bufScaleRef.current[back] === target &&
+      bufRenderedRef.current[back] === target
+    ) {
+      finishZoomCommit(pc);
+      return;
+    }
     bufScaleRef.current = { ...bufScaleRef.current, [back]: target };
     setBufScale((prev) => ({ ...prev, [back]: target }));
     // Failsafe: if the back render never completes, commit directly.
-    setTimeout(() => {
-      if (pendingCommit.current !== pc) return;
+    if (commitFailsafeRef.current) clearTimeout(commitFailsafeRef.current);
+    commitFailsafeRef.current = setTimeout(() => {
+      if (pendingCommit.current !== pc || pc.baseKey !== baseKeyRef.current) return;
+      commitFailsafeRef.current = null;
       pendingCommit.current = null;
       setZoomPreview(null);
       const vp = viewportRef.current;
@@ -362,12 +471,12 @@ export function PdfPane({
         vp ? vp.clientHeight / 2 : 0,
       );
     }, 2500);
-  }, [clampZoom]);
+  }, [clampZoom, finishZoomCommit]);
 
   const showZoomPreview = useCallback(
     (g: NonNullable<typeof zoomGesture.current>) => {
       const t = clampZoom(g.target);
-      setZoomPreview({ s: t / g.startZoom, z: t, ox: g.ox, oy: g.oy });
+      setZoomPreview({ s: t / g.renderZoom, z: t, ox: g.ox, oy: g.oy });
       if (g.timer) clearTimeout(g.timer);
       g.timer = setTimeout(commitZoomGesture, 120);
     },
@@ -381,11 +490,13 @@ export function PdfPane({
     const vp = viewportRef.current;
     if (!vp) return null;
     let g = zoomGesture.current;
-    if (!g || g.startZoom !== zoomRef.current) {
+    const logicalZoom = pendingCommit.current?.target ?? zoomRef.current;
+    if (!g || g.startZoom !== logicalZoom) {
       g = {
-        startZoom: zoomRef.current,
+        startZoom: logicalZoom,
+        renderZoom: zoomRef.current,
         wheelDelta: 0,
-        target: zoomRef.current,
+        target: logicalZoom,
         ox: vp.clientWidth / 2 - panRef.current.x,
         oy: vp.clientHeight / 2 - panRef.current.y,
         timer: null,
@@ -491,7 +602,16 @@ export function PdfPane({
   // the pending zoom bitmap is ready, so it is promoted to front and
   // the zoom/pan commit lands in the same frame — no repaint flash.
   const handlePageRender = useCallback(
-    (id: "a" | "b", pageObj: { width: number; height: number }) => {
+    (
+      id: "a" | "b",
+      pageObj: { width: number; height: number },
+      renderedScale: number,
+      renderedBaseKey: string,
+    ) => {
+      if (renderedBaseKey !== baseKeyRef.current) return;
+      if (bufScaleRef.current[id] === renderedScale) {
+        bufRenderedRef.current[id] = renderedScale;
+      }
       // react-pdf's page callback reports viewport dimensions already
       // scaled by the scale prop — do not multiply by zoom again.
       let w = pageObj.width;
@@ -507,48 +627,20 @@ export function PdfPane({
       }
       const p = pendingCommit.current;
       if (!p || p.backId !== id || p.startZoom !== zoomRef.current) return;
-      pendingCommit.current = null;
-      const target = p.target;
-      const base = pageBaseRef.current;
-      const baseOk = base !== null && base.key === baseKeyRef.current;
-      // Keep the viewport-centre page point fixed across the swap.
-      const vp = viewportRef.current;
-      let pan: { x: number; y: number } | null = null;
-      if (baseOk && vp && zoomRef.current > 0) {
-        const cx = vp.clientWidth / 2;
-        const cy = vp.clientHeight / 2;
-        const curW = base.w * zoomRef.current;
-        const curH = base.h * zoomRef.current;
-        const ax = (cx - panRef.current.x) / curW;
-        const ay = (cy - panRef.current.y) / curH;
-        pan = { x: cx - ax * base.w * target, y: cy - ay * base.h * target };
-      }
-      // Synthesise the post-commit page size so the region overlay and
-      // saved-view anchor stay live without waiting for another render.
-      if (baseOk) {
-        const nw = base.w * target;
-        const nh = base.h * target;
-        setPageSize({
-          key: `${urlRef.current}#${pageRef.current}@${target}#${rotationRef.current}`,
-          w: nw,
-          h: nh,
-        });
-        onPageSizeRef.current?.(nw, nh);
-      }
-      setZoomPreview(null);
-      setBufFront(id);
-      if (pan) onPanChangeRef.current(pan);
-      onZoomChangeRef.current(target);
+      if (renderedScale !== p.target) return;
+      finishZoomCommit(p);
     },
-    [rotation, renderKey, baseKey, zoom, onPageSize],
+    [rotation, renderKey, baseKey, zoom, onPageSize, finishZoomCommit],
   );
   const onRenderA = useCallback(
-    (pageObj: { width: number; height: number }) => handlePageRender("a", pageObj),
-    [handlePageRender],
+    (pageObj: { width: number; height: number }) =>
+      handlePageRender("a", pageObj, bufScale.a, baseKey),
+    [handlePageRender, bufScale.a, baseKey],
   );
   const onRenderB = useCallback(
-    (pageObj: { width: number; height: number }) => handlePageRender("b", pageObj),
-    [handlePageRender],
+    (pageObj: { width: number; height: number }) =>
+      handlePageRender("b", pageObj, bufScale.b ?? 0, baseKey),
+    [handlePageRender, bufScale.b, baseKey],
   );
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -657,6 +749,9 @@ export function PdfPane({
       const pending = zoomGesture.current;
       if (pending?.timer) clearTimeout(pending.timer);
       zoomGesture.current = null;
+      pendingCommit.current = null;
+      if (commitFailsafeRef.current) clearTimeout(commitFailsafeRef.current);
+      commitFailsafeRef.current = null;
       setZoomPreview(null);
       onZoomChange(newZoom);
       return;
