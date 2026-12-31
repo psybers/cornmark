@@ -12,6 +12,24 @@ Tracks implementation state per PLAN.md phases and GitHub issues. Commands below
 - **Not run / limitations** — live seeded-browser workflows and screenshot regeneration were not run because they use shared demo state and the interaction model did not change; the copy-only confirmation/help updates are plain native text, while behavior is covered by backend integration and component tests. Exact-match comparison intentionally includes rubric selections, manual score, adjustment, comment, and recomputed score — a group apply with the same total but different inputs is still a meaningful audited change. An extra non-CI-shaped all-backend `uv run pytest -q -n auto --dist loadfile` attempt reached 98% with two unresolved error markers and then remained idle for several minutes without producing a summary, so it was terminated; the required CI-shaped grading/assignments/grouping backend leg passed cleanly and CI runs the remaining matrix legs independently.
 - **Next task** — commit, push, open a PR, complete review/CI, and merge.
 
+## Grading-matrix header bottom alignment (branch `matrix-header-align-bottom`, 2026-12-31)
+
+- **Task** — user-requested grading-matrix presentation adjustment: header-row content (Student, Status, and question headers) vertically aligns to the bottom of the header cells.
+- **Frontend** — the three sticky matrix column headers now use `align-bottom`, so shorter header content (Student, Status) sits flush with the bottom border rather than floating at the top beside taller question headers. Sticky positioning, sorting controls, keyboard model, and accessible names are unchanged.
+- **Tests** — matrix coverage now pins `align-bottom` on the Student, Status, and question column headers alongside the existing sticky-position assertions.
+- **Verification** — focused frontend `cd frontend && pnpm exec vitest run src/pages/GradingMatrixPage.test.tsx --reporter=dot`: **34 passed**. `pnpm lint`: clean. `pnpm typecheck`: clean.
+- **Not run / limitations** — full frontend suite, backend checks, API drift, live browser workflows, and screenshot regeneration were not run because this is a frontend-only presentation change with no API contract or interaction change; CI on the direct main push remains the broader gate.
+- **Next task** — commit and push this small frontend change directly.
+
+## Grading-matrix active-claim summary (branch `devin/matrix-claim-above`, 2026-12-31)
+
+- **Task** — user-requested grading-matrix presentation adjustment: move soft-claim grading notifications out of the sticky question-header row and show them above the table.
+- **Frontend/accessibility** — active claimants now render in a labelled “Active grading claims” region directly above the matrix scroll container. Each wrapping chip includes the question title and claimant, with shrink/wrapping protection for long text; question headers retain sorting, grade/grouping actions, and progress only. The matrix explanatory copy and instructor/TA help now describe the above-table summary.
+- **Tests** — matrix coverage verifies the summary's accessible region/name, question-context text, DOM placement before the matrix table region, absence of claimant text from question headers and rows, and unchanged contextual grading-link names.
+- **Verification** — focused frontend `cd frontend && pnpm exec vitest run src/pages/GradingMatrixPage.test.tsx --reporter=dot`: **34 passed**. Full frontend `CI=1 pnpm test`: **144 files / 1,613 tests passed**. `pnpm typecheck`: clean. `pnpm lint`: clean. `pnpm build`: passed with only the pre-existing large-chunk warning. Focused API-mocked accessibility evidence `pnpm exec playwright test e2e/axe-scans.spec.ts --grep "grading matrix" --workers=1`: **2 passed** with only the harness's previously documented suppressed glyph-control incomplete item. Matrix pagination/scroll keyboard coverage in `pnpm exec playwright test e2e/pdf-viewer-keyboard.spec.ts --workers=1`: **2 relevant tests passed**; the unrelated first PDF-viewer timing test failed locally in the full-file run (`-253` versus expected `-200` pan) and passed when rerun alone. `git diff --check`: clean.
+- **Not run / limitations** — backend checks and API drift were not run because this is a frontend-only presentation/help change with no API contract or backend behavior change. Live seeded-browser workflows and screenshot regeneration were not run. The local full-file PDF-viewer keyboard timing failure remains an unrelated evidence limitation; the matrix-specific keyboard tests passed.
+- **Next task** — commit and push this small frontend change directly.
+
 ## Student matrix header ink color (branch `fix/student-header-color`, 2026-12-31)
 
 - **Task** — user-requested grading-matrix presentation adjustment: the Student column header controls should render in black ink, not the blue text-button color.

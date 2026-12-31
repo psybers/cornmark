@@ -393,6 +393,13 @@ export function GradingMatrixPage() {
   const progressByQuestion = new Map(
     progress?.per_question.map((q) => [q.question_id, q]) ?? [],
   );
+  const activeClaims = matrix.questions.flatMap((q) =>
+    (matrix.active_claimant_names[String(q.id)] ?? []).map((name, index) => ({
+      key: `${q.id}-${index}`,
+      questionTitle: q.title,
+      name,
+    })),
+  );
 
   return (
     <div className="space-y-4">
@@ -408,9 +415,9 @@ export function GradingMatrixPage() {
         </p>
         <p className="mt-1 text-xs text-slate-600">
           Next-ungraded skips questions with another grader’s active soft
-          claim. Question columns show who holds an unexpired claim while
-          applicable ungraded answers remain; claims are advisory and
-          never lock direct grading.
+          claim. Active claims appear above the matrix while applicable
+          ungraded answers remain; claims are advisory and never lock direct
+          grading.
         </p>
       </div>
 
@@ -536,6 +543,28 @@ export function GradingMatrixPage() {
         {notice.text}
       </p>
 
+      {activeClaims.length > 0 ? (
+        <section
+          aria-labelledby="matrix-active-claims-heading"
+          className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-amber-950"
+        >
+          <h2 id="matrix-active-claims-heading" className="text-sm font-semibold">
+            Active grading claims
+          </h2>
+          <ul className="mt-1 flex flex-wrap gap-1 text-xs font-medium">
+            {activeClaims.map((claim) => (
+              <li
+                key={claim.key}
+                className="min-w-0 max-w-full break-words rounded border border-amber-300 bg-amber-100 px-1.5 py-0.5 leading-4"
+              >
+                <span className="font-semibold">{claim.questionTitle}:</span>{" "}
+                {claim.name} currently grading
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
       {matrix.results.length === 0 ? (
         <EmptyState
           title="No submissions match"
@@ -558,7 +587,7 @@ export function GradingMatrixPage() {
                         : "ascending"
                       : undefined
                   }
-                  className="sticky left-0 top-0 z-30 w-48 min-w-48 max-w-48 border-b border-r border-slate-200 bg-slate-50 px-3 py-2 text-left font-semibold"
+                  className="sticky left-0 top-0 z-30 w-48 min-w-48 max-w-48 border-b border-r border-slate-200 bg-slate-50 px-3 py-2 text-left align-bottom font-semibold"
                 >
                   <StudentNameSortHeaderControls
                     label="Student"
@@ -572,7 +601,7 @@ export function GradingMatrixPage() {
                 <th
                   scope="col"
                   aria-sort={statusSortActive ? matrixSortDirection(sort) : undefined}
-                  className="sticky top-0 z-20 border-b border-slate-200 bg-slate-50 px-3 py-2 text-left font-semibold"
+                  className="sticky top-0 z-20 border-b border-slate-200 bg-slate-50 px-3 py-2 text-left align-bottom font-semibold"
                 >
                   <MatrixColumnSortButton
                     label="Status"
@@ -586,7 +615,6 @@ export function GradingMatrixPage() {
                   />
                 </th>
                 {matrix.questions.map((q) => {
-                  const claimantNames = matrix.active_claimant_names[String(q.id)] ?? [];
                   const pq = progressByQuestion.get(q.id);
                   const applicableCount = pq?.applicable ?? 0;
                   const pct =
@@ -604,7 +632,7 @@ export function GradingMatrixPage() {
                         activeQuestionSortId === q.id ? matrixSortDirection(sort) : undefined
                       }
                       tabIndex={-1}
-                      className="sticky top-0 z-20 min-w-40 border-b border-slate-200 bg-slate-50 px-3 py-2 text-left font-semibold focus-visible:outline-2 focus-visible:outline-sky-600"
+                      className="sticky top-0 z-20 min-w-40 border-b border-slate-200 bg-slate-50 px-3 py-2 text-left align-bottom font-semibold focus-visible:outline-2 focus-visible:outline-sky-600"
                     >
                       <MatrixColumnSortButton
                         label={q.title}
@@ -622,18 +650,6 @@ export function GradingMatrixPage() {
                           )
                         }
                       />
-                      {claimantNames.length > 0 ? (
-                        <span className="mt-1 block max-w-44 space-y-0.5">
-                          {claimantNames.map((name, index) => (
-                            <span
-                              key={`${name}-${index}`}
-                              className="block break-words rounded border border-amber-300 bg-amber-100 px-1.5 py-0.5 text-xs font-medium leading-4 text-amber-950"
-                            >
-                              {name} currently grading
-                            </span>
-                          ))}
-                        </span>
-                      ) : null}
                       {fullyGraded ? null : (
                         <span className="mt-1 flex flex-nowrap items-center gap-1">
                           <Button
