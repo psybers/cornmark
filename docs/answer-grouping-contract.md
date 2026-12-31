@@ -241,7 +241,11 @@ Staleness rules:
 - Grading a finalized group applies one grade to every member, but the
   write path fans out to each member's own `GradingResult` with its
   own audit entries through the standard transactional save path —
-  there is no group-level score.
+  there is no group-level score. A member whose locked current result
+  already exactly matches the applied inputs and recomputed score is
+  treated as already applied and is not rewritten, so applying an
+  individual grade to the whole group cannot append a duplicate no-op
+  audit entry for that answer.
 - Every member result remains independently editable and overridable
   at any time; later group-membership edits never rewrite
   already-saved member scores.

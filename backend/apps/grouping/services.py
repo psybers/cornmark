@@ -2555,7 +2555,11 @@ def apply_group_grade(
     apply unchanged. Member results that already exist are updated
     under their current revision inside this transaction: a concurrent
     per-answer save that lands first makes the CAS fail and the whole
-    apply rolls back (409), never a partial fan-out. The supplied
+    apply rolls back (409), never a partial fan-out. A member whose
+    locked result already exactly matches the supplied inputs and
+    recomputed score is returned unchanged instead of being rewritten,
+    so grading one answer and then applying that same grade to its
+    group does not append a duplicate no-op audit entry. The supplied
     inputs fully specify each member's grade — the group grade is not
     derived from any member's prior result.
 
@@ -2603,6 +2607,7 @@ def apply_group_grade(
                 manual_score=manual_score,
                 adjustment=adjustment,
                 comment=comment,
+                skip_if_unchanged=True,
             )
         results.append(grading_services.result_document(result))
     return {
