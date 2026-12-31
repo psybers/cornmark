@@ -2,6 +2,14 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## Rubric readiness badge refresh (branch `devin/rubric-badge-refresh`, 2026-12-30)
+
+- **Task** — user-reported exam-outline state bug: after editing a leaf rubric, the row's **Rubric incomplete** badge remained stale until the page was refreshed.
+- **Frontend** — rubric mutation responses already carry the backend-authoritative `ready` flag. `RubricPanel` now reports that flag after each successful mutation, and `OutlinePage` applies it to the corresponding cached question row, so the badge appears or disappears immediately without a reload. The open rubric editor and other row state are preserved; no API contract or backend behavior changed.
+- **Tests** — the outline integration regression opens an incomplete leaf, adds its first rubric item through the normal client mutation path, and asserts that the new item renders while the incomplete badge disappears without refetching or reloading the page. The focused regression failed before the fix and passed after it.
+- **Verification** — focused `cd frontend && pnpm exec vitest run src/pages/OutlinePage.test.tsx src/components/RubricPanel.test.tsx`: **2 files / 27 tests passed**. `cd frontend && pnpm typecheck`: clean. `cd frontend && pnpm lint`: clean. Full `cd frontend && pnpm test`: **143 files / 1599 tests passed**. `cd frontend && pnpm build`: production build succeeded with only the pre-existing large-chunk warning. `git diff --check`: clean.
+- **Not applicable / not run** — backend checks and API drift checks: frontend-only state propagation with no backend, serializer, URL, schema, or contract artifact change. Live browser workflows were not run because the regression is covered by component/integration tests and does not change interaction flow or accessibility semantics.
+
 ## Single-page student pagination controls hidden (branch `devin/hide-single-pagination`, 2026-12-27)
 
 - **Task** — user-requested small UI fix: staff pages that paginate student/learner rows should not show paging controls when every filtered row fits on one page.

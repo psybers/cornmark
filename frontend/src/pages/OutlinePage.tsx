@@ -126,6 +126,7 @@ type RowHandlers = {
   onRequestDelete: (q: OutlineQuestion) => void;
   onConfirmDelete: (q: OutlineQuestion) => void;
   onCancelDelete: () => void;
+  onRubricReadyChange: (questionId: number, ready: boolean) => void;
 };
 
 function QuestionRow({
@@ -383,6 +384,7 @@ function QuestionRow({
           questionTitle={q.title}
           canEdit={canEdit && !editing}
           canAmend={canAmend && !editing}
+          onRubricReadyChange={(ready) => handlers.onRubricReadyChange(q.id, ready)}
         />
       ) : null}
       {children}
@@ -664,6 +666,19 @@ export function OutlinePage({
     [idx, commitMove, forbiddenDropParents],
   );
 
+  const handleRubricReadyChange = useCallback((questionId: number, ready: boolean) => {
+    setOutline((current) => {
+      if (!current) return current;
+      let changed = false;
+      const questions = current.questions.map((question) => {
+        if (question.id !== questionId || question.rubric_ready === ready) return question;
+        changed = true;
+        return { ...question, rubric_ready: ready };
+      });
+      return changed ? { ...current, questions } : current;
+    });
+  }, []);
+
   const handlers: RowHandlers = {
     onMove: (q, dir) => {
       const p = idx.parentOf.get(q.id) ?? null;
@@ -715,6 +730,7 @@ export function OutlinePage({
       void run(() => deleteOutlineQuestion(courseId!, aid, q.id, q.descendant_count > 0));
     },
     onCancelDelete: () => setConfirmingDelete(null),
+    onRubricReadyChange: handleRubricReadyChange,
   };
 
   if (loading) return <LoadingState label="Loading outline…" />;

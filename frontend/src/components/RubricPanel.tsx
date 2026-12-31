@@ -37,6 +37,7 @@ interface Props {
   canEdit: boolean;
   /** Published + grading begun: score-neutral amendments only (ADR 0067). */
   canAmend?: boolean;
+  onRubricReadyChange?: (ready: boolean) => void;
 }
 
 type ConfigDraft = {
@@ -97,6 +98,7 @@ export function RubricPanel({
   questionTitle,
   canEdit,
   canAmend = false,
+  onRubricReadyChange,
 }: Props) {
   const [rubric, setRubric] = useState<Rubric | null>(null);
   const [loading, setLoading] = useState(true);
@@ -168,7 +170,9 @@ export function RubricPanel({
       setBusy(true);
       clearErrors();
       try {
-        setRubric(await fn());
+        const next = await fn();
+        setRubric(next);
+        onRubricReadyChange?.(next.ready);
         return true;
       } catch (e) {
         applyApiError(e, targets, message);
@@ -177,7 +181,7 @@ export function RubricPanel({
         setBusy(false);
       }
     },
-    [applyApiError, clearErrors],
+    [applyApiError, clearErrors, onRubricReadyChange],
   );
 
   const configTargets: FieldErrorTargets = {

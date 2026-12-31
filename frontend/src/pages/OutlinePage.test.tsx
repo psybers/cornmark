@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -79,6 +79,8 @@ function stubApi(opts: {
   course?: unknown;
   policy?: unknown;
   mutationResponse?: (call: RecordedCall) => unknown;
+  rubric?: unknown;
+  rubricMutationResponse?: (call: RecordedCall) => unknown;
 } = {}) {
   const calls: RecordedCall[] = [];
   const outline = opts.outline ?? OUTLINE;
@@ -127,6 +129,13 @@ function stubApi(opts: {
     }
     if (url === `${base}/` && method === "GET") {
       return Promise.resolve(jsonResponse(outline));
+    }
+    if (/^\/api\/v1\/courses\/c1\/assignments\/7\/outline\/questions\/\d+\/rubric/.test(url)) {
+      calls.push({ method, url, body });
+      if (method !== "GET" && opts.rubricMutationResponse) {
+        return Promise.resolve(jsonResponse(opts.rubricMutationResponse(calls[calls.length - 1])));
+      }
+      return Promise.resolve(jsonResponse(opts.rubric ?? {}));
     }
     if (url.startsWith(`${base}/questions/`)) {
       calls.push({ method, url, body });
@@ -389,5 +398,62 @@ describe("OutlinePage", () => {
     ).toBeInTheDocument();
     // Only the unready leaf is badged.
     expect(screen.getAllByText("Rubric incomplete")).toHaveLength(1);
+  });
+
+  it("updates the rubric readiness badge after a successful rubric edit", async () => {
+    const blocked = {
+      questions: [
+        { ...q(1, null, "Section A", null, 0, 0, 2), rubric_ready: null },
+        { ...q(2, 1, "Question 1", "5.00", 0, 1, 0), rubric_ready: false },
+        { ...q(3, 1, "Question 2", "5.00", 1, 1, 0), rubric_ready: true },
+      ],
+      summary: OUTLINE.summary,
+      published_at: null,
+      published_by_email: null,
+      revision: null,
+    };
+    const incompleteRubric = {
+      scoring_mode: "additive",
+      manual_base: null,
+      allow_negative: false,
+      allow_over_max: false,
+      ready: false,
+      entries: [],
+    };
+    const readyRubric = {
+      ...incompleteRubric,
+      ready: true,
+      entries: [
+        {
+          id: 1,
+          parent_id: null,
+          kind: "item",
+          title: "New item",
+          description: "",
+          points: "0.00",
+          position: 0,
+          depth: 0,
+        },
+      ],
+    };
+    stubApi({
+      outline: blocked,
+      rubric: incompleteRubric,
+      rubricMutationResponse: () => readyRubric,
+    });
+    const user = userEvent.setup();
+    renderApp();
+
+    expect(await screen.findByText("Rubric incomplete")).toBeInTheDocument();
+    const questionRow = screen.getByText("Question 1").closest("li");
+    expect(questionRow).not.toBeNull();
+    await user.click(within(questionRow as HTMLElement).getByRole("button", { name: "Rubric" }));
+    expect(await screen.findByText("No rubric items yet.")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "+ Add item" }));
+    expect(await screen.findByText("New item")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByText("Rubric incomplete")).not.toBeInTheDocument();
+    });
   });
 });
