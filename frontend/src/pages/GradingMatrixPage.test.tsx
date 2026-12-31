@@ -337,11 +337,11 @@ describe("GradingMatrixPage", () => {
     expect(ungraded.length).toBeGreaterThan(0);
     const amyRow = screen.getByText("Amy First").closest("tr")!;
     const gradedLink = within(amyRow).getByRole("link", {
-      name: "Grade Amy First, Part A — currently Graded, score 5 out of 10",
+      name: "Grade Amy First, Part A — 5/10 Graded — score 5 out of 10",
     });
     expect(within(gradedLink).getByText("5/10")).toBeInTheDocument();
     const ungradedLink = within(amyRow).getByRole("link", {
-      name: "Grade Amy First, Part B — currently Ungraded, no score recorded out of 10",
+      name: "Grade Amy First, Part B — -/10 Ungraded — no score recorded out of 10",
     });
     expect(within(ungradedLink).getByText("-/10")).toBeInTheDocument();
     const erinRow = screen.getByText("Excluded Erin").closest("tr")!;
@@ -376,7 +376,7 @@ describe("GradingMatrixPage", () => {
     expect(within(amyRow).getAllByText("-/10")).toHaveLength(2);
     expect(
       within(amyRow).getByRole("link", {
-        name: "Grade Amy First, Part A — currently Draft, no score recorded out of 10",
+        name: "Grade Amy First, Part A — -/10 Draft — no score recorded out of 10",
       }),
     ).toBeInTheDocument();
   });
@@ -451,7 +451,7 @@ describe("GradingMatrixPage", () => {
     expect(within(amyRow).queryByText(/currently grading/)).not.toBeInTheDocument();
     expect(
       within(amyRow).getByRole("link", {
-        name: "Grade Amy First, Part B — currently Ungraded, no score recorded out of 10",
+        name: "Grade Amy First, Part B — -/10 Ungraded — no score recorded out of 10",
       }),
     ).toBeInTheDocument();
   });
@@ -493,7 +493,7 @@ describe("GradingMatrixPage", () => {
     // Matrix cell links announce student, question, and current state.
     expect(
       screen.getAllByRole("link", {
-        name: /^Grade Amy First, .+ — currently (graded|ungraded)/i,
+        name: /^Grade Amy First, .+ — \S+\/10 (Graded|Ungraded)/,
       }).length,
     ).toBeGreaterThan(0);
   });
@@ -747,7 +747,7 @@ describe("GradingMatrixPage", () => {
     expect(await screen.findByText("First, Amy")).toBeInTheDocument();
     expect(screen.queryByText("Amy First")).not.toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "Grade First, Amy, Part B — currently Ungraded, no score recorded out of 10" }),
+      screen.getByRole("link", { name: "Grade First, Amy, Part B — -/10 Ungraded — no score recorded out of 10" }),
     ).toBeInTheDocument();
 
     await userEvent.click(

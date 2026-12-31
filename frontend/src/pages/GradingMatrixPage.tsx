@@ -772,7 +772,7 @@ function MatrixRowView({
             ) : linked ? (
               <Link
                 to={gradingHref(courseId, aid, routeKind, row, q.id)}
-                aria-label={`Grade ${displayName}, ${q.title} — currently ${statusLabel}${scoreText ? `, ${scoreText.accessible}` : ""}`}
+                aria-label={`Grade ${displayName}, ${q.title} — ${scoreText ? `${scoreText.visible} ${statusLabel} — ${scoreText.accessible}` : `currently ${statusLabel}`}`}
                 className={`inline-block rounded px-2 py-0.5 text-xs font-medium underline underline-offset-2 ${tint || "text-sky-800"}`}
                 data-cell-status={cell}
               >

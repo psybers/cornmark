@@ -48,6 +48,7 @@ const SMALL_MATRIX = {
       excluded_at: null,
       first_ungraded_question_id: 12,
       cells: { "11": "graded", "12": "ungraded" },
+      cell_scores: { "11": "5.00" },
     },
     {
       submission_id: 6,
@@ -64,6 +65,7 @@ const SMALL_MATRIX = {
       excluded_at: null,
       first_ungraded_question_id: null,
       cells: {},
+      cell_scores: {},
     },
   ],
 };
@@ -76,13 +78,16 @@ function denseRows(questions: { id: number; title: string; points: string }[]) {
     const missing = i % 17 === 4;
     const excluded = i % 23 === 6;
     const cells: Record<string, string> = {};
+    const cellScores: Record<string, string> = {};
     // Missing rows have no display version and therefore no cells. Excluded
     // rows do have a preserved display version/attempt in this fixture, and
     // the backend renders their preserved cells even though new saves are
     // no longer accepted.
     if (!missing) {
       for (const q of questions) {
-        cells[String(q.id)] = (i + q.id) % 3 === 0 ? "ungraded" : "graded";
+        const key = String(q.id);
+        cells[key] = (i + q.id) % 3 === 0 ? "ungraded" : "graded";
+        if (cells[key] === "graded") cellScores[key] = `${(i + q.id) % 10}.00`;
       }
     }
     const firstUngraded = missing
@@ -103,6 +108,7 @@ function denseRows(questions: { id: number; title: string; points: string }[]) {
       excluded_at: excluded ? "2026-01-02T00:00:00Z" : null,
       first_ungraded_question_id: firstUngraded,
       cells,
+      cell_scores: cellScores,
     };
   });
 }
