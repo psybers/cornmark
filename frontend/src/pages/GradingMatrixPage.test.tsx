@@ -542,22 +542,42 @@ describe("GradingMatrixPage", () => {
     }
   });
 
-  it("hides the answer-groups links when the assignment does not support them", async () => {
+  it("hides the grouping links when the assignment does not support them", async () => {
     stubApi({ matrix: { ...MATRIX, supports_answer_groups: false } });
     renderApp();
     await screen.findByText("Amy First");
     expect(
-      screen.queryByRole("link", { name: "Answer groups" }),
+      screen.queryByRole("link", { name: /^Grouping for / }),
     ).not.toBeInTheDocument();
   });
 
-  it("shows the answer-groups links for uploaded-scan assignments", async () => {
+  it("shows compact grouping links beside grade actions for uploaded-scan assignments", async () => {
     stubApi();
     renderApp();
     await screen.findByText("Amy First");
     expect(
-      screen.getAllByRole("link", { name: "Answer groups" }).length,
+      screen.getAllByRole("link", { name: /^Grouping for / }).length,
     ).toBe(2);
+
+    const grade = screen.getByRole("button", { name: "Grade next ungraded for Part A" });
+    const grouping = screen.getByRole("link", { name: "Grouping for Part A" });
+    expect(grade).toHaveTextContent("Grade");
+    expect(grouping).toHaveTextContent("Grouping");
+    expect(grouping).toHaveAttribute(
+      "href",
+      "/courses/c1/exams/7/answer-groups?question=11",
+    );
+    expect(grouping).toHaveClass(
+      "inline-flex",
+      "min-h-6",
+      "rounded",
+      "text-sky-700",
+      "hover:bg-sky-100",
+      "whitespace-nowrap",
+    );
+    expect(grouping).not.toHaveClass("underline");
+    expect(grouping.parentElement).toBe(grade.parentElement);
+    expect(grouping.parentElement).toHaveClass("flex", "flex-nowrap");
   });
 
   it("shows a per-question graded-progress bar in each column header", async () => {
@@ -642,7 +662,7 @@ describe("GradingMatrixPage", () => {
     expect(within(erinRow).queryByRole("link", { name: "Excluded Erin" })).not.toBeInTheDocument();
   });
 
-  it("keeps question sort buttons separate from explicit next-ungraded actions", async () => {
+  it("keeps question sort buttons separate from explicit grade actions", async () => {
     const { calls } = stubApi();
     renderApp();
     await screen.findByText("Amy First");
@@ -652,8 +672,8 @@ describe("GradingMatrixPage", () => {
         name: "Part A score, not sorted. Activate to sort ascending",
       }),
     ).toHaveTextContent("Part A");
-    const action = screen.getByRole("button", { name: "Next ungraded for Part A" });
-    expect(action).toHaveTextContent("Next ungraded");
+    const action = screen.getByRole("button", { name: "Grade next ungraded for Part A" });
+    expect(action).toHaveTextContent("Grade");
     await userEvent.click(action);
     await waitFor(() =>
       expect(
@@ -1102,7 +1122,7 @@ describe("GradingMatrixPage", () => {
       screen.queryByRole("columnheader", { name: "Manage" }),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Next ungraded for Part A" }),
+      screen.queryByRole("button", { name: "Grade next ungraded for Part A" }),
     ).toBeInTheDocument(); // advisory nav stays available
   });
 });

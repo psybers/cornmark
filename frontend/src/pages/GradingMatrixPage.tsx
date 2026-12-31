@@ -632,23 +632,26 @@ export function GradingMatrixPage() {
                           ))}
                         </span>
                       ) : null}
-                      <Button
-                        variant="text"
-                        size="xs"
-                        aria-label={`Next ungraded for ${q.title}`}
-                        onClick={() => void goNextUngraded(q.id)}
-                        className="mt-1 whitespace-nowrap"
-                      >
-                        Next ungraded
-                      </Button>
-                      {matrix.supports_answer_groups ? (
-                        <Link
-                          to={`${sharedGradingPath(courseId ?? "", aid, routeKind, "answer-groups")}?question=${q.id}`}
-                          className="flex min-h-6 items-center text-xs font-normal text-slate-600 underline underline-offset-2 hover:text-slate-800"
+                      <span className="mt-1 flex flex-nowrap items-center gap-1">
+                        <Button
+                          variant="text"
+                          size="xs"
+                          aria-label={`Grade next ungraded for ${q.title}`}
+                          onClick={() => void goNextUngraded(q.id)}
+                          className="whitespace-nowrap"
                         >
-                          Answer groups
-                        </Link>
-                      ) : null}
+                          Grade
+                        </Button>
+                        {matrix.supports_answer_groups ? (
+                          <Link
+                            to={`${sharedGradingPath(courseId ?? "", aid, routeKind, "answer-groups")}?question=${q.id}`}
+                            aria-label={`Grouping for ${q.title}`}
+                            className="inline-flex min-h-6 min-w-6 items-center justify-center whitespace-nowrap rounded px-2 py-0.5 text-xs font-medium text-sky-700 hover:bg-sky-100 focus-visible:outline-2 focus-visible:outline-sky-600"
+                          >
+                            Grouping
+                          </Link>
+                        ) : null}
+                      </span>
                       <span className="mt-1 flex items-center gap-1">
                         <span
                           role="progressbar"

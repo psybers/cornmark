@@ -7300,3 +7300,10 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Tests** — existing sticky-header matrix coverage now pins the high-zoom height override alongside the base `70vh` cap.
 - **Verification** — focused frontend `cd frontend && pnpm exec vitest run src/pages/GradingMatrixPage.test.tsx --reporter=dot`: **30 passed**. `pnpm typecheck`: clean. `pnpm lint`: clean. `pnpm build`: succeeded with only the existing large-chunk warning; inspection of the built CSS confirmed the `width<=26.667rem` rule emits `max-height:105vh`.
 - **Not run / limitations** — live browser/axe workflows were not run for this narrow CSS-only refinement. Actual browser zoom percentage cannot be detected directly across browsers, so the behavior keys off the effective CSS viewport width; on a 1280 CSS px reference viewport that threshold corresponds to 300% zoom and includes 400% zoom.
+
+### Grading matrix question-column actions (branch `devin/matrix-heading-actions`)
+
+- **Change** — grading-matrix question headers now show the per-question next-ungraded action as compact **Grade** text and the answer-grouping navigation as **Grouping**. The grouping control remains a real router link because it navigates, but it uses the same compact text-button visual treatment as **Grade**; both controls sit together in a non-wrapping row and retain per-question accessible names.
+- **Tests** — grading-matrix coverage now verifies the renamed controls, the grouping destination, compact button-like styling without link underline, the shared non-wrapping row, absence when answer groups are unsupported, and that activating **Grade** still requests the next-ungraded target for that question.
+- **Verification** — focused frontend `cd frontend && pnpm exec vitest run src/pages/GradingMatrixPage.test.tsx --reporter=dot`: **33 passed**. `pnpm typecheck`: clean. `pnpm lint`: clean.
+- **Not run / limitations** — the full frontend suite, build, backend checks, API drift, live browser/axe workflows, and screenshot regeneration were not run for this narrow frontend-only presentation change; CI on the main push remains the broader gate.
