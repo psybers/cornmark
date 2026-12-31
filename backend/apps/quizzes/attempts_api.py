@@ -139,6 +139,7 @@ class QuizStaffAttemptSerializer(serializers.Serializer[dict[str, Any]]):
     created_at = serializers.DateTimeField(read_only=True)
     enrollment_id = serializers.IntegerField(read_only=True)
     student_name = serializers.CharField(read_only=True)
+    student_name_is_person = serializers.BooleanField(read_only=True)
     anon_id = serializers.CharField(read_only=True)
     extra_time_minutes = serializers.IntegerField(read_only=True)
     auto_submit_at = serializers.DateTimeField(read_only=True, allow_null=True)
@@ -151,6 +152,7 @@ class QuizStaffAttemptSerializer(serializers.Serializer[dict[str, Any]]):
 class QuizNonAttemptSerializer(serializers.Serializer[dict[str, Any]]):
     enrollment_id = serializers.IntegerField(read_only=True)
     student_name = serializers.CharField(read_only=True)
+    student_name_is_person = serializers.BooleanField(read_only=True)
     anon_id = serializers.CharField(read_only=True)
 
 
@@ -588,6 +590,7 @@ def _non_attempt_documents(non_attempts: Sequence[Enrollment]) -> list[dict[str,
         {
             "enrollment_id": enrollment.pk,
             "student_name": enrollment.display_name,
+            "student_name_is_person": enrollment.display_name_is_person,
             "anon_id": enrollment.anon_id or "",
         }
         for enrollment in non_attempts

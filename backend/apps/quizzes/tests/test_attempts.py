@@ -602,6 +602,7 @@ def test_staff_attempt_list_no_scores(course: Course, members: None, quiz: Quiz)
     body = resp.json()["attempts"]
     assert len(body) == 1
     assert body[0]["state"] == "in_progress"
+    assert body[0]["student_name_is_person"] is True
     feedback = body[0]["answer_feedback"][str(question.pk)]
     assert feedback["status"] == "correct"
     assert feedback["answered"] is True
@@ -629,6 +630,7 @@ def test_staff_attempt_list_uses_display_name_for_anonymous_grading(
     assert resp.status_code == 200
     body = resp.json()["attempts"][0]
     assert body["student_name"] == enrollment.anon_id
+    assert body["student_name_is_person"] is False
     assert body["anon_id"] == enrollment.anon_id
     assert "Real Student Name" not in json.dumps(resp.json())
 

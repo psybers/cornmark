@@ -56,7 +56,7 @@ function cleanName(value: string): string {
 
 /**
  * Best-effort split of one provider display name into given/family portions.
- * This is an ordering heuristic only: multiword family names, suffixes,
+ * This is an ordering/display heuristic only: multiword family names, suffixes,
  * mononyms, group labels, and anonymous identifiers cannot be represented
  * perfectly by the single display-name field. Comma-written names are read
  * as "family, given" for both ordering modes.
@@ -81,6 +81,21 @@ export function studentNameOrderingValue(name: string, format: StudentNameFormat
   const { given, family } = splitStudentDisplayName(name);
   if (!family) return given;
   return format === "last_first" ? `${family}, ${given}` : `${given} ${family}`;
+}
+
+/**
+ * Visible table label for the selected format. Callers must identify
+ * machine-generated labels explicitly; name shape alone is not authoritative.
+ */
+export function studentNameDisplayValue(
+  name: string,
+  format: StudentNameFormat,
+  treatAsPersonName: boolean,
+): string {
+  if (format === "first_last" || !treatAsPersonName) {
+    return name;
+  }
+  return studentNameOrderingValue(name, "last_first");
 }
 
 function compareText(a: string, b: string): number {

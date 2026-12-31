@@ -227,6 +227,7 @@ def test_paged_attempt_list_anonymous_courses_search_and_sort_only_visible_anony
     body = response.json()
     assert [row["enrollment_id"] for row in body["non_attempts"]] == [first_by_anonymous_id.pk]
     assert body["non_attempts"][0]["student_name"] == "AA00 AA00"
+    assert body["non_attempts"][0]["student_name_is_person"] is False
 
     response = _client(instructor).get(f"{_url(course, quiz)}?page=1&q=Zed%20Hidden")
     assert response.json()["pagination"]["matching_rows"] == 0

@@ -54,7 +54,12 @@ import { formatPoints } from "../lib/points";
 import { Button } from "../components/Button";
 import { ScrollableList, ScrollRegion } from "../components/ScrollRegion";
 import { MATRIX_PAGE_SIZE, MatrixPagination, totalMatrixPages } from "../components/MatrixPagination";
-import { compareStudentNames, type StudentNameSort } from "../lib/studentNameSort";
+import {
+  compareStudentNames,
+  studentNameDisplayValue,
+  type StudentNameFormat,
+  type StudentNameSort,
+} from "../lib/studentNameSort";
 
 function errorMessage(e: unknown, fallback: string): string {
   if (e instanceof ApiError) return e.message;
@@ -409,10 +414,22 @@ export function ReviewPage() {
 
   const { counts, totals, per_question, histogram, students } = data;
   const normalizedStudentQuery = studentQuery.trim().toLowerCase();
+  const studentNameFormat: StudentNameFormat = studentSort.startsWith("last_first")
+    ? "last_first"
+    : "first_last";
   const filteredStudents = students
     .filter((student) => {
       if (studentStateFilter !== "all" && student.state !== studentStateFilter) return false;
-      return !normalizedStudentQuery || student.student_name.toLowerCase().includes(normalizedStudentQuery);
+      if (!normalizedStudentQuery) return true;
+      const displayName = studentNameDisplayValue(
+        student.student_name,
+        studentNameFormat,
+        student.student_name_is_person,
+      );
+      return (
+        student.student_name.toLowerCase().includes(normalizedStudentQuery) ||
+        displayName.toLowerCase().includes(normalizedStudentQuery)
+      );
     })
     .sort((a, b) => {
       const nameTiebreak = compareStudentNames(a.student_name, b.student_name, "first_last_asc");
@@ -707,7 +724,11 @@ export function ReviewPage() {
                             ? `?question=${s.first_ungraded_question_id}`
                             : ""
                         }`}>
-                        {s.student_name}
+                        {studentNameDisplayValue(
+                          s.student_name,
+                          studentNameFormat,
+                          s.student_name_is_person,
+                        )}
                       </InlineRouterLink>
                     </th>
                     <td className="px-3 py-2">
