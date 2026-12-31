@@ -602,10 +602,12 @@ class GradingMatrixView(APIView):
                 type=str,
                 location=OpenApiParameter.QUERY,
                 required=False,
-                enum=sorted(services.MATRIX_SORTS),
+                pattern=services.MATRIX_SORT_PATTERN.pattern,
                 description=(
-                    "Student row sort: first_last_asc (default), first_last_desc, "
-                    "last_first_asc, or last_first_desc."
+                    "Matrix row sort: first_last_asc (default), first_last_desc, "
+                    "last_first_asc, last_first_desc, status_asc/desc by graded "
+                    "completion, or question_<leaf-id>_asc/desc by awarded score. "
+                    "Rows without a score/completion value sort last."
                 ),
             ),
             OpenApiParameter(

@@ -17978,8 +17978,8 @@ export interface operations {
                 result_status?: "all" | "complete" | "draft" | "graded" | "ungraded";
                 /** @description Case-insensitive substring match on the visible student/group label across all matrix pages (max 100 characters). */
                 search?: string;
-                /** @description Student row sort: first_last_asc (default), first_last_desc, last_first_asc, or last_first_desc. */
-                sort?: "first_last_asc" | "first_last_desc" | "last_first_asc" | "last_first_desc";
+                /** @description Matrix row sort: first_last_asc (default), first_last_desc, last_first_asc, last_first_desc, status_asc/desc by graded completion, or question_<leaf-id>_asc/desc by awarded score. Rows without a score/completion value sort last. */
+                sort?: string;
                 /** @description Submission-state filter: all (default), submitted, missing, excluded, import_failed, pending_replacement. */
                 state?: "all" | "excluded" | "import_failed" | "missing" | "pending_replacement" | "submitted";
             };

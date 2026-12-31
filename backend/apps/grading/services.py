@@ -13,10 +13,12 @@ half-up to two decimals (PLAN.md §3 invariants 2-8).
 import csv
 import io
 import logging
+import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from fractions import Fraction
 from typing import TYPE_CHECKING, Any
 
 from django.db import transaction
@@ -1008,12 +1010,15 @@ MATRIX_STATE_FILTERS = {
 # ``result`` filters match rows that have at least one eligible leaf cell
 # in that state; ``complete`` requires every scored leaf graded.
 MATRIX_RESULT_FILTERS = {"all", "draft", "graded", "ungraded", "complete"}
-MATRIX_SORTS = {
+MATRIX_STUDENT_SORTS = {
     "first_last_asc",
     "first_last_desc",
     "last_first_asc",
     "last_first_desc",
 }
+MATRIX_SORT_PATTERN = re.compile(
+    r"^(first_last|last_first|status|question_[1-9][0-9]{0,18})_(asc|desc)$"
+)
 # Pre-four-mode API/query values remain accepted as first-last aliases so
 # existing bookmarked matrix URLs and API callers keep their meaning.
 MATRIX_SORT_ALIASES = {
@@ -1162,6 +1167,21 @@ def _matches_result_filter(
     return True
 
 
+def _matrix_status_progress(row: dict[str, Any]) -> Fraction | None:
+    """Completion fraction shown in the row's Status column, if meaningful."""
+    cells = list(row["cells"].values())
+    applicable_count = sum(1 for cell in cells if cell != "n/a")
+    if not cells or applicable_count == 0:
+        return None
+    graded_count = sum(1 for cell in cells if cell == GradingResult.Status.GRADED)
+    return Fraction(graded_count, applicable_count)
+
+
+def _matrix_question_score(row: dict[str, Any], question_id: int) -> Decimal | None:
+    raw = row["cell_scores"].get(str(question_id))
+    return Decimal(raw) if raw is not None else None
+
+
 def grading_matrix(
     *,
     assignment: Assignment,
@@ -1174,8 +1194,9 @@ def grading_matrix(
 ) -> dict[str, Any]:
     """Paginated submission-by-leaf-question grading status matrix (P08-01).
 
-    Rows are submissions in the selected visible-name order (then id); each
-    row's ``cells`` maps scored-leaf question ids to ``graded`` /
+    Rows are submissions in the selected matrix order, with visible-name
+    order as the deterministic tie-breaker; each row's ``cells`` maps
+    scored-leaf question ids to ``graded`` /
     ``draft`` / ``ungraded`` for the active acknowledged attempt, while
     ``cell_scores`` carries decimal-string scores for graded result cells.
     Top-level
@@ -1192,8 +1213,8 @@ def grading_matrix(
     if result_status not in MATRIX_RESULT_FILTERS:
         raise exceptions.ValidationError({"result_status": "Unsupported result filter."})
     sort = MATRIX_SORT_ALIASES.get(sort, sort)
-    if sort not in MATRIX_SORTS:
-        raise exceptions.ValidationError({"sort": "Unsupported student sort."})
+    if MATRIX_SORT_PATTERN.fullmatch(sort) is None:
+        raise exceptions.ValidationError({"sort": "Unsupported matrix sort."})
     search = search.strip()
     if len(search) > MATRIX_SEARCH_MAX_LENGTH:
         raise exceptions.ValidationError(
@@ -1202,6 +1223,11 @@ def grading_matrix(
 
     leaves = _scored_leaves(assignment)
     leaf_ids = [pk for pk, _t, _p in leaves]
+    question_sort_id: int | None = None
+    if sort.startswith("question_"):
+        question_sort_id = int(sort.removeprefix("question_").rsplit("_", 1)[0])
+        if question_sort_id not in leaf_ids:
+            raise exceptions.ValidationError({"sort": "Unknown matrix question sort."})
 
     submissions_qs = (
         Submission.objects.filter(assignment=assignment)
@@ -1209,10 +1235,11 @@ def grading_matrix(
         .prefetch_related(_submission_versions_prefetch())
     )
     submissions = sorted(submissions_qs, key=lambda s: s.pk)
-    name_format = "last_first" if sort.startswith("last_first") else "first_last"
+    student_sort = sort if sort in MATRIX_STUDENT_SORTS else "first_last_asc"
+    name_format = "last_first" if student_sort.startswith("last_first") else "first_last"
     submissions.sort(
         key=lambda s: display_name_sort_key(s.display_name, name_format),
-        reverse=sort.endswith("_desc"),
+        reverse=student_sort.endswith("_desc"),
     )
 
     # Eligibility/display info and summary counts cover the FULL
@@ -1299,6 +1326,27 @@ def grading_matrix(
                 student_name_is_person=student_name_is_person,
             )
         )
+
+    if question_sort_id is not None:
+        descending = sort.endswith("_desc")
+
+        def question_key(row: dict[str, Any]) -> tuple[bool, Decimal]:
+            score = _matrix_question_score(row, question_sort_id)
+            if score is None:
+                return True, ZERO
+            return False, -score if descending else score
+
+        rows.sort(key=question_key)
+    elif sort.startswith("status_"):
+        descending = sort.endswith("_desc")
+
+        def status_key(row: dict[str, Any]) -> tuple[bool, Fraction]:
+            progress = _matrix_status_progress(row)
+            if progress is None:
+                return True, Fraction(0)
+            return False, -progress if descending else progress
+
+        rows.sort(key=status_key)
 
     total = len(rows)
     start = (page - 1) * page_size

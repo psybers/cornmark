@@ -629,12 +629,16 @@ describe("GradingMatrixPage", () => {
     expect(within(erinRow).queryByRole("link", { name: "Excluded Erin" })).not.toBeInTheDocument();
   });
 
-  it("keeps question titles separate from explicit next-ungraded actions", async () => {
+  it("keeps question sort buttons separate from explicit next-ungraded actions", async () => {
     const { calls } = stubApi();
     renderApp();
     await screen.findByText("Amy First");
 
-    expect(screen.queryByRole("button", { name: "Part A" })).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", {
+        name: "Part A score, not sorted. Activate to sort ascending",
+      }),
+    ).toHaveTextContent("Part A");
     const action = screen.getByRole("button", { name: "Next ungraded for Part A" });
     expect(action).toHaveTextContent("Next ungraded");
     await userEvent.click(action);
@@ -821,6 +825,104 @@ describe("GradingMatrixPage", () => {
       "aria-sort",
       "ascending",
     );
+  });
+
+  it("sorts a question column by awarded score through the API", async () => {
+    const { calls } = stubApi();
+    renderApp();
+    await screen.findByText("Amy First");
+
+    const questionHeader = document.getElementById("matrix-question-11")!;
+    expect(questionHeader).not.toHaveAttribute("aria-sort");
+    const inactiveButton = screen.getByRole("button", {
+      name: "Part A score, not sorted. Activate to sort ascending",
+    });
+    expect(inactiveButton).toHaveTextContent("Part A");
+    expect(inactiveButton).not.toHaveTextContent("score");
+
+    await userEvent.click(inactiveButton);
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (c) => c.url.includes("/grading/matrix/") && c.url.includes("sort=question_11_asc"),
+        ),
+      ).toBe(true),
+    );
+    expect(questionHeader).toHaveAttribute("aria-sort", "ascending");
+    expect(
+      await screen.findByRole("button", {
+        name: "Part A score, sorted ascending. Activate to sort descending",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: /Student/ })).not.toHaveAttribute(
+      "aria-sort",
+    );
+    expect(document.querySelectorAll("th[aria-sort]")).toHaveLength(1);
+
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: "Part A score, sorted ascending. Activate to sort descending",
+      }),
+    );
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (c) => c.url.includes("/grading/matrix/") && c.url.includes("sort=question_11_desc"),
+        ),
+      ).toBe(true),
+    );
+    expect(questionHeader).toHaveAttribute("aria-sort", "descending");
+    expect(
+      await screen.findByRole("button", {
+        name: "Part A score, sorted descending. Activate to sort ascending",
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("sorts the status column by graded completion through the API", async () => {
+    const { calls } = stubApi();
+    renderApp();
+    await screen.findByText("Amy First");
+
+    const statusHeader = screen.getByRole("columnheader", { name: "Status" });
+    expect(statusHeader).not.toHaveAttribute("aria-sort");
+    const inactiveButton = screen.getByRole("button", {
+      name: "Status by graded completion, not sorted. Activate to sort ascending",
+    });
+    expect(inactiveButton).toHaveTextContent("Status");
+    expect(inactiveButton).not.toHaveTextContent("graded completion");
+
+    await userEvent.click(inactiveButton);
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (c) => c.url.includes("/grading/matrix/") && c.url.includes("sort=status_asc"),
+        ),
+      ).toBe(true),
+    );
+    expect(statusHeader).toHaveAttribute("aria-sort", "ascending");
+    expect(
+      await screen.findByRole("button", {
+        name: "Status by graded completion, sorted ascending. Activate to sort descending",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: /Student/ })).not.toHaveAttribute(
+      "aria-sort",
+    );
+
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: "Status by graded completion, sorted ascending. Activate to sort descending",
+      }),
+    );
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (c) => c.url.includes("/grading/matrix/") && c.url.includes("sort=status_desc"),
+        ),
+      ).toBe(true),
+    );
+    expect(statusHeader).toHaveAttribute("aria-sort", "descending");
   });
 
   it("uses authoritative person-label metadata for last-first display", async () => {

@@ -10639,14 +10639,9 @@
                         "name": "sort",
                         "schema": {
                             "type": "string",
-                            "enum": [
-                                "first_last_asc",
-                                "first_last_desc",
-                                "last_first_asc",
-                                "last_first_desc"
-                            ]
+                            "pattern": "^(first_last|last_first|status|question_[1-9][0-9]{0,18})_(asc|desc)$"
                         },
-                        "description": "Student row sort: first_last_asc (default), first_last_desc, last_first_asc, or last_first_desc."
+                        "description": "Matrix row sort: first_last_asc (default), first_last_desc, last_first_asc, last_first_desc, status_asc/desc by graded completion, or question_<leaf-id>_asc/desc by awarded score. Rows without a score/completion value sort last."
                     },
                     {
                         "in": "query",
