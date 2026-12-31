@@ -37,8 +37,11 @@ import {
 } from "../components/StudentNameSortControls";
 import {
   parseStudentNameSort,
+  studentNameDisplayValue,
   studentNameSortDescending,
+  studentNameSortFormat,
   toggleStudentNameSortDirection,
+  type StudentNameFormat,
 } from "../lib/studentNameSort";
 
 function errorMessage(e: unknown, fallback: string): string {
@@ -572,6 +575,7 @@ export function GradingMatrixPage() {
                   courseId={courseId!}
                   aid={aid}
                   routeKind={routeKind}
+                  nameFormat={studentNameSortFormat(sort)}
                   canManage={canManage}
                   busy={busyId === row.submission_id}
                   onAction={(action) => void mutate(row, action)}
@@ -599,6 +603,7 @@ function MatrixRowView({
   courseId,
   aid,
   routeKind,
+  nameFormat,
   canManage,
   busy,
   onAction,
@@ -608,6 +613,7 @@ function MatrixRowView({
   courseId: string;
   aid: number;
   routeKind: SharedGradingRouteKind;
+  nameFormat: StudentNameFormat;
   canManage: boolean;
   busy: boolean;
   onAction: (action: "reinstate" | "acknowledge") => void;
@@ -628,6 +634,11 @@ function MatrixRowView({
   const hasCells = cellValues.length > 0;
   const rowPct =
     hasCells && applicableCount > 0 ? (gradedCount / applicableCount) * 100 : null;
+  const displayName = studentNameDisplayValue(
+    row.student_name,
+    nameFormat,
+    row.student_name_is_person,
+  );
 
   return (
     <tr className="border-b border-slate-100 last:border-0 align-top">
@@ -644,10 +655,10 @@ function MatrixRowView({
                 row,
                 row.first_ungraded_question_id,
               )}>
-              {row.student_name}
+              {displayName}
             </InlineRouterLink>
           ) : (
-            row.student_name
+            displayName
           )}
         </div>
       </th>
@@ -656,7 +667,7 @@ function MatrixRowView({
           <span className="mt-1 flex items-center gap-1">
             <span
               role="progressbar"
-              aria-label={`${row.student_name} graded progress`}
+              aria-label={`${displayName} graded progress`}
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={Math.round(rowPct)}
@@ -745,7 +756,7 @@ function MatrixRowView({
             ) : linked ? (
               <Link
                 to={gradingHref(courseId, aid, routeKind, row, q.id)}
-                aria-label={`Grade ${row.student_name}, ${q.title} — currently ${CELL_LABELS[cell ?? "ungraded"] ?? cell}`}
+                aria-label={`Grade ${displayName}, ${q.title} — currently ${CELL_LABELS[cell ?? "ungraded"] ?? cell}`}
                 className={`inline-block rounded px-2 py-0.5 text-xs font-medium underline underline-offset-2 ${tint || "text-sky-800"}`}
                 data-cell-status={cell}
               >

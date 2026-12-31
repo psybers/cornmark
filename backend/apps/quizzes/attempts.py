@@ -1039,6 +1039,7 @@ def staff_attempt_document(
         "created_at": attempt.created_at,
         "enrollment_id": enrollment.id,
         "student_name": enrollment.display_name,
+        "student_name_is_person": enrollment.display_name_is_person,
         "anon_id": enrollment.anon_id or "",
         "extra_time_minutes": quiz_extensions.extra_time_for_extension(extension),
         # The deadline only matters while the attempt can still

@@ -7726,6 +7726,7 @@ export interface components {
         MatrixRow: {
             readonly submission_id: number;
             readonly student_name: string;
+            readonly student_name_is_person: boolean;
             readonly state: string;
             readonly attempt: number | null;
             readonly version_id: number | null;
@@ -9368,6 +9369,7 @@ export interface components {
         QuizNonAttempt: {
             readonly enrollment_id: number;
             readonly student_name: string;
+            readonly student_name_is_person: boolean;
             readonly anon_id: string;
         };
         /** @description Shared question-node input fields (service layer re-validates). */
@@ -9573,6 +9575,7 @@ export interface components {
             readonly created_at: string;
             readonly enrollment_id: number;
             readonly student_name: string;
+            readonly student_name_is_person: boolean;
             readonly anon_id: string;
             readonly extra_time_minutes: number;
             /** Format: date-time */
@@ -9835,6 +9838,7 @@ export interface components {
         ReviewStudent: {
             readonly submission_id: number;
             readonly student_name: string;
+            readonly student_name_is_person: boolean;
             readonly state: string;
             readonly scores: {
                 [key: string]: unknown;
