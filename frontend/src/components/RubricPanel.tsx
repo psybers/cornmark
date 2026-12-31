@@ -338,10 +338,31 @@ export function RubricPanel({
     setShowPicker(true);
     setPickerError(null);
     setPickerLoading(true);
+    setSrcCourseId(courseId);
+    setSrcAssignmentId(assignmentId);
+    setSrcQuestionId(null);
+    setAssignments([]);
+    setSourceOutline(null);
+
+    const loadCourses = listAllCourses()
+      .then(setCourses)
+      .catch((e: unknown) => {
+        setPickerError(errorMessage(e, "Failed to load courses."));
+      });
+    const loadCurrentSource = Promise.all([
+      listAllAssignments(courseId),
+      getOutline(courseId, assignmentId),
+    ])
+      .then(([assignmentList, outline]) => {
+        setAssignments(assignmentList);
+        setSourceOutline(outline);
+      })
+      .catch((e: unknown) => {
+        setPickerError(errorMessage(e, "Failed to load the current coursework."));
+      });
+
     try {
-      setCourses(await listAllCourses());
-    } catch (e) {
-      setPickerError(errorMessage(e, "Failed to load courses."));
+      await Promise.all([loadCourses, loadCurrentSource]);
     } finally {
       setPickerLoading(false);
     }

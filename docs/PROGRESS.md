@@ -2,6 +2,14 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## Copy-rubric current-source defaults (branch `devin/copy-rubric-defaults`, 2026-12-30)
+
+- **Task** — user-requested small UX improvement: the copy-rubric picker should open with the current course and current coursework already selected instead of requiring those two choices every time.
+- **Frontend** — opening **Copy rubric…** now resets any prior picker selection, preselects the current course/coursework, and loads the current coursework's outline so its other leaf questions are immediately available as sources. Course-list loading and current-source loading complete independently, so a failure in one does not prevent the other picker path from rendering; staff can still choose any other authorized source course/coursework. No backend or API contract behavior changed.
+- **Tests** — new component coverage asserts the current course/coursework values and immediately available source-question choices after opening the picker. Existing cross-course copy, rejection-preservation, and paginated-course coverage was updated for the picker's automatic current-source requests.
+- **Verification** — focused `cd frontend && pnpm exec vitest run src/components/RubricPanel.test.tsx`: **15 tests passed**. `cd frontend && pnpm typecheck`: clean. `cd frontend && pnpm lint`: clean. Full `cd frontend && pnpm test`: **143 files / 1600 tests passed**. `cd frontend && pnpm build`: production build succeeded with only the pre-existing large-chunk warning. `git diff --check`: clean.
+- **Not applicable / not run** — backend checks and API drift checks: frontend-only picker state/loading behavior with no backend, serializer, URL, schema, or contract artifact change. Live browser workflows were not run because the interaction remains component-level picker behavior covered by the regression suite. The preceding main-branch CI failure was a documented scattered single-test frontend flake in `ScanBatchesPage` (focus timing); the full local suite including that file passed, and the failed CI job was rerun per repository guidance.
+
 ## Rubric readiness badge refresh (branch `devin/rubric-badge-refresh`, 2026-12-30)
 
 - **Task** — user-reported exam-outline state bug: after editing a leaf rubric, the row's **Rubric incomplete** badge remained stale until the page was refreshed.

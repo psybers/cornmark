@@ -336,9 +336,13 @@ describe("RubricPanel", () => {
 describe("RubricPanel copy picker", () => {
   const COURSES = {
     results: [
+      { id: "c1", name: "Current course", role: "instructor" },
       { id: 1, name: "Bio 101", role: "instructor" },
       { id: 2, name: "Chem 202", role: "instructor" },
     ],
+  };
+  const CURRENT_ASSIGNMENTS = {
+    results: [{ id: 7, name: "Current exam", points_possible: "10.00" }],
   };
   const ASSIGNMENTS = {
     results: [{ id: 9, name: "Exam 9", points_possible: "10.00" }],
@@ -406,6 +410,12 @@ describe("RubricPanel copy picker", () => {
       if (url === "/api/v1/courses/") {
         return Promise.resolve(jsonResponse(COURSES));
       }
+      if (url === "/api/v1/courses/c1/assignments/") {
+        return Promise.resolve(jsonResponse(CURRENT_ASSIGNMENTS));
+      }
+      if (url === "/api/v1/courses/c1/assignments/7/outline/") {
+        return Promise.resolve(jsonResponse(SRC_OUTLINE));
+      }
       if (url === "/api/v1/courses/2/assignments/") {
         return Promise.resolve(jsonResponse(ASSIGNMENTS));
       }
@@ -426,6 +436,23 @@ describe("RubricPanel copy picker", () => {
     vi.stubGlobal("fetch", fetchMock);
     return { calls };
   }
+
+  it("defaults the picker to the current course and coursework", async () => {
+    stubCopyApi();
+    renderPanel();
+    await screen.findByText("Part A");
+    await userEvent.click(screen.getByRole("button", { name: "Copy rubric…" }));
+
+    const courseSelect = await screen.findByLabelText("Source course");
+    await waitFor(() => expect(courseSelect).toHaveValue("c1"));
+    const assignmentSelect = screen.getByLabelText("Source coursework");
+    await waitFor(() => expect(assignmentSelect).toHaveValue("7"));
+    const questionSelect = screen.getByLabelText("Source question");
+    await waitFor(() =>
+      expect(within(questionSelect).getByText("Source leaf")).toBeInTheDocument(),
+    );
+    expect(questionSelect).toBeEnabled();
+  });
 
   it("copies a rubric through the course/coursework/question picker", async () => {
     const { calls } = stubCopyApi();
@@ -467,6 +494,12 @@ describe("RubricPanel copy picker", () => {
           return Promise.resolve(jsonResponse({ csrf_token: "t" }));
         }
         if (url === "/api/v1/courses/") return Promise.resolve(jsonResponse(COURSES));
+        if (url === "/api/v1/courses/c1/assignments/") {
+          return Promise.resolve(jsonResponse(CURRENT_ASSIGNMENTS));
+        }
+        if (url === "/api/v1/courses/c1/assignments/7/outline/") {
+          return Promise.resolve(jsonResponse(SRC_OUTLINE));
+        }
         if (url === "/api/v1/courses/2/assignments/") {
           return Promise.resolve(jsonResponse(ASSIGNMENTS));
         }
@@ -529,6 +562,12 @@ describe("RubricPanel copy picker", () => {
               next: null,
             }),
           );
+        }
+        if (url === "/api/v1/courses/c1/assignments/") {
+          return Promise.resolve(jsonResponse(CURRENT_ASSIGNMENTS));
+        }
+        if (url === "/api/v1/courses/c1/assignments/7/outline/") {
+          return Promise.resolve(jsonResponse(SRC_OUTLINE));
         }
         if (url.endsWith("/rubric/")) {
           return Promise.resolve(jsonResponse(method === "GET" ? RUBRIC : RUBRIC));
