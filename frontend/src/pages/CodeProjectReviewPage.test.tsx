@@ -64,6 +64,9 @@ const REVIEW = {
         key: "tests.py::test_parse",
         name: "test_parse",
         max_points: "12.00",
+        graded: 1,
+        applicable: 1,
+        complete: true,
         count: 1,
         mean: "12.00",
         median: "12.00",
@@ -77,6 +80,9 @@ const REVIEW = {
         key: "style",
         name: "Style",
         max_points: "6.00",
+        graded: 1,
+        applicable: 1,
+        complete: true,
         count: 1,
         mean: "6.00",
         median: "6.00",
@@ -207,14 +213,64 @@ describe("CodeProjectReviewPage", () => {
     ).toHaveAttribute("href", "/help/code-project-grading#review-release-and-export");
     expect(screen.getByText("Adjusted total distribution")).toBeInTheDocument();
     expect(screen.getByText("Automated test statistics")).toBeInTheDocument();
-    expect(screen.getByText("Manual entry statistics")).toBeInTheDocument();
+    expect(screen.getByText("Manual criterion statistics")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Automated test statistics table" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Manual criterion statistics table" })).toBeInTheDocument();
     expect(screen.getByText("test_parse")).toBeInTheDocument();
     expect(screen.getByText("Style")).toBeInTheDocument();
+    expect(screen.getAllByText("1 of 1")).toHaveLength(2);
+    expect(screen.getByText(/Total-score distributions cover only complete selected work/)).toBeInTheDocument();
     expect(screen.getByText(/Batch #3/)).toBeInTheDocument();
     const link = screen.getByRole("link", { name: "Ada Learner" });
     expect(link).toHaveAttribute("href", "/courses/1/code-projects/2/submissions/7");
     expect(screen.getByRole("heading", { name: "Test re-evaluation" })).toBeInTheDocument();
     expect(document.title).toBe("CornMark — Project review & export");
+  });
+
+  it("shows item denominators and withholds partial item distributions", async () => {
+    const partialReview = {
+      ...REVIEW,
+      statistics: {
+        ...REVIEW.statistics,
+        per_test: [
+          {
+            ...REVIEW.statistics.per_test[0],
+            graded: 2,
+            applicable: 2,
+            count: 2,
+          },
+        ],
+        per_criterion: [
+          {
+            ...REVIEW.statistics.per_criterion[0],
+            graded: 1,
+            applicable: 2,
+            complete: false,
+            count: 0,
+            mean: null,
+            median: null,
+            stddev: null,
+            min: null,
+            max: null,
+          },
+        ],
+      },
+    };
+    stubFetch({ review: partialReview });
+    renderPage();
+    await screen.findByRole("heading", { name: "Review & export" });
+
+    const testRow = screen.getByText("test_parse").closest("tr");
+    expect(testRow).not.toBeNull();
+    expect(testRow).toHaveTextContent("2 of 2");
+
+    const criterionRow = screen.getByText("Style").closest("tr");
+    expect(criterionRow).not.toBeNull();
+    const cells = Array.from(criterionRow!.querySelectorAll("th,td")).map(
+      (cell) => cell.textContent,
+    );
+    expect(cells[1]).toBe("1 of 2");
+    expect(cells.slice(2)).toEqual(["—", "—", "—", "—", "—", "—"]);
   });
 
   it("lets staff approve current results and trigger test re-evaluation", async () => {

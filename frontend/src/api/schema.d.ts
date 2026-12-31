@@ -8933,6 +8933,14 @@ export interface components {
             readonly upper: string;
             readonly count: number;
         };
+        /**
+         * @description Per-item distribution and graded/applicable denominator.
+         *
+         *     Distribution values are present only when ``complete`` is true;
+         *     incomplete items expose their denominator with a zero distribution
+         *     count and null statistics rather than presenting partial grading as
+         *     representative.
+         */
         ProjectReviewItemStatistics: {
             readonly count: number;
             readonly mean: string | null;
@@ -8943,6 +8951,9 @@ export interface components {
             readonly key: string;
             readonly name: string;
             readonly max_points: string;
+            readonly graded: number;
+            readonly applicable: number;
+            readonly complete: boolean;
         };
         ProjectReviewStatistics: {
             readonly complete_count: number;

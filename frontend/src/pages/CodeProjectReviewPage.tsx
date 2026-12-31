@@ -91,12 +91,13 @@ function ItemStatistics({
       <h2 className="border-b border-slate-200 px-4 py-3 font-semibold text-slate-900">
         {title}
       </h2>
-      <ScrollRegion label="Item statistics table" className="overflow-x-auto">
+      <ScrollRegion label={`${title} table`} className="overflow-x-auto">
         <table className="w-full text-left text-sm tabular-nums">
           <thead className="border-b border-slate-200 bg-slate-50">
             <tr>
               <th scope="col" className="px-3 py-2 text-left font-semibold">Item</th>
-              <th scope="col" className="px-3 py-2 text-left font-semibold">Count</th>
+              <th scope="col" className="px-3 py-2 text-left font-semibold">Graded / applicable</th>
+              <th scope="col" className="px-3 py-2 text-left font-semibold">n</th>
               <th scope="col" className="px-3 py-2 text-left font-semibold">Mean</th>
               <th scope="col" className="px-3 py-2 text-left font-semibold">Median</th>
               <th scope="col" className="px-3 py-2 text-left font-semibold">Std dev</th>
@@ -111,7 +112,8 @@ function ItemStatistics({
                   <span className="font-medium text-slate-800">{item.name}</span>
                   <span className="ml-2 text-xs text-slate-600">/ {formatPoints(item.max_points)}</span>
                 </th>
-                <td className="px-3 py-2 tabular-nums">{item.count}</td>
+                <td className="px-3 py-2 tabular-nums">{item.graded} of {item.applicable}</td>
+                <td className="px-3 py-2 tabular-nums">{item.complete ? item.count : "—"}</td>
                 <td className="px-3 py-2 tabular-nums">{item.mean ?? "—"}</td>
                 <td className="px-3 py-2 tabular-nums">{item.median ?? "—"}</td>
                 <td className="px-3 py-2 tabular-nums">{item.stddev ?? "—"}</td>
@@ -354,8 +356,15 @@ export function CodeProjectReviewPage() {
         )}
       </section>
 
+      <p className="text-xs text-slate-600">
+        Total-score distributions cover only complete selected work; missing and
+        incomplete work is never counted as zero. Automated-test and manual-criterion
+        statistics appear once that item is graded for every learner with a
+        selected attempt, even when other items remain ungraded.
+      </p>
+
       <ItemStatistics title="Automated test statistics" items={review.statistics.per_test} />
-      <ItemStatistics title="Manual entry statistics" items={review.statistics.per_criterion} />
+      <ItemStatistics title="Manual criterion statistics" items={review.statistics.per_criterion} />
 
       <section className="rounded-lg border border-slate-200 bg-white p-4">
         <div className="flex flex-wrap items-start justify-between gap-3">

@@ -797,7 +797,12 @@ def test_restricted_export_denies_ta_and_requires_current_approval(
     course.grade_export_policy = Course.StaffActionPolicy.INSTRUCTORS_ONLY
     course.save(update_fields=["grade_export_policy"])
     client.force_login(ta)
-    assert client.get(f"{base}/review/").status_code == 200
+    review_resp = client.get(f"{base}/review/")
+    assert review_resp.status_code == 200
+    test_stat = review_resp.json()["statistics"]["per_test"][0]
+    assert test_stat["graded"] == 1
+    assert test_stat["applicable"] == 1
+    assert test_stat["complete"] is True
     assert client.post(f"{base}/review/approve/").status_code == 403
     assert client.post(f"{base}/exports/").status_code == 403
     # Export without approval → 409 for the instructor.
@@ -1615,7 +1620,95 @@ def test_review_statistics_and_roster_counts_use_complete_rows_only(
     assert stats["manual_totals"]["mean"] == "8.00"
     criteria = {c["name"]: c for c in stats["per_criterion"]}
     assert criteria["style"]["mean"] == "5.00"
+    assert criteria["style"]["graded"] == 1
+    assert criteria["style"]["applicable"] == 1
+    assert criteria["style"]["complete"] is True
     assert criteria["docs"]["mean"] == "3.00"
     tests = {t["name"]: t for t in stats["per_test"]}
     assert tests["unit"]["mean"] == "5.00"
+    assert tests["unit"]["graded"] == 1
+    assert tests["unit"]["applicable"] == 1
+    assert tests["unit"]["complete"] is True
     assert stats["histogram"] == [{"lower": "20.00", "upper": "20.00", "count": 1}]
+
+
+def test_review_item_statistics_are_independent_of_overall_completion(
+    private_root: Path,
+    project: CodeProject,
+    learner: Any,
+    learner2: Any,
+    instructor: User,
+) -> None:
+    """A complete automated-test or manual-criterion population contributes
+    statistics even while another item keeps the learner's total incomplete;
+    partial item populations expose denominators but withhold distributions."""
+    user, _enrollment = learner
+    user2, _enrollment2 = learner2
+    _graded_attempt(project, user, instructor, "all")
+    partial_attempt = _submit(project, user2)
+    _complete_with_runs(partial_attempt, passed={"unit"})
+    project.refresh_from_db()
+
+    from apps.projects import review_api
+
+    stats = review_api.review_document(project)["statistics"]
+    assert stats["totals"]["count"] == 1
+    assert stats["totals"]["mean"] == "20.00"
+
+    tests = {t["name"]: t for t in stats["per_test"]}
+    assert tests["unit"]["key"]
+    assert tests["unit"]["max_points"] == "5.00"
+    assert tests["unit"]["graded"] == 2
+    assert tests["unit"]["applicable"] == 2
+    assert tests["unit"]["complete"] is True
+    assert tests["unit"]["count"] == 2
+    assert tests["unit"]["mean"] == "5.00"
+    assert tests["unit"]["median"] == "5.00"
+    assert tests["unit"]["stddev"] == "0.00"
+    assert tests["unit"]["min"] == "5.00"
+    assert tests["unit"]["max"] == "5.00"
+    assert tests["hidden func"]["mean"] == "2.00"
+    assert tests["hidden func"]["median"] == "2.00"
+    assert tests["hidden func"]["stddev"] == "2.00"
+    assert tests["visible func"]["mean"] == "1.50"
+    assert tests["visible func"]["stddev"] == "1.50"
+
+    criteria = {c["name"]: c for c in stats["per_criterion"]}
+    for name in ("style", "docs"):
+        assert criteria[name]["graded"] == 1
+        assert criteria[name]["applicable"] == 2
+        assert criteria[name]["complete"] is False
+        assert criteria[name]["count"] == 0
+        assert criteria[name]["mean"] is None
+
+    _manual_score(partial_attempt, project, "style", "2.50", instructor)
+    stats = review_api.review_document(project)["statistics"]
+    criteria = {c["name"]: c for c in stats["per_criterion"]}
+    assert criteria["style"]["graded"] == 2
+    assert criteria["style"]["applicable"] == 2
+    assert criteria["style"]["complete"] is True
+    assert criteria["style"]["count"] == 2
+    assert criteria["style"]["mean"] == "3.75"
+    assert criteria["style"]["median"] == "3.75"
+    assert criteria["style"]["stddev"] == "1.25"
+    assert criteria["style"]["min"] == "2.50"
+    assert criteria["style"]["max"] == "5.00"
+    assert criteria["docs"]["complete"] is False
+    assert criteria["docs"]["mean"] is None
+
+
+def test_review_item_statistics_expose_empty_selected_population(
+    private_root: Path,
+    project: CodeProject,
+) -> None:
+    from apps.projects import review_api
+
+    stats = review_api.review_document(project)["statistics"]
+    assert len(stats["per_test"]) == 3
+    assert len(stats["per_criterion"]) == 2
+    for item in [*stats["per_test"], *stats["per_criterion"]]:
+        assert item["graded"] == 0
+        assert item["applicable"] == 0
+        assert item["complete"] is False
+        assert item["count"] == 0
+        assert item["mean"] is None

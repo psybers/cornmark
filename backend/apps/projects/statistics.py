@@ -90,12 +90,10 @@ def review_statistics(
 
     per_test: list[dict[str, Any]] = []
     per_criterion: list[dict[str, Any]] = []
-    if version is not None and complete:
-        attempt_ids = {
-            int(s["selected_attempt_id"])
-            for s in complete
-            if s.get("selected_attempt_id") is not None
-        }
+    if version is not None:
+        selected_rows = [s for s in students if s.get("selected_attempt_id") is not None]
+        applicable_count = len(selected_rows)
+        attempt_ids = {int(s["selected_attempt_id"]) for s in selected_rows}
         attempts = {
             a.pk: a
             for a in CodeAttempt.objects.filter(pk__in=attempt_ids).prefetch_related(
@@ -107,7 +105,7 @@ def review_statistics(
         for spec in test_specs:
             ref = str(spec.get("id"))
             vals: list[Decimal] = []
-            for row in complete:
+            for row in selected_rows:
                 attempt = attempts.get(int(row.get("selected_attempt_id") or 0))
                 run = next(
                     (
@@ -119,18 +117,23 @@ def review_statistics(
                 )
                 if run is not None:
                     vals.append(run.score)
+            graded_count = len(vals)
+            item_complete = applicable_count > 0 and graded_count == applicable_count
             per_test.append(
                 {
                     "key": ref,
                     "name": str(spec.get("name") or "Test"),
                     "max_points": str(spec.get("points") or "0.00"),
-                    **distribution(vals),
+                    "graded": graded_count,
+                    "applicable": applicable_count,
+                    "complete": item_complete,
+                    **distribution(vals if item_complete else []),
                 }
             )
         for criterion in criteria:
             key = str(criterion["stable_key"])
             vals = []
-            for row in complete:
+            for row in selected_rows:
                 attempt = attempts.get(int(row.get("selected_attempt_id") or 0))
                 score = next(
                     (
@@ -146,12 +149,17 @@ def review_statistics(
                     and results._score_covers_criterion(score, criterion)
                 ):
                     vals.append(score.score)
+            graded_count = len(vals)
+            item_complete = applicable_count > 0 and graded_count == applicable_count
             per_criterion.append(
                 {
                     "key": key,
                     "name": str(criterion.get("name") or "Criterion"),
                     "max_points": str(criterion.get("max_points") or "0.00"),
-                    **distribution(vals),
+                    "graded": graded_count,
+                    "applicable": applicable_count,
+                    "complete": item_complete,
+                    **distribution(vals if item_complete else []),
                 }
             )
 

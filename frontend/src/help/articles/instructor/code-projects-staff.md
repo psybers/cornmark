@@ -33,7 +33,7 @@ The **Grading** tab is a roster matrix of automated-test outcomes and manual-cri
 
 ## Review, release, and export
 
-The **Review & export** tab shows score distributions and per-test statistics, and is where staff release results (permanent and course-wide), resolve regrade requests, re-evaluate attempts after test changes, approve revisions, and export approved totals to the LMS. See [Project grading, review, and export](code-project-grading.md#review-release-and-export).
+The **Review & export** tab shows score distributions plus per-test and per-criterion statistics with graded/applicable denominators, and is where staff release results (permanent and course-wide), resolve regrade requests, re-evaluate attempts after test changes, approve revisions, and export approved totals to the LMS. See [Project grading, review, and export](code-project-grading.md#review-release-and-export).
 
 Review approval remains instructor-only. Course policies control TA LMS export, grade release, and extension management. For regrade requests, instructors can resolve any item, while TAs resolve criterion items they last graded and automated-test disputes by re-running or denying them as ineligible.
 
