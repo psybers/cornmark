@@ -1,5 +1,6 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { PdfPane } from "./PdfPane";
@@ -9,6 +10,12 @@ import { PdfPane } from "./PdfPane";
 const pdfMock = vi.hoisted(() => ({
   failUrls: new Set<string>(),
   pageProps: [] as Record<string, unknown>[],
+  deferRender: false,
+  pendingRenders: [] as {
+    bufferId: unknown;
+    scale: unknown;
+    render: () => void;
+  }[],
 }));
 vi.mock("react-pdf", async () => {
   const React = await import("react");
@@ -42,9 +49,20 @@ vi.mock("react-pdf", async () => {
       [key: string]: unknown;
     }) => {
       pdfMock.pageProps.push(rest);
+      const cbRef = React.useRef(onRenderSuccess);
+      cbRef.current = onRenderSuccess;
+      const { bufferId, pageNumber, rotate, scale } = rest;
       React.useEffect(() => {
-        onRenderSuccess?.({ width: 600, height: 800 });
-      }, [onRenderSuccess]);
+        const renderPage = () => cbRef.current?.({ width: 600, height: 800 });
+        if (pdfMock.deferRender) {
+          pdfMock.pendingRenders = pdfMock.pendingRenders.filter(
+            (pending) => pending.bufferId !== bufferId,
+          );
+          pdfMock.pendingRenders.push({ bufferId, scale, render: renderPage });
+          return;
+        }
+        renderPage();
+      }, [bufferId, pageNumber, rotate, scale]);
       return <div data-testid="pdf-page" />;
     },
   };
@@ -179,6 +197,68 @@ describe("PdfPane", () => {
     fireEvent.keyDown(viewer, { key: "+" });
     await waitFor(() => expect(onZoomChange).toHaveBeenCalled());
     expect(onZoomChange.mock.calls[0][0]).toBeGreaterThan(1);
+  });
+
+  it("accumulates zoom steps while the prior hidden-buffer render is still pending", async () => {
+    pdfMock.deferRender = true;
+    pdfMock.pendingRenders = [];
+    try {
+      const zoomCommits: number[] = [];
+      function Harness() {
+        const [zoom, setZoom] = useState(1);
+        return (
+          <PdfPane
+            url="/file.pdf"
+            page={1}
+            onPageChange={() => {}}
+            zoom={zoom}
+            onZoomChange={(z) => {
+              zoomCommits.push(z);
+              setZoom(z);
+            }}
+            rotation={0}
+            onRotate={() => {}}
+            pan={{ x: 0, y: 0 }}
+            onPanChange={() => {}}
+          />
+        );
+      }
+      const flushRender = (bufferId: string, scale: number) => {
+        const index = pdfMock.pendingRenders.findIndex(
+          (pending) => pending.bufferId === bufferId && pending.scale === scale,
+        );
+        expect(index).toBeGreaterThanOrEqual(0);
+        const [pending] = pdfMock.pendingRenders.splice(index, 1);
+        act(() => pending.render());
+      };
+
+      render(<Harness />);
+      await screen.findByTestId("pdf-document");
+      flushRender("a", 1);
+
+      fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
+      await waitFor(() =>
+        expect(
+          pdfMock.pendingRenders.some(
+            (pending) => pending.bufferId === "b" && pending.scale === 1.25,
+          ),
+        ).toBe(true),
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
+      await waitFor(() =>
+        expect(
+          pdfMock.pendingRenders.some(
+            (pending) => pending.bufferId === "b" && pending.scale === 1.5,
+          ),
+        ).toBe(true),
+      );
+
+      flushRender("b", 1.5);
+      await waitFor(() => expect(zoomCommits.at(-1)).toBe(1.5));
+    } finally {
+      pdfMock.deferRender = false;
+      pdfMock.pendingRenders = [];
+    }
   });
 
   it("stops handled keys from propagating to workspace shortcut listeners", async () => {

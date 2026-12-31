@@ -115,6 +115,47 @@ test.describe("PDF viewer keyboard operation", () => {
 });
 
 
+test.describe("PDF viewer toolbar zoom", () => {
+  test("zoom in keeps stepping after zooming out across cached buffer scales", async ({ page }) => {
+    await mockGradingWorkspaceApis(page);
+    await page.goto(GRADING_URL);
+    await expect(
+      page.getByRole("heading", { name: /Grading — Stu Dent/ }),
+    ).toBeVisible();
+    await expect(page.getByTestId("pdf-viewport")).toHaveAttribute(
+      "data-render-complete",
+      "true",
+    );
+
+    const zoom = page
+      .getByRole("toolbar", { name: "PDF controls" })
+      .getByText(/^\d+%$/);
+    const zoomIn = page.getByRole("button", { name: "Zoom in" });
+    const zoomOut = page.getByRole("button", { name: "Zoom out" });
+    const frontCanvasWidth = () =>
+      page.evaluate(() => {
+        const front = [...document.querySelectorAll(".react-pdf__Page")]
+          .find((el) => !el.classList.contains("hidden"));
+        return front?.querySelector("canvas")?.getBoundingClientRect().width;
+      });
+    await expect(zoom).toHaveText("100%");
+
+    await zoomOut.click();
+    await expect(zoom).toHaveText("75%");
+    await page.waitForTimeout(300);
+    await zoomOut.click();
+    await expect(zoom).toHaveText("50%");
+    await page.waitForTimeout(300);
+
+    await zoomIn.click();
+    await expect(zoom).toHaveText("75%");
+    await expect.poll(frontCanvasWidth).toBe(459);
+    await zoomIn.click();
+    await expect(zoom).toHaveText("100%");
+    await expect.poll(frontCanvasWidth).toBe(612);
+  });
+});
+
 test.describe("server-backed matrix pagination keyboard navigation", () => {
   test("keeps focus on an enabled paging control across query navigation", async ({ page }) => {
     await mockMatrixApis(page, { dense: true });
