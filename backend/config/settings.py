@@ -270,11 +270,14 @@ CELERY_TASK_SERIALIZER = "json"
 CELERY_RESULT_SERIALIZER = "json"
 CELERY_ACCEPT_CONTENT = ["json"]
 
-# Job execution policy (ADR 0017): late acks + reject-on-worker-lost give
-# at-least-once redelivery; prefetch 1 keeps cancellation checks frequent.
-# Job tasks route by kind: routine sync work uses "sync"; CPU-bound
-# PDF/OCR kinds register queue="heavy" and publish via run_job_heavy.
-# The explicit heavy route precedes the wildcard (first match wins).
+# Global execution policy for ordinary non-job Celery tasks (ADR 0017):
+# late acks + reject-on-worker-lost give at-least-once redelivery. The
+# durable job wrappers opt out and acknowledge on consumer receipt (ADR
+# 0148); prefetch 1 still bounds unacknowledged ordinary-task deliveries
+# but not acknowledged job triggers already inside a worker. Job tasks
+# route by kind: routine sync work uses "sync"; CPU-bound PDF/OCR kinds
+# register queue="heavy" and publish via run_job_heavy. The explicit
+# heavy route precedes the wildcard (first match wins).
 CELERY_TASK_ROUTES = {
     "accounts.*": {"queue": "sync"},
     "jobs.run_job_heavy": {"queue": "heavy"},

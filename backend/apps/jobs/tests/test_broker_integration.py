@@ -196,6 +196,8 @@ class _SmtpSink:
 
     def __init__(self) -> None:
         self.delay_seconds = 0.0
+        self.accept_deliveries = threading.Event()
+        self.accept_deliveries.set()
         self.port = 0
         self._messages = 0
         self._active = 0
@@ -224,6 +226,12 @@ class _SmtpSink:
                                     outer._active += 1
                                 try:
                                     time.sleep(delay)
+                                    # Worker-kill tests use this gate to hold
+                                    # acceptance deterministically. Polling
+                                    # the active-delivery counter can otherwise
+                                    # race the end of the delay under load and
+                                    # count the doomed first delivery.
+                                    outer.accept_deliveries.wait(timeout=30)
                                 finally:
                                     with outer._lock:
                                         outer._active -= 1
@@ -562,6 +570,7 @@ class TestBrokerLifecycle:
         no-op; no sweeper is invoked."""
         broker.smtp_sink.clear()
         broker.smtp_sink.delay_seconds = 8.0
+        broker.smtp_sink.accept_deliveries.clear()
         user = User.objects.create_user(
             email=f"reset-loss-{uuid.uuid4().hex[:8]}@example.com", password="old-pass"
         )
@@ -572,6 +581,7 @@ class TestBrokerLifecycle:
             _wait_for(lambda: broker.smtp_sink.active_deliveries == 1, timeout=30)
             broker.worker.kill()
             broker.smtp_sink.delay_seconds = 0.0
+            broker.smtp_sink.accept_deliveries.set()
             broker.worker.restart()
             restarted = True
 
@@ -586,6 +596,7 @@ class TestBrokerLifecycle:
             _wait_for(lambda: broker.smtp_sink.messages == 1, timeout=30)
         finally:
             broker.smtp_sink.delay_seconds = 0.0
+            broker.smtp_sink.accept_deliveries.set()
             if not restarted and not broker.worker.alive():
                 broker.worker.restart()
 
@@ -729,6 +740,8 @@ class TestWorkerRecovery:
             follower_done = _wait_job(follower_job.pk, timeout=180)
             assert blocking_done.status == Job.Status.SUCCEEDED
             assert follower_done.status == Job.Status.SUCCEEDED
+            assert blocking_done.completed_items == blocking_done.total_items
+            assert follower_done.completed_items == follower_done.total_items
             assert sweep_dispatch() == 0
         finally:
             broker.clear_faults()
@@ -764,6 +777,7 @@ class TestWorkerRecovery:
         assert sweep_dispatch() == 1
         done = _wait_job(job.pk, timeout=180)
         assert done.status == Job.Status.SUCCEEDED
+        assert done.completed_items == done.total_items
         pending.refresh_from_db()
         assert pending.status == SubmissionFile.Status.IMPORTED
         assert pending.sha256 and len(pending.sha256) == 64

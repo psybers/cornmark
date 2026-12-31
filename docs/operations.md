@@ -70,9 +70,11 @@ and the beat sweeper own recovery (ADR 0148), so neither a multi-item
 job nor a follower trigger queued behind one can hit RabbitMQ's
 whole-delivery acknowledgement timeout merely by waiting/running for a
 long time.
-`CELERY_WORKER_PREFETCH_MULTIPLIER=1` still applies. Application-level
-idempotency guards in PostgreSQL prevent duplicate effects
-(ADR 0017/0009/0148). There is no Celery result backend; `Job`/`JobItem`
+`CELERY_WORKER_PREFETCH_MULTIPLIER=1` still applies, but because job
+triggers are acknowledged before pool queuing it no longer provides
+broker-side backpressure against those acknowledged triggers accumulating
+inside a busy worker. Application-level idempotency guards in PostgreSQL
+prevent duplicate effects (ADR 0017/0009/0148). There is no Celery result backend; `Job`/`JobItem`
 rows in PostgreSQL are authoritative. Job workers must use an
 asynchronous Celery pool — the reference services use the default prefork
 pool — never `--pool=solo`; a solo worker executes on the consumer event
@@ -469,9 +471,15 @@ with the Celery settings this gives at-least-once delivery:
   Celery tasks that have not opted out still broker-redeliver after
   worker loss; password-reset and notification rows additionally use
   their durable intent/lease fences.
-- `CELERY_WORKER_PREFETCH_MULTIPLIER=1`: workers reserve only a small
-  number of deliveries per execution slot, so cancellation checks and
-  shutdown are prompt.
+- `CELERY_WORKER_PREFETCH_MULTIPLIER=1`: ordinary unacknowledged task
+  deliveries retain tight broker-side backpressure. Job-wrapper triggers
+  are the documented exception: because they are acknowledged at consumer
+  receipt, RabbitMQ prefetch no longer limits how many of those small
+  ID-only triggers a busy worker can hold internally. Such captive
+  triggers are not broker-redelivered on worker loss; recovery is the
+  PostgreSQL lease/sweeper path. Sweeper duplicates also let another
+  idle worker perform the durable job, with row guards making the later
+  captive delivery harmless.
 - `dispatch_pending` on `Job` rows + beat `jobs.sweep_dispatch` (30 s):
   if a job commits but its broker publish fails or the message is lost,
   the sweeper republishes — publication failure is not data loss.
@@ -484,8 +492,10 @@ with the Celery settings this gives at-least-once delivery:
   while that lease is live.
 - Cooperative cancellation: workers check `Job.status` between bounded
   units; `docker compose stop worker heavy-worker` sends SIGTERM and
-  Celery warm-shuts-down (finish current task, then exit). For a hard
-  kill, item leases plus the sweeper cover recovery.
+  Celery warm-shuts-down (finish current task, then exit). Acknowledged
+  job triggers already captive inside the worker but not yet executing
+  may be discarded rather than broker-requeued; for both that case and a
+  hard kill, item leases plus the sweeper cover recovery.
 
 **Broker restart:** `docker compose restart rabbitmq` — workers reconnect
 automatically. Persistent ordinary non-job messages still redeliver when

@@ -129,12 +129,18 @@ Durability and recovery for application jobs are owned by PostgreSQL:
   items. This closes the narrow crash window after the final item
   completes but before the parent job reaches a terminal state, including
   degenerate zero-item jobs.
+- Finalization recomputes `completed_items` under the job row lock before
+  writing the terminal job state. Item terminal status and progress are
+  updated separately during normal execution; because interrupted
+  finalization is now a supported recovery path, a recovered delivery
+  must not preserve a stale progress count merely because it skips the
+  already-terminal final item.
 - Successful sweeper republications set `Job.recovery_published_at` and
   are throttled to the item-lease cadence. This bounds the rate at which
   repeated sweeps can accumulate duplicate triggers while an earlier
-  trigger may still be queued or while a broker/worker outage persists. Publication
-  failures are not stamped, so they are retried on the next sweep and
-  cannot themselves create broker backlog.
+  trigger may still be queued or while a broker/worker outage persists.
+  Publication failures are not stamped, so they are retried on the next
+  sweep and cannot themselves create broker backlog.
 
 Application delivery remains at-least-once through duplicated or
 republished triggers; handlers must remain idempotent per item.
@@ -158,6 +164,19 @@ finalization.
   timeout merely because all of its items take longer than the timeout in
   aggregate, and a queued follower trigger is not treated as an
   unacknowledged multi-hour delivery either.
+- RabbitMQ prefetch counts unacknowledged deliveries. Because job
+  triggers are acknowledged before pool queuing, `prefetch_multiplier=1`
+  no longer prevents a busy worker from pulling additional acknowledged
+  ID-only triggers into its in-memory consumer backlog. Those original
+  deliveries are captive to that worker: they cannot be load-balanced to
+  an idle worker and are not broker-requeued if the worker crashes. This
+  is accepted because trigger messages contain only small record IDs,
+  PostgreSQL remains authoritative, sweeper republication gives other
+  workers an opportunity to perform the durable job, and row guards make
+  the later captive delivery harmless. The cost is weaker broker-side
+  load distribution plus bounded duplicate sweeper traffic; if future
+  job volume makes the in-memory backlog material, the design should be
+  revisited with explicit consumer flow control or per-item scheduling.
 - Worker-loss recovery is no longer immediate broker redelivery. A crash
   during an item is detected through the claim heartbeat/lease and the
   next in-job retry or sweep; the existing lease bound (four minutes,

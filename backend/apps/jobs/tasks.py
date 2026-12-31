@@ -305,6 +305,16 @@ def _run_job_body(job_id: int) -> bool:
         # delivery already failed, and must still finish the job as
         # failed.
         failed_items = JobItem.objects.filter(job=locked_job, status=JobItem.Status.FAILED).count()
+        # Item terminal states and the progress counter are updated after
+        # each item, but a worker can die between those writes. Finalization
+        # is recovery-critical under ADR 0148, so recompute the authoritative
+        # count under the job lock before committing the terminal job state.
+        completed_items = (
+            JobItem.objects.filter(job=locked_job).exclude(status=JobItem.Status.PENDING).count()
+        )
+        Job.objects.filter(pk=locked_job.pk, status=Job.Status.RUNNING).update(
+            completed_items=completed_items
+        )
         if failed_items:
             Job.objects.filter(pk=locked_job.pk, status=Job.Status.RUNNING).update(
                 error=f"{failed_items} job item(s) failed."

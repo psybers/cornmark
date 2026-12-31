@@ -199,6 +199,30 @@ def test_run_job_processes_items(course: Course, instructor: User, kind: str) ->
 
 
 @pytest.mark.django_db
+def test_run_job_finalization_recomputes_interrupted_progress(
+    course: Course, instructor: User, kind: str
+) -> None:
+    """Recovery after a crash between item-terminal and progress-counter
+    writes must not finalize with a stale authoritative completed count."""
+    job, _ = services.create_job(course=course, kind=kind, actor=instructor)
+    item = JobItem.objects.get(job=job)
+    Job.objects.filter(pk=job.pk).update(
+        status=Job.Status.RUNNING,
+        dispatch_pending=False,
+        started_at=timezone.now(),
+        completed_items=0,
+    )
+    JobItem.objects.filter(pk=item.pk).update(
+        status=JobItem.Status.SUCCEEDED, claimed_at=None, updated_at=timezone.now()
+    )
+
+    assert _run_job_body(job.pk) is True
+    job.refresh_from_db()
+    assert job.status == Job.Status.SUCCEEDED
+    assert job.completed_items == 1
+
+
+@pytest.mark.django_db
 def test_run_job_skips_terminal_and_duplicate(course: Course, instructor: User, kind: str) -> None:
     job, _ = services.create_job(course=course, kind=kind, actor=instructor)
     _run_job_body(job.pk)
