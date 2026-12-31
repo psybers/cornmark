@@ -474,7 +474,7 @@ export function GradingMatrixPage() {
       ) : (
         <ScrollRegion
           label="Grading matrix table"
-          className="scroll-pl-40 max-h-[70vh] overflow-x-auto overflow-y-auto rounded-lg border border-slate-200 bg-white"
+          className="scroll-pl-40 max-h-[70vh] [@media(max-width:26.667rem)]:max-h-[105vh] overflow-x-auto overflow-y-auto rounded-lg border border-slate-200 bg-white"
         >
           <table className="w-full border-separate border-spacing-0 text-left text-sm tabular-nums">
             <thead className="bg-slate-50">

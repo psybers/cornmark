@@ -656,6 +656,7 @@ describe("GradingMatrixPage", () => {
 
     expect(screen.getByRole("region", { name: "Grading matrix table" })).toHaveClass(
       "max-h-[70vh]",
+      "[@media(max-width:26.667rem)]:max-h-[105vh]",
       "overflow-x-auto",
       "overflow-y-auto",
     );
