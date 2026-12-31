@@ -577,6 +577,24 @@ describe("ReviewPage", () => {
       }),
     ).toBeInTheDocument();
 
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: "Total, not sorted. Activate to sort high to low",
+      }),
+    );
+    expect(within(totals).getByText("Zulu, Alex")).toBeInTheDocument();
+    expect(within(totals).queryByText("Alex Zulu")).not.toBeInTheDocument();
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: "Student, not sorted. Activate to sort by last, first, Z–A",
+      }),
+    );
+    expect(formattedAlexIndex()).toBeLessThan(formattedZuluIndex());
+    expect(screen.getByRole("columnheader", { name: /Student/ })).toHaveAttribute(
+      "aria-sort",
+      "descending",
+    );
+
     fireEvent.change(screen.getByLabelText("Search student"), {
       target: { value: "Zulu, Alex" },
     });

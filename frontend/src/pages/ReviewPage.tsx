@@ -192,6 +192,7 @@ export function ReviewPage() {
   const [studentQuery, setStudentQuery] = useState("");
   const [studentStateFilter, setStudentStateFilter] = useState("all");
   const [studentSort, setStudentSort] = useState<ReviewStudentSort>("first_last_asc");
+  const [studentNameSort, setStudentNameSort] = useState<StudentNameSort>("first_last_asc");
   const [studentPage, setStudentPage] = useState(1);
 
   function updateStudentTableFilters(action: () => void) {
@@ -420,7 +421,7 @@ export function ReviewPage() {
   const { counts, totals, per_question, histogram, students } = data;
   const normalizedStudentQuery = studentQuery.trim().toLowerCase();
   const sortingByStudentName = studentSort !== "total_asc" && studentSort !== "total_desc";
-  const studentHeaderSort: StudentNameSort = sortingByStudentName ? studentSort : "first_last_asc";
+  const studentHeaderSort: StudentNameSort = sortingByStudentName ? studentSort : studentNameSort;
   const studentNameFormat = studentNameSortFormat(studentHeaderSort);
   const filteredStudents = students
     .filter((student) => {
@@ -718,7 +719,10 @@ export function ReviewPage() {
                       className="inline-flex flex-wrap items-center gap-1"
                       buttonClassName="gap-1 whitespace-nowrap px-1 py-1 text-sm font-semibold"
                       onSortChange={(nextSort) =>
-                        updateStudentTableFilters(() => setStudentSort(nextSort))
+                        updateStudentTableFilters(() => {
+                          setStudentNameSort(nextSort);
+                          setStudentSort(nextSort);
+                        })
                       }
                     />
                   </th>
