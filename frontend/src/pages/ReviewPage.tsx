@@ -57,9 +57,14 @@ import { MATRIX_PAGE_SIZE, MatrixPagination, totalMatrixPages } from "../compone
 import {
   compareStudentNames,
   studentNameDisplayValue,
-  type StudentNameFormat,
+  studentNameSortDescending,
+  studentNameSortFormat,
   type StudentNameSort,
 } from "../lib/studentNameSort";
+import {
+  ColumnSortArrow,
+  StudentNameSortHeaderControls,
+} from "../components/StudentNameSortControls";
 
 function errorMessage(e: unknown, fallback: string): string {
   if (e instanceof ApiError) return e.message;
@@ -187,6 +192,7 @@ export function ReviewPage() {
   const [studentQuery, setStudentQuery] = useState("");
   const [studentStateFilter, setStudentStateFilter] = useState("all");
   const [studentSort, setStudentSort] = useState<ReviewStudentSort>("first_last_asc");
+  const [studentNameSort, setStudentNameSort] = useState<StudentNameSort>("first_last_asc");
   const [studentPage, setStudentPage] = useState(1);
 
   function updateStudentTableFilters(action: () => void) {
@@ -414,9 +420,9 @@ export function ReviewPage() {
 
   const { counts, totals, per_question, histogram, students } = data;
   const normalizedStudentQuery = studentQuery.trim().toLowerCase();
-  const studentNameFormat: StudentNameFormat = studentSort.startsWith("last_first")
-    ? "last_first"
-    : "first_last";
+  const sortingByStudentName = studentSort !== "total_asc" && studentSort !== "total_desc";
+  const studentHeaderSort: StudentNameSort = sortingByStudentName ? studentSort : studentNameSort;
+  const studentNameFormat = studentNameSortFormat(studentHeaderSort);
   const filteredStudents = students
     .filter((student) => {
       if (studentStateFilter !== "all" && student.state !== studentStateFilter) return false;
@@ -680,21 +686,6 @@ export function ReviewPage() {
                 <option value="incomplete">Incomplete</option>
               </select>
             </label>
-            <label className="text-sm">
-              <span className="font-medium text-slate-700">Sort</span>
-              <select
-                className="mt-1 block rounded border border-slate-300 px-2 py-1"
-                value={studentSort}
-                onChange={(e) => updateStudentTableFilters(() => setStudentSort(e.target.value as ReviewStudentSort))}
-              >
-                <option value="first_last_asc">First last A–Z</option>
-                <option value="first_last_desc">First last Z–A</option>
-                <option value="last_first_asc">Last, first A–Z</option>
-                <option value="last_first_desc">Last, first Z–A</option>
-                <option value="total_desc">Total high to low</option>
-                <option value="total_asc">Total low to high</option>
-              </select>
-            </label>
             <p role="status" className="pb-1 text-sm text-slate-600">
               Showing {filteredStudents.length} of {students.length} students.
             </p>
@@ -710,9 +701,79 @@ export function ReviewPage() {
             <table className="w-full text-left text-sm tabular-nums">
               <thead className="border-b border-slate-200 bg-slate-50">
                 <tr>
-                  <th scope="col" className="px-3 py-2 text-left font-semibold">Student</th>
+                  <th
+                    scope="col"
+                    aria-sort={
+                      sortingByStudentName
+                        ? studentNameSortDescending(studentHeaderSort)
+                          ? "descending"
+                          : "ascending"
+                        : undefined
+                    }
+                    className="px-3 py-2 text-left font-semibold"
+                  >
+                    <StudentNameSortHeaderControls
+                      label="Student"
+                      sort={studentHeaderSort}
+                      active={sortingByStudentName}
+                      className="inline-flex flex-wrap items-center gap-1"
+                      buttonClassName="gap-1 whitespace-nowrap px-1 py-1 text-sm font-semibold"
+                      onSortChange={(nextSort) =>
+                        updateStudentTableFilters(() => {
+                          setStudentNameSort(nextSort);
+                          setStudentSort(nextSort);
+                        })
+                      }
+                    />
+                  </th>
                   <th scope="col" className="px-3 py-2 text-left font-semibold">State</th>
-                  <th scope="col" className="px-3 py-2 font-semibold text-right">Total</th>
+                  <th
+                    scope="col"
+                    aria-sort={
+                      studentSort === "total_desc"
+                        ? "descending"
+                        : studentSort === "total_asc"
+                          ? "ascending"
+                          : undefined
+                    }
+                    className="px-3 py-2 font-semibold text-right"
+                  >
+                    <Button
+                      variant="text"
+                      size="xs"
+                      type="button"
+                      aria-label={
+                        studentSort === "total_desc"
+                          ? "Total, sorted high to low. Activate to sort low to high"
+                          : studentSort === "total_asc"
+                            ? "Total, sorted low to high. Activate to sort high to low"
+                            : "Total, not sorted. Activate to sort high to low"
+                      }
+                      className="ml-auto gap-1 whitespace-nowrap px-1 py-1 text-sm font-semibold"
+                      onClick={() =>
+                        updateStudentTableFilters(() =>
+                          setStudentSort(
+                            studentSort === "total_desc"
+                              ? "total_asc"
+                              : studentSort === "total_asc"
+                                ? "total_desc"
+                                : "total_desc",
+                          ),
+                        )
+                      }
+                    >
+                      <span>Total</span>
+                      <ColumnSortArrow
+                        direction={
+                          studentSort === "total_desc"
+                            ? "descending"
+                            : studentSort === "total_asc"
+                              ? "ascending"
+                              : "none"
+                        }
+                      />
+                    </Button>
+                  </th>
                 </tr>
               </thead>
               <tbody>

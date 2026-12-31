@@ -521,7 +521,12 @@ describe("RosterPage", () => {
       }),
     ).toBeInTheDocument();
     expect(screen.queryByLabelText("Sort")).not.toBeInTheDocument();
-    expect(screen.getByLabelText("Sort names by")).toHaveValue("first_last");
+    expect(screen.queryByLabelText("Sort names by")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", {
+        name: "Name format: first last. Activate to use last, first",
+      }),
+    ).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: /Name/ })).toHaveAttribute(
       "aria-sort",
       "ascending",
@@ -536,7 +541,11 @@ describe("RosterPage", () => {
     const zuluIndex = () => rowOrder().findIndex((text) => text.includes("Zulu Alpha"));
     expect(alexIndex()).toBeLessThan(zuluIndex());
 
-    await userEvent.selectOptions(screen.getByLabelText("Sort names by"), "last_first");
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: "Name format: first last. Activate to use last, first",
+      }),
+    );
     expect(
       screen.getByRole("button", {
         name: "Name, sorted by last, first, A–Z. Activate to sort Z–A",

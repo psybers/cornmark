@@ -5,6 +5,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import {
   createMemoryRouter,
   createRoutesFromElements,
@@ -490,12 +491,44 @@ describe("ReviewPage", () => {
     expect(within(totals).getByText("Amy First")).toBeInTheDocument();
     expect(within(totals).queryByText("Cid Third")).not.toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText("Sort"), {
-      target: { value: "total_asc" },
-    });
-    const rows = within(totals).getAllByRole("row");
+    expect(screen.queryByLabelText("Sort")).not.toBeInTheDocument();
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: "Total, not sorted. Activate to sort high to low",
+      }),
+    );
+    expect(screen.getByRole("columnheader", { name: /Total/ })).toHaveAttribute(
+      "aria-sort",
+      "descending",
+    );
+    expect(screen.getByRole("columnheader", { name: /Student/ })).not.toHaveAttribute("aria-sort");
+    let rows = within(totals).getAllByRole("row");
+    expect(rows[1]).toHaveTextContent("Amy First");
+    expect(rows[2]).toHaveTextContent("Bob Second");
+
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: "Total, sorted high to low. Activate to sort low to high",
+      }),
+    );
+    expect(screen.getByRole("columnheader", { name: /Total/ })).toHaveAttribute(
+      "aria-sort",
+      "ascending",
+    );
+    rows = within(totals).getAllByRole("row");
     expect(rows[1]).toHaveTextContent("Bob Second");
     expect(rows[2]).toHaveTextContent("Amy First");
+
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: "Student, not sorted. Activate to sort by first last, A–Z",
+      }),
+    );
+    expect(screen.getByRole("columnheader", { name: /Student/ })).toHaveAttribute(
+      "aria-sort",
+      "ascending",
+    );
+    expect(screen.getByRole("columnheader", { name: /Total/ })).not.toHaveAttribute("aria-sort");
   });
 
   it("sorts student totals by first-last or last-first name order", async () => {
@@ -512,12 +545,19 @@ describe("ReviewPage", () => {
       within(totals).getAllByRole("row").map((row) => row.textContent ?? "");
     const alexIndex = () => rowOrder().findIndex((text) => text.includes("Alex Zulu"));
     const zuluIndex = () => rowOrder().findIndex((text) => text.includes("Zulu Alpha"));
-    expect(screen.getByLabelText("Sort")).toHaveValue("first_last_asc");
+    expect(screen.queryByLabelText("Sort")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", {
+        name: "Name format: first last. Activate to use last, first",
+      }),
+    ).toBeInTheDocument();
     expect(alexIndex()).toBeLessThan(zuluIndex());
 
-    fireEvent.change(screen.getByLabelText("Sort"), {
-      target: { value: "last_first_asc" },
-    });
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: "Name format: first last. Activate to use last, first",
+      }),
+    );
     const formattedAlexIndex = () =>
       rowOrder().findIndex((text) => text.includes("Zulu, Alex"));
     const formattedZuluIndex = () =>
@@ -525,11 +565,35 @@ describe("ReviewPage", () => {
     expect(formattedZuluIndex()).toBeLessThan(formattedAlexIndex());
     expect(within(totals).queryByText("Alex Zulu")).not.toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText("Sort"), {
-      target: { value: "last_first_desc" },
-    });
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: "Student, sorted by last, first, A–Z. Activate to sort Z–A",
+      }),
+    );
     expect(formattedAlexIndex()).toBeLessThan(formattedZuluIndex());
-    expect(screen.getByRole("option", { name: "Total high to low" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", {
+        name: "Total, not sorted. Activate to sort high to low",
+      }),
+    ).toBeInTheDocument();
+
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: "Total, not sorted. Activate to sort high to low",
+      }),
+    );
+    expect(within(totals).getByText("Zulu, Alex")).toBeInTheDocument();
+    expect(within(totals).queryByText("Alex Zulu")).not.toBeInTheDocument();
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: "Student, not sorted. Activate to sort by last, first, Z–A",
+      }),
+    );
+    expect(formattedAlexIndex()).toBeLessThan(formattedZuluIndex());
+    expect(screen.getByRole("columnheader", { name: /Student/ })).toHaveAttribute(
+      "aria-sort",
+      "descending",
+    );
 
     fireEvent.change(screen.getByLabelText("Search student"), {
       target: { value: "Zulu, Alex" },
