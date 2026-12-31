@@ -770,11 +770,8 @@ function MatrixRowView({
                 N/A
               </span>
             ) : linked ? (
-              <Link
-                to={gradingHref(courseId, aid, routeKind, row, q.id)}
-                aria-label={`Grade ${displayName}, ${q.title} — ${scoreText ? `${scoreText.visible} ${statusLabel} — ${scoreText.accessible}` : `currently ${statusLabel}`}`}
-                className={`inline-block rounded px-2 py-0.5 text-xs font-medium underline underline-offset-2 ${tint || "text-sky-800"}`}
-                data-cell-status={cell}
+              <span
+                className={`inline-block rounded px-2 py-0.5 text-xs font-medium ${tint || "text-sky-800"}`}
               >
                 {scoreText ? (
                   <>
@@ -782,8 +779,15 @@ function MatrixRowView({
                     {" "}
                   </>
                 ) : null}
-                <span>{statusLabel}</span>
-              </Link>
+                <Link
+                  to={gradingHref(courseId, aid, routeKind, row, q.id)}
+                  aria-label={`Grade ${displayName}, ${q.title} — currently ${statusLabel}${scoreText ? `, ${scoreText.accessible}` : ""}`}
+                  className="underline underline-offset-2"
+                  data-cell-status={cell}
+                >
+                  {statusLabel}
+                </Link>
+              </span>
             ) : (
               <>
                 <span
