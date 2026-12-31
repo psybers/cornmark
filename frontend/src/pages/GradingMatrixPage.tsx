@@ -31,16 +31,12 @@ import {
 import { Button } from "../components/Button";
 import { ScrollRegion } from "../components/ScrollRegion";
 import { StatusText } from "../components/StatusText";
-import {
-  StudentNameFormatSelect,
-  StudentNameSortHeaderButton,
-} from "../components/StudentNameSortControls";
+import { StudentNameSortHeaderControls } from "../components/StudentNameSortControls";
 import {
   parseStudentNameSort,
   studentNameDisplayValue,
   studentNameSortDescending,
   studentNameSortFormat,
-  toggleStudentNameSortDirection,
   type StudentNameFormat,
 } from "../lib/studentNameSort";
 
@@ -394,10 +390,10 @@ export function GradingMatrixPage() {
           className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
         >
           <h2 id="matrix-filter-heading" className="text-sm font-semibold text-slate-900">
-            Filter and sort submissions
+            Filter submissions
           </h2>
           <p className="mt-1 text-xs leading-5 text-slate-600">
-            Search and filters change which rows are shown; name ordering changes how they sort.
+            Search and filters change which rows are shown; use the Student column header to change ordering.
           </p>
           <div className="mt-4 grid gap-x-3 gap-y-4 sm:grid-cols-2">
             <label className="block text-sm font-medium text-slate-700">
@@ -428,17 +424,6 @@ export function GradingMatrixPage() {
                 ))}
               </select>
             </label>
-            <StudentNameFormatSelect
-              sort={sort}
-              onChange={(nextSort) =>
-                updateParams({
-                  sort: nextSort === "first_last_asc" ? null : nextSort,
-                  page: "1",
-                })
-              }
-              labelClassName="block text-sm font-medium text-slate-700"
-              selectClassName={CONTROL_INPUT_CLASS}
-            />
             <StudentSearchForm
               initialSearch={search}
               onSearch={(value) => updateParams({ search: value || null, page: "1" })}
@@ -474,17 +459,17 @@ export function GradingMatrixPage() {
                   aria-sort={studentNameSortDescending(sort) ? "descending" : "ascending"}
                   className="sticky left-0 z-20 w-40 min-w-40 max-w-40 border-r border-slate-200 bg-slate-50 px-3 py-2 text-left font-semibold"
                 >
-                  <StudentNameSortHeaderButton
+                  <StudentNameSortHeaderControls
                     label="Student"
                     sort={sort}
-                    className="-mx-2 -my-1 gap-1 whitespace-nowrap px-2 py-1 text-sm font-semibold"
-                    onClick={() => {
-                      const nextSort = toggleStudentNameSortDirection(sort);
+                    className="inline-flex flex-wrap items-center gap-1"
+                    buttonClassName="gap-1 whitespace-nowrap px-1 py-1 text-sm font-semibold"
+                    onSortChange={(nextSort) =>
                       updateParams({
                         sort: nextSort === "first_last_asc" ? null : nextSort,
                         page: "1",
-                      });
-                    }}
+                      })
+                    }
                   />
                 </th>
                 <th scope="col" className="px-3 py-2 text-left font-semibold">

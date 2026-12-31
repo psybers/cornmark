@@ -2,6 +2,15 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## Header-integrated student-name sorting (branch `rd/header-name-sort`, 2026-12-30)
+
+- **Task** — user-requested follow-up to last-first student-name display: remove sorting controls from filter areas so sorting is handled entirely by the relevant table column headers, with separate actions for direction and first-last/last-first format.
+- **Frontend** — grading-matrix, roster, quiz-grading, and review student-name headers now contain two compact native buttons: one cycles/toggles A–Z and Z–A direction with an active or inactive sort arrow, and one switches the displayed/sorted person-name format between first-last and last-first. The chosen format is preserved when direction changes; machine-generated labels remain un-reordered. Review totals additionally make the **Total** column header a clickable high-to-low/low-to-high sort control. Header buttons remain keyboard operable and expose descriptive state/action names; the active sorted column exposes `aria-sort` and inactive sortable columns do not. Matrix filtering-region copy and tests now describe filtering rather than filtering plus sorting.
+- **Tests/docs** — matrix, roster, quiz, and review coverage verifies absence of the old filter controls, independent header direction/format actions, active and inactive header state, first-last versus last-first cell display/order, total sorting, and keyboard-operable button semantics. Staff help for roster, grading matrix/review/export, and quiz grading now describes the header buttons.
+- **Verification** — focused frontend `cd frontend && pnpm vitest run src/pages/GradingMatrixPage.test.tsx src/pages/RosterPage.test.tsx src/pages/QuizGradingPage.test.tsx src/pages/ReviewPage.test.tsx`: **4 files / 93 tests passed**. Frontend `cd frontend && pnpm typecheck`: clean; `pnpm lint`: clean; `pnpm test`: **144 files / 1,607 tests passed**; `pnpm build`: passed with only the pre-existing large-chunk warning. `git diff --check`: clean.
+- **Not run / limitations** — backend tests, backend static checks, and API drift were not run because the diff is frontend/help-only and does not touch serializers, views, URLs, generated API artifacts, backend code, or dependencies. Live-browser Playwright/axe workflows and help screenshot regeneration were not run locally because they use shared seeded demo/browser state; committed screenshots may still show the former filter controls until normal regeneration. Last-first splitting remains a best-effort presentation heuristic over one free-form provider display name.
+- **Next task** — commit, push, open PR, complete PR review/CI, and merge.
+
 ## Completed-question grading-claim release (branch `devin/clear-grading-claims`, 2026-12-30)
 
 - **Task** — user-requested grading-matrix improvement: the “currently grading” soft-claim markers should clear as soon as every applicable answer for a question is graded, rather than lingering until the five-minute lease expires.
