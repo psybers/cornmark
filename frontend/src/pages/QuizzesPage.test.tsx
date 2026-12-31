@@ -55,6 +55,7 @@ const ASSIGNMENTS = {
       has_batches: false,
       has_confirmed_matches: false,
       has_grades: true,
+      grading_complete: true,
       has_submissions: true,
       unlock_at: "2026-02-01T10:00:00Z",
       due_at: "2026-02-10T23:59:00Z",
@@ -288,6 +289,7 @@ describe("QuizzesPage", () => {
       results: (ASSIGNMENTS.results as Record<string, unknown>[]).map((a) => ({
         ...a,
         has_grades: false,
+        grading_complete: false,
         has_submissions: false,
       })),
     };

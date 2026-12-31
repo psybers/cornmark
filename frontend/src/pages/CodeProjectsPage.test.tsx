@@ -296,7 +296,9 @@ describe("CodeProjectsPage", () => {
   it("lists projects with state and points", async () => {
     const gradedAssignments = {
       results: (ASSIGNMENTS.results as Record<string, unknown>[]).map((a) =>
-        a.id === "5" ? { ...a, has_submissions: true, has_grades: true } : a,
+        a.id === "5"
+          ? { ...a, has_submissions: true, has_grades: true, grading_complete: true }
+          : a,
       ),
       next: null,
     };

@@ -34,6 +34,7 @@ const ASSIGNMENT_BASE = {
   has_confirmed_matches: false,
   has_outline: false,
   has_grades: false,
+  grading_complete: false,
   has_code_project: false,
   has_pdf_assignment: false,
   has_quiz: false,
@@ -58,6 +59,7 @@ const ASSIGNMENTS = {
       name: "Lab report",
       has_code_project: true,
       has_grades: true,
+      grading_complete: true,
     },
     {
       ...ASSIGNMENT_BASE,
@@ -65,6 +67,7 @@ const ASSIGNMENTS = {
       name: "Graded quiz",
       has_quiz: true,
       has_grades: true,
+      grading_complete: true,
     },
   ],
   next: null,
@@ -267,7 +270,7 @@ describe("CourseDetailPage exams", () => {
     const gradedAssignments = {
       ...ASSIGNMENTS,
       results: ASSIGNMENTS.results.map((a) =>
-        a.id === "5" ? { ...a, has_grades: true } : a,
+        a.id === "5" ? { ...a, has_grades: true, grading_complete: true } : a,
       ),
     };
 

@@ -278,6 +278,8 @@ export function CodeProjectsPage() {
                           assignmentById.get(p.assignment_id)?.has_submissions === true,
                         hasGrades:
                           assignmentById.get(p.assignment_id)?.has_grades === true,
+                        gradingComplete:
+                          assignmentById.get(p.assignment_id)?.grading_complete === true,
                       })}
                     />
                   </td>

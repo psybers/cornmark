@@ -12,7 +12,7 @@ import {
 import { onCourseRenamed } from "../lib/courseUpdates";
 import { submissionCollectionDone } from "../lib/workflowStates";
 import { HelpLink } from "./HelpLink";
-import { CurrentGlyph, DoneGlyph, LockGlyph } from "./StepStateIcons";
+import { AvailableGlyph, CurrentGlyph, DoneGlyph, LockGlyph } from "./StepStateIcons";
 
 export type CourseTab =
   | "overview"
@@ -77,6 +77,7 @@ type WorkflowFlags = {
   has_confirmed_matches: boolean;
   has_outline: boolean;
   has_grades: boolean;
+  grading_complete: boolean;
   has_submissions: boolean;
 };
 
@@ -86,6 +87,7 @@ function workflowFlags(a: {
   has_confirmed_matches: boolean;
   has_outline: boolean;
   has_grades: boolean;
+  grading_complete: boolean;
   has_submissions: boolean;
 }): WorkflowFlags {
   return {
@@ -94,6 +96,7 @@ function workflowFlags(a: {
     has_confirmed_matches: a.has_confirmed_matches,
     has_outline: a.has_outline,
     has_grades: a.has_grades,
+    grading_complete: a.grading_complete,
     has_submissions: a.has_submissions,
   };
 }
@@ -129,38 +132,40 @@ type SectionTab = {
   active: boolean;
   /**
    * Workflow state for progression-gated steps: "done" shows a filled
-   * check, "current" a blue right-arrow circle, and "locked" renders the
-   * tab as a disabled non-link with a lock glyph. Undefined steps render plain.
+   * check, "current" a filled blue right-arrow circle, "available" an
+   * unfilled blue right-arrow circle, and "locked" renders the tab as a
+   * disabled non-link with a lock glyph. Undefined steps render plain.
    */
-  state?: "done" | "current" | "locked";
+  state?: "done" | "current" | "available" | "locked";
   /** How to unlock a locked step, used for its screen-reader reason. */
   hint?: string;
 };
 
 /**
  * Assign workflow states to ordered progression-gated steps. Tracked
- * available-but-incomplete steps are current, completed tracked steps are
- * done, unavailable steps are locked, and steps without an applicable
- * completion signal render plain. Independent setup steps can legitimately
- * be current in parallel; non-monotonic data still renders each step
- * independently.
+ * available-but-incomplete steps are current unless the step explicitly
+ * marks itself as merely available, completed tracked steps are done,
+ * unavailable steps are locked, and steps without an applicable completion
+ * signal render plain. Independent setup steps can legitimately be current
+ * in parallel; non-monotonic data still renders each step independently.
  */
 function chainStates(
-  steps: { label: string; done?: boolean; available: boolean }[],
-): Map<string, "done" | "current" | "locked"> {
-  const states = new Map<string, "done" | "current" | "locked">();
+  steps: { label: string; done?: boolean; current?: boolean; available: boolean }[],
+): Map<string, "done" | "current" | "available" | "locked"> {
+  const states = new Map<string, "done" | "current" | "available" | "locked">();
   for (const step of steps) {
     if (!step.available) {
       states.set(step.label, "locked");
     } else if (step.done === true) {
       states.set(step.label, "done");
     } else if (step.done === false) {
-      // Every tracked available-but-incomplete step is current: independent
-      // setup steps (exam outline/template) can be worked in parallel, and
-      // in a strictly chained pipeline everything past the first incomplete
-      // step is locked anyway, so this collapses to a single current step
-      // there. Steps with no applicable completion signal render plain.
-      states.set(step.label, "current");
+      // Tracked available-but-incomplete steps default to current:
+      // independent setup steps (exam outline/template) can be worked in
+      // parallel, and in a strictly chained pipeline everything past the
+      // first incomplete step is locked anyway, so this collapses to a
+      // single current step there. Steps with no applicable completion
+      // signal render plain.
+      states.set(step.label, step.current === false ? "available" : "current");
     }
   }
   return states;
@@ -243,10 +248,15 @@ function sectionTabs(
           },
           {
             label: "Grading",
-            done: section.flags.has_grades,
+            done: section.flags.grading_complete,
             available: section.flags.has_outline && section.flags.has_submissions,
           },
-          { label: "Review & export", done: false, available: section.flags.has_grades },
+          {
+            label: "Review & export",
+            done: false,
+            current: section.flags.grading_complete,
+            available: section.flags.has_grades,
+          },
         ]);
         const hints: Record<string, string> = {
           Grading: section.flags.has_outline
@@ -299,8 +309,13 @@ function sectionTabs(
             done: submissionCollectionDone(f.has_submissions, published),
             available: published || f.has_submissions,
           },
-          { label: "Grading", done: f.has_grades, available: f.has_submissions },
-          { label: "Review & export", done: false, available: f.has_grades },
+          { label: "Grading", done: f.grading_complete, available: f.has_submissions },
+          {
+            label: "Review & export",
+            done: false,
+            current: f.grading_complete,
+            available: f.has_grades,
+          },
         ]);
         const hints: Record<string, string> = {
           Submissions: "Publish the quiz",
@@ -359,8 +374,13 @@ function sectionTabs(
             done: submissionCollectionDone(f.has_submissions, published),
             available: published || f.has_submissions,
           },
-          { label: "Grading", done: f.has_grades, available: f.has_submissions },
-          { label: "Review & export", done: false, available: f.has_grades },
+          { label: "Grading", done: f.grading_complete, available: f.has_submissions },
+          {
+            label: "Review & export",
+            done: false,
+            current: f.grading_complete,
+            available: f.has_grades,
+          },
         ]);
         const hints: Record<string, string> = {
           Submissions: "Publish the project",
@@ -410,8 +430,13 @@ function sectionTabs(
           { label: "Exam template", done: f.has_template, available: true },
           { label: "Scan batches", done: f.has_batches, available: f.has_template },
           { label: "Verify matches", done: f.has_confirmed_matches, available: f.has_batches },
-          { label: "Grading", done: f.has_grades, available: f.has_confirmed_matches },
-          { label: "Review & export", done: false, available: f.has_grades },
+          { label: "Grading", done: f.grading_complete, available: f.has_confirmed_matches },
+          {
+            label: "Review & export",
+            done: false,
+            current: f.grading_complete,
+            available: f.has_grades,
+          },
         ]);
         const hints: Record<string, string> = {
           "Scan batches": "Upload an exam template",
@@ -773,6 +798,8 @@ export function CourseNav() {
                 <DoneGlyph />
               ) : tab.state === "current" ? (
                 <CurrentGlyph />
+              ) : tab.state === "available" ? (
+                <AvailableGlyph />
               ) : tab.state === "locked" ? (
                 <LockGlyph />
               ) : null;
@@ -786,6 +813,8 @@ export function CourseNav() {
                 <> <span className="sr-only">(completed)</span></>
               ) : tab.state === "current" ? (
                 <> <span className="sr-only">(current step)</span></>
+              ) : tab.state === "available" ? (
+                <> <span className="sr-only">(available)</span></>
               ) : tab.state === "locked" ? (
                 <>
                   {" "}

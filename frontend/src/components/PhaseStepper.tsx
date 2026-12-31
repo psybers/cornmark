@@ -1,5 +1,5 @@
 import { InlineRouterLink } from "./InlineLink";
-import { CurrentGlyph, DoneGlyph, LockGlyph } from "./StepStateIcons";
+import { AvailableGlyph, CurrentGlyph, DoneGlyph, LockGlyph } from "./StepStateIcons";
 
 export interface PhaseStep {
   to: string;
@@ -12,6 +12,13 @@ export interface PhaseStep {
    * Locked steps always show the lock regardless of this value.
    */
   done?: boolean;
+  /**
+   * Whether an incomplete tracked step is the workflow's next action. When
+   * false, the step remains navigable but renders the unfilled available
+   * arrow instead of the filled current-step arrow. Omission preserves the
+   * default: every available incomplete tracked step is current.
+   */
+  current?: boolean;
   /**
    * How to unblock this step, phrased as a short imperative ("Upload an
    * exam template"). Only the first unavailable step's hint is rendered as
@@ -54,7 +61,9 @@ export function PhaseStepper({
             : step.done === true
               ? "done"
               : step.done === false
-                ? "current"
+                ? step.current === false
+                  ? "available"
+                  : "current"
                 : undefined;
           return (
             <li
@@ -72,12 +81,16 @@ export function PhaseStepper({
                     <DoneGlyph />
                   ) : state === "current" ? (
                     <CurrentGlyph />
+                  ) : state === "available" ? (
+                    <AvailableGlyph />
                   ) : null}
                   {step.label}
                   {state === "done" ? (
                     <> <span className="sr-only">(completed)</span></>
                   ) : state === "current" ? (
                     <> <span className="sr-only">(current step)</span></>
+                  ) : state === "available" ? (
+                    <> <span className="sr-only">(available)</span></>
                   ) : null}
                 </InlineRouterLink>
               ) : (

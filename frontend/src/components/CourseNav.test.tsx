@@ -53,6 +53,7 @@ function assignment(overrides: Record<string, unknown>) {
     has_confirmed_matches: false,
     has_outline: false,
     has_grades: false,
+    grading_complete: false,
     has_submissions: false,
     has_code_project: false,
     has_pdf_assignment: false,
@@ -308,7 +309,13 @@ describe("CourseNav", () => {
   it("marks pdf review as the current step once grades exist", async () => {
     stubApi({
       assignments: [
-        assignment({ has_pdf_assignment: true, has_outline: true, has_submissions: true, has_grades: true }),
+        assignment({
+          has_pdf_assignment: true,
+          has_outline: true,
+          has_submissions: true,
+          has_grades: true,
+          grading_complete: true,
+        }),
       ],
     });
     renderNav("/courses/1/assignments/5/outline");
@@ -327,6 +334,33 @@ describe("CourseNav", () => {
     expect(
       within(sectionNav).getByRole("link", { name: "Review & export (current step)" }),
     ).toBeInTheDocument();
+  });
+
+  it("keeps pdf grading current and review available while grading is partial", async () => {
+    stubApi({
+      assignments: [
+        assignment({
+          has_pdf_assignment: true,
+          has_outline: true,
+          has_submissions: true,
+          has_grades: true,
+          grading_complete: false,
+        }),
+      ],
+    });
+    renderNav("/courses/1/assignments/5/outline");
+    const sectionNav = await screen.findByRole("navigation", {
+      name: "Assignment sections",
+    });
+
+    expect(
+      within(sectionNav).getByRole("link", { name: "Grading (current step)" }),
+    ).toBeInTheDocument();
+    const review = within(sectionNav).getByRole("link", {
+      name: "Review & export (available)",
+    });
+    expect(review).toHaveAttribute("href", "/courses/1/assignments/5/review");
+    expect(review.querySelector("circle")).toHaveAttribute("fill", "none");
   });
 
   it("marks pdf submissions current after setup until learner work exists", async () => {
@@ -368,7 +402,12 @@ describe("CourseNav", () => {
   it("unlocks the quiz chain once published with submissions and grades", async () => {
     stubApi({
       assignments: [
-        assignment({ has_quiz: true, has_submissions: true, has_grades: true }),
+        assignment({
+          has_quiz: true,
+          has_submissions: true,
+          has_grades: true,
+          grading_complete: true,
+        }),
       ],
       quizState: "published",
     });
@@ -409,7 +448,12 @@ describe("CourseNav", () => {
   it("marks project submissions completed once learner work exists", async () => {
     stubApi({
       assignments: [
-        assignment({ has_code_project: true, has_submissions: true, has_grades: true }),
+        assignment({
+          has_code_project: true,
+          has_submissions: true,
+          has_grades: true,
+          grading_complete: true,
+        }),
       ],
       projectState: "published",
     });
@@ -463,6 +507,7 @@ describe("CourseNav", () => {
           has_confirmed_matches: true,
           has_outline: true,
           has_grades: true,
+          grading_complete: true,
         }),
       ],
     });
