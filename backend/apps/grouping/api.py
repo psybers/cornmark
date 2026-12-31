@@ -986,8 +986,11 @@ class AnswerGroupGradeView(APIView):
     """POST apply one grade to every member of a finalized group.
 
     Each member's ``GradingResult`` + audit entries are written through
-    the standard transactional save path; the whole apply is atomic —
-    an ineligible member or a lost revision race rolls everything back.
+    the standard transactional save path, except a member whose locked
+    result already exactly matches the applied inputs and recomputed
+    score is returned unchanged without a duplicate no-op audit entry.
+    The whole apply is atomic — an ineligible member or a lost revision
+    race rolls everything back.
     """
 
     @extend_schema(

@@ -3540,7 +3540,7 @@
         "/api/v1/courses/{course_id}/assignments/{assignment_id}/answer-group-runs/{run_id}/groups/{group_id}/grade/": {
             "post": {
                 "operationId": "courses_assignments_answer_group_runs_groups_grade_create",
-                "description": "POST apply one grade to every member of a finalized group.\n\nEach member's ``GradingResult`` + audit entries are written through\nthe standard transactional save path; the whole apply is atomic —\nan ineligible member or a lost revision race rolls everything back.",
+                "description": "POST apply one grade to every member of a finalized group.\n\nEach member's ``GradingResult`` + audit entries are written through\nthe standard transactional save path, except a member whose locked\nresult already exactly matches the applied inputs and recomputed\nscore is returned unchanged without a duplicate no-op audit entry.\nThe whole apply is atomic — an ineligible member or a lost revision\nrace rolls everything back.",
                 "parameters": [
                     {
                         "in": "path",

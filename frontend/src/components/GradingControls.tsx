@@ -1108,8 +1108,9 @@ export function GradingControls({
                   answers? Members are listed above.
                 </p>
                 <p className="mt-1 text-[11px] text-slate-600">
-                  Every member&apos;s result for this question is overwritten with the
-                  current inputs, then stays individually editable.
+                  Members whose grade differs are overwritten with the current inputs;
+                  exact matches keep a single history entry. Every result stays
+                  individually editable.
                 </p>
                 <div className="mt-2 flex gap-2">
                   <Button

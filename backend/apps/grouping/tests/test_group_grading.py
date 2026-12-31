@@ -286,6 +286,59 @@ def test_group_grade_originates_at_group_level_not_member_copy(
 
 
 @pytest.mark.django_db
+def test_group_apply_does_not_duplicate_audit_for_unchanged_member(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    question: Question,
+    entry: RubricEntry,
+    instructor: User,
+    connection: LmsConnection,
+    published: None,
+) -> None:
+    """The common workflow — grade one answer, then apply that same grade
+    to its group — leaves the already-correct member with one history entry."""
+    run = _run(assignment, question)
+    _s1, v1 = _answer(run, course, connection, "u1")
+    _s2, v2 = _answer(run, course, connection, "u2")
+    group = _group(run, [v1.pk, v2.pk])
+    grading_services.create_result(
+        version=v1,
+        question=question,
+        actor=instructor,
+        selected_item_ids=[entry.pk],
+        adjustment="0.50",
+        comment="Same work",
+    )
+    assignment.refresh_from_db()
+    grading_revision_before = assignment.grading_revision
+    client.force_login(instructor)
+
+    resp = client.post(
+        _grade_url(course, assignment, run, group, "grade/"),
+        data={
+            "selected_item_ids": [entry.pk],
+            "adjustment": "0.50",
+            "comment": "Same work",
+        },
+        content_type="application/json",
+    )
+
+    assert resp.status_code == 200, resp.content
+    assert {r["submission_version_id"] for r in resp.json()["results"]} == {v1.pk, v2.pk}
+    r1 = GradingResult.objects.get(version_id=v1.pk)
+    assert r1.score == Decimal("2.50")
+    assert r1.revision == 1
+    assert GradingResultEntry.objects.filter(result=r1).count() == 1
+    r2 = GradingResult.objects.get(version_id=v2.pk)
+    assert r2.score == Decimal("2.50")
+    assert r2.revision == 1
+    assert GradingResultEntry.objects.filter(result=r2).count() == 1
+    assignment.refresh_from_db()
+    assert assignment.grading_revision == grading_revision_before + 1
+
+
+@pytest.mark.django_db
 def test_apply_requires_finalized_group(
     client: Client,
     course: Course,

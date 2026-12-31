@@ -347,6 +347,7 @@ def _save_result(
     manual_score: Any = _UNSET,
     adjustment: Any = _UNSET,
     comment: Any = _UNSET,
+    skip_if_unchanged: bool = False,
 ) -> GradingResult:
     """Shared transactional save for create and update paths.
 
@@ -435,17 +436,31 @@ def _save_result(
             manual_score=eff_manual,
             adjustment=eff_adjustment,
         )
+        normalized_manual = (
+            _decimal_input(eff_manual, "manual_score") if eff_manual is not None else None
+        )
+        normalized_adjustment = (
+            ZERO if eff_adjustment is None else _decimal_input(eff_adjustment, "adjustment")
+        )
+        if (
+            skip_if_unchanged
+            and not create
+            and result.status == GradingResult.Status.GRADED
+            and result.score == computation.score
+            and result.manual_score == normalized_manual
+            and result.adjustment == normalized_adjustment
+            and result.comment == eff_comment
+            and sorted(result.selected_items.values_list("pk", flat=True))
+            == sorted(computation.selected_item_ids)
+        ):
+            return result
 
         before = None if create else _result_snapshot(result)
         # Every persisted result is graded: there is no draft state
         # (PLAN.md invariant 7). graded_at records the first save.
         result.status = GradingResult.Status.GRADED
-        result.manual_score = (
-            _decimal_input(eff_manual, "manual_score") if eff_manual is not None else None
-        )
-        result.adjustment = (
-            ZERO if eff_adjustment is None else _decimal_input(eff_adjustment, "adjustment")
-        )
+        result.manual_score = normalized_manual
+        result.adjustment = normalized_adjustment
         result.comment = eff_comment
         result.score = computation.score
         result.revision += 1
@@ -543,8 +558,15 @@ def update_result(
     manual_score: Any = _UNSET,
     adjustment: Any = _UNSET,
     comment: Any = _UNSET,
+    skip_if_unchanged: bool = False,
 ) -> GradingResult:
-    """Update a result under expected-revision CAS; 409 on stale revision."""
+    """Update a result under expected-revision CAS; 409 on stale revision.
+
+    With ``skip_if_unchanged``, an update whose effective inputs and
+    computed score exactly match the locked current row returns that row
+    without incrementing its revision or appending a no-op audit entry.
+    Eligibility and CAS checks still run first.
+    """
     return _save_result(
         version=result.version,
         question=result.question,
@@ -556,6 +578,7 @@ def update_result(
         manual_score=manual_score,
         adjustment=adjustment,
         comment=comment,
+        skip_if_unchanged=skip_if_unchanged,
     )
 
 
