@@ -660,6 +660,7 @@ describe("GradingMatrixPage", () => {
 
     expect(screen.getByRole("region", { name: "Grading matrix table" })).toHaveClass(
       "max-h-[70vh]",
+      "[@media(max-width:26.667rem)]:max-h-[105vh]",
       "overflow-x-auto",
       "overflow-y-auto",
     );
@@ -682,10 +683,17 @@ describe("GradingMatrixPage", () => {
       "z-20",
       "bg-slate-50",
     );
+    const studentHeader = screen.getByRole("columnheader", { name: /Student/ });
+    expect(studentHeader.firstElementChild).toHaveClass("flex-nowrap");
     expect(screen.getByRole("rowheader", { name: "Amy First" })).toHaveClass(
       "sticky",
       "left-0",
+      "w-48",
+      "max-w-48",
       "bg-white",
+    );
+    expect(screen.getByRole("rowheader", { name: "Amy First" })).not.toHaveClass(
+      "whitespace-nowrap",
     );
   });
 

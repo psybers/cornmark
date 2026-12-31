@@ -545,7 +545,7 @@ export function GradingMatrixPage() {
       ) : (
         <ScrollRegion
           label="Grading matrix table"
-          className="scroll-pl-40 max-h-[70vh] overflow-x-auto overflow-y-auto rounded-lg border border-slate-200 bg-white"
+          className="scroll-pl-40 max-h-[70vh] [@media(max-width:26.667rem)]:max-h-[105vh] overflow-x-auto overflow-y-auto rounded-lg border border-slate-200 bg-white"
         >
           <table className="w-full border-separate border-spacing-0 text-left text-sm tabular-nums">
             <thead className="bg-slate-50">
@@ -559,13 +559,13 @@ export function GradingMatrixPage() {
                         : "ascending"
                       : undefined
                   }
-                  className="sticky left-0 top-0 z-30 w-40 min-w-40 max-w-40 border-b border-r border-slate-200 bg-slate-50 px-3 py-2 text-left font-semibold"
+                  className="sticky left-0 top-0 z-30 w-48 min-w-48 max-w-48 border-b border-r border-slate-200 bg-slate-50 px-3 py-2 text-left font-semibold"
                 >
                   <StudentNameSortHeaderControls
                     label="Student"
                     sort={studentSort}
                     active={studentSortActive}
-                    className="inline-flex flex-wrap items-center gap-1"
+                    className="inline-flex flex-nowrap items-center gap-1"
                     buttonClassName="gap-1 whitespace-nowrap px-1 py-1 text-sm font-semibold"
                     onSortChange={updateSort}
                   />
@@ -757,7 +757,7 @@ function MatrixRowView({
     <tr className="border-b border-slate-100 last:border-0 align-top">
       <th
         scope="row"
-        className="sticky left-0 z-10 w-40 min-w-40 max-w-40 border-r border-slate-200 bg-white px-3 py-2 text-left font-normal"
+        className="sticky left-0 z-10 w-48 min-w-48 max-w-48 border-r border-slate-200 bg-white px-3 py-2 text-left font-normal"
       >
         <div className="break-words font-medium">
           {row.gradable && row.version_id !== null ? (
