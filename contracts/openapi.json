@@ -44206,6 +44206,11 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "requested_by_name": {
+                        "type": "string",
+                        "nullable": true,
+                        "readOnly": true
+                    },
                     "created_at": {
                         "type": "string",
                         "format": "date-time",
@@ -44231,6 +44236,7 @@
                     "processed_answers",
                     "question_id",
                     "requested_by_email",
+                    "requested_by_name",
                     "stale",
                     "stale_reason",
                     "status",
@@ -44310,6 +44316,11 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "requested_by_name": {
+                        "type": "string",
+                        "nullable": true,
+                        "readOnly": true
+                    },
                     "created_at": {
                         "type": "string",
                         "format": "date-time",
@@ -44342,6 +44353,7 @@
                     "processed_answers",
                     "question_id",
                     "requested_by_email",
+                    "requested_by_name",
                     "stale",
                     "stale_reason",
                     "stale_reasons",

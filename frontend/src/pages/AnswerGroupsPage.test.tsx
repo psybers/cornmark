@@ -108,6 +108,7 @@ const RUN_DETAIL = {
   stale_reasons: [],
   error: "",
   requested_by_email: "instructor@example.com",
+  requested_by_name: "Ivy Instructor",
   created_at: "2026-01-01T00:00:00Z",
   finished_at: "2026-01-01T00:01:00Z",
 };
@@ -445,6 +446,8 @@ describe("AnswerGroupsPage", () => {
     expect(within(machineGroup).getByText("2 answers")).toBeInTheDocument();
     expect(machineGroup).not.toHaveTextContent("revision");
     expect(manualGroup).not.toHaveTextContent("revision");
+    expect(screen.getByText("Requested by Ivy Instructor")).toBeInTheDocument();
+    expect(screen.queryByText(/instructor@example\.com/)).not.toBeInTheDocument();
     expect(screen.getByText("Machine proposal")).toBeInTheDocument();
     expect(screen.getByText("Finalized")).toBeInTheDocument();
     // Member names + links into the grading workspace.

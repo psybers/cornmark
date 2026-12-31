@@ -5800,6 +5800,7 @@ export interface components {
             readonly stale_reason: string;
             readonly error: string;
             readonly requested_by_email: string;
+            readonly requested_by_name: string | null;
             /** Format: date-time */
             readonly created_at: string;
             /** Format: date-time */
@@ -5829,6 +5830,7 @@ export interface components {
             readonly stale_reason: string;
             readonly error: string;
             readonly requested_by_email: string;
+            readonly requested_by_name: string | null;
             /** Format: date-time */
             readonly created_at: string;
             /** Format: date-time */

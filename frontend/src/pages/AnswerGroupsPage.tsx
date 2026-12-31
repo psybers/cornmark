@@ -1386,9 +1386,9 @@ function RunPanel({
           {run.error}
         </StatusText>
       ) : null}
-      {run.requested_by_email ? (
+      {run.requested_by_name ? (
         <p className="mt-1 text-xs text-slate-600">
-          Requested by {run.requested_by_email}
+          Requested by {run.requested_by_name}
         </p>
       ) : null}
     </section>

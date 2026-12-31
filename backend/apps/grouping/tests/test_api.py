@@ -311,6 +311,9 @@ def test_config_update_marks_runs_stale(
 def test_create_run_via_api_and_list(
     client: Client, course: Course, assignment: Assignment, question: Question, instructor: User
 ) -> None:
+    instructor.first_name = "Ivy"
+    instructor.last_name = "Instructor"
+    instructor.save(update_fields=["first_name", "last_name"])
     client.force_login(instructor)
     # Empty answer universe → run completes immediately, still 201.
     resp = client.post(_runs_url(course, assignment, question))
@@ -319,6 +322,8 @@ def test_create_run_via_api_and_list(
     assert body["status"] == "succeeded"
     assert body["total_answers"] == 0
     assert body["question_id"] == question.pk
+    assert body["requested_by_name"] == "Ivy Instructor"
+    assert body["requested_by_email"] == "instructor-api@example.com"
 
     listing = client.get(_runs_url(course, assignment, question)).json()
     assert len(listing["results"]) == 1

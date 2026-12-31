@@ -121,6 +121,7 @@ class AnswerGroupRunSerializer(serializers.ModelSerializer[AnswerGroupRun]):
     requested_by_email = serializers.CharField(
         source="requested_by.email", read_only=True, default=None
     )
+    requested_by_name = serializers.SerializerMethodField()
 
     class Meta:
         model = AnswerGroupRun
@@ -139,10 +140,16 @@ class AnswerGroupRunSerializer(serializers.ModelSerializer[AnswerGroupRun]):
             "stale_reason",
             "error",
             "requested_by_email",
+            "requested_by_name",
             "created_at",
             "finished_at",
         ]
         read_only_fields: ClassVar[list[str]] = fields
+
+    def get_requested_by_name(self, instance: AnswerGroupRun) -> str | None:
+        if instance.requested_by is None:
+            return None
+        return instance.requested_by.get_full_name() or instance.requested_by.email
 
 
 class AnswerGroupRunListSerializer(serializers.Serializer[dict[str, Any]]):
