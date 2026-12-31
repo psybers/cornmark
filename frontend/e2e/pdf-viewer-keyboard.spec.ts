@@ -269,12 +269,12 @@ test.describe("scroll-container keyboard access", () => {
       }),
     ).toBeFocused();
     await page.keyboard.press("Tab");
-    const targetAction = page.getByRole("button", { name: "Next ungraded for Part L" });
+    const targetAction = page.getByRole("button", { name: "Grade next ungraded for Part L" });
     await expect(targetAction).toBeFocused();
     const actionGeometry = await region.evaluate((el) => {
       const regionBox = el.getBoundingClientRect();
       const actionBox = el
-        .querySelector('#matrix-question-111 button[aria-label="Next ungraded for Part L"]')!
+        .querySelector('#matrix-question-111 button[aria-label="Grade next ungraded for Part L"]')!
         .getBoundingClientRect();
       return { regionLeft: regionBox.left, actionLeft: actionBox.left };
     });
