@@ -7,7 +7,7 @@ import { expect, test, type Page } from "@playwright/test";
  *
  *   cd backend && DJANGO_DEBUG=1 CORNMARK_DEMO_MODE=1 uv run python manage.py reset_demo
  *   cd backend && DJANGO_DEBUG=1 uv run python manage.py runserver
- *   cd backend && DJANGO_DEBUG=1 uv run celery -A config worker -Q sync,celery --pool=solo
+ *   cd backend && DJANGO_DEBUG=1 uv run celery -A config worker -Q sync,celery --pool=threads --concurrency=1
  *   cd frontend && CORNMARK_E2E_LIVE=1 pnpm exec playwright test e2e/narrow-viewport.spec.ts
  *
  * Logs in once as the demo instructor at a 375px-wide viewport and walks
