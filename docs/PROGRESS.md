@@ -2,6 +2,15 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## Grading-matrix active-claim summary (branch `devin/matrix-claim-above`, 2026-12-31)
+
+- **Task** — user-requested grading-matrix presentation adjustment: move soft-claim grading notifications out of the sticky question-header row and show them above the table.
+- **Frontend/accessibility** — active claimants now render in a labelled “Active grading claims” region directly above the matrix scroll container. Each wrapping chip includes the question title and claimant, with shrink/wrapping protection for long text; question headers retain sorting, grade/grouping actions, and progress only. The matrix explanatory copy and instructor/TA help now describe the above-table summary.
+- **Tests** — matrix coverage verifies the summary's accessible region/name, question-context text, DOM placement before the matrix table region, absence of claimant text from question headers and rows, and unchanged contextual grading-link names.
+- **Verification** — focused frontend `cd frontend && pnpm exec vitest run src/pages/GradingMatrixPage.test.tsx --reporter=dot`: **34 passed**. Full frontend `CI=1 pnpm test`: **144 files / 1,613 tests passed**. `pnpm typecheck`: clean. `pnpm lint`: clean. `pnpm build`: passed with only the pre-existing large-chunk warning. Focused API-mocked accessibility evidence `pnpm exec playwright test e2e/axe-scans.spec.ts --grep "grading matrix" --workers=1`: **2 passed** with only the harness's previously documented suppressed glyph-control incomplete item. Matrix pagination/scroll keyboard coverage in `pnpm exec playwright test e2e/pdf-viewer-keyboard.spec.ts --workers=1`: **2 relevant tests passed**; the unrelated first PDF-viewer timing test failed locally in the full-file run (`-253` versus expected `-200` pan) and passed when rerun alone. `git diff --check`: clean.
+- **Not run / limitations** — backend checks and API drift were not run because this is a frontend-only presentation/help change with no API contract or backend behavior change. Live seeded-browser workflows and screenshot regeneration were not run. The local full-file PDF-viewer keyboard timing failure remains an unrelated evidence limitation; the matrix-specific keyboard tests passed.
+- **Next task** — commit and push this small frontend change directly.
+
 ## Student matrix header ink color (branch `fix/student-header-color`, 2026-12-31)
 
 - **Task** — user-requested grading-matrix presentation adjustment: the Student column header controls should render in black ink, not the blue text-button color.

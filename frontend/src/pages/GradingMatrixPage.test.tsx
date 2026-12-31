@@ -444,7 +444,7 @@ describe("GradingMatrixPage", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("shows active soft-claim graders on question columns rather than cells", async () => {
+  it("shows active soft-claim graders above the matrix rather than in the table", async () => {
     stubApi({
       matrix: {
         ...MATRIX,
@@ -453,13 +453,21 @@ describe("GradingMatrixPage", () => {
     });
     renderApp();
     const amyRow = (await screen.findByText("Amy First")).closest("tr")!;
+    const claimsRegion = screen.getByRole("region", { name: "Active grading claims" });
+    expect(claimsRegion).toHaveTextContent(
+      "Part B: Tessa Assistant currently grading",
+    );
+    expect(claimsRegion).toHaveTextContent(
+      "Part B: Oliver Grader currently grading",
+    );
+
+    const matrixRegion = screen.getByRole("region", { name: "Grading matrix table" });
+    expect(
+      claimsRegion.compareDocumentPosition(matrixRegion) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     const questionHeader = document.getElementById("matrix-question-12")!;
-    expect(
-      within(questionHeader).getByText("Tessa Assistant currently grading"),
-    ).toBeInTheDocument();
-    expect(
-      within(questionHeader).getByText("Oliver Grader currently grading"),
-    ).toBeInTheDocument();
+    expect(within(questionHeader).queryByText(/currently grading/)).not.toBeInTheDocument();
     expect(within(amyRow).queryByText(/currently grading/)).not.toBeInTheDocument();
     expect(
       within(amyRow).getByRole("link", {
