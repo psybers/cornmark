@@ -566,7 +566,7 @@ export function GradingMatrixPage() {
                     sort={studentSort}
                     active={studentSortActive}
                     className="inline-flex flex-nowrap items-center gap-1"
-                    buttonClassName="gap-1 whitespace-nowrap px-1 py-1 text-sm font-semibold"
+                    buttonClassName="gap-1 whitespace-nowrap px-1 py-1 text-sm font-semibold text-slate-900"
                     onSortChange={updateSort}
                   />
                 </th>

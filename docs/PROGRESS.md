@@ -2,6 +2,15 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## Student matrix header ink color (branch `fix/student-header-color`, 2026-12-31)
+
+- **Task** — user-requested grading-matrix presentation adjustment: the Student column header controls should render in black ink, not the blue text-button color.
+- **Frontend** — the Student header sort/format buttons now override the text-variant sky ink with `text-slate-900`, matching the neutral treatment already used by the Status column sort button. The shared text-button variant, hover treatment, keyboard model, and accessible names are unchanged; the color override resolves through the Button component's tailwind-merge ordering.
+- **Tests** — matrix coverage now pins that the student header buttons carry `text-slate-900` and not `text-sky-700`.
+- **Verification** — focused frontend `cd frontend && pnpm vitest run src/pages/GradingMatrixPage.test.tsx`: **33 passed**. `pnpm vitest run src/link-button-distinction.test.ts`: passed. `pnpm exec eslint src/pages/GradingMatrixPage.tsx src/pages/GradingMatrixPage.test.tsx`: clean. `pnpm typecheck`: clean.
+- **Not run / limitations** — full frontend suite, backend checks, API drift, and live browser workflows were not run because this is a frontend-only presentation change with no API contract or interaction change; CI on the direct main push remains the broader gate.
+- **Next task** — commit and push this small frontend change directly.
+
 ## Grading-matrix status and question-score sorting (branch `devin/matrix-column-sort`, 2026-12-31)
 
 - **Task** — user-requested grading-matrix sorting: clicking a question heading sorts rows by that question's awarded points ascending/descending, and the Status heading is sortable as well.

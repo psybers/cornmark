@@ -529,6 +529,19 @@ describe("GradingMatrixPage", () => {
     expect(headers[3]).toMatch(/^Part A/);
   });
 
+  it("renders the student header sort controls in neutral ink rather than link blue", async () => {
+    stubApi();
+    renderApp();
+    await screen.findByText("Amy First");
+    const studentHeader = screen.getAllByRole("columnheader")[0];
+    const buttons = within(studentHeader).getAllByRole("button");
+    expect(buttons.length).toBeGreaterThan(0);
+    for (const button of buttons) {
+      expect(button).toHaveClass("text-slate-900");
+      expect(button).not.toHaveClass("text-sky-700");
+    }
+  });
+
   it("hides the answer-groups links when the assignment does not support them", async () => {
     stubApi({ matrix: { ...MATRIX, supports_answer_groups: false } });
     renderApp();
