@@ -6,7 +6,9 @@ delivery, sweeper recovery, worker/broker restart — plus the LMS job
 kinds against the deterministic fake provider. They spawn a real
 ``celery worker`` subprocess bound to the pytest test database; the
 in-test ``CELERY_TASK_ALWAYS_EAGER`` setting is disabled so ``.delay()``
-truly traverses RabbitMQ.
+truly traverses RabbitMQ. Workers use a one-concurrency threads pool:
+the solo pool blocks the consumer event loop for the whole task, which
+would artificially delay even early broker acknowledgements.
 
 Skipped automatically when the configured broker is unreachable.
 ``CORNMARK_BROKER_CONTAINER`` names a docker container to restart for
@@ -130,7 +132,8 @@ class _Worker:
                 "-A",
                 "config",
                 "worker",
-                "--pool=solo",
+                "--pool=threads",
+                "--concurrency=1",
                 "--loglevel=INFO",
                 "-Q",
                 self._queues,
@@ -659,9 +662,9 @@ class TestWorkerRecovery:
     def test_worker_kill_mid_download_recovers_and_completes(
         self, broker: _Broker, settings: Any
     ) -> None:
-        """SIGKILL the worker mid-download: the unacked message is
-        requeued, the stale claim is reclaimed after lease backdate, and
-        the idempotent re-run completes the import exactly once."""
+        """SIGKILL the worker mid-download: the already-acknowledged
+        trigger does not broker-redeliver, the sweeper republishes the
+        stalled job, and the idempotent re-run completes exactly once."""
         settings.PRIVATE_FILE_ROOT = broker.private_root
         connection = _connection()
         course = _linked_course(connection)
@@ -673,17 +676,16 @@ class TestWorkerRecovery:
         _wait_for(lambda: "get_file" in broker.calls(), timeout=60)
         broker.worker.kill()
         # Simulate lease expiry for the abandoned claim and clear the
-        # delay fault so the redelivery can reclaim and re-run quickly.
+        # delay fault so the replacement delivery can reclaim and re-run quickly.
         JobItem.objects.filter(job=job).update(
             claimed_at=timezone.now() - timedelta(minutes=20),
             updated_at=timezone.now() - timedelta(minutes=20),
         )
         broker.clear_faults()
         broker.worker.restart()
-        # Recovery must come from RabbitMQ redelivering the unacked
-        # message — the sweeper is deliberately NOT invoked here, so a
-        # pass proves broker redelivery (PLAN.md/TESTING.md), not the
-        # sweeper's stalled-job republication path.
+        # ADR 0147: the original broker trigger was acknowledged on
+        # receipt, so worker-loss recovery is the database/sweeper path.
+        assert sweep_dispatch() == 1
         done = _wait_job(job.pk, timeout=180)
         assert done.status == Job.Status.SUCCEEDED
         pending.refresh_from_db()
@@ -691,8 +693,7 @@ class TestWorkerRecovery:
         assert pending.sha256 and len(pending.sha256) == 64
         item = JobItem.objects.get(job=done)
         assert item.attempts >= 2  # reclaimed and re-executed after worker loss
-        # With the job already complete, the sweeper has nothing to
-        # republish — confirming redelivery, not the sweeper, recovered it.
+        # With the job complete, the sweeper has nothing left to republish.
         assert sweep_dispatch() == 0
 
 
@@ -924,9 +925,9 @@ class TestExamJobRecovery:
     def test_exam_ocr_job_recovers_after_heavy_worker_kill(
         self, broker: _Broker, settings: Any
     ) -> None:
-        """SIGKILL the heavy worker mid-OCR: the unacked delivery is
-        requeued, the stale claim is reclaimed after lease backdate, and
-        the redelivered job finishes every packet exactly once."""
+        """SIGKILL the heavy worker mid-OCR: the already-acknowledged
+        trigger does not broker-redeliver, the sweeper republishes the
+        stalled job, and every packet finishes exactly once."""
         settings.PRIVATE_FILE_ROOT = broker.private_root
         _unused, assignment, instructor, packets = _exam_fixture(broker)
 
@@ -940,8 +941,8 @@ class TestExamJobRecovery:
         try:
             # Wait until an item holds a live claim — proof the worker is
             # inside the job, not merely queued, and that killing now
-            # abandons in-flight work the redelivery must reclaim. (OCR
-            # evidence alone is not enough: reads commit inside the item
+            # abandons in-flight work the replacement delivery must reclaim.
+            # (OCR evidence alone is not enough: reads commit inside the item
             # handler, before the next item is claimed.)
             _wait_for(
                 lambda: JobItem.objects.filter(job=job, status=JobItem.Status.RUNNING).exists(),
@@ -951,14 +952,15 @@ class TestExamJobRecovery:
             heavy.kill()
 
             # Simulate lease expiry for the abandoned claim, then let the
-            # restarted worker reclaim it. Recovery must come from the
-            # broker redelivering the unacked message — the sweeper is
-            # deliberately not invoked.
+            # restarted worker reclaim it. ADR 0147: the original broker
+            # trigger was acknowledged on receipt, so recovery comes from
+            # the sweeper's database-backed republication.
             JobItem.objects.filter(job=job).update(
                 claimed_at=timezone.now() - timedelta(minutes=20),
                 updated_at=timezone.now() - timedelta(minutes=20),
             )
             heavy.restart()
+            assert sweep_dispatch() == 1
             done = _wait_job(job.pk, timeout=600)
             assert done.status == Job.Status.SUCCEEDED
         finally:
@@ -968,7 +970,7 @@ class TestExamJobRecovery:
         # loss; finished items kept their single attempt.
         attempts = list(JobItem.objects.filter(job=done).values_list("attempts", flat=True))
         assert max(attempts) >= 2
-        # Wholesale per-run replacement means redelivery cannot
+        # Wholesale per-run replacement means repeated execution cannot
         # duplicate reads: exactly the region crops per packet.
         for packet in packets:
             packet.refresh_from_db()

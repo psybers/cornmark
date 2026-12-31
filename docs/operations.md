@@ -58,12 +58,21 @@ Queue routing (`config/settings.py`): `jobs.run_job_heavy` → `heavy`;
 consumed by `runner-worker`); `jobs.*` → `sync` (plus the default
 `celery` queue for unrouted tasks such as `core.smoke`). Account
 password-reset delivery/sweeping routes explicitly to `sync`. Delivery is
-persistent; `CELERY_TASK_ACKS_LATE=True`,
-`CELERY_TASK_REJECT_ON_WORKER_LOST=True`,
-`CELERY_WORKER_PREFETCH_MULTIPLIER=1` — at-least-once redelivery with
-frequent cancellation checks; application-level idempotency guards in
-PostgreSQL prevent duplicate effects (ADR 0017/0009). There is no Celery
-result backend; `Job`/`JobItem` rows in PostgreSQL are authoritative.
+persistent; the global `CELERY_TASK_ACKS_LATE=True` and
+`CELERY_TASK_REJECT_ON_WORKER_LOST=True` settings still apply to ordinary
+non-job tasks. The three durable job wrappers (`jobs.run_job`,
+`jobs.run_job_heavy`, `jobs.run_job_runner`) explicitly acknowledge their
+ID-only broker trigger on receipt instead: PostgreSQL `Job`/`JobItem`
+rows, claim leases, in-job retries, and the beat sweeper own recovery
+(ADR 0147), so a multi-item job cannot hit RabbitMQ's whole-delivery
+acknowledgement timeout merely by running for a long time.
+`CELERY_WORKER_PREFETCH_MULTIPLIER=1` still applies. Application-level
+idempotency guards in PostgreSQL prevent duplicate effects
+(ADR 0017/0009/0147). There is no Celery result backend; `Job`/`JobItem`
+rows in PostgreSQL are authoritative. Job workers must use an
+asynchronous Celery pool — the reference services use the default prefork
+pool — never `--pool=solo`; a solo worker executes on the consumer event
+loop and cannot flush even an early acknowledgement while the task runs.
 
 ## 2. Secrets and configuration
 
@@ -160,9 +169,11 @@ alive while the new schema lands; the final `up -d` then recreates
 to be compatible with the previous release in both directions during the
 window — old workers must tolerate the new schema, which is the same
 expand/contract rule as §5 (add columns/tables first, contract later).
-Celery's late-ack/reject-on-lost policy means a killed worker's unacked
-tasks are redelivered — this is the designed recovery path, not data
-loss (§7).
+Killed job workers do not rely on broker redelivery: their ID-only
+trigger was acknowledged on receipt, and PostgreSQL-backed item claims,
+in-job retries, and the dispatch sweeper recover the durable work — this
+is the designed recovery path, not data loss (§7, ADR 0147). Ordinary
+non-job tasks still use the global late-ack/reject-on-lost policy.
 
 Rollback: there is no automatic down-migration. Restore the pre-upgrade
 database backup (§6) and redeploy the previous image tag/commit together;
@@ -437,9 +448,18 @@ with the Celery settings this gives at-least-once delivery:
 
 - `CELERY_TASK_DEFAULT_DELIVERY_MODE=persistent` + durable queues:
   messages survive broker restart.
-- `CELERY_TASK_ACKS_LATE` + `REJECT_ON_WORKER_LOST`: a killed worker's
-  in-flight tasks are requeued and redelivered; duplicate delivery is
-  expected and handled by application idempotency guards.
+- Job-wrapper triggers acknowledge on receipt (ADR 0147). A killed job
+  worker's delivery is not broker-requeued; instead the item heartbeat
+  stops, the four-minute claim lease expires, and the next in-job retry
+  or `jobs.sweep_dispatch` republishes the durable job. The sweeper also
+  covers crashes before startup, between items, and during final job
+  finalization. Duplicate execution remains possible and is handled by
+  row locks, fresh-claim skips, terminal-item skips, and application
+  idempotency guards.
+- `CELERY_TASK_ACKS_LATE` + `REJECT_ON_WORKER_LOST`: ordinary non-job
+  Celery tasks that have not opted out still broker-redeliver after
+  worker loss; password-reset and notification rows additionally use
+  their durable intent/lease fences.
 - `CELERY_WORKER_PREFETCH_MULTIPLIER=1`: workers hold one task each, so
   cancellation checks and shutdown are prompt.
 - `dispatch_pending` on `Job` rows + beat `jobs.sweep_dispatch` (30 s):
@@ -455,12 +475,15 @@ with the Celery settings this gives at-least-once delivery:
 - Cooperative cancellation: workers check `Job.status` between bounded
   units; `docker compose stop worker heavy-worker` sends SIGTERM and
   Celery warm-shuts-down (finish current task, then exit). For a hard
-  kill, redelivery covers it.
+  kill, item leases plus the sweeper cover recovery.
 
 **Broker restart:** `docker compose restart rabbitmq` — workers reconnect
-automatically; in-flight unacked messages redeliver. Verify with
-`docker compose logs worker heavy-worker` and the management UI at
-`http://127.0.0.1:15672` (credentials = `RABBITMQ_DEFAULT_USER`/`PASS`).
+automatically. Persistent ordinary non-job messages still redeliver when
+unacknowledged; job executions resume through their PostgreSQL rows,
+leases, retries, and the sweeper rather than relying on redelivery of the
+original job trigger. Verify with `docker compose logs worker
+heavy-worker` and the management UI at `http://127.0.0.1:15672`
+(credentials = `RABBITMQ_DEFAULT_USER`/`PASS`).
 
 **Worker restart/upgrade:** covered in §4. Never run two `beat`
 instances — duplicate schedulers double-publish sweeps (harmless but
@@ -468,9 +491,10 @@ noisy); scale workers, not beat.
 
 **Host-loss recovery:** `docker compose up -d` on the new host with the
 same `.env` and restored volumes (§6) brings the stack back; jobs stuck
-`running` from the lost host are recovered by worker-loss redelivery and
-the dispatch sweeper — check `Job` rows marked failed/interrupted and
-their `JobItem`s before resuming grading work.
+`running` from the lost host are recovered through expired item leases,
+the dispatch/finalization sweeper, and any already-published retry
+messages — check `Job` rows marked failed/interrupted and their
+`JobItem`s before resuming grading work.
 
 ## 8. Secrets rotation
 
@@ -1264,9 +1288,10 @@ three levels:
 - **Runner host loss:** identical to §7 host-loss recovery — restore
   the host, `docker compose up -d`, then apply the stale
   container/workspace sweep above before accepting new runs.
-- **Queue/worker loss:** `runner-worker` uses the same
-  late-ack/reject-on-lost policy as other workers; killed in-flight
-  items redeliver, stale claims are reclaimed by the beat sweeper
+- **Queue/worker loss:** `runner-worker` job wrappers use the same
+  acknowledge-on-receipt policy as other application jobs (ADR 0147);
+  killed in-flight items are not broker-redelivered, but stale claims
+  are reclaimed after lease expiry through the beat sweeper
   (`jobs.sweep_dispatch`, 30 s), and `dispatch_pending` republishes
   jobs whose broker publish was lost. Duplicate deliveries are safe —
   attempt execution and `TestRun` persistence are idempotent.

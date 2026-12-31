@@ -1,14 +1,17 @@
-"""Celery tasks for application jobs (P02-02, ADR 0017).
+"""Celery tasks for application jobs (P02-02, ADR 0017/0147).
 
 ``run_job`` executes a persisted Job: it acknowledges dispatch, guards
 against duplicate/terminal delivery, then processes JobItems in order —
 checking cancellation between units and recording sanitized per-item
-outcomes. Delivery is at-least-once; all state transitions are guarded
-DB writes so redelivery is safe.
+outcomes. Broker messages are triggers acknowledged on receipt;
+PostgreSQL Job/JobItem rows, claim leases, and the sweeper own recovery
+so a multi-item job's duration cannot hit the broker's whole-delivery
+acknowledgement timeout. Delivery remains at-least-once at the
+application level; all state transitions are guarded DB writes so
+redelivery is safe.
 
-``sweep_dispatch`` is the beat-driven recovery for missed publication:
-it republishes jobs whose dispatch intent is still pending past a grace
-period.
+``sweep_dispatch`` is the beat-driven recovery for missed publication,
+stalled in-flight work, and interrupted job finalization.
 """
 
 import logging
@@ -18,6 +21,7 @@ from typing import Any
 
 from celery import shared_task
 from django.db import connections, transaction
+from django.db.models import Max
 from django.utils import timezone
 
 from apps.courses.models import CourseMember
@@ -323,8 +327,10 @@ def dispatch_job(job_id: int, queue: str = "sync") -> None:
 @shared_task(  # type: ignore[untyped-decorator]
     name="jobs.run_job",
     bind=True,
-    acks_late=True,
-    reject_on_worker_lost=True,
+    # PostgreSQL owns recovery (ADR 0147); acknowledge the broker trigger
+    # on receipt rather than after every item in the job has finished.
+    acks_late=False,
+    reject_on_worker_lost=False,
     max_retries=None,
 )
 def run_job(self: Any, job_id: int) -> None:
@@ -340,8 +346,10 @@ def run_job(self: Any, job_id: int) -> None:
 @shared_task(  # type: ignore[untyped-decorator]
     name="jobs.run_job_heavy",
     bind=True,
-    acks_late=True,
-    reject_on_worker_lost=True,
+    # PostgreSQL owns recovery (ADR 0147); acknowledge the broker trigger
+    # on receipt rather than after every item in the job has finished.
+    acks_late=False,
+    reject_on_worker_lost=False,
     max_retries=None,
 )
 def run_job_heavy(self: Any, job_id: int) -> None:
@@ -353,8 +361,10 @@ def run_job_heavy(self: Any, job_id: int) -> None:
 @shared_task(  # type: ignore[untyped-decorator]
     name="jobs.run_job_runner",
     bind=True,
-    acks_late=True,
-    reject_on_worker_lost=True,
+    # PostgreSQL owns recovery (ADR 0147); acknowledge the broker trigger
+    # on receipt rather than after every item in the job has finished.
+    acks_late=False,
+    reject_on_worker_lost=False,
     max_retries=None,
 )
 def run_job_runner(self: Any, job_id: int) -> None:
@@ -371,12 +381,13 @@ def run_job_runner(self: Any, job_id: int) -> None:
 def sweep_dispatch() -> int:
     """Republish jobs needing recovery.
 
-    Two cases: (1) pending jobs whose dispatch intent outlived the grace
-    period (missed publication), and (2) running jobs whose non-terminal
-    items have seen no activity for longer than the claim lease — the
-    signature of a worker that died after claiming but whose redelivery
-    was itself lost. Republished deliveries are safe: fresh claims are
-    skipped and stale claims reclaimed.
+    Three cases: (1) pending jobs whose dispatch intent outlived the
+    grace period (missed publication), (2) running jobs whose claimed
+    items have seen no heartbeat activity for longer than the claim
+    lease — the signature of worker loss — and (3) running jobs with no
+    remaining non-terminal items whose finalization was interrupted.
+    Republished deliveries are safe: fresh claims are skipped, stale
+    claims are reclaimed, and terminal items are not re-executed.
     """
     now = timezone.now()
     stale = list(
@@ -388,8 +399,29 @@ def sweep_dispatch() -> int:
     )
     stalled_cutoff = now - ITEM_CLAIM_LEASE
     for job in Job.objects.filter(status=Job.Status.RUNNING):
-        items = JobItem.objects.filter(job=job).exclude(status__in=TERMINAL_ITEM_STATUSES)
-        if items.exists() and not items.filter(updated_at__gte=stalled_cutoff).exists():
+        job_items = JobItem.objects.filter(job=job)
+        running_items = job_items.filter(status=JobItem.Status.RUNNING)
+        if running_items.exists():
+            # Only the running item's heartbeat is evidence that a worker
+            # is live; merely pending rows do not show progress.
+            if not running_items.filter(updated_at__gte=stalled_cutoff).exists():
+                stale.append(job.pk)
+            continue
+        # No item currently holds a claim. This is normally a momentary
+        # state between items or during finalization; use the newest item
+        # update or job start/creation as the last signs of life. If all
+        # are older than the lease, the worker either died between items,
+        # died before expanding a zero-item job, or died after the final
+        # item before marking the job finished. The broker message —
+        # acknowledged on receipt under ADR 0147 — cannot return on its
+        # own, so republish for a worker to resume/finalize.
+        latest_item_activity = job_items.aggregate(latest=Max("updated_at"))["latest"]
+        activity = max(
+            value
+            for value in (latest_item_activity, job.started_at, job.created_at)
+            if value is not None
+        )
+        if activity < stalled_cutoff:
             stale.append(job.pk)
     count = 0
     for job_id in stale:

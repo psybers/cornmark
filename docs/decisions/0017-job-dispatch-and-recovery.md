@@ -1,10 +1,10 @@
 # ADR 0017: Durable job tracking and recoverable dispatch
 
-- Status: Accepted.
+- Status: Accepted; job-wrapper broker acknowledgement and worker-loss recovery amended by [0147](0147-job-trigger-broker-acknowledgement.md).
 - Source: [PLAN.md](../../PLAN.md) §3/§4 and Phase 2; [ARCHITECTURE.md](../../ARCHITECTURE.md) job lifecycle and Celery/RabbitMQ boundaries; issue [#14 (P02-02)](https://github.com/psybers/cornmark/issues/14); [ADR 0009](0009-celery-rabbitmq.md).
 - Affected phases: 2 (roster/submission sync, export); 3+ (PDF/OCR heavy queue).
 - Supersedes: None.
-- Superseded by: None.
+- Superseded by: None; acknowledgement semantics amended by [0147](0147-job-trigger-broker-acknowledgement.md).
 
 ## Context and problem
 
@@ -29,6 +29,17 @@ PLAN.md requires Celery/RabbitMQ for bulk work with PostgreSQL-backed applicatio
 - Errors stored on jobs/items are sanitized before persistence and API return (`sanitize_error`): exception class name plus message with URL query strings, fragments, and user-info stripped, Bearer/Basic authorization schemes masked, and credential-looking key/value pairs redacted, truncated to 500 chars. Raw provider exception text is never trusted — it can carry tokens, signed URLs, or payloads.
 - Routing: `jobs.*` → `sync` queue; worker prefetch=1; a `heavy` queue is reserved for Phase 3 PDF/OCR with its own bounded worker. No concrete domain kind ships in P02-02 — `apps/jobs/registry.py` is the extension point; a DEBUG-only `jobs.selftest` kind exercises the pipeline.
 - API is course-scoped: any member may list/read; create/cancel require instructor role; non-members get 404.
+
+## Amendment: job-trigger acknowledgement
+
+[ADR 0147](0147-job-trigger-broker-acknowledgement.md) supersedes the
+whole-job wrapper acknowledgement mechanism described above for
+`jobs.run_job`, `jobs.run_job_heavy`, and `jobs.run_job_runner`: those
+broker triggers are acknowledged on receipt, and worker-loss recovery is
+owned by PostgreSQL rows, item leases, in-job retries, and an expanded
+sweeper. The durable job/item model, publish-after-commit intent,
+guards, idempotency requirements, cancellation, authorization, routing,
+and sanitization decisions in this ADR remain in force.
 
 ## Consequences and tradeoffs
 

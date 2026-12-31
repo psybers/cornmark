@@ -90,6 +90,19 @@ def _login(client: Client, email: str) -> None:
     assert response.status_code == 200
 
 
+# --- broker trigger acknowledgement -----------------------------------------
+
+
+def test_job_wrapper_tasks_acknowledge_trigger_on_receipt() -> None:
+    """ADR 0147: job wrappers are dispatch triggers, not multi-hour broker
+    deliveries. PostgreSQL job rows/leases/sweeps own recovery, so the
+    broker message must be acknowledged on receipt instead of after all
+    items complete."""
+    for task in (job_tasks.run_job, job_tasks.run_job_heavy, job_tasks.run_job_runner):
+        assert task.acks_late is False
+        assert task.reject_on_worker_lost is False
+
+
 # --- service layer ---------------------------------------------------------
 
 
@@ -802,6 +815,86 @@ def test_sweep_republishes_stalled_running_job(
     monkeypatch.setattr("apps.jobs.tasks.run_job.delay", lambda job_id: published.append(job_id))
     assert sweep_dispatch() == 1
     assert published == [stalled.pk]
+
+
+@pytest.mark.django_db
+def test_sweep_stale_running_claim_is_not_masked_by_fresh_pending_items(
+    course: Course, instructor: User, kind: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Only a RUNNING item heartbeat proves live execution. A fresh
+    pending row must not hide an abandoned claim from the sweeper."""
+    job = Job.objects.create(
+        course=course, kind=kind, dedup_key="masked-stall:1", status=Job.Status.RUNNING
+    )
+    running = JobItem.objects.create(job=job, key="running", position=0)
+    JobItem.objects.create(job=job, key="pending", position=1)
+    old = timezone.now() - timedelta(minutes=20)
+    JobItem.objects.filter(pk=running.pk).update(
+        status=JobItem.Status.RUNNING, claimed_at=old, updated_at=old
+    )
+
+    published: list[int] = []
+    monkeypatch.setattr("apps.jobs.tasks.run_job.delay", lambda job_id: published.append(job_id))
+    assert sweep_dispatch() == 1
+    assert published == [job.pk]
+
+
+@pytest.mark.django_db
+def test_sweep_republishes_interrupted_finalization(
+    course: Course, instructor: User, kind: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A worker crash after the final item but before job finalization is
+    recoverable once broker messages are acknowledged on receipt."""
+    old = timezone.now() - timedelta(minutes=20)
+    finalized = Job.objects.create(
+        course=course,
+        kind=kind,
+        dedup_key="finalized-crash:1",
+        status=Job.Status.RUNNING,
+        started_at=old,
+    )
+    item = JobItem.objects.create(job=finalized, key="done", position=0)
+    JobItem.objects.filter(pk=item.pk).update(
+        status=JobItem.Status.SUCCEEDED, updated_at=old, claimed_at=None
+    )
+    Job.objects.filter(pk=finalized.pk).update(created_at=old)
+
+    fresh = Job.objects.create(
+        course=course,
+        kind=kind,
+        dedup_key="finalizing-live:1",
+        status=Job.Status.RUNNING,
+        started_at=timezone.now(),
+    )
+    fresh_item = JobItem.objects.create(job=fresh, key="done", position=0)
+    JobItem.objects.filter(pk=fresh_item.pk).update(status=JobItem.Status.SUCCEEDED)
+
+    published: list[int] = []
+    monkeypatch.setattr("apps.jobs.tasks.run_job.delay", lambda job_id: published.append(job_id))
+    assert sweep_dispatch() == 1
+    assert published == [finalized.pk]
+
+
+@pytest.mark.django_db
+def test_sweep_republishes_zero_item_interrupted_job(
+    course: Course, instructor: User, kind: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A zero-item job acknowledged then lost before completion is not
+    stranded merely because it has no item rows to measure."""
+    old = timezone.now() - timedelta(minutes=20)
+    job = Job.objects.create(
+        course=course,
+        kind=kind,
+        dedup_key="zero-item-crash:1",
+        status=Job.Status.RUNNING,
+        started_at=old,
+    )
+    Job.objects.filter(pk=job.pk).update(created_at=old)
+
+    published: list[int] = []
+    monkeypatch.setattr("apps.jobs.tasks.run_job.delay", lambda job_id: published.append(job_id))
+    assert sweep_dispatch() == 1
+    assert published == [job.pk]
 
 
 @pytest.mark.django_db
