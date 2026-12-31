@@ -1114,7 +1114,7 @@ describe("GradingControls", () => {
       await screen.findByText(/Apply this grade to all 2 answers/),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/exact matches keep a single history entry/),
+      screen.getByText(/exact matches do not add another history entry/),
     ).toBeInTheDocument();
     // The confirm does not re-list members — each name appears once,
     // in the panel's member list above.
