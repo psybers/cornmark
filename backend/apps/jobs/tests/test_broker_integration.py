@@ -6,7 +6,9 @@ delivery, sweeper recovery, worker/broker restart — plus the LMS job
 kinds against the deterministic fake provider. They spawn a real
 ``celery worker`` subprocess bound to the pytest test database; the
 in-test ``CELERY_TASK_ALWAYS_EAGER`` setting is disabled so ``.delay()``
-truly traverses RabbitMQ.
+truly traverses RabbitMQ. Workers use a one-concurrency threads pool:
+the solo pool blocks the consumer event loop for the whole task, which
+would artificially delay even early broker acknowledgements.
 
 Skipped automatically when the configured broker is unreachable.
 ``CORNMARK_BROKER_CONTAINER`` names a docker container to restart for
@@ -130,7 +132,8 @@ class _Worker:
                 "-A",
                 "config",
                 "worker",
-                "--pool=solo",
+                "--pool=threads",
+                "--concurrency=1",
                 "--loglevel=INFO",
                 "-Q",
                 self._queues,
@@ -193,6 +196,8 @@ class _SmtpSink:
 
     def __init__(self) -> None:
         self.delay_seconds = 0.0
+        self.accept_deliveries = threading.Event()
+        self.accept_deliveries.set()
         self.port = 0
         self._messages = 0
         self._active = 0
@@ -221,6 +226,12 @@ class _SmtpSink:
                                     outer._active += 1
                                 try:
                                     time.sleep(delay)
+                                    # Worker-kill tests use this gate to hold
+                                    # acceptance deterministically. Polling
+                                    # the active-delivery counter can otherwise
+                                    # race the end of the delay under load and
+                                    # count the doomed first delivery.
+                                    outer.accept_deliveries.wait(timeout=30)
                                 finally:
                                     with outer._lock:
                                         outer._active -= 1
@@ -394,6 +405,17 @@ def _password_reset_task_events(broker: _Broker) -> int:
         return 0
 
 
+def _received_task_events(broker: _Broker, task_name: str) -> int:
+    """Count consumer receipt log lines, excluding task success lines."""
+    log_path = broker.faults.parent / "worker.log"
+    try:
+        lines = log_path.read_text(errors="ignore").splitlines()
+    except OSError:
+        return 0
+    marker = f"Task {task_name}["
+    return sum(1 for line in lines if marker in line and line.endswith(" received"))
+
+
 def _wait_job(job_id: int, *, timeout: float = 90.0) -> Job:
     def done() -> bool:
         return Job.objects.filter(pk=job_id, status__in=Job.TERMINAL_STATUSES).exists()
@@ -548,6 +570,7 @@ class TestBrokerLifecycle:
         no-op; no sweeper is invoked."""
         broker.smtp_sink.clear()
         broker.smtp_sink.delay_seconds = 8.0
+        broker.smtp_sink.accept_deliveries.clear()
         user = User.objects.create_user(
             email=f"reset-loss-{uuid.uuid4().hex[:8]}@example.com", password="old-pass"
         )
@@ -558,6 +581,7 @@ class TestBrokerLifecycle:
             _wait_for(lambda: broker.smtp_sink.active_deliveries == 1, timeout=30)
             broker.worker.kill()
             broker.smtp_sink.delay_seconds = 0.0
+            broker.smtp_sink.accept_deliveries.set()
             broker.worker.restart()
             restarted = True
 
@@ -572,6 +596,7 @@ class TestBrokerLifecycle:
             _wait_for(lambda: broker.smtp_sink.messages == 1, timeout=30)
         finally:
             broker.smtp_sink.delay_seconds = 0.0
+            broker.smtp_sink.accept_deliveries.set()
             if not restarted and not broker.worker.alive():
                 broker.worker.restart()
 
@@ -656,12 +681,79 @@ class TestBrokerLifecycle:
 
 
 class TestWorkerRecovery:
+    def test_queued_follower_trigger_is_acknowledged_before_pool_acceptance(
+        self, broker: _Broker, settings: Any
+    ) -> None:
+        """A trigger reserved behind an occupied one-concurrency worker is
+        acknowledged in the consumer path, before pool acceptance.
+
+        This is the ADR 0148 regression test for the production failure:
+        if only ``acks_late=False`` were used, the follower would remain
+        unacknowledged while queued in Celery and RabbitMQ would requeue
+        it when the worker died. Here the receipt count must not increase
+        after restart until the sweeper deliberately republishes durable
+        work.
+        """
+        settings.PRIVATE_FILE_ROOT = broker.private_root
+        connection = _connection()
+        course = _linked_course(connection)
+        assignment = _assignment(course)
+        _pending_file(assignment, "file-queued-follower")
+        baseline = _received_task_events(broker, "jobs.run_job")
+        broker.write_faults({"delay_seconds": 12.0, "log": str(broker.calls_log)})
+        killed = False
+        try:
+            blocking_job, _ = services.create_job(kind="lms.file_import", actor=None, course=course)
+            _wait_for(lambda: "get_file" in broker.calls(), timeout=60)
+
+            follower_job, _ = services.create_job(
+                kind="jobs.selftest", actor=None, course=_course("Queued follower")
+            )
+            # Prefetch 1 lets the consumer reserve exactly one follower
+            # while the first job occupies the single pool thread.
+            _wait_for(
+                lambda: _received_task_events(broker, "jobs.run_job") >= baseline + 2,
+                timeout=30,
+            )
+            assert Job.objects.get(pk=follower_job.pk).status == Job.Status.PENDING
+
+            broker.worker.kill()
+            killed = True
+            broker.clear_faults()
+            old = timezone.now() - timedelta(minutes=20)
+            JobItem.objects.filter(job=blocking_job).update(claimed_at=old, updated_at=old)
+            Job.objects.filter(pk=follower_job.pk).update(
+                created_at=timezone.now() - timedelta(seconds=120)
+            )
+
+            broker.worker.restart()
+            killed = False
+            # Broker redelivery, if the follower had remained unacked,
+            # happens immediately when the replacement consumer starts.
+            # Give it a brief opportunity to appear; the correct count is
+            # still just the two original receipts.
+            time.sleep(2)
+            assert _received_task_events(broker, "jobs.run_job") == baseline + 2
+
+            assert sweep_dispatch() >= 1
+            blocking_done = _wait_job(blocking_job.pk, timeout=180)
+            follower_done = _wait_job(follower_job.pk, timeout=180)
+            assert blocking_done.status == Job.Status.SUCCEEDED
+            assert follower_done.status == Job.Status.SUCCEEDED
+            assert blocking_done.completed_items == blocking_done.total_items
+            assert follower_done.completed_items == follower_done.total_items
+            assert sweep_dispatch() == 0
+        finally:
+            broker.clear_faults()
+            if killed and not broker.worker.alive():
+                broker.worker.restart()
+
     def test_worker_kill_mid_download_recovers_and_completes(
         self, broker: _Broker, settings: Any
     ) -> None:
-        """SIGKILL the worker mid-download: the unacked message is
-        requeued, the stale claim is reclaimed after lease backdate, and
-        the idempotent re-run completes the import exactly once."""
+        """SIGKILL the worker mid-download: the already-acknowledged
+        trigger does not broker-redeliver, the sweeper republishes the
+        stalled job, and the idempotent re-run completes exactly once."""
         settings.PRIVATE_FILE_ROOT = broker.private_root
         connection = _connection()
         course = _linked_course(connection)
@@ -673,26 +765,25 @@ class TestWorkerRecovery:
         _wait_for(lambda: "get_file" in broker.calls(), timeout=60)
         broker.worker.kill()
         # Simulate lease expiry for the abandoned claim and clear the
-        # delay fault so the redelivery can reclaim and re-run quickly.
+        # delay fault so the replacement delivery can reclaim and re-run quickly.
         JobItem.objects.filter(job=job).update(
             claimed_at=timezone.now() - timedelta(minutes=20),
             updated_at=timezone.now() - timedelta(minutes=20),
         )
         broker.clear_faults()
         broker.worker.restart()
-        # Recovery must come from RabbitMQ redelivering the unacked
-        # message — the sweeper is deliberately NOT invoked here, so a
-        # pass proves broker redelivery (PLAN.md/TESTING.md), not the
-        # sweeper's stalled-job republication path.
+        # ADR 0148: the original broker trigger was acknowledged on
+        # receipt, so worker-loss recovery is the database/sweeper path.
+        assert sweep_dispatch() == 1
         done = _wait_job(job.pk, timeout=180)
         assert done.status == Job.Status.SUCCEEDED
+        assert done.completed_items == done.total_items
         pending.refresh_from_db()
         assert pending.status == SubmissionFile.Status.IMPORTED
         assert pending.sha256 and len(pending.sha256) == 64
         item = JobItem.objects.get(job=done)
         assert item.attempts >= 2  # reclaimed and re-executed after worker loss
-        # With the job already complete, the sweeper has nothing to
-        # republish — confirming redelivery, not the sweeper, recovered it.
+        # With the job complete, the sweeper has nothing left to republish.
         assert sweep_dispatch() == 0
 
 
@@ -924,9 +1015,9 @@ class TestExamJobRecovery:
     def test_exam_ocr_job_recovers_after_heavy_worker_kill(
         self, broker: _Broker, settings: Any
     ) -> None:
-        """SIGKILL the heavy worker mid-OCR: the unacked delivery is
-        requeued, the stale claim is reclaimed after lease backdate, and
-        the redelivered job finishes every packet exactly once."""
+        """SIGKILL the heavy worker mid-OCR: the already-acknowledged
+        trigger does not broker-redeliver, the sweeper republishes the
+        stalled job, and every packet finishes exactly once."""
         settings.PRIVATE_FILE_ROOT = broker.private_root
         _unused, assignment, instructor, packets = _exam_fixture(broker)
 
@@ -940,8 +1031,8 @@ class TestExamJobRecovery:
         try:
             # Wait until an item holds a live claim — proof the worker is
             # inside the job, not merely queued, and that killing now
-            # abandons in-flight work the redelivery must reclaim. (OCR
-            # evidence alone is not enough: reads commit inside the item
+            # abandons in-flight work the replacement delivery must reclaim.
+            # (OCR evidence alone is not enough: reads commit inside the item
             # handler, before the next item is claimed.)
             _wait_for(
                 lambda: JobItem.objects.filter(job=job, status=JobItem.Status.RUNNING).exists(),
@@ -951,14 +1042,15 @@ class TestExamJobRecovery:
             heavy.kill()
 
             # Simulate lease expiry for the abandoned claim, then let the
-            # restarted worker reclaim it. Recovery must come from the
-            # broker redelivering the unacked message — the sweeper is
-            # deliberately not invoked.
+            # restarted worker reclaim it. ADR 0148: the original broker
+            # trigger was acknowledged on receipt, so recovery comes from
+            # the sweeper's database-backed republication.
             JobItem.objects.filter(job=job).update(
                 claimed_at=timezone.now() - timedelta(minutes=20),
                 updated_at=timezone.now() - timedelta(minutes=20),
             )
             heavy.restart()
+            assert sweep_dispatch() == 1
             done = _wait_job(job.pk, timeout=600)
             assert done.status == Job.Status.SUCCEEDED
         finally:
@@ -968,7 +1060,7 @@ class TestExamJobRecovery:
         # loss; finished items kept their single attempt.
         attempts = list(JobItem.objects.filter(job=done).values_list("attempts", flat=True))
         assert max(attempts) >= 2
-        # Wholesale per-run replacement means redelivery cannot
+        # Wholesale per-run replacement means repeated execution cannot
         # duplicate reads: exactly the region crops per packet.
         for packet in packets:
             packet.refresh_from_db()

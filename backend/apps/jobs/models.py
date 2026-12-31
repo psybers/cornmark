@@ -3,8 +3,10 @@
 PostgreSQL Job/JobItem rows are authoritative for progress, attempts,
 cancellation, and outcomes; Celery/RabbitMQ only delivers execution.
 ``dispatch_pending`` is the recoverable-dispatch intent: it stays true
-until a worker acknowledges the job, so a sweeper task can republish
-messages lost to broker/process failure. Messages carry record IDs only.
+until a worker accepts the job for execution, so a sweeper task can
+republish messages lost to broker/process failure. Broker acknowledgement
+of the trigger occurs earlier and does not clear this intent (ADR 0148).
+Messages carry record IDs only.
 """
 
 from django.conf import settings
@@ -48,9 +50,15 @@ class Job(models.Model):
     # Idempotent-create key, e.g. "roster_sync:42". The partial unique
     # constraint below prevents two *active* jobs with the same key.
     dedup_key = models.CharField(max_length=255)
-    # True until a worker acknowledges the dispatch; the sweeper
-    # republishes jobs still pending past a grace period.
+    # True until a worker accepts the dispatch for execution; the sweeper
+    # republishes jobs still pending past a grace period. Broker
+    # acknowledgement happens earlier and does not clear this intent.
     dispatch_pending = models.BooleanField(default=True)
+    # Last successful sweeper-triggered republication. Normal post-commit
+    # publication does not set this; the cooldown bounds how quickly the
+    # sweeper can accumulate duplicate triggers while a broker/worker
+    # outage or a long-running worker prevents prompt consumption.
+    recovery_published_at = models.DateTimeField(null=True, blank=True)
     total_items = models.PositiveIntegerField(default=0)
     completed_items = models.PositiveIntegerField(default=0)
     # Sanitized job-level error (truncated, no secrets/URLs).

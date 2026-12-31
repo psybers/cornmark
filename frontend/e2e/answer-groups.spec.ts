@@ -33,7 +33,7 @@ import { expect, test, type Page } from "@playwright/test";
  * Run:
  *   cd backend && DJANGO_DEBUG=1 CORNMARK_DEMO_MODE=1 uv run python manage.py reset_demo
  *   cd backend && DJANGO_DEBUG=1 uv run python manage.py runserver
- *   cd backend && DJANGO_DEBUG=1 uv run celery -A config worker --pool=solo -Q sync,celery,heavy
+ *   cd backend && DJANGO_DEBUG=1 uv run celery -A config worker --pool=threads --concurrency=1 -Q sync,celery,heavy,extract
  *   cd frontend && CORNMARK_E2E_LIVE=1 pnpm exec playwright test e2e/answer-groups.spec.ts --workers=1
  */
 

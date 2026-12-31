@@ -16,16 +16,18 @@ first deployment, not as verified fact.
 
 ## 1. Topology
 
-`docker compose up -d --build` starts eight services (six application
-services plus the two M5 code-execution services; the sandbox image is a
-build-profile target, not a running service):
+`docker compose up -d --build` starts the long-running services below
+plus the one-shot `migrate` gate (the sandbox image is a build-profile
+target, not a running service):
 
 | Service | Image / build | Role | Published ports |
 |---|---|---|---|
 | `web` | `backend/Dockerfile` (repo-root context) | gunicorn (2 workers) serving Django/DRF + built React assets same-origin via WhiteNoise on `:8000` | `127.0.0.1:8000` |
-| `worker` | same image | Celery worker, `--concurrency=2`, queues `sync,celery` — routine sync/export job kinds | none |
-| `heavy-worker` | same image | Celery worker, `--concurrency=1`, queue `heavy` — CPU-bound PDF/OCR kinds (`jobs.run_job_heavy`, e.g. `exams.ocr_match`) | none |
-| `beat` | same image | Celery beat — `jobs.sweep_dispatch` every 30 s republishes jobs whose `dispatch_pending` intent outlived the grace period (ADR 0017); `quizzes.submit_expired_attempts` every 30 s auto-submits quiz attempts past their optional time limit (ADR 0112) | none |
+| `worker` | same image | Celery worker, `--concurrency=2`, ordinary late-acked tasks on the default `celery` queue (account delivery, notification/beat sweeps, smoke tasks) | none |
+| `job-worker` | same image | Celery worker, `--concurrency=2`, job-only queue `sync` — routine PostgreSQL-backed job triggers (`jobs.run_job`) | none |
+| `heavy-worker` | same image | Celery worker, `--concurrency=1`, job-only queue `heavy` — CPU-bound PDF/OCR job kinds (`jobs.run_job_heavy`, e.g. `exams.ocr_match`) | none |
+| `extract-worker` | same image | Celery worker, `--concurrency=1`, ordinary late-acked queue `extract` — standalone per-file page-text extraction | none |
+| `beat` | same image | Celery beat — `jobs.sweep_dispatch` every 30 s republishes jobs whose `dispatch_pending` intent outlived the grace period, stalled running jobs, and interrupted finalization (ADRs 0017/0148); `quizzes.submit_expired_attempts` every 30 s auto-submits quiz attempts past their optional time limit (ADR 0112) | none |
 | `runner` | `backend/runner_service.Dockerfile` | Isolated code-runner service (M5, ADR 0039): narrow HTTP contract `GET /healthz`, `POST /v1/runs`, `POST /v1/environments`, `POST /v1/environments/prune`, `GET /v1/runs/{request_id}/debug`; launches gVisor (`runsc`) sandbox containers via the mounted Docker socket; per-request workspaces under `RUNNER_WORK_DIR` (host path mounted at the identical path) | none (internal only) |
 | `runner-proxy` | same image | Allowlisting HTTP/CONNECT egress proxy for package installs (`python -m cornmark_runner.proxy`); sole peer of install containers on the `internal: true` `runner-pkg` network | none |
 | `runner-worker` | same image as `web` | Celery worker, `--concurrency=2`, queue `runner` — code-project job kinds (registered by later P16 issues) so sandbox waits cannot starve routine/heavy work | none |
@@ -41,8 +43,8 @@ Named volumes:
 
 - `pgdata` → `/var/lib/postgresql/data` (database)
 - `rabbitmq-data` → `/var/lib/rabbitmq` (broker definitions, queues, messages)
-- `private-files` → `/data/private-files` mounted into `web`, `worker`,
-  and `heavy-worker` (`DJANGO_PRIVATE_FILE_ROOT`). Holds every private
+- `private-files` → `/data/private-files` mounted into `web` and every
+  Celery worker (`DJANGO_PRIVATE_FILE_ROOT`). Holds every private
   PDF, crop, and rendered artifact; **never** served statically — only via
   authenticated same-origin endpoints.
 
@@ -53,17 +55,40 @@ percent-encode into `DATABASE_URL`/`CELERY_BROKER_URL`, and
 broker URL automatically; the broker is reachable **only** from the
 Compose network — no host port is published for AMQP 5672.
 
-Queue routing (`config/settings.py`): `jobs.run_job_heavy` → `heavy`;
-`jobs.run_job_runner` → `runner` (M5 code-project execution, ADR 0039 —
-consumed by `runner-worker`); `jobs.*` → `sync` (plus the default
-`celery` queue for unrouted tasks such as `core.smoke`). Account
-password-reset delivery/sweeping routes explicitly to `sync`. Delivery is
-persistent; `CELERY_TASK_ACKS_LATE=True`,
-`CELERY_TASK_REJECT_ON_WORKER_LOST=True`,
-`CELERY_WORKER_PREFETCH_MULTIPLIER=1` — at-least-once redelivery with
-frequent cancellation checks; application-level idempotency guards in
-PostgreSQL prevent duplicate effects (ADR 0017/0009). There is no Celery
-result backend; `Job`/`JobItem` rows in PostgreSQL are authoritative.
+Queue routing (`config/settings.py`) is deliberately split by execution
+semantics, not merely by name. Durable job triggers route
+`jobs.run_job` → `sync`, `jobs.run_job_heavy` → `heavy`, and
+`jobs.run_job_runner` → `runner`; those queues are consumed only by
+`job-worker`, `heavy-worker`, and `runner-worker` respectively. Ordinary
+late-acked account/beat/notification tasks use the default `celery` queue
+consumed by `worker`; standalone page-text extraction uses `extract`,
+consumed by `extract-worker`. This process-level separation is required
+because acknowledged multi-hour job triggers no longer count against
+RabbitMQ prefetch: without it, a later ordinary late-acked task could sit
+reserved but unacknowledged inside the same pool and hit the broker
+acknowledgement timeout while waiting behind the job (ADR 0148).
+
+Delivery is persistent; the global `CELERY_TASK_ACKS_LATE=True` and
+`CELERY_TASK_REJECT_ON_WORKER_LOST=True` settings still apply to ordinary
+non-job tasks. The three durable job wrappers (`jobs.run_job`,
+`jobs.run_job_heavy`, `jobs.run_job_runner`) use a custom Celery request
+that schedules acknowledgement of their ID-only broker trigger when the
+consumer request is constructed — before ETA timer placement, pool
+queuing, or execution — with `acks_late=False` as the idempotent
+fallback. PostgreSQL `Job`/`JobItem` rows, claim leases, in-job retries,
+and the beat sweeper own recovery (ADR 0148), so neither a multi-item
+job nor a follower trigger queued behind one can hit RabbitMQ's
+whole-delivery acknowledgement timeout merely by waiting/running for a
+long time.
+`CELERY_WORKER_PREFETCH_MULTIPLIER=1` still applies, but because job
+triggers are acknowledged before pool queuing it no longer provides
+broker-side backpressure against those acknowledged triggers accumulating
+inside a busy worker. Application-level idempotency guards in PostgreSQL
+prevent duplicate effects (ADR 0017/0009/0148). There is no Celery result backend; `Job`/`JobItem`
+rows in PostgreSQL are authoritative. Job workers must use an
+asynchronous Celery pool — the reference services use the default prefork
+pool — never `--pool=solo`; a solo worker executes on the consumer event
+loop and cannot flush even an early acknowledgement while the task runs.
 
 ## 2. Secrets and configuration
 
@@ -156,13 +181,16 @@ Order matters: `docker compose up -d` recreates **every** service whose
 image changed, so running it before `migrate` would put new-code workers
 on the old schema. Bringing up `web` alone first keeps the old workers
 alive while the new schema lands; the final `up -d` then recreates
-`worker`, `heavy-worker`, and `beat` together. This requires migrations
+`worker`, `job-worker`, `heavy-worker`, `extract-worker`, and `beat`
+together. This requires migrations
 to be compatible with the previous release in both directions during the
 window — old workers must tolerate the new schema, which is the same
 expand/contract rule as §5 (add columns/tables first, contract later).
-Celery's late-ack/reject-on-lost policy means a killed worker's unacked
-tasks are redelivered — this is the designed recovery path, not data
-loss (§7).
+Killed job workers do not rely on broker redelivery: their ID-only
+trigger was acknowledged on receipt, and PostgreSQL-backed item claims,
+in-job retries, and the dispatch sweeper recover the durable work — this
+is the designed recovery path, not data loss (§7, ADR 0148). Ordinary
+non-job tasks still use the global late-ack/reject-on-lost policy.
 
 Rollback: there is no automatic down-migration. Restore the pre-upgrade
 database backup (§6) and redeploy the previous image tag/commit together;
@@ -369,7 +397,7 @@ This ordering gives a consistent pair **as long as private files are
 never modified in place** — true today (uploads, crops, and renders are
 written once and only referenced afterwards). If that ever changes, or
 for the strictest guarantee, quiesce writes for the snapshot instead:
-`docker compose stop web worker heavy-worker beat`, run the same two
+`docker compose stop web worker job-worker heavy-worker extract-worker beat`, run the same two
 commands, then `docker compose up -d` — schedule during low use.
 
 Retain local pairs for at least 7 days as a convenience cache, but the
@@ -385,7 +413,7 @@ database, then load the dump with `ON_ERROR_STOP` so the first SQL
 error aborts the restore instead of continuing:
 
 ```sh
-docker compose stop web worker heavy-worker beat
+docker compose stop web worker job-worker heavy-worker extract-worker beat
 # Recreate an empty database (connect to the postgres maintenance DB;
 # FORCE terminates any lingering connections — services are stopped).
 docker compose exec -T db sh -c \
@@ -437,11 +465,32 @@ with the Celery settings this gives at-least-once delivery:
 
 - `CELERY_TASK_DEFAULT_DELIVERY_MODE=persistent` + durable queues:
   messages survive broker restart.
-- `CELERY_TASK_ACKS_LATE` + `REJECT_ON_WORKER_LOST`: a killed worker's
-  in-flight tasks are requeued and redelivered; duplicate delivery is
-  expected and handled by application idempotency guards.
-- `CELERY_WORKER_PREFETCH_MULTIPLIER=1`: workers hold one task each, so
-  cancellation checks and shutdown are prompt.
+- Job-wrapper triggers acknowledge when Celery constructs their consumer
+  request, before ETA/pool queuing (ADR 0148). A killed job worker's
+  delivery is not broker-requeued once that acknowledgement has flushed;
+  instead the item heartbeat stops, the four-minute claim lease expires,
+  and either an in-job retry already active elsewhere or
+  `jobs.sweep_dispatch` republishes the durable job. The sweeper also covers crashes before startup, between
+  items, and during final job finalization. Successful sweeper
+  republications are throttled per job through `recovery_published_at`
+  so repeated sweeps only add recovery triggers at the lease cadence
+  during an outage or queue backlog.
+  Duplicate execution remains possible and is handled by row locks,
+  fresh-claim skips, terminal-item skips, and application idempotency
+  guards.
+- `CELERY_TASK_ACKS_LATE` + `REJECT_ON_WORKER_LOST`: ordinary non-job
+  Celery tasks that have not opted out still broker-redeliver after
+  worker loss; password-reset and notification rows additionally use
+  their durable intent/lease fences.
+- `CELERY_WORKER_PREFETCH_MULTIPLIER=1`: ordinary unacknowledged task
+  deliveries retain tight broker-side backpressure. Job-wrapper triggers
+  are the documented exception: because they are acknowledged at consumer
+  receipt, RabbitMQ prefetch no longer limits how many of those small
+  ID-only triggers a busy worker can hold internally. Such captive
+  triggers are not broker-redelivered on worker loss; recovery is the
+  PostgreSQL lease/sweeper path. Sweeper duplicates also let another
+  idle worker perform the durable job, with row guards making the later
+  captive delivery harmless.
 - `dispatch_pending` on `Job` rows + beat `jobs.sweep_dispatch` (30 s):
   if a job commits but its broker publish fails or the message is lost,
   the sweeper republishes — publication failure is not data loss.
@@ -453,14 +502,19 @@ with the Celery settings this gives at-least-once delivery:
   fresh lease; separately published duplicates cannot claim the same row
   while that lease is live.
 - Cooperative cancellation: workers check `Job.status` between bounded
-  units; `docker compose stop worker heavy-worker` sends SIGTERM and
-  Celery warm-shuts-down (finish current task, then exit). For a hard
-  kill, redelivery covers it.
+  units; `docker compose stop worker job-worker heavy-worker extract-worker` sends SIGTERM and
+  Celery warm-shuts-down (finish current task, then exit). Acknowledged
+  job triggers already captive inside the worker but not yet executing
+  may be discarded rather than broker-requeued; for both that case and a
+  hard kill, item leases plus the sweeper cover recovery.
 
 **Broker restart:** `docker compose restart rabbitmq` — workers reconnect
-automatically; in-flight unacked messages redeliver. Verify with
-`docker compose logs worker heavy-worker` and the management UI at
-`http://127.0.0.1:15672` (credentials = `RABBITMQ_DEFAULT_USER`/`PASS`).
+automatically. Persistent ordinary non-job messages still redeliver when
+unacknowledged; job executions resume through their PostgreSQL rows,
+leases, retries, and the sweeper rather than relying on redelivery of the
+original job trigger. Verify with `docker compose logs worker job-worker
+heavy-worker extract-worker` and the management UI at `http://127.0.0.1:15672`
+(credentials = `RABBITMQ_DEFAULT_USER`/`PASS`).
 
 **Worker restart/upgrade:** covered in §4. Never run two `beat`
 instances — duplicate schedulers double-publish sweeps (harmless but
@@ -468,9 +522,10 @@ noisy); scale workers, not beat.
 
 **Host-loss recovery:** `docker compose up -d` on the new host with the
 same `.env` and restored volumes (§6) brings the stack back; jobs stuck
-`running` from the lost host are recovered by worker-loss redelivery and
-the dispatch sweeper — check `Job` rows marked failed/interrupted and
-their `JobItem`s before resuming grading work.
+`running` from the lost host are recovered through expired item leases,
+the dispatch/finalization sweeper, and any already-published retry
+messages — check `Job` rows marked failed/interrupted and their
+`JobItem`s before resuming grading work.
 
 ## 8. Secrets rotation
 
@@ -1176,7 +1231,7 @@ three levels:
   shipped Compose file). Long sandbox waits cannot starve `sync` or
   `heavy` work, and routine jobs cannot starve executions. Scale
   executions by adding `runner-worker` replicas or raising its
-  `--concurrency`; keep `worker`/`heavy-worker`/`beat` counts as §1.
+  `--concurrency`; keep `worker`/`job-worker`/`heavy-worker`/`extract-worker`/`beat` counts as §1.
 - **Runner semaphore:** `RUNNER_MAX_CONCURRENT` (default 2) bounds
   simultaneous `/v1/runs` executions inside the runner process; excess
   requests get `503 busy`, which the app classifies as a retryable
@@ -1264,9 +1319,10 @@ three levels:
 - **Runner host loss:** identical to §7 host-loss recovery — restore
   the host, `docker compose up -d`, then apply the stale
   container/workspace sweep above before accepting new runs.
-- **Queue/worker loss:** `runner-worker` uses the same
-  late-ack/reject-on-lost policy as other workers; killed in-flight
-  items redeliver, stale claims are reclaimed by the beat sweeper
+- **Queue/worker loss:** `runner-worker` job wrappers use the same
+  acknowledge-on-receipt policy as other application jobs (ADR 0148);
+  killed in-flight items are not broker-redelivered, but stale claims
+  are reclaimed after lease expiry through the beat sweeper
   (`jobs.sweep_dispatch`, 30 s), and `dispatch_pending` republishes
   jobs whose broker publish was lost. Duplicate deliveries are safe —
   attempt execution and `TestRun` persistence are idempotent.

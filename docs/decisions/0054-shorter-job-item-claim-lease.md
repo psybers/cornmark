@@ -1,6 +1,6 @@
 # ADR 0054: Shorter job-item claim lease for faster worker-loss recovery
 
-- Status: Accepted.
+- Status: Accepted; references to worker-loss broker redelivery are amended by [0148](0148-job-trigger-broker-acknowledgement.md).
 - Source: User report — an answer-grouping run appeared stuck at
   71/72 answers after a Docker Compose restart; investigation showed
   it was only waiting out the 15-minute claim lease recorded in
@@ -10,7 +10,7 @@
 - Affected phases: 2 (job infrastructure), all phases with
   worker-executed jobs.
 - Supersedes: None (amends ADR 0017's lease duration only).
-- Superseded by: None.
+- Superseded by: None; redelivery assumptions amended by [0148](0148-job-trigger-broker-acknowledgement.md).
 
 ## Context and problem
 
@@ -80,3 +80,12 @@ handler duration.
   `test_finish_serializes_against_concurrent_item_enqueue`.
 - ADR 0017's "15-minute lease" wording is historical; this record is
   the current value.
+
+## Amendment: recovery path
+
+[ADR 0148](0148-job-trigger-broker-acknowledgement.md) later changed
+job-wrapper broker acknowledgement, so the references above to
+`reject_on_worker_lost` redelivery describe the pre-0148 design. The
+four-minute lease and heartbeat duration decision remains current; under
+ADR 0148 the lease and expanded sweeper are the primary worker-loss
+recovery mechanism rather than a complement to broker redelivery.

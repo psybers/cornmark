@@ -659,8 +659,8 @@ For a normal release:
    runner that lacks the language registry entry.
 2. Build the new sandbox image on every runner host before enabling the
    language for real projects.
-3. Restart/rebuild `web`, `worker`, `heavy-worker`, `beat`,
-   `runner-worker`, `runner`, `runner-proxy` as appropriate
+3. Restart/rebuild `web`, `worker`, `job-worker`, `heavy-worker`,
+   `extract-worker`, `beat`, `runner-worker`, `runner`, `runner-proxy` as appropriate
    (`docker compose up -d --build`).
 4. Publish a test project/version and let the env-image build run; verify
    `ProjectVersion.environment.status=built` and that attempts reference

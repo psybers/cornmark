@@ -165,6 +165,7 @@ This directory records important architectural decisions for CornMark. [PLAN.md]
 | [0145](0145-matrix-soft-claim-claimant-visibility.md) | Matrix soft-claim claimant visibility | Accepted; completion filtering amended by [0147](0147-completed-question-claim-release.md) |
 | [0146](0146-batch-scan-page-correction-and-ignored-pages.md) | Batch scan page correction and ignored pages | Accepted |
 | [0147](0147-completed-question-claim-release.md) | Completed-question grading-claim release | Accepted |
+| [0148](0148-job-trigger-broker-acknowledgement.md) | Acknowledge job broker triggers on receipt | Accepted |
 
 ## Pending decisions
 

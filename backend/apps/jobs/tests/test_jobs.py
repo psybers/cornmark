@@ -10,9 +10,11 @@ import threading
 import time
 from collections.abc import Generator
 from datetime import timedelta
+from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
+from django.conf import settings
 from django.db import connections, transaction
 from django.test import Client
 from django.utils import timezone
@@ -22,8 +24,10 @@ from apps.accounts.models import User
 from apps.courses.models import Course, CourseMember
 from apps.jobs import registry, services
 from apps.jobs import tasks as job_tasks
+from apps.jobs.celery_requests import AcknowledgeOnReceiptRequest
 from apps.jobs.models import Job, JobItem
 from apps.jobs.tasks import _run_job_body, sweep_dispatch
+from config.celery import app as celery_app
 from config.exceptions import ConflictError
 
 
@@ -90,6 +94,57 @@ def _login(client: Client, email: str) -> None:
     assert response.status_code == 200
 
 
+# --- broker trigger acknowledgement -----------------------------------------
+
+
+def test_job_wrapper_tasks_acknowledge_trigger_on_receipt() -> None:
+    """ADR 0148: job wrappers are dispatch triggers, not multi-hour broker
+    deliveries. PostgreSQL job rows/leases/sweeps own recovery, so the
+    broker message must be acknowledged on receipt instead of after all
+    items complete."""
+    for task in (job_tasks.run_job, job_tasks.run_job_heavy, job_tasks.run_job_runner):
+        assert task.acks_late is False
+        assert task.reject_on_worker_lost is False
+        assert task.Request is AcknowledgeOnReceiptRequest
+
+
+def test_job_trigger_request_acknowledges_after_construction() -> None:
+    """The custom Request schedules acknowledgement as soon as Celery has
+    decoded/validated the message, before ETA or pool queuing; Celery's
+    later acknowledgement path is idempotent."""
+    acknowledgements: list[tuple[Any, ...]] = []
+    headers = {"id": "task-id", "task": "jobs.run_job"}
+    body: tuple[tuple[int], dict[str, Any], None] = ((1,), {}, None)
+    message = SimpleNamespace(
+        headers=headers,
+        body=body,
+        payload=body,
+        content_type="application/json",
+        content_encoding="utf-8",
+        delivery_info={"exchange": "celery", "routing_key": "celery"},
+        properties={},
+    )
+
+    request = AcknowledgeOnReceiptRequest(
+        message,
+        on_ack=lambda *args: acknowledgements.append(args),
+        hostname="worker@example",
+        eventer=None,
+        app=job_tasks.run_job.app,
+        connection_errors=(ConnectionError,),
+        task=job_tasks.run_job,
+        body=body,
+        headers=headers,
+        decoded=True,
+        utc=True,
+    )
+
+    assert request.acknowledged is True
+    assert len(acknowledgements) == 1
+    request.acknowledge()
+    assert len(acknowledgements) == 1
+
+
 # --- service layer ---------------------------------------------------------
 
 
@@ -143,6 +198,30 @@ def test_run_job_processes_items(course: Course, instructor: User, kind: str) ->
     assert job.dispatch_pending is False
     assert job.completed_items == 3
     assert JobItem.objects.filter(job=job, status=JobItem.Status.SUCCEEDED).count() == 3
+
+
+@pytest.mark.django_db
+def test_run_job_finalization_recomputes_interrupted_progress(
+    course: Course, instructor: User, kind: str
+) -> None:
+    """Recovery after a crash between item-terminal and progress-counter
+    writes must not finalize with a stale authoritative completed count."""
+    job, _ = services.create_job(course=course, kind=kind, actor=instructor)
+    item = JobItem.objects.get(job=job)
+    Job.objects.filter(pk=job.pk).update(
+        status=Job.Status.RUNNING,
+        dispatch_pending=False,
+        started_at=timezone.now(),
+        completed_items=0,
+    )
+    JobItem.objects.filter(pk=item.pk).update(
+        status=JobItem.Status.SUCCEEDED, claimed_at=None, updated_at=timezone.now()
+    )
+
+    assert _run_job_body(job.pk) is True
+    job.refresh_from_db()
+    assert job.status == Job.Status.SUCCEEDED
+    assert job.completed_items == 1
 
 
 @pytest.mark.django_db
@@ -261,8 +340,8 @@ def test_immediate_redelivery_recovers_after_worker_loss(course: Course, instruc
             claimed_at=timezone.now(),
             attempts=1,
         )
-        # Immediate redelivery (reject_on_worker_lost): claim still fresh,
-        # so nothing runs — but the delivery reports unfinished work.
+        # Sweeper/redelivered execution while the claim is still fresh:
+        # nothing runs — but the delivery reports unfinished work.
         assert _run_job_body(job.pk) is False
         assert calls == []
         # Claim lease expires; the rescheduled/redelivered task reclaims.
@@ -739,6 +818,53 @@ def test_sweep_republishes_stale_pending(
     monkeypatch.setattr("apps.jobs.tasks.run_job.delay", lambda job_id: published.append(job_id))
     assert sweep_dispatch() == 1
     assert published == [job.pk]
+    job.refresh_from_db()
+    assert job.recovery_published_at is not None
+
+
+@pytest.mark.django_db
+def test_sweep_throttles_successful_republication(
+    course: Course, instructor: User, kind: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A successful recovery publish starts a per-job cooldown so a
+    queued-but-not-yet-executed trigger is not duplicated every sweep."""
+    job, _ = services.create_job(course=course, kind=kind, actor=instructor)
+    Job.objects.filter(pk=job.pk).update(created_at=timezone.now() - timedelta(seconds=120))
+    published: list[int] = []
+    monkeypatch.setattr("apps.jobs.tasks.run_job.delay", lambda job_id: published.append(job_id))
+
+    assert sweep_dispatch() == 1
+    assert sweep_dispatch() == 0
+    assert published == [job.pk]
+
+    Job.objects.filter(pk=job.pk).update(
+        recovery_published_at=timezone.now() - timedelta(minutes=20)
+    )
+    assert sweep_dispatch() == 1
+    assert published == [job.pk, job.pk]
+
+
+@pytest.mark.django_db
+def test_sweep_failed_republication_is_not_throttled(
+    course: Course, instructor: User, kind: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A publication exception cannot create broker backlog, so it does
+    not start the cooldown and the next sweep retries promptly."""
+    job, _ = services.create_job(course=course, kind=kind, actor=instructor)
+    Job.objects.filter(pk=job.pk).update(created_at=timezone.now() - timedelta(seconds=120))
+
+    def _boom(job_id: int) -> None:
+        raise ConnectionError("broker down")
+
+    monkeypatch.setattr("apps.jobs.tasks.run_job.delay", _boom)
+    assert sweep_dispatch() == 0
+    job.refresh_from_db()
+    assert job.recovery_published_at is None
+
+    published: list[int] = []
+    monkeypatch.setattr("apps.jobs.tasks.run_job.delay", lambda job_id: published.append(job_id))
+    assert sweep_dispatch() == 1
+    assert published == [job.pk]
 
 
 @pytest.mark.django_db
@@ -805,6 +931,135 @@ def test_sweep_republishes_stalled_running_job(
 
 
 @pytest.mark.django_db
+def test_sweep_stale_running_claim_is_not_masked_by_fresh_sibling(
+    course: Course, instructor: User, kind: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Concurrent duplicate deliveries can hold disjoint items. A fresh
+    sibling heartbeat must not hide another running item whose worker died."""
+    job = Job.objects.create(
+        course=course, kind=kind, dedup_key="partial-stall:1", status=Job.Status.RUNNING
+    )
+    stale_item = JobItem.objects.create(job=job, key="stale", position=0)
+    fresh_item = JobItem.objects.create(job=job, key="fresh", position=1)
+    old = timezone.now() - timedelta(minutes=20)
+    JobItem.objects.filter(pk=stale_item.pk).update(
+        status=JobItem.Status.RUNNING, claimed_at=old, updated_at=old
+    )
+    JobItem.objects.filter(pk=fresh_item.pk).update(
+        status=JobItem.Status.RUNNING, claimed_at=timezone.now(), updated_at=timezone.now()
+    )
+
+    published: list[int] = []
+    monkeypatch.setattr("apps.jobs.tasks.run_job.delay", lambda job_id: published.append(job_id))
+    assert sweep_dispatch() == 1
+    assert published == [job.pk]
+
+
+@pytest.mark.django_db
+def test_sweep_stale_running_claim_is_not_masked_by_fresh_pending_items(
+    course: Course, instructor: User, kind: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Only a RUNNING item heartbeat proves live execution. A fresh
+    pending row must not hide an abandoned claim from the sweeper."""
+    job = Job.objects.create(
+        course=course, kind=kind, dedup_key="masked-stall:1", status=Job.Status.RUNNING
+    )
+    running = JobItem.objects.create(job=job, key="running", position=0)
+    JobItem.objects.create(job=job, key="pending", position=1)
+    old = timezone.now() - timedelta(minutes=20)
+    JobItem.objects.filter(pk=running.pk).update(
+        status=JobItem.Status.RUNNING, claimed_at=old, updated_at=old
+    )
+
+    published: list[int] = []
+    monkeypatch.setattr("apps.jobs.tasks.run_job.delay", lambda job_id: published.append(job_id))
+    assert sweep_dispatch() == 1
+    assert published == [job.pk]
+
+
+@pytest.mark.django_db
+def test_sweep_no_open_claim_ignores_fresh_pending_item_activity(
+    course: Course, instructor: User, kind: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With no running item, a freshly appended PENDING row is queued
+    work, not evidence of a live worker. It must not indefinitely mask
+    worker loss before the item was ever claimed."""
+    old = timezone.now() - timedelta(minutes=20)
+    job = Job.objects.create(
+        course=course,
+        kind=kind,
+        dedup_key="pending-mask:1",
+        status=Job.Status.RUNNING,
+        started_at=old,
+    )
+    Job.objects.filter(pk=job.pk).update(created_at=old)
+    JobItem.objects.create(job=job, key="never-claimed", position=0)
+
+    published: list[int] = []
+    monkeypatch.setattr("apps.jobs.tasks.run_job.delay", lambda job_id: published.append(job_id))
+    assert sweep_dispatch() == 1
+    assert published == [job.pk]
+
+
+@pytest.mark.django_db
+def test_sweep_republishes_interrupted_finalization(
+    course: Course, instructor: User, kind: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A worker crash after the final item but before job finalization is
+    recoverable once broker messages are acknowledged on receipt."""
+    old = timezone.now() - timedelta(minutes=20)
+    finalized = Job.objects.create(
+        course=course,
+        kind=kind,
+        dedup_key="finalized-crash:1",
+        status=Job.Status.RUNNING,
+        started_at=old,
+    )
+    item = JobItem.objects.create(job=finalized, key="done", position=0)
+    JobItem.objects.filter(pk=item.pk).update(
+        status=JobItem.Status.SUCCEEDED, updated_at=old, claimed_at=None
+    )
+    Job.objects.filter(pk=finalized.pk).update(created_at=old)
+
+    fresh = Job.objects.create(
+        course=course,
+        kind=kind,
+        dedup_key="finalizing-live:1",
+        status=Job.Status.RUNNING,
+        started_at=timezone.now(),
+    )
+    fresh_item = JobItem.objects.create(job=fresh, key="done", position=0)
+    JobItem.objects.filter(pk=fresh_item.pk).update(status=JobItem.Status.SUCCEEDED)
+
+    published: list[int] = []
+    monkeypatch.setattr("apps.jobs.tasks.run_job.delay", lambda job_id: published.append(job_id))
+    assert sweep_dispatch() == 1
+    assert published == [finalized.pk]
+
+
+@pytest.mark.django_db
+def test_sweep_republishes_zero_item_interrupted_job(
+    course: Course, instructor: User, kind: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A zero-item job acknowledged then lost before completion is not
+    stranded merely because it has no item rows to measure."""
+    old = timezone.now() - timedelta(minutes=20)
+    job = Job.objects.create(
+        course=course,
+        kind=kind,
+        dedup_key="zero-item-crash:1",
+        status=Job.Status.RUNNING,
+        started_at=old,
+    )
+    Job.objects.filter(pk=job.pk).update(created_at=old)
+
+    published: list[int] = []
+    monkeypatch.setattr("apps.jobs.tasks.run_job.delay", lambda job_id: published.append(job_id))
+    assert sweep_dispatch() == 1
+    assert published == [job.pk]
+
+
+@pytest.mark.django_db
 def test_dispatch_failure_leaves_pending_for_sweep(
     course: Course, instructor: User, kind: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -814,6 +1069,42 @@ def test_dispatch_failure_leaves_pending_for_sweep(
     monkeypatch.setattr("apps.jobs.tasks.run_job.delay", _boom)
     job, _ = services.create_job(course=course, kind=kind, actor=instructor)
     assert job.dispatch_pending is True
+
+
+def test_long_job_trigger_queues_are_isolated_from_late_acked_work() -> None:
+    """ADR 0148 deployment guard: ordinary late-acked tasks must not share
+    a queue/worker pool with potentially multi-hour acknowledged triggers."""
+    routes = settings.CELERY_TASK_ROUTES
+    assert routes["jobs.run_job"]["queue"] == "sync"
+    assert routes["jobs.run_job_heavy"]["queue"] == "heavy"
+    assert routes["jobs.run_job_runner"]["queue"] == "runner"
+    assert routes["jobs.sweep_dispatch"]["queue"] == "celery"
+    assert routes["accounts.*"]["queue"] == "celery"
+    assert routes["lms.extract_page_texts"]["queue"] == "extract"
+    resolved = {
+        name: celery_app.amqp.router.route({}, name)["queue"].name
+        for name in (
+            "jobs.run_job",
+            "jobs.run_job_heavy",
+            "jobs.run_job_runner",
+            "jobs.sweep_dispatch",
+            "lms.extract_page_texts",
+        )
+    }
+    assert resolved == {
+        "jobs.run_job": "sync",
+        "jobs.run_job_heavy": "heavy",
+        "jobs.run_job_runner": "runner",
+        "jobs.sweep_dispatch": "celery",
+        "lms.extract_page_texts": "extract",
+    }
+    assert {queue.name for queue in settings.CELERY_TASK_QUEUES} >= {
+        "celery",
+        "sync",
+        "heavy",
+        "extract",
+        "runner",
+    }
 
 
 @pytest.mark.django_db(transaction=True)

@@ -181,7 +181,40 @@ services:
         "--loglevel=info",
         "--concurrency=2",
         "-Q",
-        "sync,celery",
+        "celery",
+      ]
+    environment: *backend-env
+    volumes:
+      - private-files:/data/private-files
+    depends_on:
+      db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  # PostgreSQL-backed job triggers acknowledge on receipt and may run for
+  # hours. Keep them on worker processes separate from ordinary late-acked
+  # tasks so those tasks cannot wait unacknowledged behind them (ADR 0148).
+  job-worker:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      args:
+        # Software version stamp (ADR 0134). Redeploy with:
+        #   CORNMARK_VERSION=$(git describe --tags --always --dirty) docker compose up -d --build
+        CORNMARK_VERSION: ${CORNMARK_VERSION:-dev}
+    command:
+      [
+        "celery",
+        "-A",
+        "config",
+        "worker",
+        "--loglevel=info",
+        "--concurrency=2",
+        "-Q",
+        "sync",
       ]
     environment: *backend-env
     volumes:
@@ -215,6 +248,39 @@ services:
         "--concurrency=1",
         "-Q",
         "heavy",
+      ]
+    environment: *backend-env
+    volumes:
+      - private-files:/data/private-files
+    depends_on:
+      db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  # Standalone page-text extraction is ordinary late-acked CPU-heavy work.
+  # It uses its own worker/queue so it cannot wait unacknowledged behind a
+  # long durable job trigger on the job-only heavy queue (ADR 0148).
+  extract-worker:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      args:
+        # Software version stamp (ADR 0134). Redeploy with:
+        #   CORNMARK_VERSION=$(git describe --tags --always --dirty) docker compose up -d --build
+        CORNMARK_VERSION: ${CORNMARK_VERSION:-dev}
+    command:
+      [
+        "celery",
+        "-A",
+        "config",
+        "worker",
+        "--loglevel=info",
+        "--concurrency=1",
+        "-Q",
+        "extract",
       ]
     environment: *backend-env
     volumes:
