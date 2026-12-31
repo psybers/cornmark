@@ -67,11 +67,14 @@ def histogram(values: list[Decimal]) -> list[dict[str, Any]]:
 def review_statistics(
     *, project: CodeProject, version: ProjectVersion | None, students: list[dict[str, Any]]
 ) -> dict[str, Any]:
-    """Statistics over complete selected rows only.
+    """Review statistics over the selected-attempt population.
 
-    Incomplete, missing, and regrade-pending work is counted elsewhere in
-    the review document but never contributes a score. The total is the
-    export total — the late-adjusted total when a penalty applies.
+    Total-score distributions use complete selected rows only; incomplete,
+    missing, and regrade-pending work never contributes a total there.
+    Per-test and per-criterion distributions are independent of whole-row
+    completion and appear once that item is graded across every selected
+    row. The total is the export total — the late-adjusted total when a
+    penalty applies.
     """
 
     def final_total(row: dict[str, Any]) -> Any:
