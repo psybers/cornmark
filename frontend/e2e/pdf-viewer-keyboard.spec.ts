@@ -263,11 +263,19 @@ test.describe("scroll-container keyboard access", () => {
     }).toPass();
 
     await page.keyboard.press("Tab");
+    await expect(
+      page.getByRole("button", {
+        name: "Part L score, not sorted. Activate to sort ascending",
+      }),
+    ).toBeFocused();
+    await page.keyboard.press("Tab");
     const targetAction = page.getByRole("button", { name: "Next ungraded for Part L" });
     await expect(targetAction).toBeFocused();
     const actionGeometry = await region.evaluate((el) => {
       const regionBox = el.getBoundingClientRect();
-      const actionBox = el.querySelector("#matrix-question-111 button")!.getBoundingClientRect();
+      const actionBox = el
+        .querySelector('#matrix-question-111 button[aria-label="Next ungraded for Part L"]')!
+        .getBoundingClientRect();
       return { regionLeft: regionBox.left, actionLeft: actionBox.left };
     });
     expect(actionGeometry.actionLeft).toBeGreaterThanOrEqual(actionGeometry.regionLeft + 150);
