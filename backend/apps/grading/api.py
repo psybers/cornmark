@@ -424,7 +424,7 @@ class MatrixQuestionSerializer(serializers.Serializer[dict[str, Any]]):
 
 
 class MatrixRowSerializer(serializers.Serializer[dict[str, Any]]):
-    """One submission row; ``cells`` maps leaf question ids to statuses."""
+    """One submission row with status cells and graded-cell decimal scores."""
 
     submission_id = serializers.IntegerField(read_only=True)
     student_name = serializers.CharField(read_only=True)
@@ -441,6 +441,7 @@ class MatrixRowSerializer(serializers.Serializer[dict[str, Any]]):
     excluded_at = serializers.DateTimeField(allow_null=True, read_only=True)
     first_ungraded_question_id = serializers.IntegerField(allow_null=True, read_only=True)
     cells = serializers.DictField(child=serializers.CharField(), read_only=True)
+    cell_scores = serializers.DictField(child=serializers.CharField(), read_only=True)
 
 
 class MatrixSummarySerializer(serializers.Serializer[dict[str, Any]]):

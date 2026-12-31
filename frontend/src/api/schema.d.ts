@@ -7723,7 +7723,7 @@ export interface components {
             readonly title: string;
             readonly points: string | null;
         };
-        /** @description One submission row; ``cells`` maps leaf question ids to statuses. */
+        /** @description One submission row with status cells and graded-cell decimal scores. */
         MatrixRow: {
             readonly submission_id: number;
             readonly student_name: string;
@@ -7741,6 +7741,9 @@ export interface components {
             readonly excluded_at: string | null;
             readonly first_ungraded_question_id: number | null;
             readonly cells: {
+                [key: string]: string;
+            };
+            readonly cell_scores: {
                 [key: string]: string;
             };
         };

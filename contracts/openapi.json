@@ -50987,7 +50987,7 @@
             },
             "MatrixRow": {
                 "type": "object",
-                "description": "One submission row; ``cells`` maps leaf question ids to statuses.",
+                "description": "One submission row with status cells and graded-cell decimal scores.",
                 "properties": {
                     "submission_id": {
                         "type": "integer",
@@ -51059,10 +51059,18 @@
                             "type": "string"
                         },
                         "readOnly": true
+                    },
+                    "cell_scores": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        },
+                        "readOnly": true
                     }
                 },
                 "required": [
                     "attempt",
+                    "cell_scores",
                     "cells",
                     "excluded_at",
                     "excluded_by_email",

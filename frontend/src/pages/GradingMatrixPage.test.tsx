@@ -66,6 +66,7 @@ const MATRIX = {
       excluded_at: null,
       first_ungraded_question_id: 12,
       cells: { "11": "graded", "12": "ungraded" },
+      cell_scores: { "11": "5.00" },
     },
     {
       submission_id: 6,
@@ -83,6 +84,7 @@ const MATRIX = {
       excluded_at: null,
       first_ungraded_question_id: null,
       cells: {},
+      cell_scores: {},
     },
     {
       submission_id: 7,
@@ -100,6 +102,7 @@ const MATRIX = {
       excluded_at: "2026-01-02T00:00:00Z",
       first_ungraded_question_id: null,
       cells: { "11": "graded", "12": "graded" },
+      cell_scores: { "11": "0.00", "12": "9.50" },
     },
   ],
 };
@@ -332,14 +335,50 @@ describe("GradingMatrixPage", () => {
     const ungraded = screen.getAllByText("Ungraded");
     expect(graded.length).toBeGreaterThan(0);
     expect(ungraded.length).toBeGreaterThan(0);
+    const amyRow = screen.getByText("Amy First").closest("tr")!;
+    const gradedLink = within(amyRow).getByRole("link", {
+      name: "Grade Amy First, Part A — 5/10 Graded — score 5 out of 10",
+    });
+    expect(within(gradedLink).getByText("5/10")).toBeInTheDocument();
+    const ungradedLink = within(amyRow).getByRole("link", {
+      name: "Grade Amy First, Part B — -/10 Ungraded — no score recorded out of 10",
+    });
+    expect(within(ungradedLink).getByText("-/10")).toBeInTheDocument();
+    const erinRow = screen.getByText("Excluded Erin").closest("tr")!;
+    expect(within(erinRow).getByText("0/10")).toBeInTheDocument();
+    expect(within(erinRow).getByText("9.5/10")).toBeInTheDocument();
     // Missing row has no gradeable cells.
     const missingRow = screen.getByText("Missing Mike").closest("tr")!;
     const missingCells = within(missingRow).getAllByText("N/A");
     expect(missingCells).toHaveLength(2);
+    expect(within(missingRow).queryByText("-/10")).not.toBeInTheDocument();
     for (const cell of missingCells) {
       expect(cell).not.toHaveAttribute("aria-label");
       expect(cell).toHaveClass("text-slate-600");
     }
+  });
+
+  it("shows the no-score placeholder on legacy draft cells", async () => {
+    stubApi({
+      matrix: {
+        ...MATRIX,
+        results: [
+          {
+            ...MATRIX.results[0],
+            cells: { "11": "draft", "12": "ungraded" },
+            cell_scores: {},
+          },
+        ],
+      },
+    });
+    renderApp();
+    const amyRow = (await screen.findByText("Amy First")).closest("tr")!;
+    expect(within(amyRow).getAllByText("-/10")).toHaveLength(2);
+    expect(
+      within(amyRow).getByRole("link", {
+        name: "Grade Amy First, Part A — -/10 Draft — no score recorded out of 10",
+      }),
+    ).toBeInTheDocument();
   });
 
   it("separates assignment-wide navigation from matrix filtering controls", async () => {
@@ -412,7 +451,7 @@ describe("GradingMatrixPage", () => {
     expect(within(amyRow).queryByText(/currently grading/)).not.toBeInTheDocument();
     expect(
       within(amyRow).getByRole("link", {
-        name: "Grade Amy First, Part B — currently Ungraded",
+        name: "Grade Amy First, Part B — -/10 Ungraded — no score recorded out of 10",
       }),
     ).toBeInTheDocument();
   });
@@ -454,7 +493,7 @@ describe("GradingMatrixPage", () => {
     // Matrix cell links announce student, question, and current state.
     expect(
       screen.getAllByRole("link", {
-        name: /^Grade Amy First, .+ — currently (graded|ungraded)$/i,
+        name: /^Grade Amy First, .+ — \S+\/10 (Graded|Ungraded)/,
       }).length,
     ).toBeGreaterThan(0);
   });
@@ -548,7 +587,7 @@ describe("GradingMatrixPage", () => {
       'span[data-cell-status="graded"]',
     );
     expect(historyCells.length).toBe(2);
-    expect(historyCells[0].textContent).toBe("Graded");
+    expect(historyCells[0].textContent).toBe("0/10 Graded");
     expect(within(screen.getByText("Excluded Erin").closest("tr")!).getAllByText(
       "historical — not gradable",
     )).toHaveLength(2);
@@ -708,7 +747,7 @@ describe("GradingMatrixPage", () => {
     expect(await screen.findByText("First, Amy")).toBeInTheDocument();
     expect(screen.queryByText("Amy First")).not.toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "Grade First, Amy, Part B — currently Ungraded" }),
+      screen.getByRole("link", { name: "Grade First, Amy, Part B — -/10 Ungraded — no score recorded out of 10" }),
     ).toBeInTheDocument();
 
     await userEvent.click(
