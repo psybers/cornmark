@@ -230,10 +230,34 @@ describe("QuizGradingPage", () => {
     expect(screen.getByLabelText("Search student")).toHaveValue("1");
 
     await userEvent.clear(screen.getByLabelText("Search student"));
-    await userEvent.selectOptions(screen.getByLabelText("Sort students"), "name_desc");
+    await userEvent.selectOptions(screen.getByLabelText("Sort students"), "first_last_desc");
     const rows = screen.getAllByRole("row");
     expect(rows[1]).toHaveTextContent("Learner Two");
     expect(rows[2]).toHaveTextContent("Learner One");
+  });
+
+  it("sorts attempts by first-last or last-first name order", async () => {
+    const customAttempts = {
+      attempts: ATTEMPTS.attempts.map((attempt, index) => ({
+        ...attempt,
+        student_name: index === 0 ? "Alex Zulu" : "Zulu Alpha",
+      })),
+    };
+    stubFetch(customAttempts);
+    renderPage();
+    await screen.findByText("Alex Zulu");
+
+    const rowOrder = () => screen.getAllByRole("row").map((row) => row.textContent ?? "");
+    const alexIndex = () => rowOrder().findIndex((text) => text.includes("Alex Zulu"));
+    const zuluIndex = () => rowOrder().findIndex((text) => text.includes("Zulu Alpha"));
+    expect(screen.getByLabelText("Sort students")).toHaveValue("first_last_asc");
+    expect(alexIndex()).toBeLessThan(zuluIndex());
+
+    await userEvent.selectOptions(screen.getByLabelText("Sort students"), "last_first_asc");
+    expect(zuluIndex()).toBeLessThan(alexIndex());
+
+    await userEvent.selectOptions(screen.getByLabelText("Sort students"), "last_first_desc");
+    expect(alexIndex()).toBeLessThan(zuluIndex());
   });
 
   it("shows the empty state when there are no leaf questions", async () => {

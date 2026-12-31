@@ -495,6 +495,35 @@ describe("ReviewPage", () => {
     expect(rows[2]).toHaveTextContent("Amy First");
   });
 
+  it("sorts student totals by first-last or last-first name order", async () => {
+    const students = REVIEW.students.map((student, index) => ({
+      ...student,
+      student_name: index === 0 ? "Alex Zulu" : index === 1 ? "Zulu Alpha" : "Casey Middle",
+    }));
+    stubApi({ ...REVIEW, students });
+    renderApp();
+    const totals = await screen.findByRole("region", { name: "Student totals" });
+    await within(totals).findByText("Alex Zulu");
+
+    const rowOrder = () =>
+      within(totals).getAllByRole("row").map((row) => row.textContent ?? "");
+    const alexIndex = () => rowOrder().findIndex((text) => text.includes("Alex Zulu"));
+    const zuluIndex = () => rowOrder().findIndex((text) => text.includes("Zulu Alpha"));
+    expect(screen.getByLabelText("Sort")).toHaveValue("first_last_asc");
+    expect(alexIndex()).toBeLessThan(zuluIndex());
+
+    fireEvent.change(screen.getByLabelText("Sort"), {
+      target: { value: "last_first_asc" },
+    });
+    expect(zuluIndex()).toBeLessThan(alexIndex());
+
+    fireEvent.change(screen.getByLabelText("Sort"), {
+      target: { value: "last_first_desc" },
+    });
+    expect(alexIndex()).toBeLessThan(zuluIndex());
+    expect(screen.getByRole("option", { name: "Total high to low" })).toBeInTheDocument();
+  });
+
   it("paginates student totals", async () => {
     const students = Array.from({ length: 51 }, (_, index) => ({
       submission_id: 100 + index,

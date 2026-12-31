@@ -10574,7 +10574,7 @@
         "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/matrix/": {
             "get": {
                 "operationId": "courses_assignments_grading_matrix_retrieve",
-                "description": "GET the paginated submission/question grading status matrix.\n\n``state`` filters submission conditions (submitted, missing,\nexcluded, import_failed, pending_replacement); ``result_status``\nkeeps rows with a matching eligible cell state (draft, graded,\nungraded, complete). ``search`` case-insensitively matches the\nvisible student/group label across all pages without weakening\nanonymous-grading display boundaries; ``sort`` chooses ascending or\ndescending visible-label order. The response aggregates staff display names\nwith unexpired soft claims by question. Members read; advisory only.",
+                "description": "GET the paginated submission/question grading status matrix.\n\n``state`` filters submission conditions (submitted, missing,\nexcluded, import_failed, pending_replacement); ``result_status``\nkeeps rows with a matching eligible cell state (draft, graded,\nungraded, complete). ``search`` case-insensitively matches the\nvisible student/group label across all pages without weakening\nanonymous-grading display boundaries; ``sort`` chooses one of four\nvisible-label orderings: ascending or descending by either the first-last\nor last-first name representation. The response aggregates staff display names\nwith unexpired soft claims by question. Members read; advisory only.",
                 "parameters": [
                     {
                         "in": "path",
@@ -10637,11 +10637,13 @@
                         "schema": {
                             "type": "string",
                             "enum": [
-                                "name_asc",
-                                "name_desc"
+                                "first_last_asc",
+                                "first_last_desc",
+                                "last_first_asc",
+                                "last_first_desc"
                             ]
                         },
-                        "description": "Student row sort: name_asc (default) or name_desc."
+                        "description": "Student row sort: first_last_asc (default), first_last_desc, last_first_asc, or last_first_desc."
                     },
                     {
                         "in": "query",

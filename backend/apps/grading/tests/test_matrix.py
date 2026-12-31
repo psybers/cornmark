@@ -285,10 +285,36 @@ def test_matrix_student_sort_direction(
     _submission(assignment, course, instructor, name="Amy First")
     _submission(assignment, course, instructor, name="Mid One")
 
-    asc = client.get(f"{_url(course, assignment)}?sort=name_asc").json()
+    asc = client.get(f"{_url(course, assignment)}?sort=first_last_asc").json()
     assert [r["student_name"] for r in asc["results"]] == ["Amy First", "Mid One", "Zed Last"]
-    desc = client.get(f"{_url(course, assignment)}?sort=name_desc").json()
+    desc = client.get(f"{_url(course, assignment)}?sort=first_last_desc").json()
     assert [r["student_name"] for r in desc["results"]] == ["Zed Last", "Mid One", "Amy First"]
+
+
+def test_matrix_student_sort_name_formats(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    instructor: User,
+    members: None,
+    published: None,
+) -> None:
+    client.force_login(instructor)
+    for name in ("Charlie Alpha", "Alpha Zulu", "Zulu Alpha", "Beta, Delta"):
+        _submission(assignment, course, instructor, name=name)
+
+    expected = {
+        "first_last_asc": ["Alpha Zulu", "Charlie Alpha", "Beta, Delta", "Zulu Alpha"],
+        "first_last_desc": ["Zulu Alpha", "Beta, Delta", "Charlie Alpha", "Alpha Zulu"],
+        "last_first_asc": ["Charlie Alpha", "Zulu Alpha", "Beta, Delta", "Alpha Zulu"],
+        "last_first_desc": ["Alpha Zulu", "Beta, Delta", "Zulu Alpha", "Charlie Alpha"],
+    }
+    for sort, names in expected.items():
+        body = client.get(f"{_url(course, assignment)}?sort={sort}").json()
+        assert [r["student_name"] for r in body["results"]] == names
+
+    legacy = client.get(f"{_url(course, assignment)}?sort=name_desc").json()
+    assert [r["student_name"] for r in legacy["results"]] == expected["first_last_desc"]
 
 
 def test_matrix_supports_answer_groups_flag(

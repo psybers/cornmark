@@ -31,6 +31,15 @@ import {
 import { Button } from "../components/Button";
 import { ScrollRegion } from "../components/ScrollRegion";
 import { StatusText } from "../components/StatusText";
+import {
+  StudentNameFormatSelect,
+  StudentNameSortHeaderButton,
+} from "../components/StudentNameSortControls";
+import {
+  parseStudentNameSort,
+  studentNameSortDescending,
+  toggleStudentNameSortDirection,
+} from "../lib/studentNameSort";
 
 function errorMessage(e: unknown, fallback: string): string {
   return e instanceof ApiError ? e.message : fallback;
@@ -158,8 +167,7 @@ export function GradingMatrixPage() {
     "all") as MatrixResultFilter;
   const page = Math.max(1, Number(searchParams.get("page") ?? "1") || 1);
   const search = (searchParams.get("search") ?? "").trim();
-  const sort: MatrixSort =
-    searchParams.get("sort") === "name_desc" ? "name_desc" : "name_asc";
+  const sort: MatrixSort = parseStudentNameSort(searchParams.get("sort"));
 
   const routeKey = `${courseId ?? ""}:${aid}`;
   const requestSeq = useRef(0);
@@ -382,10 +390,10 @@ export function GradingMatrixPage() {
           className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
         >
           <h2 id="matrix-filter-heading" className="text-sm font-semibold text-slate-900">
-            Filter submissions
+            Filter and sort submissions
           </h2>
           <p className="mt-1 text-xs leading-5 text-slate-600">
-            These controls change only which rows are shown in the matrix.
+            Search and filters change which rows are shown; name ordering changes how they sort.
           </p>
           <div className="mt-4 grid gap-x-3 gap-y-4 sm:grid-cols-2">
             <label className="block text-sm font-medium text-slate-700">
@@ -416,6 +424,17 @@ export function GradingMatrixPage() {
                 ))}
               </select>
             </label>
+            <StudentNameFormatSelect
+              sort={sort}
+              onChange={(nextSort) =>
+                updateParams({
+                  sort: nextSort === "first_last_asc" ? null : nextSort,
+                  page: "1",
+                })
+              }
+              labelClassName="block text-sm font-medium text-slate-700"
+              selectClassName={CONTROL_INPUT_CLASS}
+            />
             <StudentSearchForm
               initialSearch={search}
               onSearch={(value) => updateParams({ search: value || null, page: "1" })}
@@ -448,39 +467,21 @@ export function GradingMatrixPage() {
               <tr>
                 <th
                   scope="col"
-                  aria-sort={sort === "name_desc" ? "descending" : "ascending"}
+                  aria-sort={studentNameSortDescending(sort) ? "descending" : "ascending"}
                   className="sticky left-0 z-20 w-40 min-w-40 max-w-40 border-r border-slate-200 bg-slate-50 px-3 py-2 text-left font-semibold"
                 >
-                  <Button
-                    variant="text"
-                    size="xs"
-                    type="button"
-                    aria-label={
-                      sort === "name_desc"
-                        ? "Student, sorted Z–A. Activate to sort A–Z"
-                        : "Student, sorted A–Z. Activate to sort Z–A"
-                    }
+                  <StudentNameSortHeaderButton
+                    label="Student"
+                    sort={sort}
                     className="-mx-2 -my-1 gap-1 whitespace-nowrap px-2 py-1 text-sm font-semibold"
-                    onClick={() =>
+                    onClick={() => {
+                      const nextSort = toggleStudentNameSortDirection(sort);
                       updateParams({
-                        sort: sort === "name_desc" ? null : "name_desc",
+                        sort: nextSort === "first_last_asc" ? null : nextSort,
                         page: "1",
-                      })
-                    }
-                  >
-                    <span>Student</span>
-                    <svg
-                      aria-hidden="true"
-                      viewBox="0 0 10 6"
-                      className="h-1.5 w-2.5 shrink-0 fill-current"
-                    >
-                      {sort === "name_desc" ? (
-                        <path d="M0 0h10L5 6Z" />
-                      ) : (
-                        <path d="M5 0l5 6H0Z" />
-                      )}
-                    </svg>
-                  </Button>
+                      });
+                    }}
+                  />
                 </th>
                 <th scope="col" className="px-3 py-2 text-left font-semibold">
                   Status
