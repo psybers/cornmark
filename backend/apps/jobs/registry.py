@@ -61,9 +61,10 @@ def register_job_kind(
 ) -> None:
     """Register (or replace, for tests) a job kind handler.
 
-    ``queue`` selects the Celery queue the job's ``run_job`` delivery is
-    published to (``sync`` default; CPU-bound work like OCR uses
-    ``heavy`` so it cannot starve routine sync, ADR 0017/0019).
+    ``queue`` selects the job-trigger queue the job's ``run_job`` delivery
+    is published to (``sync`` default; CPU-bound work like OCR uses
+    ``heavy`` so it cannot starve routine jobs, ADR 0017/0019). These
+    queues are consumed by job-only workers in the reference deployment.
     ``on_abandoned`` runs once per skipped-without-running item batch
     with reason ``"cancelled"`` or ``"revoked"``.
     ``member_roles`` lists the course roles whose membership keeps a

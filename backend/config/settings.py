@@ -273,16 +273,20 @@ CELERY_ACCEPT_CONTENT = ["json"]
 # Global execution policy for ordinary non-job Celery tasks (ADR 0017):
 # late acks + reject-on-worker-lost give at-least-once redelivery. The
 # durable job wrappers opt out and acknowledge on consumer receipt (ADR
-# 0148); prefetch 1 still bounds unacknowledged ordinary-task deliveries
-# but not acknowledged job triggers already inside a worker. Job tasks
-# route by kind: routine sync work uses "sync"; CPU-bound PDF/OCR kinds
-# register queue="heavy" and publish via run_job_heavy. The explicit
-# heavy route precedes the wildcard (first match wins).
+# 0148). Deployment keeps those wrappers on worker processes separate
+# from ordinary late-acked tasks: otherwise an ordinary delivery reserved
+# behind a multi-hour job in the same pool could still hit RabbitMQ's
+# acknowledgement timeout. Here ``sync``/``heavy``/``runner`` are job-only
+# queues; ordinary account/beat/notification work uses the default
+# ``celery`` queue, and standalone page-text OCR uses ``extract``. The
+# explicit job routes precede the wildcard (first match wins).
 CELERY_TASK_ROUTES = {
-    "accounts.*": {"queue": "sync"},
+    "accounts.*": {"queue": "celery"},
+    "jobs.run_job": {"queue": "sync"},
     "jobs.run_job_heavy": {"queue": "heavy"},
-    "lms.extract_page_texts": {"queue": "heavy"},
     "jobs.run_job_runner": {"queue": "runner"},
+    "jobs.sweep_dispatch": {"queue": "celery"},
+    "lms.extract_page_texts": {"queue": "extract"},
     "jobs.*": {"queue": "sync"},
 }
 CELERY_TASK_DEFAULT_DELIVERY_MODE = "persistent"
@@ -294,17 +298,26 @@ CELERY_TASK_QUEUES = (
         Exchange("celery", type="direct"),  # type: ignore[no-untyped-call]
         routing_key="celery",
     ),
+    # Durable routine job-trigger queue (job wrappers only in the
+    # reference deployment); consumed by the dedicated `job-worker`.
     Queue(  # type: ignore[no-untyped-call]
         "sync",
         Exchange("sync", type="direct"),  # type: ignore[no-untyped-call]
         routing_key="sync",
     ),
-    # CPU-bound PDF/OCR work (e.g. exams.ocr_match, ADR 0023); consumed
-    # by the dedicated `heavy-worker` Compose service / `-Q heavy`.
+    # Durable CPU-bound PDF/OCR job-trigger queue (e.g. exams.ocr_match,
+    # ADR 0023); consumed by the dedicated `heavy-worker` / `-Q heavy`.
     Queue(  # type: ignore[no-untyped-call]
         "heavy",
         Exchange("heavy", type="direct"),  # type: ignore[no-untyped-call]
         routing_key="heavy",
+    ),
+    # Standalone per-file page-text extraction remains late-acked and is
+    # isolated from long job triggers; consumed by `extract-worker`.
+    Queue(  # type: ignore[no-untyped-call]
+        "extract",
+        Exchange("extract", type="direct"),  # type: ignore[no-untyped-call]
+        routing_key="extract",
     ),
     # Code-project execution dispatch (M5, ADR 0039): job kinds that call
     # the isolated runner service publish here so sandbox waits cannot

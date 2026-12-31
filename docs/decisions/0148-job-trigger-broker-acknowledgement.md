@@ -48,6 +48,15 @@ the timeout would only move the limit: scan volume, page count, OCR cost,
 or grouping cost can always make a legitimate job exceed any finite
 whole-job timeout.
 
+Early acknowledgement introduces a deployment coupling that must be
+handled explicitly. Once a job trigger is acknowledged, RabbitMQ prefetch
+no longer counts it, so the broker may deliver later messages into the
+same busy worker. If ordinary late-acked tasks share that worker's pool,
+one can sit reserved but unacknowledged behind a multi-hour job and close
+the channel through the same acknowledgement timeout. Moving the trigger
+to a differently named queue is insufficient when the same worker process
+consumes both queues: isolation must be at worker-process/pool scope.
+
 ## Options considered
 
 - **Keep whole-job late acknowledgement.** Rejected: it conflicts with
@@ -65,6 +74,10 @@ whole-job timeout.
   completion-detection, cancellation, grouping-serialization,
   deduplication, and queue-backlog behavior. The existing database job
   framework already implements those controls at job/item granularity.
+- **Keep job wrappers and ordinary tasks on shared workers.** Rejected:
+  an acknowledged multi-hour job can cause a later late-acked ordinary
+  delivery in the same pool to wait past the broker acknowledgement
+  timeout even when that ordinary task is itself short.
 - **Acknowledge job-wrapper broker messages when Celery constructs their
   consumer request, and use PostgreSQL-backed recovery (chosen).** The
   broker message is only a trigger. Durable rows, item leases,
@@ -102,6 +115,18 @@ workers with `--pool=solo`: solo executes the task on the consumer event
 loop, so even an early scheduled acknowledgement cannot be flushed until
 the blocking task returns.
 
+The reference deployment also isolates job-trigger pools from ordinary
+late-acked work. `sync`, `heavy`, and `runner` are job-only queues
+consumed respectively by `job-worker`, `heavy-worker`, and
+`runner-worker`; the existing `worker` consumes only ordinary `celery`
+queue tasks, while standalone page-text extraction moves from `heavy` to
+its own `extract` queue/worker. This preserves bounded late-ack semantics
+for password resets, notifications, beat sweeps, and page-text extraction:
+they cannot be reserved inside a process behind an acknowledged
+multi-hour job trigger. Local all-in-one test workers may intentionally
+consume several queues for convenience, but production-like deployments
+must preserve this process-level separation.
+
 Durability and recovery for application jobs are owned by PostgreSQL:
 
 - `dispatch_pending` plus the beat sweeper still recover commit/publish
@@ -114,9 +139,11 @@ Durability and recovery for application jobs are owned by PostgreSQL:
   before Celery's ETA branch, these retry triggers do not recreate the
   broker timeout. If a worker dies before the ETA fires, the already
   acknowledged retry is lost and the sweeper/lease path is authoritative.
-- `sweep_dispatch` republishes a running job when no running item has a
-  fresh heartbeat for longer than the item claim lease. Pending rows
-  alone are not evidence of live execution.
+- `sweep_dispatch` republishes a running job when any running item has
+  not heartbeated for longer than the item claim lease, even if a sibling
+  item is still fresh. Duplicate deliveries may process disjoint items
+  concurrently, so one live sibling must not mask an abandoned claim.
+  Pending rows alone are not evidence of live execution either.
 - In the no-open-claim case, the sweeper uses job start/creation and
   worker-generated non-pending item updates as liveness evidence. It
   deliberately ignores pending item creation/update timestamps: appending
@@ -195,9 +222,14 @@ finalization.
   heartbeat stall followed by a sweeper republication). Existing row
   locks, fresh-claim skipping, terminal-item skipping, and handler
   idempotency remain mandatory defenses.
-- Non-job tasks — including password-reset delivery and notification
-  outbox delivery — continue under their own task/global acknowledgement
-  policies; this ADR does not change their delivery fencing.
+- Non-job tasks — including password-reset delivery, notification outbox
+  delivery, beat sweeps, and page-text extraction — continue under their
+  own task/global acknowledgement policies and keep broker redelivery.
+  The required deployment cost is additional worker containers/processes:
+  job-only `sync`/`heavy`/`runner` consumers must remain separate from
+  ordinary `celery` and `extract` consumers. Operators must not “optimize”
+  the reference deployment by merging those workers; doing so recreates
+  the mixed-pool acknowledgement-timeout exposure.
 - Operations documentation must not describe worker-loss redelivery as
   the primary recovery path for job wrappers, and job workers must not be
   run under the solo pool. Recovery verification uses real RabbitMQ/

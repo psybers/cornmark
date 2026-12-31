@@ -23,7 +23,7 @@ text (labelled as approximate) or an honest "no text could be
 recovered" state — never confident garbage.
 
 Extraction runs in the ``lms.extract_page_texts`` Celery task on the
-heavy queue — never in a request — and persists onto the shared
+dedicated ``extract`` queue — never in a request — and persists onto the shared
 ``SubmissionFile`` so every learner surface (exam review, PDF-assignment
 review, page selection) reads one consistent result. OCR quality is a
 best-effort reading-order approximation: printed text OCRs reliably,
@@ -61,7 +61,7 @@ _BACKEND_ROOT = Path(__file__).resolve().parents[2]
 EMBEDDED_TEXT_MIN_CHARS = 40
 
 # OCR is the expensive path (~seconds per page of CPU). The cap bounds
-# worst-case heavy-worker time per file; pages beyond it keep whatever
+# worst-case extraction-worker time per file; pages beyond it keep whatever
 # embedded text they have (usually none) and the UI reports the gap.
 MAX_OCR_PAGES = 40
 

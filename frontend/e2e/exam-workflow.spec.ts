@@ -16,7 +16,7 @@ import { expect, test, type Page } from "@playwright/test";
  * The second test uploads a scan batch whose split runs through the real
  * job pipeline, so a Celery worker consuming the sync queue must be
  * running against the same dev database/broker:
- *   cd backend && DJANGO_DEBUG=1 uv run celery -A config worker --pool=threads --concurrency=1 -Q sync,celery
+ *   cd backend && DJANGO_DEBUG=1 uv run celery -A config worker --pool=threads --concurrency=1 -Q sync,celery,extract
  *
  * A third test continues the verified uploaded-exam state through
  * outline/rubric publication, grading of the packet-sourced version,

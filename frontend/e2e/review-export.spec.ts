@@ -18,7 +18,7 @@ import { expect, test, type Page } from "@playwright/test";
  * Run:
  *   cd backend && DJANGO_DEBUG=1 CORNMARK_DEMO_MODE=1 uv run python manage.py reset_demo
  *   cd backend && DJANGO_DEBUG=1 uv run python manage.py runserver
- *   cd backend && DJANGO_DEBUG=1 uv run celery -A config worker -Q sync,celery --pool=threads --concurrency=1
+ *   cd backend && DJANGO_DEBUG=1 uv run celery -A config worker -Q sync,celery,extract --pool=threads --concurrency=1
  *   cd frontend && CORNMARK_E2E_LIVE=1 pnpm exec playwright test e2e/review-export.spec.ts
  */
 

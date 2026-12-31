@@ -16,15 +16,17 @@ first deployment, not as verified fact.
 
 ## 1. Topology
 
-`docker compose up -d --build` starts eight services (six application
-services plus the two M5 code-execution services; the sandbox image is a
-build-profile target, not a running service):
+`docker compose up -d --build` starts the long-running services below
+plus the one-shot `migrate` gate (the sandbox image is a build-profile
+target, not a running service):
 
 | Service | Image / build | Role | Published ports |
 |---|---|---|---|
 | `web` | `backend/Dockerfile` (repo-root context) | gunicorn (2 workers) serving Django/DRF + built React assets same-origin via WhiteNoise on `:8000` | `127.0.0.1:8000` |
-| `worker` | same image | Celery worker, `--concurrency=2`, queues `sync,celery` — routine sync/export job kinds | none |
-| `heavy-worker` | same image | Celery worker, `--concurrency=1`, queue `heavy` — CPU-bound PDF/OCR kinds (`jobs.run_job_heavy`, e.g. `exams.ocr_match`) | none |
+| `worker` | same image | Celery worker, `--concurrency=2`, ordinary late-acked tasks on the default `celery` queue (account delivery, notification/beat sweeps, smoke tasks) | none |
+| `job-worker` | same image | Celery worker, `--concurrency=2`, job-only queue `sync` — routine PostgreSQL-backed job triggers (`jobs.run_job`) | none |
+| `heavy-worker` | same image | Celery worker, `--concurrency=1`, job-only queue `heavy` — CPU-bound PDF/OCR job kinds (`jobs.run_job_heavy`, e.g. `exams.ocr_match`) | none |
+| `extract-worker` | same image | Celery worker, `--concurrency=1`, ordinary late-acked queue `extract` — standalone per-file page-text extraction | none |
 | `beat` | same image | Celery beat — `jobs.sweep_dispatch` every 30 s republishes jobs whose `dispatch_pending` intent outlived the grace period, stalled running jobs, and interrupted finalization (ADRs 0017/0148); `quizzes.submit_expired_attempts` every 30 s auto-submits quiz attempts past their optional time limit (ADR 0112) | none |
 | `runner` | `backend/runner_service.Dockerfile` | Isolated code-runner service (M5, ADR 0039): narrow HTTP contract `GET /healthz`, `POST /v1/runs`, `POST /v1/environments`, `POST /v1/environments/prune`, `GET /v1/runs/{request_id}/debug`; launches gVisor (`runsc`) sandbox containers via the mounted Docker socket; per-request workspaces under `RUNNER_WORK_DIR` (host path mounted at the identical path) | none (internal only) |
 | `runner-proxy` | same image | Allowlisting HTTP/CONNECT egress proxy for package installs (`python -m cornmark_runner.proxy`); sole peer of install containers on the `internal: true` `runner-pkg` network | none |
@@ -41,8 +43,8 @@ Named volumes:
 
 - `pgdata` → `/var/lib/postgresql/data` (database)
 - `rabbitmq-data` → `/var/lib/rabbitmq` (broker definitions, queues, messages)
-- `private-files` → `/data/private-files` mounted into `web`, `worker`,
-  and `heavy-worker` (`DJANGO_PRIVATE_FILE_ROOT`). Holds every private
+- `private-files` → `/data/private-files` mounted into `web` and every
+  Celery worker (`DJANGO_PRIVATE_FILE_ROOT`). Holds every private
   PDF, crop, and rendered artifact; **never** served statically — only via
   authenticated same-origin endpoints.
 
@@ -53,12 +55,20 @@ percent-encode into `DATABASE_URL`/`CELERY_BROKER_URL`, and
 broker URL automatically; the broker is reachable **only** from the
 Compose network — no host port is published for AMQP 5672.
 
-Queue routing (`config/settings.py`): `jobs.run_job_heavy` → `heavy`;
-`jobs.run_job_runner` → `runner` (M5 code-project execution, ADR 0039 —
-consumed by `runner-worker`); `jobs.*` → `sync` (plus the default
-`celery` queue for unrouted tasks such as `core.smoke`). Account
-password-reset delivery/sweeping routes explicitly to `sync`. Delivery is
-persistent; the global `CELERY_TASK_ACKS_LATE=True` and
+Queue routing (`config/settings.py`) is deliberately split by execution
+semantics, not merely by name. Durable job triggers route
+`jobs.run_job` → `sync`, `jobs.run_job_heavy` → `heavy`, and
+`jobs.run_job_runner` → `runner`; those queues are consumed only by
+`job-worker`, `heavy-worker`, and `runner-worker` respectively. Ordinary
+late-acked account/beat/notification tasks use the default `celery` queue
+consumed by `worker`; standalone page-text extraction uses `extract`,
+consumed by `extract-worker`. This process-level separation is required
+because acknowledged multi-hour job triggers no longer count against
+RabbitMQ prefetch: without it, a later ordinary late-acked task could sit
+reserved but unacknowledged inside the same pool and hit the broker
+acknowledgement timeout while waiting behind the job (ADR 0148).
+
+Delivery is persistent; the global `CELERY_TASK_ACKS_LATE=True` and
 `CELERY_TASK_REJECT_ON_WORKER_LOST=True` settings still apply to ordinary
 non-job tasks. The three durable job wrappers (`jobs.run_job`,
 `jobs.run_job_heavy`, `jobs.run_job_runner`) use a custom Celery request
@@ -171,7 +181,8 @@ Order matters: `docker compose up -d` recreates **every** service whose
 image changed, so running it before `migrate` would put new-code workers
 on the old schema. Bringing up `web` alone first keeps the old workers
 alive while the new schema lands; the final `up -d` then recreates
-`worker`, `heavy-worker`, and `beat` together. This requires migrations
+`worker`, `job-worker`, `heavy-worker`, `extract-worker`, and `beat`
+together. This requires migrations
 to be compatible with the previous release in both directions during the
 window — old workers must tolerate the new schema, which is the same
 expand/contract rule as §5 (add columns/tables first, contract later).
@@ -386,7 +397,7 @@ This ordering gives a consistent pair **as long as private files are
 never modified in place** — true today (uploads, crops, and renders are
 written once and only referenced afterwards). If that ever changes, or
 for the strictest guarantee, quiesce writes for the snapshot instead:
-`docker compose stop web worker heavy-worker beat`, run the same two
+`docker compose stop web worker job-worker heavy-worker extract-worker beat`, run the same two
 commands, then `docker compose up -d` — schedule during low use.
 
 Retain local pairs for at least 7 days as a convenience cache, but the
@@ -402,7 +413,7 @@ database, then load the dump with `ON_ERROR_STOP` so the first SQL
 error aborts the restore instead of continuing:
 
 ```sh
-docker compose stop web worker heavy-worker beat
+docker compose stop web worker job-worker heavy-worker extract-worker beat
 # Recreate an empty database (connect to the postgres maintenance DB;
 # FORCE terminates any lingering connections — services are stopped).
 docker compose exec -T db sh -c \
@@ -491,7 +502,7 @@ with the Celery settings this gives at-least-once delivery:
   fresh lease; separately published duplicates cannot claim the same row
   while that lease is live.
 - Cooperative cancellation: workers check `Job.status` between bounded
-  units; `docker compose stop worker heavy-worker` sends SIGTERM and
+  units; `docker compose stop worker job-worker heavy-worker extract-worker` sends SIGTERM and
   Celery warm-shuts-down (finish current task, then exit). Acknowledged
   job triggers already captive inside the worker but not yet executing
   may be discarded rather than broker-requeued; for both that case and a
@@ -501,8 +512,8 @@ with the Celery settings this gives at-least-once delivery:
 automatically. Persistent ordinary non-job messages still redeliver when
 unacknowledged; job executions resume through their PostgreSQL rows,
 leases, retries, and the sweeper rather than relying on redelivery of the
-original job trigger. Verify with `docker compose logs worker
-heavy-worker` and the management UI at `http://127.0.0.1:15672`
+original job trigger. Verify with `docker compose logs worker job-worker
+heavy-worker extract-worker` and the management UI at `http://127.0.0.1:15672`
 (credentials = `RABBITMQ_DEFAULT_USER`/`PASS`).
 
 **Worker restart/upgrade:** covered in §4. Never run two `beat`
@@ -1220,7 +1231,7 @@ three levels:
   shipped Compose file). Long sandbox waits cannot starve `sync` or
   `heavy` work, and routine jobs cannot starve executions. Scale
   executions by adding `runner-worker` replicas or raising its
-  `--concurrency`; keep `worker`/`heavy-worker`/`beat` counts as §1.
+  `--concurrency`; keep `worker`/`job-worker`/`heavy-worker`/`extract-worker`/`beat` counts as §1.
 - **Runner semaphore:** `RUNNER_MAX_CONCURRENT` (default 2) bounds
   simultaneous `/v1/runs` executions inside the runner process; excess
   requests get `503 busy`, which the app classifies as a retryable

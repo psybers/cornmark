@@ -38,9 +38,14 @@ whole-job wrapper acknowledgement mechanism described above for
 broker triggers are acknowledged when Celery constructs their consumer
 request (before ETA/pool queuing), and worker-loss recovery is owned by
 PostgreSQL rows, item leases, in-job retries, and an expanded throttled
-sweeper. The durable job/item model, publish-after-commit intent,
-guards, idempotency requirements, cancellation, authorization, routing,
-and sanitization decisions in this ADR remain in force.
+sweeper. ADR 0148 also requires process-level separation between
+job-trigger pools and ordinary late-acked tasks in the reference
+deployment: `sync`/`heavy`/`runner` remain the job-routing queues, but
+ordinary account/beat/notification work uses `celery` and standalone
+page-text extraction uses `extract`. The durable job/item model,
+publish-after-commit intent, guards, idempotency requirements,
+cancellation, authorization, logical routing, and sanitization decisions
+in this ADR otherwise remain in force.
 
 ## Consequences and tradeoffs
 

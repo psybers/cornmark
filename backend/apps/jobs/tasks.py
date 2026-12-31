@@ -336,9 +336,10 @@ def dispatch_job(job_id: int, queue: str = "sync") -> None:
     """Publish one job delivery to the queue its kind routes to.
 
     ``heavy`` kinds (CPU-bound PDF/OCR work, ADR 0017/0019) go to the
-    dedicated heavy queue via ``run_job_heavy``; ``runner`` kinds (M5
+    job-only heavy queue via ``run_job_heavy``; ``runner`` kinds (M5
     code-project execution, ADR 0039) go to the dedicated runner queue
-    via ``run_job_runner``; everything else uses ``run_job`` on sync.
+    via ``run_job_runner``; everything else uses ``run_job`` on the
+    job-only sync queue.
     """
     if queue == "heavy":
         run_job_heavy.delay(job_id)
@@ -449,9 +450,11 @@ def sweep_dispatch() -> int:
         job_items = JobItem.objects.filter(job=job)
         running_items = job_items.filter(status=JobItem.Status.RUNNING)
         if running_items.exists():
-            # Only the running item's heartbeat is evidence that a worker
-            # is live; merely pending rows do not show progress.
-            if not running_items.filter(updated_at__gte=stalled_cutoff).exists():
+            # A fresh sibling heartbeat does not prove that every claimed
+            # item is live: duplicate deliveries may process disjoint items
+            # concurrently, and one abandoned claim must still be recovered.
+            # Pending rows likewise do not show progress.
+            if running_items.filter(updated_at__lt=stalled_cutoff).exists():
                 stale.append(job.pk)
             continue
         # No item currently holds a claim. This is normally a momentary

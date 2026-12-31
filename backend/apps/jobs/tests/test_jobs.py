@@ -14,6 +14,7 @@ from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
+from django.conf import settings
 from django.db import connections, transaction
 from django.test import Client
 from django.utils import timezone
@@ -26,6 +27,7 @@ from apps.jobs import tasks as job_tasks
 from apps.jobs.celery_requests import AcknowledgeOnReceiptRequest
 from apps.jobs.models import Job, JobItem
 from apps.jobs.tasks import _run_job_body, sweep_dispatch
+from config.celery import app as celery_app
 from config.exceptions import ConflictError
 
 
@@ -929,6 +931,31 @@ def test_sweep_republishes_stalled_running_job(
 
 
 @pytest.mark.django_db
+def test_sweep_stale_running_claim_is_not_masked_by_fresh_sibling(
+    course: Course, instructor: User, kind: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Concurrent duplicate deliveries can hold disjoint items. A fresh
+    sibling heartbeat must not hide another running item whose worker died."""
+    job = Job.objects.create(
+        course=course, kind=kind, dedup_key="partial-stall:1", status=Job.Status.RUNNING
+    )
+    stale_item = JobItem.objects.create(job=job, key="stale", position=0)
+    fresh_item = JobItem.objects.create(job=job, key="fresh", position=1)
+    old = timezone.now() - timedelta(minutes=20)
+    JobItem.objects.filter(pk=stale_item.pk).update(
+        status=JobItem.Status.RUNNING, claimed_at=old, updated_at=old
+    )
+    JobItem.objects.filter(pk=fresh_item.pk).update(
+        status=JobItem.Status.RUNNING, claimed_at=timezone.now(), updated_at=timezone.now()
+    )
+
+    published: list[int] = []
+    monkeypatch.setattr("apps.jobs.tasks.run_job.delay", lambda job_id: published.append(job_id))
+    assert sweep_dispatch() == 1
+    assert published == [job.pk]
+
+
+@pytest.mark.django_db
 def test_sweep_stale_running_claim_is_not_masked_by_fresh_pending_items(
     course: Course, instructor: User, kind: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1042,6 +1069,42 @@ def test_dispatch_failure_leaves_pending_for_sweep(
     monkeypatch.setattr("apps.jobs.tasks.run_job.delay", _boom)
     job, _ = services.create_job(course=course, kind=kind, actor=instructor)
     assert job.dispatch_pending is True
+
+
+def test_long_job_trigger_queues_are_isolated_from_late_acked_work() -> None:
+    """ADR 0148 deployment guard: ordinary late-acked tasks must not share
+    a queue/worker pool with potentially multi-hour acknowledged triggers."""
+    routes = settings.CELERY_TASK_ROUTES
+    assert routes["jobs.run_job"]["queue"] == "sync"
+    assert routes["jobs.run_job_heavy"]["queue"] == "heavy"
+    assert routes["jobs.run_job_runner"]["queue"] == "runner"
+    assert routes["jobs.sweep_dispatch"]["queue"] == "celery"
+    assert routes["accounts.*"]["queue"] == "celery"
+    assert routes["lms.extract_page_texts"]["queue"] == "extract"
+    resolved = {
+        name: celery_app.amqp.router.route({}, name)["queue"].name
+        for name in (
+            "jobs.run_job",
+            "jobs.run_job_heavy",
+            "jobs.run_job_runner",
+            "jobs.sweep_dispatch",
+            "lms.extract_page_texts",
+        )
+    }
+    assert resolved == {
+        "jobs.run_job": "sync",
+        "jobs.run_job_heavy": "heavy",
+        "jobs.run_job_runner": "runner",
+        "jobs.sweep_dispatch": "celery",
+        "lms.extract_page_texts": "extract",
+    }
+    assert {queue.name for queue in settings.CELERY_TASK_QUEUES} >= {
+        "celery",
+        "sync",
+        "heavy",
+        "extract",
+        "runner",
+    }
 
 
 @pytest.mark.django_db(transaction=True)
