@@ -2,6 +2,15 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## Grading-matrix student header line (branch `fix/matrix-student-header-nowrap`, 2026-12-31)
+
+- **Task** — user-requested grading-matrix presentation adjustment: keep the sticky student column header controls on one line without making long student names non-wrapping.
+- **Frontend** — the student column is widened from 10rem to 12rem so the direction and name-format controls fit together, the header control container uses `flex-nowrap`, and student row-header cells retain their fixed maximum width plus `break-words` wrapping for unusually long names.
+- **Tests** — matrix coverage now pins the non-wrapping header-control container while confirming row headers remain constrained and do not use `whitespace-nowrap`.
+- **Verification** — focused frontend `cd frontend && pnpm exec vitest run src/pages/GradingMatrixPage.test.tsx --reporter=dot`: **30 passed**. `pnpm exec eslint src/pages/GradingMatrixPage.tsx src/pages/GradingMatrixPage.test.tsx`: clean. `pnpm typecheck`: clean. `pnpm build`: passed with only the pre-existing large-chunk warning. A Chromium layout probe against the production CSS measured the widest header-control state (`Last, first`) at 154px wide, fitting within the 168px content width of the 12rem column. `git diff --check`: clean.
+- **Not run / limitations** — full frontend test suite, backend checks, API drift, live seeded-browser workflows, and screenshot regeneration were not run because this is a frontend-only fixed-width/flex presentation change with no API contract or interaction change; CI on the direct main push remains the broader gate.
+- **Next task** — commit and push this small frontend change directly.
+
 ## Matrix score text outside status badges (branch `rd/matrix-score-outside-badge`, 2026-12-31)
 
 - **Task** — user clarification of the matrix-score follow-up: the compact score must be outside the colored status badge itself, rendering as `5/10 <badge with link>` rather than merely being unlinked inside the badge.
