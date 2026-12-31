@@ -225,6 +225,31 @@ def test_matrix_aggregates_unexpired_soft_claimants_by_question(
     assert all("active_claimant_names" not in row for row in body["results"])
 
 
+def test_matrix_omits_claimants_once_question_is_fully_graded(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    leaf_a: Question,
+    leaf_b: Question,
+    instructor: User,
+    ta: User,
+    members: None,
+    published: None,
+) -> None:
+    client.force_login(instructor)
+    _amy, v_amy = _submission(assignment, course, instructor, name="Amy First")
+    _zed, v_zed = _submission(assignment, course, instructor, name="Zed Last")
+    services.create_result(version=v_amy, question=leaf_a, actor=instructor)
+    services.create_result(version=v_zed, question=leaf_a, actor=instructor)
+    expires = timezone.now() + services.GRADING_CLAIM_TTL
+    GradingClaim.objects.create(user=ta, version=v_amy, question=leaf_a, expires_at=expires)
+    GradingClaim.objects.create(user=ta, version=v_amy, question=leaf_b, expires_at=expires)
+
+    resp = client.get(_url(course, assignment))
+    assert resp.status_code == 200
+    assert resp.json()["active_claimant_names"] == {str(leaf_b.pk): [ta.email]}
+
+
 def test_matrix_search_matches_visible_labels_across_pages(
     client: Client,
     course: Course,
@@ -727,6 +752,93 @@ def test_grading_claim_create_and_renew(
     )
     assert resp.status_code == 200
     assert GradingClaim.objects.count() == 2
+
+
+def test_final_result_save_releases_claims_for_completed_question(
+    course: Course,
+    assignment: Assignment,
+    leaf_a: Question,
+    leaf_b: Question,
+    instructor: User,
+    ta: User,
+    members: None,
+    published: None,
+) -> None:
+    _s1, v1 = _submission(assignment, course, instructor, name="Anna")
+    _s2, v2 = _submission(assignment, course, instructor, name="Bob")
+    expires = timezone.now() + services.GRADING_CLAIM_TTL
+    GradingClaim.objects.create(user=instructor, version=v1, question=leaf_a, expires_at=expires)
+    GradingClaim.objects.create(user=ta, version=v2, question=leaf_a, expires_at=expires)
+    GradingClaim.objects.create(user=ta, version=v1, question=leaf_b, expires_at=expires)
+
+    services.create_result(version=v1, question=leaf_a, actor=instructor)
+    assert GradingClaim.objects.filter(question=leaf_a).count() == 2
+
+    services.create_result(version=v2, question=leaf_a, actor=instructor)
+    assert GradingClaim.objects.filter(question=leaf_a).count() == 0
+    assert GradingClaim.objects.filter(question=leaf_b).count() == 1
+
+
+def test_legacy_draft_update_releases_claims_when_it_completes_question(
+    course: Course,
+    assignment: Assignment,
+    leaf_a: Question,
+    instructor: User,
+    members: None,
+    published: None,
+) -> None:
+    _s1, v1 = _submission(assignment, course, instructor, name="Anna")
+    _s2, v2 = _submission(assignment, course, instructor, name="Bob")
+    result = services.create_result(version=v1, question=leaf_a, actor=instructor)
+    services.create_result(version=v2, question=leaf_a, actor=instructor)
+    GradingResult.objects.filter(pk=result.pk).update(
+        status=GradingResult.Status.DRAFT, graded_at=None
+    )
+    GradingClaim.objects.create(
+        user=instructor,
+        version=v1,
+        question=leaf_a,
+        expires_at=timezone.now() + services.GRADING_CLAIM_TTL,
+    )
+
+    services.update_result(result=result, actor=instructor, expected_revision=1)
+
+    assert not GradingClaim.objects.filter(question=leaf_a).exists()
+
+
+def test_grading_claim_returns_no_content_once_question_is_complete(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    leaf_a: Question,
+    instructor: User,
+    members: None,
+    published: None,
+) -> None:
+    client.force_login(instructor)
+    _s1, v1 = _submission(assignment, course, instructor, name="Anna")
+    _s2, v2 = _submission(assignment, course, instructor, name="Bob")
+    result = services.create_result(version=v1, question=leaf_a, actor=instructor)
+    services.create_result(version=v2, question=leaf_a, actor=instructor)
+
+    resp = client.post(
+        _claim(course, assignment),
+        {"submission_version_id": v1.pk, "question_id": leaf_a.pk},
+        content_type="application/json",
+    )
+    assert resp.status_code == 204
+    assert GradingClaim.objects.count() == 0
+
+    GradingResult.objects.filter(pk=result.pk).update(
+        status=GradingResult.Status.DRAFT, graded_at=None
+    )
+    resp = client.post(
+        _claim(course, assignment),
+        {"submission_version_id": v1.pk, "question_id": leaf_a.pk},
+        content_type="application/json",
+    )
+    assert resp.status_code == 200
+    assert GradingClaim.objects.count() == 1
 
 
 def test_grading_claim_rejects_ineligible_and_foreign_members(

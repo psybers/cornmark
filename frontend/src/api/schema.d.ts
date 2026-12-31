@@ -1268,7 +1268,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description POST create/renew a five-minute soft grading-work claim. */
+        /** @description POST create/renew a soft claim while applicable ungraded work remains. */
         post: operations["courses_assignments_grading_claims_create"];
         delete?: never;
         options?: never;
@@ -1438,7 +1438,8 @@ export interface paths {
          *     anonymous-grading display boundaries; ``sort`` chooses one of four
          *     visible-label orderings: ascending or descending by either the first-last
          *     or last-first name representation. The response aggregates staff display names
-         *     with unexpired soft claims by question. Members read; advisory only.
+         *     with unexpired soft claims by question while applicable ungraded answers
+         *     remain. Members read; advisory only.
          */
         get: operations["courses_assignments_grading_matrix_retrieve"];
         put?: never;
@@ -17201,6 +17202,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["GradingClaim"];
                 };
+            };
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {

@@ -262,6 +262,46 @@ def compute_score(
 GRADING_CLAIM_TTL = timedelta(minutes=5)
 
 
+def _question_has_ungraded_work(*, assignment: Assignment, question: Question) -> bool:
+    """Whether any gradable active version still lacks a graded result for ``question``."""
+    submissions = list(
+        Submission.objects.filter(assignment=assignment).prefetch_related(
+            _submission_versions_prefetch()
+        )
+    )
+    pairs = _gradable_versions(submissions)
+    if not pairs:
+        return False
+    version_ids = [version.pk for _submission, version in pairs]
+    graded_version_ids = set(
+        GradingResult.objects.filter(
+            version_id__in=version_ids,
+            question=question,
+            status=GradingResult.Status.GRADED,
+        ).values_list("version_id", flat=True)
+    )
+    for _submission, version in pairs:
+        applicable = _exam_version_applicable_ids(version)
+        if applicable is not None and question.pk not in applicable:
+            continue
+        if version.pk not in graded_version_ids:
+            return True
+    return False
+
+
+def _release_claims_if_question_complete(*, assignment: Assignment, question: Question) -> None:
+    """Discard advisory claims once no applicable answer for ``question`` remains ungraded."""
+    claims = GradingClaim.objects.filter(
+        version__submission__assignment=assignment,
+        question=question,
+    )
+    if not claims.exists():
+        return
+    if _question_has_ungraded_work(assignment=assignment, question=question):
+        return
+    claims.delete()
+
+
 # --- transactional result saves (P06-02) ------------------------------------
 
 
@@ -430,6 +470,8 @@ def _save_result(
             before=before,
             after=_result_snapshot(result),
         )
+        if create or before is None or before["status"] != GradingResult.Status.GRADED:
+            _release_claims_if_question_complete(assignment=assignment, question=question)
 
         # Every persisted score change bumps the assignment's results
         # revision — Phase 9 review acknowledgment binds to it (P06-04).
@@ -1103,7 +1145,8 @@ def grading_matrix(
     row's ``cells`` maps scored-leaf question ids to ``graded`` /
     ``draft`` / ``ungraded`` for the active acknowledged attempt. Top-level
     ``active_claimant_names`` maps those ids to the display names of staff
-    holding unexpired soft claims on currently gradable versions.
+    holding unexpired soft claims on currently gradable versions, omitting
+    questions whose applicable answers are all graded.
     ``state`` filters submission-level conditions (missing, excluded,
     import-failed, pending replacement); ``result_status`` keeps rows
     whose eligible cells include the given state — advisory navigation
@@ -1227,13 +1270,25 @@ def grading_matrix(
 
     # Question-column ownership is assignment-wide staff coordination
     # metadata, independent of matrix pagination/filtering. Restrict it to
-    # currently gradable versions, matching the population next-ungraded uses.
+    # currently gradable versions and questions with unfinished applicable
+    # answers, matching the population next-ungraded uses.
     gradable_version_ids = [g.pk for g, _r, _v in info.values() if g is not None]
+    unfinished_question_ids: set[int] = set()
+    for gradable_version, _reason, _display in info.values():
+        if gradable_version is None:
+            continue
+        applicable = _exam_version_applicable_ids(gradable_version)
+        version_status = status_map.get(gradable_version.pk, {})
+        for qid in leaf_ids:
+            if applicable is not None and qid not in applicable:
+                continue
+            if version_status.get(qid) != GradingResult.Status.GRADED:
+                unfinished_question_ids.add(qid)
     claimants: dict[int, dict[int, str]] = {}
-    if gradable_version_ids and leaf_ids:
+    if gradable_version_ids and unfinished_question_ids:
         active_claims = GradingClaim.objects.filter(
             version_id__in=gradable_version_ids,
-            question_id__in=leaf_ids,
+            question_id__in=unfinished_question_ids,
             expires_at__gt=timezone.now(),
         ).values_list(
             "question_id", "user_id", "user__first_name", "user__last_name", "user__email"
@@ -1270,13 +1325,15 @@ def grading_matrix(
 
 def acquire_grading_claim(
     *, version: SubmissionVersion, question: Question, actor: User
-) -> GradingClaim:
-    """Create or renew the actor's short-lived soft claim on one grading cell.
+) -> GradingClaim | None:
+    """Create or renew the actor's soft claim, or return none when the question is complete.
 
     Claims never lock grading writes; they only coordinate advisory
     next-ungraded assignment. The same eligibility and exam-version
     applicability rules as result saves apply so unusable rows cannot
-    affect work distribution.
+    affect work distribution. Once every applicable gradable answer for
+    the question is graded, claims for that question are discarded rather
+    than renewed.
     """
     submission = version.submission
     if submission.assignment_id != question.assignment_id:
@@ -1293,6 +1350,13 @@ def acquire_grading_claim(
         raise exceptions.ValidationError(
             {"question_id": "This question is not on the student's exam version."}
         )
+    assignment = submission.assignment
+    if not _question_has_ungraded_work(assignment=assignment, question=question):
+        GradingClaim.objects.filter(
+            version__submission__assignment=assignment,
+            question=question,
+        ).delete()
+        return None
     claim, _created = GradingClaim.objects.update_or_create(
         user=actor,
         version=version,
