@@ -393,12 +393,8 @@ export function GradingMatrixPage() {
   const progressByQuestion = new Map(
     progress?.per_question.map((q) => [q.question_id, q]) ?? [],
   );
-  const activeClaims = matrix.questions.flatMap((q) =>
-    (matrix.active_claimant_names[String(q.id)] ?? []).map((name, index) => ({
-      key: `${q.id}-${index}`,
-      questionTitle: q.title,
-      name,
-    })),
+  const hasActiveClaims = matrix.questions.some(
+    (q) => (matrix.active_claimant_names[String(q.id)] ?? []).length > 0,
   );
 
   return (
@@ -415,9 +411,9 @@ export function GradingMatrixPage() {
         </p>
         <p className="mt-1 text-xs text-slate-600">
           Next-ungraded skips questions with another grader’s active soft
-          claim. Active claims appear above the matrix while applicable
-          ungraded answers remain; claims are advisory and never lock direct
-          grading.
+          claim. Active claims appear above their question columns while
+          applicable ungraded answers remain; claims are advisory and never
+          lock direct grading.
         </p>
       </div>
 
@@ -543,28 +539,6 @@ export function GradingMatrixPage() {
         {notice.text}
       </p>
 
-      {activeClaims.length > 0 ? (
-        <section
-          aria-labelledby="matrix-active-claims-heading"
-          className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-amber-950"
-        >
-          <h2 id="matrix-active-claims-heading" className="text-sm font-semibold">
-            Active grading claims
-          </h2>
-          <ul className="mt-1 flex flex-wrap gap-1 text-xs font-medium">
-            {activeClaims.map((claim) => (
-              <li
-                key={claim.key}
-                className="min-w-0 max-w-full break-words rounded border border-amber-300 bg-amber-100 px-1.5 py-0.5 leading-4"
-              >
-                <span className="font-semibold">{claim.questionTitle}:</span>{" "}
-                {claim.name} currently grading
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-
       {matrix.results.length === 0 ? (
         <EmptyState
           title="No submissions match"
@@ -577,6 +551,34 @@ export function GradingMatrixPage() {
         >
           <table className="w-full border-separate border-spacing-0 text-left text-sm tabular-nums">
             <thead className="bg-slate-50">
+              {hasActiveClaims ? (
+                <tr>
+                  <th scope="row" className="w-48 min-w-48 max-w-48 px-3 py-2">
+                    <span className="sr-only">Active grading claims</span>
+                  </th>
+                  <td className="px-3 py-2" />
+                  {matrix.questions.map((q) => {
+                    const claimantNames = matrix.active_claimant_names[String(q.id)] ?? [];
+                    return (
+                      <td key={q.id} className="min-w-40 px-3 py-2 align-top">
+                        {claimantNames.length > 0 ? (
+                          <span className="flex max-w-44 flex-wrap gap-1">
+                            {claimantNames.map((name, index) => (
+                              <span
+                                key={`${name}-${index}`}
+                                className="min-w-0 max-w-full break-words rounded border border-amber-300 bg-amber-100 px-1.5 py-0.5 text-xs font-medium leading-4 text-amber-950"
+                              >
+                                <span className="sr-only">{q.title}: </span>
+                                {name} currently grading
+                              </span>
+                            ))}
+                          </span>
+                        ) : null}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ) : null}
               <tr>
                 <th
                   scope="col"
