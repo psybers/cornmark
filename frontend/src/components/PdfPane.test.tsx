@@ -199,6 +199,44 @@ describe("PdfPane", () => {
     expect(onZoomChange.mock.calls[0][0]).toBeGreaterThan(1);
   });
 
+  it("frames the question with the 0 key when the viewer is focused", async () => {
+    const onZoomQuestion = vi.fn();
+    render(
+      <PdfPane
+        url="/file.pdf"
+        page={1}
+        onPageChange={() => {}}
+        zoom={1}
+        onZoomChange={() => {}}
+        rotation={0}
+        onRotate={() => {}}
+        pan={{ x: 0, y: 0 }}
+        onPanChange={() => {}}
+        onZoomQuestion={onZoomQuestion}
+      />,
+    );
+    await screen.findByTestId("pdf-document");
+    const viewer = screen.getByRole("group", { name: "PDF page viewer" });
+    viewer.focus();
+    fireEvent.keyDown(viewer, { key: "0" });
+    expect(onZoomQuestion).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves 0 unhandled when no question frame action is available", async () => {
+    renderPane();
+    await screen.findByTestId("pdf-document");
+    const viewer = screen.getByRole("group", { name: "PDF page viewer" });
+    const spy = vi.fn();
+    window.addEventListener("keydown", spy);
+    try {
+      viewer.focus();
+      fireEvent.keyDown(viewer, { key: "0" });
+      expect(spy).toHaveBeenCalled();
+    } finally {
+      window.removeEventListener("keydown", spy);
+    }
+  });
+
   it("accumulates zoom steps while the prior hidden-buffer render is still pending", async () => {
     pdfMock.deferRender = true;
     pdfMock.pendingRenders = [];

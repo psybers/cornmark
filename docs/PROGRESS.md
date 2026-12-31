@@ -2,6 +2,15 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## PDF viewer question-zoom shortcut (branch `devin/pdf-zoom-question-key`, 2026-12-31)
+
+- **Task** — user-requested small grading-workflow shortcut: with the PDF viewer focused, pressing `0` performs the same zoom-to-question framing as the visible **Zoom question** control.
+- **Frontend/accessibility** — `PdfPane` now accepts an optional question-framing callback and handles `0` only while its viewport has focus, preventing the key from reaching workspace-level shortcut handlers. Grading and learner exam PDF panes both wire the shortcut to their existing region-framing path; when no marked region exists the key remains unhandled, matching the disabled visible button. The visible keyboard hint/help and screen-reader instructions document the shortcut when available, the buttons expose `aria-keyshortcuts="0"`, and instructor/TA grading help mentions the viewer-focused key. Because the character key is focus-scoped to the viewer component, it follows the existing WCAG 2.1.4 focus-scoping compliance path rather than the global character-shortcut preference.
+- **Tests** — `PdfPane` coverage verifies that `0` invokes the callback when available and remains unhandled when no question-frame action exists. Grading integration coverage proves the key reframes a saved view onto the marked question region; learner exam integration coverage proves the same wiring returns the viewer to the selected question's region page.
+- **Verification** — focused `cd frontend && pnpm vitest run src/components/PdfPane.test.tsx src/pages/GradingPage.test.tsx src/pages/LearnerExamPage.test.tsx`: **3 files / 100 tests passed**. `pnpm typecheck`: clean. Full `pnpm lint`: clean. Full `CI=1 pnpm test -- --reporter=dot`: **144 files / 1,618 tests passed**. `pnpm build`: passed with only the pre-existing large-chunk warning. `git diff --check`: clean.
+- **Not run / limitations** — backend checks and API drift were not run because this is a frontend-only keyboard interaction/help change with no API contract or backend behavior change. Live seeded-browser workflows were not run; the existing jsdom integration coverage exercises the same React keyboard path.
+- **Next task** — commit and push this small frontend change directly.
+
 ## PDF viewer repeated zoom-in (branch `devin/pdf-zoom-in`, 2026-12-31)
 
 - **Task** — user-reported grading-workflow bug: zooming out repeatedly worked, but after reversing direction only the first zoom-in step had any effect and subsequent zoom-in steps appeared to do nothing.

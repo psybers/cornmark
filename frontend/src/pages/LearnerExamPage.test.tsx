@@ -275,6 +275,31 @@ describe("LearnerExamPage", () => {
     expect(await screen.findByText("Adjustment: -1.00 pt")).toBeInTheDocument();
   });
 
+  it("frames the current question when 0 is pressed in the PDF viewer", async () => {
+    stubFetch();
+    renderPage();
+    await screen.findByRole("heading", { name: "Midterm" });
+    await waitFor(() =>
+      expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-page", "1"),
+    );
+
+    await userEvent.click(screen.getByLabelText("Next page"));
+    await waitFor(() =>
+      expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-page", "2"),
+    );
+
+    const viewer = screen.getByRole("group", { name: "PDF page viewer" });
+    viewer.focus();
+    await userEvent.keyboard("0");
+    await waitFor(() =>
+      expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-page", "1"),
+    );
+    expect(screen.getByRole("button", { name: "Zoom question" })).toHaveAttribute(
+      "aria-keyshortcuts",
+      "0",
+    );
+  });
+
   it("navigates from the all-question overview and focuses the detailed panel", async () => {
     const detail = {
       ...EXAM_DETAIL,

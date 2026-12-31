@@ -65,6 +65,8 @@ export interface PdfPaneProps {
    * variant — while the pane keeps showing its inline error state.
    */
   onLoadError?: () => void;
+  /** Frames the current question region when the viewer receives the 0 key. */
+  onZoomQuestion?: () => void;
   /** Extra controls between the zoom controls and Rotate. */
   toolbarActions?: ReactNode;
   /** Extra controls pinned to the right end of the toolbar. */
@@ -122,6 +124,7 @@ export function PdfPane({
   rotateDisabled = false,
   regionRects,
   onLoadError,
+  onZoomQuestion,
   toolbarActions,
   toolbarEnd,
   innerViewportRef,
@@ -817,8 +820,9 @@ export function PdfPane({
 
   // Keyboard operation (WCAG 2.1.1): the viewport is focusable and pans
   // with arrows — small steps plain, large steps with Shift — plus
-  // PageUp/PageDown; Home resets the pan offset to the page origin and
-  // +/- zoom. Handled keys stop propagating so workspace shortcuts
+  // PageUp/PageDown; Home resets the pan offset to the page origin,
+  // +/- zoom, and 0 frames the question when that action is available.
+  // Handled keys stop propagating so workspace shortcuts
   // (e.g. grading's ArrowRight = next submission) do not fire while the
   // learner or staff member is panning inside the viewer.
   const PAN_STEP = 40;
@@ -866,6 +870,12 @@ export function PdfPane({
         e.preventDefault();
         e.stopPropagation();
         zoomStep(-ZOOM_STEP);
+        return;
+      case "0":
+        if (!onZoomQuestion) return;
+        e.preventDefault();
+        e.stopPropagation();
+        onZoomQuestion();
         return;
       default:
         return;
@@ -1158,7 +1168,8 @@ export function PdfPane({
         <p className="sr-only">
           Keyboard: arrow keys pan the page, Shift plus arrow keys pan
           faster, Page Up and Page Down move vertically, Home resets the
-          view to the page origin, plus and minus zoom.
+          view to the page origin, plus and minus zoom
+          {onZoomQuestion ? ", and zero zooms to the question" : ""}.
         </p>
         {disabled ? null : (
           <div className="absolute bottom-2 right-2 flex max-w-[calc(100%-7rem)] flex-col items-end gap-1.5">
@@ -1173,12 +1184,16 @@ export function PdfPane({
                   <li>Page Up and Page Down move vertically.</li>
                   <li>Home resets the view to the page origin.</li>
                   <li>Plus and minus zoom in and out.</li>
+                  {onZoomQuestion ? (
+                    <li>Zero zooms to the current question.</li>
+                  ) : null}
                 </ul>
               </div>
             ) : null}
             <div className="flex items-center gap-1.5">
               <p className="pointer-events-none rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 shadow-sm">
                 Focus viewer, then arrows pan · +/− zoom
+                {onZoomQuestion ? " · 0 question" : ""}
               </p>
               <Button
                 variant="secondary"
