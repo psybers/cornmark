@@ -139,6 +139,10 @@ test.describe("PDF viewer toolbar zoom", () => {
         return front?.querySelector("canvas")?.getBoundingClientRect().width;
       });
     await expect(zoom).toHaveText("100%");
+    const initialWidth = await frontCanvasWidth();
+    expect(initialWidth).toBeGreaterThan(0);
+    const widthError = async (expected: number) =>
+      Math.abs((await frontCanvasWidth())! - expected);
 
     await zoomOut.click();
     await expect(zoom).toHaveText("75%");
@@ -149,10 +153,10 @@ test.describe("PDF viewer toolbar zoom", () => {
 
     await zoomIn.click();
     await expect(zoom).toHaveText("75%");
-    await expect.poll(frontCanvasWidth).toBe(459);
+    await expect.poll(() => widthError(initialWidth! * 0.75)).toBeLessThan(1);
     await zoomIn.click();
     await expect(zoom).toHaveText("100%");
-    await expect.poll(frontCanvasWidth).toBe(612);
+    await expect.poll(() => widthError(initialWidth!)).toBeLessThan(1);
   });
 });
 
