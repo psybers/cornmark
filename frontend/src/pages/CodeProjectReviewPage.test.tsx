@@ -224,7 +224,9 @@ describe("CodeProjectReviewPage", () => {
     const link = screen.getByRole("link", { name: "Ada Learner" });
     expect(link).toHaveAttribute("href", "/courses/1/code-projects/2/submissions/7");
     expect(screen.getByRole("heading", { name: "Test re-evaluation" })).toBeInTheDocument();
-    expect(document.title).toBe("CornMark — Project review & export");
+    await waitFor(() =>
+      expect(document.title).toBe("CornMark — Project review & export"),
+    );
   });
 
   it("shows item denominators and withholds partial item distributions", async () => {

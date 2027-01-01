@@ -356,7 +356,9 @@ describe("ReviewPage", () => {
     expect(
       await screen.findByRole("heading", { name: "Review & export" }),
     ).toBeInTheDocument();
-    expect(document.title).toBe("CornMark — Exam review & export");
+    await waitFor(() =>
+      expect(document.title).toBe("CornMark — Exam review & export"),
+    );
 
     // Evidence comes before consequential release/approval/export controls.
     const studentTotalsHeading = await screen.findByRole("heading", {
@@ -1222,7 +1224,9 @@ describe("ReviewPage", () => {
     expect(
       screen.getByRole("link", { name: /Help: review, release, and export/ }),
     ).toBeInTheDocument();
-    expect(document.title).toBe("CornMark — Assignment review & export");
+    await waitFor(() =>
+      expect(document.title).toBe("CornMark — Assignment review & export"),
+    );
   });
 
   it("uses PDF-specific release visibility copy in the confirmation", async () => {

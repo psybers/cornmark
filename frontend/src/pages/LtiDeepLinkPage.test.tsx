@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -182,10 +182,13 @@ describe("LtiDeepLinkPage", () => {
 });
 
 describe("LtiDeepLinkPage document title (ADA-03)", () => {
-  it("sets a generic deep-link title while mode is loading", () => {
+  it("sets a generic deep-link title while mode is loading", async () => {
     stubCourses([]);
     renderPage();
     expect(document.title).toBe("CornMark — LTI deep link");
+    expect(
+      await screen.findByText(/don't instruct any CornMark courses/),
+    ).toBeInTheDocument();
   });
 
   it("sets a course-mode title once courses load", async () => {
@@ -194,7 +197,9 @@ describe("LtiDeepLinkPage document title (ADA-03)", () => {
     expect(
       await screen.findByText(/don't instruct any CornMark courses/),
     ).toBeInTheDocument();
-    expect(document.title).toBe("CornMark — Link a CornMark course");
+    await waitFor(() =>
+      expect(document.title).toBe("CornMark — Link a CornMark course"),
+    );
   });
 
   it("sets an assignment-mode title once assignments load", async () => {
@@ -213,7 +218,9 @@ describe("LtiDeepLinkPage document title (ADA-03)", () => {
     });
     renderPage();
     await screen.findByRole("button", { name: /Draft Quiz/ });
-    expect(document.title).toBe("CornMark — Link coursework");
+    await waitFor(() =>
+      expect(document.title).toBe("CornMark — Link coursework"),
+    );
   });
 
   it("keeps the generic title when state is missing", () => {

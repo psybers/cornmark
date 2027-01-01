@@ -270,7 +270,7 @@ describe("ScanBatchesPage batch deep links", () => {
 
     const heading = await screen.findByRole("heading", { name: /Batch 1 — scan-week3.pdf/ });
     expect(heading).toBeInTheDocument();
-    expect(heading).toHaveFocus();
+    await waitFor(() => expect(heading).toHaveFocus());
   });
 
   it("retries a failed detail load when the same deep-linked batch is clicked", async () => {
