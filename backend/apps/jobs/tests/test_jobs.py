@@ -421,6 +421,95 @@ def test_claim_heartbeat_renews_lease_during_long_handler(
     assert job.status == Job.Status.SUCCEEDED
 
 
+def test_item_parallelism_registration_is_bounded() -> None:
+    """Parallel execution is explicit per kind and clamped to the hard cap."""
+    registry.register_job_kind("test.serial", _ok_handler)
+    registry.register_job_kind("test.wide", _ok_handler, item_parallelism=999)
+    try:
+        assert registry.get_item_parallelism("test.serial") == 1
+        assert registry.get_item_parallelism("test.wide") == registry.MAX_ITEM_PARALLELISM
+        assert registry.get_item_parallelism("missing.kind") == 1
+    finally:
+        registry.unregister_job_kind("test.serial")
+        registry.unregister_job_kind("test.wide")
+
+
+@pytest.mark.django_db(transaction=True)
+def test_parallel_kind_processes_independent_items_concurrently(
+    course: Course, instructor: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A kind opted into parallelism overlaps independent item handlers.
+
+    The barrier can only release when both items are in flight at once;
+    under the default sequential runner it would time out instead.
+    """
+    monkeypatch.setattr("apps.jobs.tasks.run_job.delay", lambda job_id: None)
+    barrier = threading.Barrier(2)
+    calls: list[str] = []
+
+    def _parallel(item: JobItem, _job: Job) -> None:
+        calls.append(item.key)
+        barrier.wait(timeout=10)
+
+    registry.register_job_kind("test.parallel", _parallel, item_parallelism=2)
+    try:
+        job, _ = services.create_job(course=course, kind="test.parallel", actor=instructor)
+        JobItem.objects.filter(job=job, key="main").delete()
+        for i in range(2):
+            JobItem.objects.create(job=job, key=f"u{i}", position=i)
+        assert _run_job_body(job.pk) is True
+    finally:
+        registry.unregister_job_kind("test.parallel")
+    job.refresh_from_db()
+    assert job.status == Job.Status.SUCCEEDED
+    assert job.completed_items == 2
+    assert sorted(calls) == ["u0", "u1"]
+    assert JobItem.objects.filter(job=job, status=JobItem.Status.SUCCEEDED).count() == 2
+
+
+@pytest.mark.django_db(transaction=True)
+def test_parallel_kind_stops_scheduling_after_cancellation(
+    course: Course, instructor: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Cancellation is still cooperative between units in parallel mode.
+
+    Items already claimed/in flight may finish, exactly as a sequential
+    in-flight item may, but no additional pending units are started after
+    the delivery observes the cancellation.
+    """
+    monkeypatch.setattr("apps.jobs.tasks.run_job.delay", lambda job_id: None)
+    barrier = threading.Barrier(2)
+    calls: list[str] = []
+
+    def _cancel_inside_first_batch(item: JobItem, _job: Job) -> None:
+        calls.append(item.key)
+        if item.key == "u0":
+            Job.objects.filter(pk=job.pk).update(status=Job.Status.CANCELLED)
+        barrier.wait(timeout=10)
+
+    registry.register_job_kind(
+        "test.parallel-cancel", _cancel_inside_first_batch, item_parallelism=2
+    )
+    try:
+        job, _ = services.create_job(course=course, kind="test.parallel-cancel", actor=instructor)
+        JobItem.objects.filter(job=job, key="main").delete()
+        for i in range(4):
+            JobItem.objects.create(job=job, key=f"u{i}", position=i)
+        assert _run_job_body(job.pk) is True
+    finally:
+        registry.unregister_job_kind("test.parallel-cancel")
+    job.refresh_from_db()
+    assert job.status == Job.Status.CANCELLED
+    assert sorted(calls) == ["u0", "u1"]
+    statuses = dict(JobItem.objects.filter(job=job).values_list("key", "status"))
+    assert statuses == {
+        "u0": JobItem.Status.SUCCEEDED,
+        "u1": JobItem.Status.SUCCEEDED,
+        "u2": JobItem.Status.SKIPPED,
+        "u3": JobItem.Status.SKIPPED,
+    }
+
+
 @pytest.mark.django_db
 def test_run_job_aborts_when_requester_revoked(course: Course, instructor: User) -> None:
     """Removing/demoting the requester mid-job stops further units."""

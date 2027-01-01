@@ -91,8 +91,11 @@ class Job(models.Model):
 class JobItem(models.Model):
     """One bounded, idempotent unit of a job's work.
 
-    Workers process items in ``position`` order, checking job
-    cancellation between units. ``key`` deduplicates units within a job.
+    Workers consider items in ``position`` order and check job
+    cancellation between units. Most kinds execute serially; kinds that
+    explicitly opt in to item parallelism may overlap independent units,
+    so completion order is not a general contract. ``key`` deduplicates
+    units within a job.
     """
 
     class Status(models.TextChoices):

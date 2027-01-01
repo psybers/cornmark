@@ -28,3 +28,9 @@ def test_job_trigger_workers_are_process_isolated_from_late_acked_workers() -> N
     ordinary = _queues("worker") | _queues("extract-worker")
     job_only = _queues("job-worker") | _queues("heavy-worker") | _queues("runner-worker")
     assert ordinary.isdisjoint(job_only)
+
+
+def test_grouping_parallelism_setting_is_passed_to_backend_services() -> None:
+    """The operator tuning knob must reach the heavy worker container."""
+    env = cast(dict[str, Any], _compose()["x-backend-env"])
+    assert "CORNMARK_GROUPING_ITEM_PARALLELISM" in env
