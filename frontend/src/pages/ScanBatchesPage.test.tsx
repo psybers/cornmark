@@ -270,7 +270,7 @@ describe("ScanBatchesPage batch deep links", () => {
 
     const heading = await screen.findByRole("heading", { name: /Batch 1 — scan-week3.pdf/ });
     expect(heading).toBeInTheDocument();
-    await waitFor(() => expect(heading).toHaveFocus());
+    expect(heading).toHaveFocus();
   });
 
   it("retries a failed detail load when the same deep-linked batch is clicked", async () => {
@@ -388,8 +388,12 @@ describe("ScanBatchesPage batch deep links", () => {
     // Let the two-second processing poll fire while the first batch-2
     // request is still unresolved. The poll must refresh requested batch 2,
     // not stale detail batch 1.
-    await new Promise((resolve) => setTimeout(resolve, 2100));
-    resolveFirstBatchTwo(jsonResponse(detailFor(otherBatch)));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 2100));
+    });
+    await act(async () => {
+      resolveFirstBatchTwo(jsonResponse(detailFor(otherBatch)));
+    });
 
     expect(await screen.findByRole("heading", { name: /Batch 2 — scan-b.pdf/ })).toBeInTheDocument();
     expect(batchTwoRequests).toBeGreaterThanOrEqual(2);

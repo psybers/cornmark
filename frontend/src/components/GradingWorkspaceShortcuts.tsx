@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useLayoutEffect } from "react";
 
 import { isModifiedKeyEvent, isShortcutOwnedByTarget } from "../lib/keyboard";
 import { useCharacterShortcutsEnabled } from "../lib/shortcutPreferences";
@@ -47,7 +47,7 @@ export function useGradingWorkspaceShortcuts({
   // shortcuts in Settings, z/,/./? go inert. Modifier save shortcuts and
   // arrow-key navigation are outside 2.1.4 scope and keep working.
   const characterShortcutsEnabled = useCharacterShortcutsEnabled();
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!enabled) return;
     const onKey = (e: KeyboardEvent) => {
       const command = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey;

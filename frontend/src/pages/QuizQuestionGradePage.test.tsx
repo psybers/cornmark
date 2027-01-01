@@ -455,7 +455,6 @@ describe("QuizQuestionGradePage", () => {
 
     fireEvent.keyDown(window, { key: "." });
     expect(await screen.findByRole("heading", { name: "Explain diffusion" })).toBeInTheDocument();
-    await flushEffects();
     fireEvent.keyDown(window, { key: "," });
     expect(await screen.findByRole("heading", { name: "Define osmosis" })).toBeInTheDocument();
   });

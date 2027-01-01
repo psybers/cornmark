@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { pdfjs } from "react-pdf";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
@@ -576,7 +576,7 @@ function BatchDetail({
   const [versionPick, setVersionPick] = useState<number | null>(null);
   const [versionBusy, setVersionBusy] = useState(false);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const target = headingRef.current;
     if (!target) return;
     if (typeof target.scrollIntoView === "function") target.scrollIntoView();
