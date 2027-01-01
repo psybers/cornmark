@@ -9,8 +9,10 @@ import {
   type CourseInvite,
 } from "../api/client";
 import { CopyIconButton } from "./CopyIconButton";
+import { HelpLink } from "./HelpLink";
 import { InlineError, LoadingState } from "./states";
 import { Button } from "./Button";
+import { STAFF_HELP } from "../lib/helpTargets";
 
 function describeError(err: unknown): string {
   if (err instanceof ApiError) {
@@ -135,9 +137,12 @@ export function CourseInvitePanel({
       aria-labelledby="course-invite-heading"
       className="rounded-lg border border-slate-200 bg-white p-6"
     >
-      <h2 id="course-invite-heading" className="text-lg font-semibold">
-        Student join invite
-      </h2>
+      <div className="flex items-center gap-2">
+        <h2 id="course-invite-heading" className="text-lg font-semibold">
+          Student join invite
+        </h2>
+        <HelpLink {...STAFF_HELP.studentJoinInvite} />
+      </div>
       <p className="mt-1 text-sm text-slate-600">
         Share this course&apos;s join link with students. Anyone with the code
         can request to join; each request still needs your approval unless

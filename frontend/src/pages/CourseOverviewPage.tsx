@@ -30,6 +30,7 @@ import {
 } from "../api/client";
 import { CopyIconButton } from "../components/CopyIconButton";
 import { CoursePackageExportDialog, CoursePackageImportDialog } from "../components/CoursePackageDialogs";
+import { HelpLink } from "../components/HelpLink";
 import { PageHeader, PageState } from "../components/PageHeader";
 import { PhaseStepper } from "../components/PhaseStepper";
 import { StatusBadge, type StatusTone } from "../components/StatusBadge";
@@ -37,6 +38,7 @@ import { StatusText } from "../components/StatusText";
 import { SyncPromptsPanel } from "../components/SyncPromptsPanel";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "../components/states";
 import { deriveDisplayState, displayStateLabel } from "../lib/displayState";
+import { STAFF_HELP } from "../lib/helpTargets";
 import { formatLocalDateTime } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
 import { Button } from "../components/Button";
@@ -820,9 +822,12 @@ export function CourseOverviewPage() {
 
       {invite?.token ? (
         <section aria-labelledby="course-invite-heading" className="space-y-3">
-          <h2 id="course-invite-heading" className="text-lg font-semibold">
-            Student join invite
-          </h2>
+          <div className="flex items-center gap-2">
+            <h2 id="course-invite-heading" className="text-lg font-semibold">
+              Student join invite
+            </h2>
+            <HelpLink {...STAFF_HELP.studentJoinInvite} />
+          </div>
           <div className="rounded-lg border border-slate-200 bg-white p-4">
             <p className="text-sm font-medium text-slate-700">Current join code</p>
             <div className="mt-2 flex items-start gap-2 rounded bg-slate-50 px-3 py-2">

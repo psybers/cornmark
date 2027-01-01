@@ -2,6 +2,15 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## Student join invite contextual help (branch `devin/contextual-help-invites`, 2027-01-01)
+
+- **Task** — user-requested contextual help links for the **Student join invite** section on both the course roster page and the course overview page.
+- **Frontend/accessibility** — both invite headings now include the shared circular contextual-help control. It links to `/help/courses-and-roles#joining-a-course-students`, whose article section explains invite codes, manual approval, roster matching, and auto-approval. The link uses the existing native-router `HelpLink` primitive with the explicit accessible name “Help: student join invites in Courses, roles, and joining”; no pointer-only affordance, focus behavior, or keyboard interaction changed.
+- **Tests** — roster, course-overview, invite-panel, and contextual-help-target coverage now verifies that both user-facing sections expose the same deep link and that the target hash resolves in the bundled instructor/TA help variants. The standalone invite-panel test now renders inside a memory router because the panel includes a router link.
+- **Verification** — focused frontend `cd frontend && pnpm exec vitest run src/components/CourseInvitePanel.test.tsx src/pages/RosterPage.test.tsx src/pages/CoursesPage.test.tsx src/lib/helpTargets.test.ts --reporter=dot`: **4 files / 66 tests passed**. `cd frontend && pnpm typecheck && pnpm lint`: TypeScript and ESLint clean. Full frontend `cd frontend && pnpm exec vitest run --reporter=dot`: **144 files / 1,627 tests passed**. `cd frontend && pnpm build`: passed with only the pre-existing large-chunk warning. An earlier full-suite run exposed the missing router wrapper in the standalone panel test; after that test-harness correction the focused and full suites passed.
+- **Not run / limitations** — backend checks and API drift were not run because this is a frontend-only presentation/test change with no backend, serializer, URL, or contract artifact change. Live browser/axe workflows and screenshot regeneration were not run; the change reuses the existing accessible `HelpLink` primitive and adds no new interaction model, while the committed screenshots predate this small header-control addition.
+- **Next task** — commit and push this small frontend change directly.
+
 ## Help and landing screenshot refresh (branch `rd/help-screenshot-refresh`, 2027-01-01)
 
 - **Task** — user-requested regeneration of every bundled help/landing screenshot after accumulated UI/workflow changes, including the grading-completion available/current state. No product code, article text, manifest entries, API surface, or interaction behavior changed.

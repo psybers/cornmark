@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { CourseInvitePanel } from "./CourseInvitePanel";
@@ -36,12 +37,21 @@ describe("CourseInvitePanel", () => {
       }),
     );
 
-    render(<CourseInvitePanel courseId="c1" hasLms />);
+    render(
+      <MemoryRouter>
+        <CourseInvitePanel courseId="c1" hasLms />
+      </MemoryRouter>,
+    );
 
     expect(
       await screen.findByText(/either the claimed email or the claimed student ID/),
     ).toBeInTheDocument();
     expect(screen.getByText(/Zero, multiple, or conflicting matches/)).toBeInTheDocument();
     expect(screen.queryByText(/matches the claimed email via login ID/)).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("link", {
+        name: "Help: student join invites in Courses, roles, and joining",
+      }),
+    ).toHaveAttribute("href", "/help/courses-and-roles#joining-a-course-students");
   });
 });

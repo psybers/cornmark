@@ -27,6 +27,11 @@ export const STAFF_HELP = {
     hash: "rubric-defaults",
     topic: "rubric defaults",
   },
+  studentJoinInvite: {
+    slug: "courses-and-roles",
+    hash: "joining-a-course-students",
+    topic: "student join invites",
+  },
 
   assessmentSetup: {
     slug: "welcome",

@@ -888,6 +888,11 @@ describe("RosterPage", () => {
     expect(
       screen.getByRole("button", { name: "Copy link" }),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", {
+        name: "Help: student join invites in Courses, roles, and joining",
+      }),
+    ).toHaveAttribute("href", "/help/courses-and-roles#joining-a-course-students");
   });
 
   it("shows a toast after copying the invite code or link", async () => {

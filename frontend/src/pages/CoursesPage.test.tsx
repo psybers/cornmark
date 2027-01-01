@@ -1269,6 +1269,11 @@ describe("CourseOverviewPage", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("join-code-123")).toBeInTheDocument();
     expect(
+      screen.getByRole("link", {
+        name: "Help: student join invites in Courses, roles, and joining",
+      }),
+    ).toHaveAttribute("href", "/help/courses-and-roles#joining-a-course-students");
+    expect(
       screen.getByRole("link", { name: "Manage invite on Roster →" }),
     ).toHaveAttribute("href", "/courses/c1/roster");
   });
