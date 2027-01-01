@@ -2,6 +2,14 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## Help and landing screenshot refresh (branch `rd/help-screenshot-refresh`, 2027-01-01)
+
+- **Task** — user-requested regeneration of every bundled help/landing screenshot after accumulated UI/workflow changes, including the grading-completion available/current state. No product code, article text, manifest entries, API surface, or interaction behavior changed.
+- **Implementation** — ran canonical `./regenerate-screenshots.sh` from the isolated worktree. The script verified the local database target, applied migrations, reset/reseeded canonical demo data, started the private backend/Vite capture pair, and wrote all **27/27** manifest PNGs (24 required plus 3 optional) under `frontend/src/help/images/`. Spot inspection covered course overview, quiz/PDF workflow tables, Verify Matches, Grading, and Review images; the regenerated quiz table shows the intended partial-grading sequence with Grading current and Review in the unfilled-blue available state, while fully graded assessment rows show Review as current.
+- **Verification** — capture output: `Wrote 27 screenshot(s)`. Structural validation found all 27 manifest files present, valid PNGs, and uniformly `2880x1800` with no missing or invalid files. Focused frontend `cd frontend && pnpm exec vitest run src/lib/help.test.ts src/lib/helpTargets.test.ts src/pages/HomePage.test.tsx --reporter=dot`: **3 files / 23 tests passed**. `cd frontend && pnpm build`: typecheck and production build passed, with all regenerated images emitted and only the pre-existing large-chunk warning. `git diff --check`: clean.
+- **Not run / limitations** — backend tests/static checks and API drift were not run because this is a binary screenshot-only refresh with no backend, serializer, URL, contract artifact, or dependency change. Full frontend Vitest was not rerun because no TypeScript/TSX behavior changed; the focused help/landing integrity tests and production build passed. The canonical workflow necessarily resets demo-owned data and flushes local sessions. Visual review was a targeted spot check rather than pixel-by-pixel comparison of all 27 large images.
+- **Next task** — commit and push this small screenshot-only update directly.
+
 ## Workflow grading-completion states (branch `rd/workflow-step-status`, 2026-12-31)
 
 - **Task** — user-reported workflow-state bug: Grading turned into a completed green check after the first saved grade, while Review/Review & export both opened and looked like the current blue step. The intended state is: Grading stays current until all currently gradable submitted work is finished; Review opens after the first grade but is only “available” during partial grading.
