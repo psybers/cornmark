@@ -29,6 +29,7 @@ zero, so a selected attempt whose criteria are ungraded or carried onto
 changed criteria stays ``incomplete`` and blocks its own export.
 """
 
+from collections.abc import Iterable
 from decimal import Decimal
 from typing import Any
 
@@ -160,6 +161,44 @@ def _scope_members(
         .select_related("student", "course")
         .order_by("student__name", "id")
     )
+
+
+def selection_scope_states_for_projects(*, projects: Iterable[CodeProject]) -> dict[int, list[str]]:
+    """Best-attempt selection state for every completed submission scope.
+
+    This is the lightweight batched form of ``selection_students`` for
+    callers that only need completion, not learner fanout, totals, or late
+    penalties. It uses the same eligible-attempt and ``_select_for_scope``
+    rules; the deadline is irrelevant to completion, so no extension lookup
+    is needed here.
+    """
+    project_list = list(projects)
+    states: dict[int, list[str]] = {project.pk: [] for project in project_list}
+    if not project_list:
+        return states
+
+    attempts = (
+        CodeAttempt.objects.filter(project__in=project_list, state=CodeAttempt.State.COMPLETED)
+        .prefetch_related("runs", "manual_scores")
+        .order_by("project_id", "enrollment_id", "attempt_number", "id")
+    )
+    scopes: dict[tuple[int, str, int], list[CodeAttempt]] = {}
+    for attempt in attempts:
+        if attempt.group_id is not None:
+            key = (attempt.project_id, "group", attempt.group_id)
+        else:
+            key = (attempt.project_id, "enrollment", attempt.enrollment_id)
+        scopes.setdefault(key, []).append(attempt)
+
+    projects_by_id = {project.pk: project for project in project_list}
+    for (project_id, _kind, _scope_id), scope_attempts in scopes.items():
+        project = projects_by_id[project_id]
+        version = project.active_version
+        if version is None:
+            continue
+        selection = _select_for_scope(scope_attempts, version, project=project, due_at=None)
+        states[project_id].append(str(selection["state"]))
+    return states
 
 
 def selection_students(project: CodeProject, version: ProjectVersion) -> list[dict[str, Any]]:

@@ -44877,6 +44877,10 @@
                         "type": "boolean",
                         "readOnly": true
                     },
+                    "grading_complete": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
                     "has_submissions": {
                         "type": "boolean",
                         "readOnly": true
@@ -44897,6 +44901,7 @@
                 "required": [
                     "due_at",
                     "external_assignment_id",
+                    "grading_complete",
                     "has_batches",
                     "has_code_project",
                     "has_confirmed_matches",

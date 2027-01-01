@@ -9,7 +9,7 @@ from django.utils import timezone
 from apps.accounts.models import User
 from apps.courses.models import Course, CourseMember
 from apps.lms.models import Assignment, Enrollment, LmsConnection, Student
-from apps.quizzes import services
+from apps.quizzes import review, services
 from apps.quizzes.models import Quiz, QuizAnswerGrade, QuizAttempt, QuizQuestion, QuizRegradeRequest
 
 BASE = "/api/v1/courses/{course}/quizzes"
@@ -168,6 +168,48 @@ def test_readiness_counts_export_scope_manual_work_nonattempts_and_regrades(
         # visibly provider-ineligible rather than a guaranteed LMS write.
         "provider_ineligible_exportable_totals": 1,
     }
+
+
+@pytest.mark.django_db
+def test_bulk_readiness_separates_multiple_quizzes_in_one_course(
+    course: Course,
+    quiz: Quiz,
+    instructor: User,
+) -> None:
+    """The batched workflow helper keys attempts/leaves by quiz rather than
+    leaking completion state across assignments in the same course."""
+    second_assignment = Assignment.objects.create(
+        course=course,
+        external_assignment_id="ext-quiz-readiness-second",
+        name="Second readiness quiz",
+        points_possible=Decimal("5"),
+    )
+    second_quiz = services.create_quiz(course=course, assignment=second_assignment)
+    first_question = services.create_question(
+        quiz=quiz,
+        title="First Q1",
+        points="5",
+        question_type="short_answer",
+        expected=None,
+    )
+    services.create_question(
+        quiz=second_quiz,
+        title="Second Q1",
+        points="5",
+        question_type="short_answer",
+        expected=None,
+    )
+    enrollment = _enrollment(course, instructor, name="Bulk One")
+    first_attempt = _attempt(quiz, enrollment, QuizAttempt.State.SUBMITTED)
+    _attempt(second_quiz, enrollment, QuizAttempt.State.SUBMITTED)
+    _grade(first_attempt, first_question, QuizAnswerGrade.State.GRADED)
+
+    readiness = review.review_readiness_for_quizzes(quizzes=[quiz, second_quiz])
+
+    assert readiness[quiz.pk]["fully_graded_submitted_attempts"] == 1
+    assert readiness[quiz.pk]["incomplete_submitted_attempts"] == 0
+    assert readiness[second_quiz.pk]["fully_graded_submitted_attempts"] == 0
+    assert readiness[second_quiz.pk]["incomplete_submitted_attempts"] == 1
 
 
 @pytest.mark.django_db

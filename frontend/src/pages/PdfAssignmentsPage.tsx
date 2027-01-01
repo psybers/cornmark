@@ -241,6 +241,7 @@ export function PdfAssignmentsPage() {
                             hasOutline: lmsAssignment?.has_outline === true,
                             hasSubmissions: lmsAssignment?.has_submissions === true,
                             hasGrades: lmsAssignment?.has_grades === true,
+                            gradingComplete: lmsAssignment?.grading_complete === true,
                           },
                         )}
                       />

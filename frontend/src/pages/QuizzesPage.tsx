@@ -260,6 +260,8 @@ export function QuizzesPage() {
                           assignmentById.get(q.assignment_id)?.has_submissions === true,
                         hasGrades:
                           assignmentById.get(q.assignment_id)?.has_grades === true,
+                        gradingComplete:
+                          assignmentById.get(q.assignment_id)?.grading_complete === true,
                       })}
                     />
                   </td>

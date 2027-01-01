@@ -49,6 +49,23 @@ describe("PhaseStepper", () => {
     expect(screen.getByRole("link", { name: "Submissions" })).toBeInTheDocument();
   });
 
+  it("marks an available incomplete phase without making it the current step", () => {
+    renderStepper(
+      <PhaseStepper
+        steps={[
+          { label: "Grading", to: "/grading", done: false },
+          { label: "Review", to: "/review", done: false, current: false },
+        ]}
+      />,
+    );
+
+    expect(screen.getByRole("link", { name: "Grading (current step)" })).toBeInTheDocument();
+    const review = screen.getByRole("link", { name: "Review (available)" });
+    expect(review).toHaveAttribute("href", "/review");
+    expect(review.querySelector("circle")).toHaveAttribute("fill", "none");
+    expect(review.querySelector("circle")).toHaveAttribute("stroke", "currentColor");
+  });
+
   it("shows only the first unavailable phase's hint as persistent visible text", () => {
     renderStepper(
       <PhaseStepper

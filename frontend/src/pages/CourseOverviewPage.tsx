@@ -142,6 +142,7 @@ function AssignmentWorkflow({
           hasOutline: assignment.has_outline === true,
           hasSubmissions: assignment.has_submissions === true,
           hasGrades: assignment.has_grades === true,
+          gradingComplete: assignment.grading_complete === true,
         })}
       />
     );
@@ -153,6 +154,7 @@ function AssignmentWorkflow({
           published: quiz.state === "published",
           hasSubmissions: assignment.has_submissions === true,
           hasGrades: assignment.has_grades === true,
+          gradingComplete: assignment.grading_complete === true,
         })}
       />
     );
@@ -164,6 +166,7 @@ function AssignmentWorkflow({
           published: project.state === "published",
           hasSubmissions: assignment.has_submissions === true,
           hasGrades: assignment.has_grades === true,
+          gradingComplete: assignment.grading_complete === true,
         })}
       />
     );

@@ -20,7 +20,7 @@ from django.utils import timezone
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_field
 from rest_framework import exceptions, serializers, status
-from rest_framework.generics import ListAPIView, RetrieveAPIView
+from rest_framework.generics import GenericAPIView, ListAPIView, RetrieveAPIView
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -28,7 +28,7 @@ from rest_framework.views import APIView
 from apps.accounts import services as registration_services
 from apps.accounts.models import CourseJoinRequest, StudentRegistration, User
 from apps.assignments.models import Question
-from apps.courses import grading_setup, services
+from apps.courses import grading_setup, services, workflow_progress
 from apps.courses import permissions as course_permissions
 from apps.courses.models import (
     Course,
@@ -397,6 +397,7 @@ class AssignmentSerializer(serializers.ModelSerializer[Assignment]):
     has_confirmed_matches = serializers.BooleanField(read_only=True)
     has_outline = serializers.BooleanField(read_only=True)
     has_grades = serializers.BooleanField(read_only=True)
+    grading_complete = serializers.SerializerMethodField()
     has_submissions = serializers.BooleanField(read_only=True)
     has_code_project = serializers.BooleanField(read_only=True)
     has_pdf_assignment = serializers.BooleanField(read_only=True)
@@ -419,12 +420,24 @@ class AssignmentSerializer(serializers.ModelSerializer[Assignment]):
             "has_confirmed_matches",
             "has_outline",
             "has_grades",
+            "grading_complete",
             "has_submissions",
             "has_code_project",
             "has_pdf_assignment",
             "has_quiz",
         ]
         read_only_fields: ClassVar[list[str]] = fields
+
+    def get_grading_complete(self, obj: Assignment) -> bool:
+        # List/detail views put one bulk-computed mapping in serializer
+        # context. The fallback keeps direct serializer use correct at the
+        # cost of one single-assignment calculation.
+        completion = self.context.get("grading_completion")
+        if isinstance(completion, dict):
+            attached = completion.get(obj.pk)
+            if isinstance(attached, bool):
+                return attached
+        return workflow_progress.grading_completion_for_assignments(assignments=[obj])[obj.pk]
 
 
 class ExamAttentionSerializer(serializers.Serializer[Any]):
@@ -1024,7 +1037,30 @@ def _assignment_exam_annotations() -> dict[str, Any]:
     }
 
 
-class CourseAssignmentListView(ListAPIView[Assignment]):
+def _serialized_assignments(value: Any) -> list[Assignment]:
+    if isinstance(value, Assignment):
+        return [value]
+    if isinstance(value, QuerySet):
+        return list(value)
+    if isinstance(value, list | tuple):
+        return [item for item in value if isinstance(item, Assignment)]
+    return []
+
+
+class AssignmentGradingCompletionMixin(GenericAPIView[Assignment]):
+    """Attach one bulk grading-completion calculation to assignment serializers."""
+
+    def get_serializer(self, *args: Any, **kwargs: Any) -> Any:
+        serializer = super().get_serializer(*args, **kwargs)
+        assignments = _serialized_assignments(args[0]) if args else []
+        if assignments:
+            cast(dict[str, Any], serializer.context)["grading_completion"] = (
+                workflow_progress.grading_completion_for_assignments(assignments=assignments)
+            )
+        return serializer
+
+
+class CourseAssignmentListView(AssignmentGradingCompletionMixin, ListAPIView[Assignment]):
     """List cached assignments for a course (any member)."""
 
     serializer_class = AssignmentSerializer
@@ -1039,7 +1075,7 @@ class CourseAssignmentListView(ListAPIView[Assignment]):
         )
 
 
-class CourseAssignmentDetailView(RetrieveAPIView[Assignment]):
+class CourseAssignmentDetailView(AssignmentGradingCompletionMixin, RetrieveAPIView[Assignment]):
     """Retrieve one cached assignment for a course (any member).
 
     Browser workflows are keyed by assignment id even when the concrete

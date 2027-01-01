@@ -2194,3 +2194,189 @@ def test_roster_review_denies_ta_when_restricted(
 
     enrollment.refresh_from_db()
     assert enrollment.needs_review is True
+
+
+def _assignment_completion_flag(client: Client, course: Course, assignment: Assignment) -> bool:
+    response = client.get(f"{COURSES_URL}{course.pk}/assignments/{assignment.pk}/")
+    assert response.status_code == 200
+    return bool(_json(response)["grading_complete"])
+
+
+def _assignment_completion_list_flag(
+    client: Client, course: Course, assignment: Assignment
+) -> bool:
+    response = client.get(f"{COURSES_URL}{course.pk}/assignments/")
+    assert response.status_code == 200
+    rows = _json(response)["results"]
+    return bool(next(row for row in rows if row["id"] == str(assignment.pk))["grading_complete"])
+
+
+@pytest.mark.django_db
+def test_assignment_grading_complete_waits_for_every_unified_submission(
+    csrf_client: Client, course: Course, instructor: User
+) -> None:
+    """One saved unified-pipeline result opens review but does not complete
+    the grading phase while another active submission still has ungraded work."""
+    assignment = Assignment.objects.create(
+        course=course,
+        external_assignment_id="ext-unified-complete",
+        name="Unified exam",
+        points_possible=Decimal("10.00"),
+    )
+    question = Question.objects.create(
+        assignment=assignment, title="Q1", points=Decimal("10.00"), position=0
+    )
+    conn = LmsConnection.objects.create(owner=instructor, provider="fake", base_url="fake://lms")
+    versions: list[SubmissionVersion] = []
+    for provider_id, name in (("00000001", "Alex Doe"), ("00000002", "Blake Doe")):
+        student = Student.objects.create(connection=conn, provider_user_id=provider_id, name=name)
+        enrollment = Enrollment.objects.create(course=course, student=student)
+        submission = Submission.objects.create(
+            assignment=assignment,
+            enrollment=enrollment,
+            state=Submission.State.SUBMITTED,
+        )
+        versions.append(
+            SubmissionVersion.objects.create(
+                submission=submission,
+                attempt=1,
+                provider_submission_id=f"sub-{provider_id}",
+            )
+        )
+
+    _login(csrf_client, "instructor@example.com")
+    assert _assignment_completion_flag(csrf_client, course, assignment) is False
+
+    GradingResult.objects.create(version=versions[0], question=question, score=Decimal("10.00"))
+    assert _assignment_completion_flag(csrf_client, course, assignment) is False
+    assert _assignment_completion_list_flag(csrf_client, course, assignment) is False
+
+    GradingResult.objects.create(version=versions[1], question=question, score=Decimal("9.00"))
+    assert _assignment_completion_flag(csrf_client, course, assignment) is True
+    assert _assignment_completion_list_flag(csrf_client, course, assignment) is True
+
+
+@pytest.mark.django_db
+def test_assignment_grading_complete_waits_for_every_submitted_quiz_attempt(
+    csrf_client: Client, course: Course, instructor: User
+) -> None:
+    """Quiz grading is complete only when every submitted active-roster
+    attempt has every leaf graded or explicitly excluded."""
+    from apps.quizzes import services as quiz_services
+    from apps.quizzes.models import QuizAnswerGrade, QuizAttempt
+
+    assignment = Assignment.objects.create(
+        course=course,
+        external_assignment_id="ext-quiz-complete",
+        name="Completion quiz",
+        points_possible=Decimal("4.00"),
+    )
+    quiz = quiz_services.create_quiz(course=course, assignment=assignment)
+    question = quiz_services.create_question(
+        quiz=quiz,
+        title="Q1",
+        points="4",
+        question_type="short_answer",
+        expected={"accepted": ["x"]},
+    )
+    conn = LmsConnection.objects.create(owner=instructor, provider="fake", base_url="fake://lms")
+    attempts: list[QuizAttempt] = []
+    for provider_id, name in (("00000003", "Alex Doe"), ("00000004", "Blake Doe")):
+        student = Student.objects.create(connection=conn, provider_user_id=provider_id, name=name)
+        enrollment = Enrollment.objects.create(course=course, student=student)
+        attempts.append(
+            QuizAttempt.objects.create(
+                quiz=quiz, enrollment=enrollment, state=QuizAttempt.State.SUBMITTED
+            )
+        )
+
+    _login(csrf_client, "instructor@example.com")
+    assert _assignment_completion_flag(csrf_client, course, assignment) is False
+
+    QuizAnswerGrade.objects.create(
+        attempt=attempts[0],
+        question=question,
+        state=QuizAnswerGrade.State.GRADED,
+        points=Decimal("4"),
+        max_points=Decimal("4"),
+        source=QuizAnswerGrade.Source.MANUAL,
+    )
+    assert _assignment_completion_flag(csrf_client, course, assignment) is False
+
+    QuizAnswerGrade.objects.create(
+        attempt=attempts[1],
+        question=question,
+        state=QuizAnswerGrade.State.EXCLUDED,
+        max_points=Decimal("4"),
+        source=QuizAnswerGrade.Source.MANUAL,
+    )
+    assert _assignment_completion_flag(csrf_client, course, assignment) is True
+
+
+@pytest.mark.django_db
+def test_assignment_grading_complete_waits_for_project_manual_scores(
+    csrf_client: Client, course: Course, instructor: User
+) -> None:
+    """A completed project attempt is not workflow-complete while one of its
+    current-version manual criteria still lacks a score."""
+    from apps.projects import services as project_services
+    from apps.projects.models import CodeAttempt, ManualScore
+
+    assignment = Assignment.objects.create(
+        course=course,
+        external_assignment_id="ext-project-complete",
+        name="Completion project",
+        points_possible=Decimal("5.00"),
+    )
+    project = project_services.create_project(course=course, assignment=assignment)
+    criterion = project_services.create_criterion(
+        project=project, name="Style", max_points=Decimal("5.00")
+    )
+    project_services.publish_project(project=project, actor=instructor)
+    project.refresh_from_db()
+    version = project.active_version
+    assert version is not None
+
+    conn = LmsConnection.objects.create(owner=instructor, provider="fake", base_url="fake://lms")
+    attempts: list[CodeAttempt] = []
+    for provider_id, name in (("00000005", "Alex Doe"), ("00000006", "Blake Doe")):
+        student = Student.objects.create(connection=conn, provider_user_id=provider_id, name=name)
+        enrollment = Enrollment.objects.create(course=course, student=student)
+        attempts.append(
+            CodeAttempt.objects.create(
+                project=project,
+                enrollment=enrollment,
+                submitted_by=instructor,
+                project_version=version,
+                attempt_number=1,
+                state=CodeAttempt.State.COMPLETED,
+                finished_at=timezone.now(),
+            )
+        )
+
+    _login(csrf_client, "instructor@example.com")
+    assert _assignment_completion_flag(csrf_client, course, assignment) is False
+
+    ManualScore.objects.create(
+        attempt=attempts[0],
+        criterion_key=criterion.stable_key,
+        criterion_name=criterion.name,
+        max_points=criterion.max_points,
+        score=Decimal("5.00"),
+        graded_by=instructor,
+        last_grader=instructor,
+        graded_at=timezone.now(),
+    )
+    assert _assignment_completion_flag(csrf_client, course, assignment) is False
+
+    ManualScore.objects.create(
+        attempt=attempts[1],
+        criterion_key=criterion.stable_key,
+        criterion_name=criterion.name,
+        max_points=criterion.max_points,
+        score=Decimal("4.00"),
+        graded_by=instructor,
+        last_grader=instructor,
+        graded_at=timezone.now(),
+    )
+    assert _assignment_completion_flag(csrf_client, course, assignment) is True

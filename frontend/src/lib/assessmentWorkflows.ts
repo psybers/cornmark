@@ -40,7 +40,7 @@ export function examWorkflowSteps(
       label: "Grading",
       to: `/courses/${courseId}/exams/${assignment.id}/grading-matrix`,
       enabled: assignment.has_confirmed_matches,
-      done: assignment.has_grades === true,
+      done: assignment.grading_complete === true,
       hint: "Confirm at least one packet match",
     },
     {
@@ -48,6 +48,7 @@ export function examWorkflowSteps(
       to: `/courses/${courseId}/exams/${assignment.id}/review`,
       enabled: assignment.has_grades,
       done: false,
+      current: assignment.grading_complete === true,
       hint: "Save at least one grade",
     },
   ];
@@ -60,6 +61,7 @@ export function pdfAssignmentWorkflowSteps(
     hasOutline: boolean;
     hasSubmissions: boolean;
     hasGrades: boolean;
+    gradingComplete: boolean;
   },
 ): PhaseStep[] {
   return [
@@ -77,7 +79,7 @@ export function pdfAssignmentWorkflowSteps(
       label: "Grading",
       to: `/courses/${courseId}/assignments/${assignmentId}/grading-matrix`,
       enabled: state.hasOutline && state.hasSubmissions,
-      done: state.hasGrades,
+      done: state.gradingComplete,
       hint: state.hasOutline ? "Receive a submission" : "Set up the outline",
     },
     {
@@ -85,6 +87,7 @@ export function pdfAssignmentWorkflowSteps(
       to: `/courses/${courseId}/assignments/${assignmentId}/review`,
       enabled: state.hasGrades,
       done: false,
+      current: state.gradingComplete,
       hint: "Save at least one grade",
     },
   ];
@@ -97,6 +100,7 @@ export function quizWorkflowSteps(
     published: boolean;
     hasSubmissions: boolean;
     hasGrades: boolean;
+    gradingComplete: boolean;
   },
 ): PhaseStep[] {
   return [
@@ -116,7 +120,7 @@ export function quizWorkflowSteps(
       label: "Grading",
       to: `/courses/${courseId}/quizzes/${quizId}/grading`,
       enabled: state.hasSubmissions,
-      done: state.hasGrades,
+      done: state.gradingComplete,
       hint: state.published ? "Receive a submission" : "Publish the quiz",
     },
     {
@@ -124,6 +128,7 @@ export function quizWorkflowSteps(
       to: `/courses/${courseId}/quizzes/${quizId}/review`,
       enabled: state.hasGrades,
       done: false,
+      current: state.gradingComplete,
       hint: "Save at least one grade",
     },
   ];
@@ -136,6 +141,7 @@ export function codeProjectWorkflowSteps(
     published: boolean;
     hasSubmissions: boolean;
     hasGrades: boolean;
+    gradingComplete: boolean;
   },
 ): PhaseStep[] {
   return [
@@ -155,7 +161,7 @@ export function codeProjectWorkflowSteps(
       label: "Grading",
       to: `/courses/${courseId}/code-projects/${projectId}/grading`,
       enabled: state.hasSubmissions,
-      done: state.hasGrades,
+      done: state.gradingComplete,
       hint: state.published ? "Receive a submission" : "Publish the project",
     },
     {
@@ -163,6 +169,7 @@ export function codeProjectWorkflowSteps(
       to: `/courses/${courseId}/code-projects/${projectId}/review`,
       enabled: state.hasGrades,
       done: false,
+      current: state.gradingComplete,
       hint: "Save at least one grade",
     },
   ];
