@@ -250,6 +250,9 @@ function stubApi(opts: StubOptions = {}) {
   const runDetail = {
     ...RUN_DETAIL,
     status: opts.runStatus ?? "succeeded",
+    ...(opts.runStatus === "queued" || opts.runStatus === "running"
+      ? { finished_at: null }
+      : {}),
     ...(opts.stale
       ? { stale: true, stale_reason: "template_revision" }
       : {}),
@@ -446,7 +449,12 @@ describe("AnswerGroupsPage", () => {
     expect(within(machineGroup).getByText("2 answers")).toBeInTheDocument();
     expect(machineGroup).not.toHaveTextContent("revision");
     expect(manualGroup).not.toHaveTextContent("revision");
-    expect(screen.getByText("Requested by Ivy Instructor")).toBeInTheDocument();
+    const runPanel = screen.getByRole("region", { name: "Analysis run" });
+    expect(runPanel).toHaveTextContent("Requested by Ivy Instructor on");
+    expect(runPanel).toHaveTextContent("Finished on");
+    expect(runPanel).toHaveTextContent("Time taken 1 minute");
+    expect(runPanel.querySelector('time[datetime="2026-01-01T00:00:00Z"]')).not.toBeNull();
+    expect(runPanel.querySelector('time[datetime="2026-01-01T00:01:00Z"]')).not.toBeNull();
     expect(screen.queryByText(/instructor@example\.com/)).not.toBeInTheDocument();
     expect(screen.getByText("Machine proposal")).toBeInTheDocument();
     expect(screen.getByText("Finalized")).toBeInTheDocument();
@@ -1072,6 +1080,10 @@ describe("AnswerGroupsPage", () => {
     expect(
       await screen.findByRole("button", { name: "Cancel run" }),
     ).toBeInTheDocument();
+    const runPanel = screen.getByRole("region", { name: "Analysis run" });
+    expect(runPanel).toHaveTextContent("Requested by Ivy Instructor on");
+    expect(runPanel).not.toHaveTextContent("Finished on");
+    expect(runPanel).not.toHaveTextContent("Time taken");
   });
 
   it("shows the stale-run notice with its reason", async () => {

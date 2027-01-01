@@ -2,6 +2,15 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
+## Answer-grouping run timing metadata (branch `devin/grouping-run-times`, 2027-01-01)
+
+- **Task** — user-requested answer-grouping run status enhancement: after a run finishes, show when it was requested, when it finished, and how long it took alongside the existing requester/progress status.
+- **Frontend/accessibility** — the run panel now renders the requester plus semantic `<time>` elements for the persisted request and finish timestamps in browser-local operational-time format, and terminal runs show elapsed request-to-finish time. Active runs omit finish/elapsed metadata until the backend records a terminal finish. No interaction model, authorization rule, backend behavior, serializer field, or API contract changed; the API already exposed `created_at` and `finished_at`.
+- **Tests/docs** — answer-groups component coverage now verifies requester/request/finish/elapsed text and machine-readable timestamps for a succeeded run, and their absence for an active run. New elapsed-time unit coverage pins seconds, mixed units, days, zero, invalid, and reversed inputs. Instructor and TA grading help now documents the run timing metadata.
+- **Verification** — focused frontend `cd frontend && pnpm vitest run src/lib/timezone.test.ts src/pages/AnswerGroupsPage.test.tsx --reporter=dot`: **2 files / 52 tests passed**. `cd frontend && pnpm typecheck`: clean. `cd frontend && pnpm lint`: clean. Full frontend `cd frontend && pnpm exec vitest run --reporter=dot`: **144 files / 1,629 tests passed** with the repository's existing jsdom/act warnings. `cd frontend && pnpm build`: passed with only the pre-existing large-chunk warning. `git diff --check`: clean.
+- **Not run / limitations** — backend static/tests and API drift were not run because this is a frontend-only presentation/test/help change using fields already present in the API; no backend, serializer, URL, migration, or contract artifact changed. Live seeded-browser/axe workflows and screenshot regeneration were not run; the change adds plain semantic text/time elements and no new interaction. Elapsed time is honestly request-to-finish wall time, not isolated worker execution time; the current run model does not persist a per-run start timestamp.
+- **Next task** — commit and push this small frontend change directly.
+
 ## Student join invite contextual help (branch `devin/contextual-help-invites`, 2027-01-01)
 
 - **Task** — user-requested contextual help links for the **Student join invite** section on both the course roster page and the course overview page.

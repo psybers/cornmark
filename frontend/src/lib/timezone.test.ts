@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   formatDateTimeInTimeZone,
+  formatElapsedTime,
   formatInTimeZone,
   formatLocalDateTime,
   formatLocalTime,
@@ -53,6 +54,34 @@ describe("operational local-time labels", () => {
   it("returns empty string for invalid input", () => {
     expect(formatLocalDateTime("not-a-date")).toBe("");
     expect(formatLocalTime("not-a-date")).toBe("");
+  });
+});
+
+describe("formatElapsedTime", () => {
+  it("formats short, mixed-unit, and long elapsed times", () => {
+    expect(formatElapsedTime("2026-01-01T00:00:00Z", "2026-01-01T00:00:45Z")).toBe(
+      "45 seconds",
+    );
+    expect(formatElapsedTime("2026-01-01T00:00:00Z", "2026-01-01T00:01:05Z")).toBe(
+      "1 minute 5 seconds",
+    );
+    expect(formatElapsedTime("2026-01-01T00:00:00Z", "2026-01-01T01:01:05Z")).toBe(
+      "1 hour 1 minute 5 seconds",
+    );
+    expect(formatElapsedTime("2026-01-01T00:00:00Z", "2026-01-01T02:03:00Z")).toBe(
+      "2 hours 3 minutes",
+    );
+    expect(formatElapsedTime("2026-01-01T00:00:00Z", "2026-01-03T04:00:00Z")).toBe(
+      "2 days 4 hours",
+    );
+  });
+
+  it("handles zero, invalid, and reversed inputs", () => {
+    expect(formatElapsedTime("2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z")).toBe(
+      "0 seconds",
+    );
+    expect(formatElapsedTime("bad", "2026-01-01T00:00:00Z")).toBe("");
+    expect(formatElapsedTime("2026-01-01T00:01:00Z", "2026-01-01T00:00:00Z")).toBe("");
   });
 });
 

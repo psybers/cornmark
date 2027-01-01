@@ -128,6 +128,29 @@ export function formatLocalTime(iso: string): string {
   return `${d.toLocaleTimeString()} local`;
 }
 
+export function formatElapsedTime(startIso: string, endIso: string): string {
+  const start = new Date(startIso).getTime();
+  const end = new Date(endIso).getTime();
+  if (Number.isNaN(start) || Number.isNaN(end) || end < start) return "";
+  const totalSeconds = Math.round((end - start) / 1000);
+  const units: [number, string][] = [
+    [86_400, "day"],
+    [3_600, "hour"],
+    [60, "minute"],
+    [1, "second"],
+  ];
+  const parts: string[] = [];
+  let remaining = totalSeconds;
+  for (const [unitSeconds, label] of units) {
+    const value = Math.floor(remaining / unitSeconds);
+    if (value > 0) {
+      parts.push(`${value} ${label}${value === 1 ? "" : "s"}`);
+      remaining -= value * unitSeconds;
+    }
+  }
+  return parts.length === 0 ? "0 seconds" : parts.join(" ");
+}
+
 /**
  * Parse a ``datetime-local`` value as wall time in ``timeZone`` and return
  * an ISO instant. Two-pass offset resolution handles DST boundaries; falls

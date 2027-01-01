@@ -63,7 +63,7 @@ import {
   useSharedGradingRouteKind,
   type SharedGradingRouteKind,
 } from "../lib/sharedGradingPaths";
-import { formatLocalDateTime } from "../lib/timezone";
+import { formatElapsedTime, formatLocalDateTime } from "../lib/timezone";
 import { Button } from "../components/Button";
 import { InlineRouterLink } from "../components/InlineLink";
 
@@ -1311,6 +1311,7 @@ function RunPanel({
     run.total_answers > 0
       ? `${run.processed_answers}/${run.total_answers} answers`
       : "no answers";
+  const elapsed = run.finished_at ? formatElapsedTime(run.created_at, run.finished_at) : "";
   return (
     <section
       aria-label="Analysis run"
@@ -1386,11 +1387,17 @@ function RunPanel({
           {run.error}
         </StatusText>
       ) : null}
-      {run.requested_by_name ? (
-        <p className="mt-1 text-xs text-slate-600">
-          Requested by {run.requested_by_name}
-        </p>
-      ) : null}
+      <p className="mt-1 text-xs text-slate-600">
+        Requested{run.requested_by_name ? ` by ${run.requested_by_name}` : ""} on{" "}
+        <time dateTime={run.created_at}>{formatLocalDateTime(run.created_at)}</time>
+        {run.finished_at ? (
+          <>
+            {" · Finished on "}
+            <time dateTime={run.finished_at}>{formatLocalDateTime(run.finished_at)}</time>
+            {elapsed ? ` · Time taken ${elapsed}` : ""}
+          </>
+        ) : null}
+      </p>
     </section>
   );
 }
