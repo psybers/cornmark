@@ -38,6 +38,11 @@ AbandonedItemsHook = Callable[["Job", Sequence[str], str], None]
 MemberRoles = tuple[str, ...]
 DEFAULT_MEMBER_ROLES: MemberRoles = ("instructor",)
 
+# Hard safety ceiling for kinds that opt in to intra-job item parallelism.
+# The runner clamps registrations to this range so an operator setting can
+# reduce resource use but cannot turn a job into an unbounded subprocess fanout.
+MAX_ITEM_PARALLELISM = 8
+
 _JOB_HANDLERS: dict[
     str,
     tuple[
@@ -46,6 +51,7 @@ _JOB_HANDLERS: dict[
         str,
         AbandonedItemsHook | None,
         MemberRoles,
+        int,
     ],
 ] = {}
 
@@ -58,6 +64,7 @@ def register_job_kind(
     queue: str = "sync",
     on_abandoned: AbandonedItemsHook | None = None,
     member_roles: MemberRoles = DEFAULT_MEMBER_ROLES,
+    item_parallelism: int = 1,
 ) -> None:
     """Register (or replace, for tests) a job kind handler.
 
@@ -69,8 +76,19 @@ def register_job_kind(
     with reason ``"cancelled"`` or ``"revoked"``.
     ``member_roles`` lists the course roles whose membership keeps a
     requester-authorized job running; anything else revokes it.
+    ``item_parallelism`` is an explicit opt-in for independent items that
+    may run concurrently inside one job delivery; kinds that rely on item
+    ordering or external-write serialization must keep the default 1.
     """
-    _JOB_HANDLERS[kind] = (handler, item_keys, queue, on_abandoned, member_roles)
+    bounded_parallelism = max(1, min(int(item_parallelism), MAX_ITEM_PARALLELISM))
+    _JOB_HANDLERS[kind] = (
+        handler,
+        item_keys,
+        queue,
+        on_abandoned,
+        member_roles,
+        bounded_parallelism,
+    )
 
 
 def unregister_job_kind(kind: str) -> None:
@@ -101,6 +119,12 @@ def get_member_roles(kind: str) -> MemberRoles:
 def get_abandoned_hook(kind: str) -> AbandonedItemsHook | None:
     entry = _JOB_HANDLERS.get(kind)
     return entry[3] if entry is not None else None
+
+
+def get_item_parallelism(kind: str) -> int:
+    """Maximum independent items one delivery may execute concurrently."""
+    entry = _JOB_HANDLERS.get(kind)
+    return entry[5] if entry is not None else 1
 
 
 def resolve_item_keys(

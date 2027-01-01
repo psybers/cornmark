@@ -540,6 +540,13 @@ GROUPING_MARKS_MAX_MEMORY_BYTES = _env_int(
 )
 GROUPING_MARKS_TIMEOUT_SECONDS = _env_int("CORNMARK_GROUPING_MARKS_TIMEOUT_SECONDS", 60)
 
+# Answers within one grouping run are independent, so the heavy
+# worker may process a small bounded number concurrently inside the run's
+# single job delivery. Each item still spawns its own resource-limited
+# render/OCR/mark subprocesses; the job runner enforces the registry's
+# hard maximum of 8. Keep this aligned with host CPU and memory capacity.
+GROUPING_ITEM_PARALLELISM = _env_int("CORNMARK_GROUPING_ITEM_PARALLELISM", 4)
+
 # Code projects (M5, Phase 15+): operator-set bounds recorded into each
 # published ProjectVersion's environment snapshot and enforced by the
 # authoring/execution phases that follow.

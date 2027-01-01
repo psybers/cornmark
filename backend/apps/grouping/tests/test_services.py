@@ -1246,11 +1246,22 @@ def test_analysis_membership_admits_instructor_and_ta(
 
 @pytest.mark.django_db
 def test_job_kind_registered_on_heavy_queue_with_ta_role() -> None:
-    from apps.jobs.registry import get_member_roles, queue_for_kind, registered_kinds
+    from django.conf import settings
+
+    from apps.jobs.registry import (
+        MAX_ITEM_PARALLELISM,
+        get_item_parallelism,
+        get_member_roles,
+        queue_for_kind,
+        registered_kinds,
+    )
 
     assert services.KIND_GROUPING_RUN in registered_kinds()
     assert queue_for_kind(services.KIND_GROUPING_RUN) == "heavy"
     assert set(get_member_roles(services.KIND_GROUPING_RUN)) == {"instructor", "ta"}
+    assert get_item_parallelism(services.KIND_GROUPING_RUN) == min(
+        max(settings.GROUPING_ITEM_PARALLELISM, 1), MAX_ITEM_PARALLELISM
+    )
 
 
 # --- real PostgreSQL concurrency -------------------------------------------------

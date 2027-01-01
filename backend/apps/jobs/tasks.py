@@ -1,9 +1,11 @@
 """Celery tasks for application jobs (P02-02, ADR 0017/0148).
 
 ``run_job`` executes a persisted Job: it acknowledges dispatch, guards
-against duplicate/terminal delivery, then processes JobItems in order —
-checking cancellation between units and recording sanitized per-item
-outcomes. Broker messages are triggers acknowledged when Celery
+against duplicate/terminal delivery, then processes JobItems in position
+order — checking cancellation between units and recording sanitized
+per-item outcomes. Most kinds execute one item at a time; kinds that
+explicitly opt in may overlap independent items under the bounded pool
+recorded in ADR 0149. Broker messages are triggers acknowledged when Celery
 constructs their consumer request, before ETA or pool queuing;
 PostgreSQL Job/JobItem rows, claim leases, and the sweeper own recovery
 so a multi-item job's duration cannot hit the broker's whole-delivery
@@ -17,6 +19,7 @@ stalled in-flight work, and interrupted job finalization.
 
 import logging
 import threading
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from datetime import timedelta
 from typing import Any
 
@@ -32,6 +35,7 @@ from apps.jobs.registry import (
     DEFAULT_MEMBER_ROLES,
     get_abandoned_hook,
     get_handler,
+    get_item_parallelism,
     get_member_roles,
     queue_for_kind,
 )
@@ -201,6 +205,121 @@ def _skip_remaining(job: Job, *, reason: str) -> None:
                 logger.exception("Abandoned-items hook failed for job %s (%s)", job.pk, job.kind)
 
 
+def _execute_claimed_item(
+    item_id: int,
+    job: Job,
+    handler: Any,
+    *,
+    close_connection: bool = False,
+) -> None:
+    """Run one previously claimed item and persist its terminal state.
+
+    Worker-thread executions close their own Django connection afterward;
+    sequential executions keep the delivery thread's connection untouched.
+    """
+    locked = JobItem.objects.get(pk=item_id)
+    try:
+        try:
+            with _ClaimHeartbeat(locked.pk):
+                handler(locked, job)
+        except JobAborted:
+            JobItem.objects.filter(pk=locked.pk).update(
+                status=JobItem.Status.SKIPPED,
+                claimed_at=None,
+                updated_at=timezone.now(),
+            )
+        except Exception as exc:  # per-item failure is data, not crash
+            JobItem.objects.filter(pk=locked.pk).update(
+                status=JobItem.Status.FAILED,
+                error=sanitize_error(exc),
+                claimed_at=None,
+                updated_at=timezone.now(),
+            )
+        else:
+            JobItem.objects.filter(pk=locked.pk).update(
+                status=JobItem.Status.SUCCEEDED,
+                claimed_at=None,
+                updated_at=timezone.now(),
+            )
+    finally:
+        if close_connection:
+            connections.close_all()
+
+
+def _update_progress(job: Job) -> None:
+    """Advance the user-visible completed counter without regressing it.
+
+    Parallel/redelivered executions can finish items in either order. The
+    conditional update keeps the persisted counter monotonic even when an
+    older, smaller count is computed before another item becomes terminal.
+    """
+    completed = JobItem.objects.filter(job=job, status__in=TERMINAL_ITEM_STATUSES).count()
+    Job.objects.filter(pk=job.pk, completed_items__lt=completed).update(completed_items=completed)
+
+
+def _scheduling_allowed(job: Job) -> bool:
+    """Refresh cancellation/authorization before starting another unit."""
+    job.refresh_from_db(fields=["status"])
+    if job.status == Job.Status.CANCELLED:
+        _skip_remaining(job, reason="cancelled")
+        return False
+    if not _still_authorized(job):
+        _revoke(job)
+        return False
+    return True
+
+
+def _run_items_parallel(
+    items: list[JobItem],
+    job: Job,
+    handler: Any,
+    parallelism: int,
+) -> None:
+    """Execute independent items with a bounded in-delivery thread pool.
+
+    Claims still use the same PostgreSQL row leases as sequential execution,
+    and each item keeps its own heartbeat. The pool only changes how many
+    independent units of this delivery are in flight; cancellation and
+    authorization are rechecked before each additional unit is started.
+    """
+    pending = iter(items)
+    active: dict[Future[None], int] = {}
+    exhausted = False
+    stopped = False
+    with ThreadPoolExecutor(
+        max_workers=parallelism,
+        thread_name_prefix=f"job-{job.pk}-item",
+    ) as pool:
+        while active or (not exhausted and not stopped):
+            while not exhausted and not stopped and len(active) < parallelism:
+                try:
+                    item = next(pending)
+                except StopIteration:
+                    exhausted = True
+                    break
+                if not _scheduling_allowed(job):
+                    stopped = True
+                    break
+                if not _claim_item(item):
+                    # Terminal, or claimed by another live worker — skip.
+                    continue
+                future = pool.submit(
+                    _execute_claimed_item,
+                    item.pk,
+                    job,
+                    handler,
+                    close_connection=True,
+                )
+                active[future] = item.pk
+            if not active:
+                continue
+            done, _pending_futures = wait(active.keys(), return_when=FIRST_COMPLETED)
+            for future in done:
+                active.pop(future)
+                future.result()
+                _update_progress(job)
+
+
 def _run_job_body(job_id: int) -> bool:
     """Execute one job delivery. Returns True when no further delivery is
     needed; False when items remain non-terminal (claimed by another
@@ -234,45 +353,18 @@ def _run_job_body(job_id: int) -> bool:
         return True
 
     items = list(JobItem.objects.filter(job=job).order_by("position", "id"))
-    for item in items:
-        job.refresh_from_db(fields=["status"])
-        if job.status == Job.Status.CANCELLED:
-            _skip_remaining(job, reason="cancelled")
-            return True
-        if not _still_authorized(job):
-            _revoke(job)
-            return True
-        if not _claim_item(item):
-            # Terminal, or claimed by another live worker — skip.
-            continue
-        locked = JobItem.objects.get(pk=item.pk)
-        try:
-            with _ClaimHeartbeat(locked.pk):
-                handler(locked, job)
-        except JobAborted:
-            JobItem.objects.filter(pk=locked.pk).update(
-                status=JobItem.Status.SKIPPED,
-                claimed_at=None,
-                updated_at=timezone.now(),
-            )
-        except Exception as exc:  # per-item failure is data, not crash
-            JobItem.objects.filter(pk=locked.pk).update(
-                status=JobItem.Status.FAILED,
-                error=sanitize_error(exc),
-                claimed_at=None,
-                updated_at=timezone.now(),
-            )
-        else:
-            JobItem.objects.filter(pk=locked.pk).update(
-                status=JobItem.Status.SUCCEEDED,
-                claimed_at=None,
-                updated_at=timezone.now(),
-            )
-        Job.objects.filter(pk=job.pk).update(
-            completed_items=JobItem.objects.filter(job=job)
-            .exclude(status=JobItem.Status.PENDING)
-            .count()
-        )
+    parallelism = get_item_parallelism(job.kind)
+    if parallelism > 1:
+        _run_items_parallel(items, job, handler, parallelism)
+    else:
+        for item in items:
+            if not _scheduling_allowed(job):
+                return True
+            if not _claim_item(item):
+                # Terminal, or claimed by another live worker — skip.
+                continue
+            _execute_claimed_item(item.pk, job, handler)
+            _update_progress(job)
 
     job.refresh_from_db(fields=["status"])
     if job.status == Job.Status.CANCELLED:
@@ -309,9 +401,9 @@ def _run_job_body(job_id: int) -> bool:
         # each item, but a worker can die between those writes. Finalization
         # is recovery-critical under ADR 0148, so recompute the authoritative
         # count under the job lock before committing the terminal job state.
-        completed_items = (
-            JobItem.objects.filter(job=locked_job).exclude(status=JobItem.Status.PENDING).count()
-        )
+        completed_items = JobItem.objects.filter(
+            job=locked_job, status__in=TERMINAL_ITEM_STATUSES
+        ).count()
         Job.objects.filter(pk=locked_job.pk, status=Job.Status.RUNNING).update(
             completed_items=completed_items
         )

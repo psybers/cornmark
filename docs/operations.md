@@ -25,7 +25,7 @@ target, not a running service):
 | `web` | `backend/Dockerfile` (repo-root context) | gunicorn (2 workers) serving Django/DRF + built React assets same-origin via WhiteNoise on `:8000` | `127.0.0.1:8000` |
 | `worker` | same image | Celery worker, `--concurrency=2`, ordinary late-acked tasks on the default `celery` queue (account delivery, notification/beat sweeps, smoke tasks) | none |
 | `job-worker` | same image | Celery worker, `--concurrency=2`, job-only queue `sync` — routine PostgreSQL-backed job triggers (`jobs.run_job`) | none |
-| `heavy-worker` | same image | Celery worker, `--concurrency=1`, job-only queue `heavy` — CPU-bound PDF/OCR job kinds (`jobs.run_job_heavy`, e.g. `exams.ocr_match`) | none |
+| `heavy-worker` | same image | Celery worker, `--concurrency=1`, job-only queue `heavy` — CPU-bound PDF/OCR job kinds (`jobs.run_job_heavy`, e.g. `exams.ocr_match`); grouping overlaps independent answers inside one job up to `CORNMARK_GROUPING_ITEM_PARALLELISM` (default 4, maximum 8, ADR 0149) | none |
 | `extract-worker` | same image | Celery worker, `--concurrency=1`, ordinary late-acked queue `extract` — standalone per-file page-text extraction | none |
 | `beat` | same image | Celery beat — `jobs.sweep_dispatch` every 30 s republishes jobs whose `dispatch_pending` intent outlived the grace period, stalled running jobs, and interrupted finalization (ADRs 0017/0148); `quizzes.submit_expired_attempts` every 30 s auto-submits quiz attempts past their optional time limit (ADR 0112) | none |
 | `runner` | `backend/runner_service.Dockerfile` | Isolated code-runner service (M5, ADR 0039): narrow HTTP contract `GET /healthz`, `POST /v1/runs`, `POST /v1/environments`, `POST /v1/environments/prune`, `GET /v1/runs/{request_id}/debug`; launches gVisor (`runsc`) sandbox containers via the mounted Docker socket; per-request workspaces under `RUNNER_WORK_DIR` (host path mounted at the identical path) | none (internal only) |
@@ -1221,6 +1221,18 @@ attempts — that classification is wired by the P16 job layer (see
 "Incident recovery" for what actually happens next).
 
 ### Queues, concurrency, and capacity
+
+Heavy PDF/OCR job triggers stay on the single-concurrency `heavy-worker`.
+That Celery concurrency value bounds independent heavy jobs; it is not
+the per-run parallelism contract. Answer grouping is the one current
+kind opted into intra-job parallelism: `CORNMARK_GROUPING_ITEM_PARALLELISM`
+(default 4, registry maximum 8) bounds concurrent answer items inside a
+single grouping job. Every concurrent answer can spawn its own bounded
+render/OCR/mark subprocesses, so size hosts for roughly that multiple of
+the per-sandbox CPU/memory working set and lower the setting on small
+hosts. Raising heavy-worker Celery concurrency instead would let
+independent heavy jobs overlap and can starve the queue; do not use it
+as the grouping tuning knob.
 
 Code-project execution is isolated from routine and heavy work at
 three levels:

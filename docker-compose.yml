@@ -52,6 +52,7 @@ x-backend-env: &backend-env
   CORNMARK_EXAM_RENDER_TIMEOUT_SECONDS: ${CORNMARK_EXAM_RENDER_TIMEOUT_SECONDS:-}
   CORNMARK_EXAM_OCR_MAX_MEMORY_BYTES: ${CORNMARK_EXAM_OCR_MAX_MEMORY_BYTES:-}
   CORNMARK_EXAM_OCR_TIMEOUT_SECONDS: ${CORNMARK_EXAM_OCR_TIMEOUT_SECONDS:-}
+  CORNMARK_GROUPING_ITEM_PARALLELISM: ${CORNMARK_GROUPING_ITEM_PARALLELISM:-}
   # Isolated code runner (M5, ADR 0039): app-side contract endpoint and
   # optional shared token (must equal the runner service's
   # RUNNER_AUTH_TOKEN when set).
@@ -228,8 +229,10 @@ services:
         condition: service_completed_successfully
 
   # CPU-bound PDF/OCR kinds publish to the `heavy` queue; isolate them on
-  # a single-concurrency worker so inference cannot starve routine work
-  # (ADR 0017/0019/0023). Subprocess-level resource bounds still apply.
+  # a single-concurrency Celery worker so independent jobs cannot starve
+  # routine work (ADR 0017/0019/0023). Individual grouping runs may still
+  # overlap their own independent items up to CORNMARK_GROUPING_ITEM_PARALLELISM
+  # (ADR 0149). Per-subprocess resource bounds still apply.
   heavy-worker:
     build:
       context: .

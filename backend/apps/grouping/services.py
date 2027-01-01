@@ -7,7 +7,9 @@ submission, exactly the version grading would read. Each answer is
 processed by one JobItem on the ``heavy`` queue: answer-crop extraction
 from the confirmed packet page (single-region rule enforced),
 blank assessment, local recognition, conservative comparison, and
-exactly-once accounting across the six contract states.
+exactly-once accounting across the six contract states. Answer items are
+independent, so the kind opts into bounded intra-job parallelism (ADR
+0149); exactly-once accounting remains serialized by the run row lock.
 
 Identity crops are never accessed — only the marked question region of
 confirmed packets is read. Recognized text is data: it is never
@@ -22,6 +24,7 @@ import logging
 from collections.abc import Callable, Sequence
 from typing import Any
 
+from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.db.models import F
 from django.utils import timezone
@@ -2666,4 +2669,5 @@ register_job_kind(
     queue="heavy",
     on_abandoned=_grouping_items_abandoned,
     member_roles=(CourseMember.Role.INSTRUCTOR, CourseMember.Role.TA),
+    item_parallelism=settings.GROUPING_ITEM_PARALLELISM,
 )
