@@ -92,9 +92,20 @@ class ProjectReviewDistributionSerializer(serializers.Serializer[dict[str, Any]]
 
 
 class ProjectReviewItemStatisticsSerializer(ProjectReviewDistributionSerializer):
+    """Per-item distribution and graded/applicable denominator.
+
+    Distribution values are present only when ``complete`` is true;
+    incomplete items expose their denominator with a zero distribution
+    count and null statistics rather than presenting partial grading as
+    representative.
+    """
+
     key = serializers.CharField(read_only=True)
     name = serializers.CharField(read_only=True)
     max_points = serializers.CharField(read_only=True)
+    graded = serializers.IntegerField(read_only=True)
+    applicable = serializers.IntegerField(read_only=True)
+    complete = serializers.BooleanField(read_only=True)
 
 
 class ProjectReviewHistogramBucketSerializer(serializers.Serializer[dict[str, Any]]):

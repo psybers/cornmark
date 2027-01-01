@@ -54899,6 +54899,7 @@
             },
             "ProjectReviewItemStatistics": {
                 "type": "object",
+                "description": "Per-item distribution and graded/applicable denominator.\n\nDistribution values are present only when ``complete`` is true;\nincomplete items expose their denominator with a zero distribution\ncount and null statistics rather than presenting partial grading as\nrepresentative.",
                 "properties": {
                     "count": {
                         "type": "integer",
@@ -54940,10 +54941,25 @@
                     "max_points": {
                         "type": "string",
                         "readOnly": true
+                    },
+                    "graded": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "applicable": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "complete": {
+                        "type": "boolean",
+                        "readOnly": true
                     }
                 },
                 "required": [
+                    "applicable",
+                    "complete",
                     "count",
+                    "graded",
                     "key",
                     "max",
                     "max_points",
